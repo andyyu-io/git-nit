@@ -58,6 +58,30 @@ Where it should be better:
 - **Addressed threads** (see Model) show the author's claim next to the part of the revision diff that answers it, with resolve and reopen in one key.
 - **Big diffs don't give up.** No "load diff" placeholders or hidden files.
 
+### Web API
+
+`git nit serve` listens on 127.0.0.1 (`--port`, or any free port) and prints `{"url": ...}`. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request).
+
+```
+GET    /api/reviews?state=                         ReviewSummary[]
+GET    /api/reviews/:id                            ReviewDetail
+GET    /api/reviews/:id/threads?state=             Thread[]
+POST   /api/reviews/:id/threads                    NewThreadRequest -> DraftEntry
+POST   /api/reviews/:id/threads/:n/replies         ReplyRequest -> DraftEntry
+POST   /api/reviews/:id/threads/:n/addressed       NoteRequest -> DraftEntry
+POST   /api/reviews/:id/threads/:n/resolve         DraftEntry
+POST   /api/reviews/:id/threads/:n/reopen          NoteRequest -> DraftEntry
+GET    /api/reviews/:id/draft                      Draft
+DELETE /api/reviews/:id/draft/:entry               Draft
+POST   /api/reviews/:id/submit                     SubmitRequest -> Submitted
+POST   /api/reviews/:id/close                      Review
+GET    /api/events?after=&limit=                   EventPage
+GET    /api/events/latest                          EventPage, empty
+```
+
+- Only for the browser on this machine: a request must name the server in `Host` (127.0.0.1 or localhost and its port), which stops DNS rebinding, and a request with an `Origin` must come from the server's own pages, which stops other sites posting to it. No token: any process running as you can open the database anyway.
+- Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new revisions, at most every 2 s. Long polling or SSE could come later over the same positions.
+
 ## CLI
 
 Anyone can use the CLI, as author or reviewer; it's what agents use. Every command except `request` and `list` takes the review id as its first argument: an agent may run in any worktree or branch, so nothing is guessed from the working directory. Review ids are small numbers per repo; thread numbers are per review, so a thread is `<review> <thread>`.

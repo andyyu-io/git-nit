@@ -432,6 +432,42 @@ let event_view rid revisions threads batches (e : Store.Events.row) : event =
       `Batch ({ review = rid; batch; threads } : batch_event)
   | Review_closed -> `Closed ({ review = rid } : closed_event)
 
+(* Turns a review's event rows into what callers see, from one snapshot. *)
+let event_viewer env rid =
+  let s = snapshot env rid in
+  event_view rid s.revisions (thread_views env rid s) (batch_views s)
+
+let events_since env after ~limit =
+  if limit < 1 then
+    Format.kasprintf invalid_arg "events_since: limit %d is below 1" limit;
+  let rows =
+    Store.read env.store (fun tx -> Store.Events.since tx after ~limit)
+  in
+  let reviews =
+    List.fold_left
+      (fun acc (r : Store.Events.row) ->
+        if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc then
+          acc
+        else (r.review, event_viewer env r.review) :: acc)
+      [] rows
+  in
+  let logged (r : Store.Events.row) : logged_event =
+    let _, view =
+      List.find (fun (rid, _) -> Review_id.equal rid r.review) reviews
+    in
+    { seq = r.seq; event = view r }
+  in
+  let as_of = match List.rev rows with last :: _ -> last.seq | [] -> after in
+  ({ events = List.map logged rows; as_of } : event_page)
+
+let latest_event env : event_page =
+  { events = []; as_of = Store.read env.store Store.Events.latest }
+
+let sync_reviews env =
+  List.iter
+    (fun row -> ignore (sync_revisions env row))
+    (Store.read env.store (fun tx -> Store.Reviews.list tx None))
+
 let pending_events env rid =
   ignore (synced_review env rid);
   let rows, last, s =

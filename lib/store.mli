@@ -195,7 +195,7 @@ module Events : sig
     | Batch_published of Batch_no.t
     | Review_closed
 
-  type row = { seq : Event_seq.t; kind : kind }
+  type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
   val insert :
     tx -> Review_id.t -> kind -> author:Author.t -> occurred_at:Time.t -> unit
@@ -204,6 +204,12 @@ module Events : sig
   (** Events after a point that someone other than the viewer caused. *)
 
   val last_seq : tx -> Review_id.t -> Event_seq.t
+
+  val since : tx -> Event_seq.t -> limit:int -> row list
+  (** Up to [limit] events on any review after a point, whoever caused them. *)
+
+  val latest : tx -> Event_seq.t
+  (** The last event's position, or 0 if there are none. *)
 end
 
 module Cursors : sig

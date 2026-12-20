@@ -116,11 +116,21 @@ type submitted = Api_t.submitted = {
     *)
 }
 
+type submit_request = Api_t.submit_request = {
+  verdict: verdict
+    (**
+      What the batch says about the review as a whole; comment if left out.
+    *);
+  body: string option (** A note on the review as a whole. *)
+}
+
 type state_change = Api_t.state_change = {
   thread: thread_no (** The thread to change. *);
   state: thread_state (** The state to move it to. *);
   body: string option (** A comment posted with the change, as markdown. *)
 }
+
+type serving = Api_t.serving = { url: string (** Where the web UI is. *) }
 
 (** A git commit id, in full. *)
 type oid = Api_t.oid
@@ -191,6 +201,14 @@ type review = Api_t.review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
+type reply_request = Api_t.reply_request = {
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the reply proposes one.
+    *)
+}
+
 type reply = Api_t.reply = {
   thread: thread_no (** The thread replied to. *);
   body: string (** The text, as markdown. *);
@@ -199,6 +217,26 @@ type reply = Api_t.reply = {
       Replacement text for the thread's lines, if the reply proposes one.
     *)
 }
+
+type note_request = Api_t.note_request = {
+  body: string option (** A comment posted with the change, as markdown. *)
+}
+
+type new_thread_request = Api_t.new_thread_request = {
+  path: string (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on; new if left out. *);
+  start: int (** The first line, 1-based. *);
+  end_: int (** The last line, inclusive. *);
+  body: string (** The first comment, as markdown. *);
+  suggestion: string option
+    (** Replacement text for the lines, if the comment proposes one. *)
+}
+
+(**
+  A position in the repository's event log: events are numbered from 1, so 0
+  is before the first.
+*)
+type event_seq = Api_t.event_seq
 
 type closed_event = Api_t.closed_event = {
   review: review_id (** The review that was closed. *)
@@ -211,6 +249,24 @@ type batch_event = Api_t.batch_event = {
 }
 
 type event = Api_t.event
+
+type logged_event = Api_t.logged_event = {
+  seq: event_seq (** Its position in the log. *);
+  event: event (** What happened. *)
+}
+
+type event_page = Api_t.event_page = {
+  events: logged_event list
+    (**
+      Events after the position asked for, oldest first; empty when there are
+      none yet.
+    *);
+  as_of: event_seq
+    (**
+      The position to ask from next: the last event's, or the one asked for
+      when there are none.
+    *)
+}
 
 type draft_action = Api_t.draft_action
 
@@ -592,6 +648,26 @@ val submitted_of_string :
   string -> submitted
   (** Deserialize JSON data of type {!type:submitted}. *)
 
+val write_submit_request :
+  Buffer.t -> submit_request -> unit
+  (** Output a JSON value of type {!type:submit_request}. *)
+
+val string_of_submit_request :
+  ?len:int -> submit_request -> string
+  (** Serialize a value of type {!type:submit_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_submit_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> submit_request
+  (** Input JSON data of type {!type:submit_request}. *)
+
+val submit_request_of_string :
+  string -> submit_request
+  (** Deserialize JSON data of type {!type:submit_request}. *)
+
 val write_state_change :
   Buffer.t -> state_change -> unit
   (** Output a JSON value of type {!type:state_change}. *)
@@ -611,6 +687,26 @@ val read_state_change :
 val state_change_of_string :
   string -> state_change
   (** Deserialize JSON data of type {!type:state_change}. *)
+
+val write_serving :
+  Buffer.t -> serving -> unit
+  (** Output a JSON value of type {!type:serving}. *)
+
+val string_of_serving :
+  ?len:int -> serving -> string
+  (** Serialize a value of type {!type:serving}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_serving :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> serving
+  (** Input JSON data of type {!type:serving}. *)
+
+val serving_of_string :
+  string -> serving
+  (** Deserialize JSON data of type {!type:serving}. *)
 
 val write_oid :
   Buffer.t -> oid -> unit
@@ -752,6 +848,26 @@ val review_of_string :
   string -> review
   (** Deserialize JSON data of type {!type:review}. *)
 
+val write_reply_request :
+  Buffer.t -> reply_request -> unit
+  (** Output a JSON value of type {!type:reply_request}. *)
+
+val string_of_reply_request :
+  ?len:int -> reply_request -> string
+  (** Serialize a value of type {!type:reply_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_reply_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> reply_request
+  (** Input JSON data of type {!type:reply_request}. *)
+
+val reply_request_of_string :
+  string -> reply_request
+  (** Deserialize JSON data of type {!type:reply_request}. *)
+
 val write_reply :
   Buffer.t -> reply -> unit
   (** Output a JSON value of type {!type:reply}. *)
@@ -771,6 +887,66 @@ val read_reply :
 val reply_of_string :
   string -> reply
   (** Deserialize JSON data of type {!type:reply}. *)
+
+val write_note_request :
+  Buffer.t -> note_request -> unit
+  (** Output a JSON value of type {!type:note_request}. *)
+
+val string_of_note_request :
+  ?len:int -> note_request -> string
+  (** Serialize a value of type {!type:note_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_note_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> note_request
+  (** Input JSON data of type {!type:note_request}. *)
+
+val note_request_of_string :
+  string -> note_request
+  (** Deserialize JSON data of type {!type:note_request}. *)
+
+val write_new_thread_request :
+  Buffer.t -> new_thread_request -> unit
+  (** Output a JSON value of type {!type:new_thread_request}. *)
+
+val string_of_new_thread_request :
+  ?len:int -> new_thread_request -> string
+  (** Serialize a value of type {!type:new_thread_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_new_thread_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> new_thread_request
+  (** Input JSON data of type {!type:new_thread_request}. *)
+
+val new_thread_request_of_string :
+  string -> new_thread_request
+  (** Deserialize JSON data of type {!type:new_thread_request}. *)
+
+val write_event_seq :
+  Buffer.t -> event_seq -> unit
+  (** Output a JSON value of type {!type:event_seq}. *)
+
+val string_of_event_seq :
+  ?len:int -> event_seq -> string
+  (** Serialize a value of type {!type:event_seq}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_event_seq :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> event_seq
+  (** Input JSON data of type {!type:event_seq}. *)
+
+val event_seq_of_string :
+  string -> event_seq
+  (** Deserialize JSON data of type {!type:event_seq}. *)
 
 val write_closed_event :
   Buffer.t -> closed_event -> unit
@@ -831,6 +1007,46 @@ val read_event :
 val event_of_string :
   string -> event
   (** Deserialize JSON data of type {!type:event}. *)
+
+val write_logged_event :
+  Buffer.t -> logged_event -> unit
+  (** Output a JSON value of type {!type:logged_event}. *)
+
+val string_of_logged_event :
+  ?len:int -> logged_event -> string
+  (** Serialize a value of type {!type:logged_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_logged_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> logged_event
+  (** Input JSON data of type {!type:logged_event}. *)
+
+val logged_event_of_string :
+  string -> logged_event
+  (** Deserialize JSON data of type {!type:logged_event}. *)
+
+val write_event_page :
+  Buffer.t -> event_page -> unit
+  (** Output a JSON value of type {!type:event_page}. *)
+
+val string_of_event_page :
+  ?len:int -> event_page -> string
+  (** Serialize a value of type {!type:event_page}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_event_page :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> event_page
+  (** Input JSON data of type {!type:event_page}. *)
+
+val event_page_of_string :
+  string -> event_page
+  (** Deserialize JSON data of type {!type:event_page}. *)
 
 val write_draft_action :
   Buffer.t -> draft_action -> unit

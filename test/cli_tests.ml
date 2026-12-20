@@ -42,11 +42,6 @@ let failure ?as_ dir args =
   | `Assoc fields -> fields
   | _ -> Alcotest.failf "expected a JSON object, got %s" r.out
 
-let field name fields =
-  match List.assoc_opt name fields with
-  | Some v -> Yojson.Safe.to_string v
-  | None -> Alcotest.failf "no field %s" name
-
 let string = Alcotest.string
 let int = Alcotest.int
 

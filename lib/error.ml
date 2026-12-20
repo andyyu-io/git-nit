@@ -30,6 +30,15 @@ type t =
   | Git_failed of string list * string
   | Schema_mismatch of Migrator.problem list
   | No_author  (** No name given, and no [user.name] in git config. *)
+  | No_route of string * string  (** A method and path the web API lacks. *)
+  | Host_not_allowed of string option
+      (** A web request's [Host] header, if it had one, that isn't the server's
+          own address: a sign of DNS rebinding. *)
+  | Origin_not_allowed of string
+      (** A web request from a page on another site. *)
+  | Invalid_body of string
+      (** A request body that isn't the JSON expected; the parser's reason. *)
+  | Invalid_query of string * string  (** A query parameter and its value. *)
 
 exception Error of t
 
@@ -55,6 +64,11 @@ let kind = function
   | Git_failed _ -> "git_failed"
   | Schema_mismatch _ -> "schema_mismatch"
   | No_author -> "no_author"
+  | No_route _ -> "no_route"
+  | Host_not_allowed _ -> "host_not_allowed"
+  | Origin_not_allowed _ -> "origin_not_allowed"
+  | Invalid_body _ -> "invalid_body"
+  | Invalid_query _ -> "invalid_query"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -117,6 +131,16 @@ let message = function
   | No_author ->
       "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
        user.name"
+  | No_route (meth, path) -> Format.asprintf "no route for %s %s" meth path
+  | Host_not_allowed (Some host) ->
+      Format.asprintf "requests for host %s aren't served here" host
+  | Host_not_allowed None -> "a request without a Host header isn't served"
+  | Origin_not_allowed origin ->
+      Format.asprintf "requests from %s aren't allowed" origin
+  | Invalid_body reason ->
+      Format.asprintf "the request body isn't what was expected: %s" reason
+  | Invalid_query (name, value) ->
+      Format.asprintf "%S isn't a valid value for %s" value name
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -143,6 +167,12 @@ let fields = function
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author -> []
+  | No_route (meth, path) -> [ text "method" meth; text "path" path ]
+  | Host_not_allowed host ->
+      [ ("host", match host with Some h -> `String h | None -> `Null) ]
+  | Origin_not_allowed origin -> [ text "origin" origin ]
+  | Invalid_body reason -> [ text "reason" reason ]
+  | Invalid_query (name, value) -> [ text "parameter" name; text "value" value ]
   | Branch_not_found b -> [ text "branch" b ]
   | No_merge_base (base, head) ->
       [ text "base" base; text "head" (Oid.to_string head) ]

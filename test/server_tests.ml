@@ -1,0 +1,230 @@
+open Git_nit
+open Types
+open Fixtures
+
+let agent = Author.of_string "agent"
+let you = Author.of_string "you"
+
+type server = {
+  call :
+    ?headers:(string * string) list ->
+    ?body:string ->
+    Http.Method.t ->
+    string ->
+    int * string;
+      (** Status and body of a request to a path. *)
+  as_ : 'a. Author.t -> (Core.env -> 'a) -> 'a;
+      (** Act through Core, as another process would. *)
+  host : string;  (** What [Host] should say. *)
+  raw : string -> string;
+      (** Send a request as written; the response's status line, or fail after 5
+          s. *)
+}
+
+(* A server acting as [you] on a repository with one review by [agent]. *)
+let with_server f =
+  with_repo (fun dir ->
+      Eio_main.run (fun stdenv ->
+          let as_ who g =
+            Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who)
+              g
+          in
+          ignore
+            (as_ agent (fun env ->
+                 Core.request env ~title:"Change a" ~body:"" ~base:"main"));
+          as_ you (fun env ->
+              Eio.Switch.run (fun sw ->
+                  let net = Eio.Stdenv.net stdenv in
+                  let socket =
+                    Eio.Net.listen ~sw ~backlog:16 ~reuse_addr:true net
+                      (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
+                  in
+                  let stop, stopped = Eio.Promise.create () in
+                  Eio.Fiber.fork ~sw (fun () ->
+                      Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~stop
+                        socket);
+                  let client = Cohttp_eio.Client.make ~https:None net in
+                  let base = Server.url socket in
+                  let call ?(headers = []) ?body meth path =
+                    Eio.Switch.run (fun sw ->
+                        let uri =
+                          Uri.of_string
+                            (Format.asprintf "%s%s" base
+                               (String.sub path 1 (String.length path - 1)))
+                        in
+                        let response, body =
+                          Cohttp_eio.Client.call client ~sw
+                            ~headers:(Http.Header.of_list headers)
+                            ?body:(Option.map Cohttp_eio.Body.of_string body)
+                            meth uri
+                        in
+                        ( Http.Status.to_int (Http.Response.status response),
+                          Eio.Buf_read.(parse_exn take_all)
+                            body ~max_size:max_int ))
+                  in
+                  let raw text =
+                    Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 5.0
+                      (fun () ->
+                        Eio.Switch.run (fun sw ->
+                            let flow =
+                              Eio.Net.connect ~sw net
+                                (Eio.Net.listening_addr socket)
+                            in
+                            Eio.Flow.copy_string text flow;
+                            String.trim
+                              (Eio.Buf_read.line
+                                 (Eio.Buf_read.of_flow ~max_size:max_int flow))))
+                  in
+                  Fun.protect
+                    ~finally:(fun () -> Eio.Promise.resolve stopped ())
+                    (fun () ->
+                      let host =
+                        Format.asprintf "127.0.0.1:%d"
+                          (Option.get (Uri.port (Uri.of_string base)))
+                      in
+                      f { call; as_; host; raw })))))
+
+let int = Alcotest.int
+let string = Alcotest.string
+
+let ok (status, body) =
+  if status <> 200 then Alcotest.failf "status %d: %s" status body;
+  body
+
+let get s path = ok (s.call `GET path)
+let post s path body = ok (s.call ~body `POST path)
+
+let fails status error (got, body) =
+  Alcotest.check int "status" status got;
+  Alcotest.check string "error"
+    (Format.asprintf "%S" error)
+    (field "error" (json_object body))
+
+let kinds (page : event_page) =
+  List.map
+    (fun (e : logged_event) ->
+      match e.event with
+      | `Revision _ -> "revision"
+      | `Batch _ -> "batch"
+      | `Closed _ -> "closed")
+    page.events
+
+let strings = Alcotest.(list string)
+let page s path = Api_j.event_page_of_string (get s path)
+
+let reviews_are_listed () =
+  with_server (fun s ->
+      let reviews =
+        Yojson.Safe.Util.to_list
+          (Yojson.Safe.from_string (get s "/api/reviews"))
+      in
+      Alcotest.check int "one review" 1 (List.length reviews))
+
+let drafting_and_submitting () =
+  with_server (fun s ->
+      ignore
+        (post s "/api/reviews/1/threads"
+           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      let draft = Api_j.draft_of_string (get s "/api/reviews/1/draft") in
+      Alcotest.check int "one entry" 1 (List.length draft.entries);
+      let submitted =
+        Api_j.submitted_of_string (post s "/api/reviews/1/submit" "{}")
+      in
+      Alcotest.check int "batch 1" 1 (Batch_no.to_int submitted.batch.n);
+      let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
+      Alcotest.check int "one thread" 1 (List.length detail.threads))
+
+let events_include_your_own () =
+  with_server (fun s ->
+      ignore
+        (post s "/api/reviews/1/threads"
+           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      ignore (post s "/api/reviews/1/submit" "{}");
+      let p = page s "/api/events?after=0" in
+      Alcotest.check strings "events" [ "revision"; "batch" ] (kinds p);
+      Alcotest.check int "as of" 2 (Event_seq.to_int p.as_of);
+      let latest = page s "/api/events/latest" in
+      Alcotest.check int "latest" 2 (Event_seq.to_int latest.as_of);
+      let none = page s "/api/events?after=2" in
+      Alcotest.check strings "nothing new" [] (kinds none);
+      Alcotest.check int "still as of" 2 (Event_seq.to_int none.as_of))
+
+let events_from_other_processes () =
+  with_server (fun s ->
+      let from = (page s "/api/events/latest").as_of in
+      s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
+      let p =
+        page s (Format.asprintf "/api/events?after=%a" Event_seq.pp from)
+      in
+      Alcotest.check strings "events" [ "closed" ] (kinds p))
+
+let events_come_in_pages () =
+  with_server (fun s ->
+      s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
+      let first = page s "/api/events?after=0&limit=1" in
+      Alcotest.check strings "first page" [ "revision" ] (kinds first);
+      let next =
+        page s
+          (Format.asprintf "/api/events?after=%a&limit=1" Event_seq.pp
+             first.as_of)
+      in
+      Alcotest.check strings "second page" [ "closed" ] (kinds next))
+
+let errors_have_a_status () =
+  with_server (fun s ->
+      fails 404 "review_not_found" (s.call `GET "/api/reviews/99");
+      fails 404 "no_route" (s.call `GET "/api/nothing");
+      fails 400 "invalid_body"
+        (s.call ~body:"nope" `POST "/api/reviews/1/submit");
+      fails 400 "invalid_query" (s.call `GET "/api/events?limit=0");
+      fails 422 "nothing_to_submit"
+        (s.call ~body:"{}" `POST "/api/reviews/1/submit"))
+
+let roles_are_enforced () =
+  with_server (fun s ->
+      ignore
+        (post s "/api/reviews/1/threads"
+           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      ignore (post s "/api/reviews/1/submit" "{}");
+      fails 403 "author_only"
+        (s.call ~body:"{}" `POST "/api/reviews/1/threads/1/addressed"))
+
+let other_hosts_are_refused () =
+  with_server (fun s ->
+      fails 403 "host_not_allowed"
+        (s.call ~headers:[ ("host", "evil.example") ] `GET "/api/reviews"))
+
+let other_origins_are_refused () =
+  with_server (fun s ->
+      fails 403 "origin_not_allowed"
+        (s.call
+           ~headers:[ ("origin", "http://evil.example") ]
+           ~body:"{}" `POST "/api/reviews/1/close"))
+
+let a_post_without_a_length_has_no_body () =
+  with_server (fun s ->
+      s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
+      Alcotest.check string "status line" "HTTP/1.1 409 Conflict"
+        (s.raw
+           (Format.asprintf
+              "POST /api/reviews/1/close HTTP/1.1\r\n\
+               Host: %s\r\n\
+               Connection: close\r\n\
+               \r\n"
+              s.host)))
+
+let tests =
+  let case name f = Alcotest.test_case name `Quick f in
+  [
+    case "reviews are listed" reviews_are_listed;
+    case "drafting and submitting" drafting_and_submitting;
+    case "events include your own" events_include_your_own;
+    case "events from other processes" events_from_other_processes;
+    case "events come in pages" events_come_in_pages;
+    case "errors have a status" errors_have_a_status;
+    case "roles are enforced" roles_are_enforced;
+    case "other hosts are refused" other_hosts_are_refused;
+    case "other origins are refused" other_origins_are_refused;
+    case "a POST without a length has no body"
+      a_post_without_a_length_has_no_body;
+  ]

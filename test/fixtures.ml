@@ -37,3 +37,14 @@ four
 |};
       sh dir "git commit -q -am change";
       f dir)
+
+(* A field of a JSON object, written as JSON. *)
+let field name fields =
+  match List.assoc_opt name fields with
+  | Some v -> Yojson.Safe.to_string v
+  | None -> Alcotest.failf "no field %s" name
+
+let json_object text =
+  match Yojson.Safe.from_string text with
+  | `Assoc fields -> fields
+  | _ -> Alcotest.failf "expected a JSON object, got %s" text

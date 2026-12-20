@@ -1,4 +1,4 @@
 (test
  (name test_core)
  (deps ../bin/main.exe)
- (libraries git_nit alcotest eio_main yojson))
+ (libraries git_nit alcotest cohttp-eio eio_main uri yojson))

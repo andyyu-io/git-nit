@@ -534,7 +534,7 @@ module Events = struct
     | Batch_published of Batch_no.t
     | Review_closed
 
-  type row = { seq : Event_seq.t; kind : kind }
+  type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
   let encode = function
     | Revision_published n -> Ok ("revision", Some n, None)
@@ -562,8 +562,9 @@ module Events = struct
 
   let row =
     Ty.(
-      product (fun seq kind -> Ok { seq; kind })
+      product (fun seq review kind -> Ok { seq; review; kind })
       @@ proj event_seq (fun r -> r.seq)
+      @@ proj review_id (fun r -> r.review)
       @@ proj kind (fun r -> r.kind)
       @@ proj_end)
 
@@ -572,11 +573,24 @@ module Events = struct
   let after_sql =
     Db.Sql.v
       Ty.(t3 review_id event_seq author -->* row)
-      {|SELECT seq, kind, revision, batch FROM events
+      {|SELECT seq, review, kind, revision, batch FROM events
         WHERE review = ? AND seq > ? AND author <> ?
         ORDER BY seq|}
 
   let after db rid ~viewer from = Db.collect db after_sql (rid, from, viewer)
+
+  let since_sql =
+    Db.Sql.v
+      Ty.(t2 event_seq int -->* row)
+      {|SELECT seq, review, kind, revision, batch FROM events
+        WHERE seq > ? ORDER BY seq LIMIT ?|}
+
+  let since db from ~limit = Db.collect db since_sql (from, limit)
+
+  let latest_sql =
+    Db.Sql.v Ty.(unit -->! event_seq) "SELECT coalesce(max(seq), 0) FROM events"
+
+  let latest db = Db.find db latest_sql ()
 
   let last_seq_sql =
     Db.Sql.v

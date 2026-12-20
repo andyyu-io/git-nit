@@ -6,7 +6,10 @@
   caqti-driver-sqlite3
   caqti-eio
   caqti-eio.unix
+  cohttp-eio
   eio
+  fmt
+  logs
   eio.unix
   ptime
   ptime.clock.os

@@ -81,6 +81,17 @@ val pending_events : env -> Review_id.t -> event list
 (** What others published on the review since the actor last looked; moves the
     actor's cursor past it. *)
 
+val events_since : env -> Event_seq.t -> limit:int -> event_page
+(** Up to [limit] events on any review after a position, the actor's own
+    included. Leaves the actor's read cursor alone. [limit] must be at least 1.
+*)
+
+val latest_event : env -> event_page
+(** No events, as of the log's last position: where to start reading from. *)
+
+val sync_reviews : env -> unit
+(** Record a new revision of each review whose branch has moved. *)
+
 type watch_mode =
   | Follow  (** Until the review is closed. *)
   | Once  (** Until the first non-empty set of events. *)

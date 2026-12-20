@@ -14,17 +14,21 @@ let out_list write xs =
   Atdgen_runtime.Oj_run.write_list write b xs;
   print_line (Buffer.contents b)
 
-(* Runs an operation as the caller in the working directory; the exit code. *)
-let run identity f =
-  match
-    Eio_main.run (fun stdenv ->
-        Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ())
-          ~actor:identity f)
-  with
+(* The exit code of an operation, printing its failure. *)
+let guard f =
+  match f () with
   | () -> 0
   | exception Error.Error e ->
       print_line (Yojson.Safe.to_string (Error.json e));
       1
+
+let with_env stdenv identity f =
+  Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ())
+    ~actor:identity f
+
+(* Runs an operation as the caller in the working directory; the exit code. *)
+let run identity f =
+  guard (fun () -> Eio_main.run (fun stdenv -> with_env stdenv identity f))
 
 let identity =
   let named =
@@ -240,7 +244,33 @@ let watch =
               Core.watch env rid mode (out Api_j.string_of_event)))
       $ identity $ review $ once)
 
+let serve =
+  let port =
+    Arg.(
+      value & opt int 0
+      & info [ "port" ] ~docv:"PORT"
+          ~doc:"The port on 127.0.0.1 to listen on; any free one if 0.")
+  in
+  cmd "serve" "Serve the web API on localhost and print its URL."
+    Term.(
+      const (fun who port ->
+          guard (fun () ->
+              Eio_main.run (fun stdenv ->
+                  with_env stdenv who (fun env ->
+                      Eio.Switch.run (fun sw ->
+                          let socket =
+                            Eio.Net.listen ~sw ~backlog:128 ~reuse_addr:true
+                              (Eio.Stdenv.net stdenv)
+                              (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
+                          in
+                          out Api_j.string_of_serving
+                            { url = Server.url socket };
+                          Server.run env ~clock:(Eio.Stdenv.clock stdenv) socket)))))
+      $ identity $ port)
+
 let () =
+  Logs.set_reporter (Logs_fmt.reporter ());
+  Logs.set_level (Some Warning);
   exit
     (Cmd.eval'
        (Cmd.group
@@ -261,4 +291,5 @@ let () =
             submit;
             close;
             watch;
+            serve;
           ]))

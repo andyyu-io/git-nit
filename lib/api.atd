@@ -18,6 +18,8 @@ type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type author <doc text="A person or agent, by the name they act under."> =
   string wrap <ocaml module="Ids.Author">
+type event_seq <doc text="A position in the repository's event log: events are numbered from 1, so 0 is before the first.">=
+  int wrap <ocaml module="Ids.Event_seq">
 type time <doc text="A moment, as RFC 3339 in UTC."> =
   string wrap <ocaml module="Ids.Time">
 
@@ -264,3 +266,49 @@ type event = [
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
   | Closed <json name="closed"> <doc text="The author closed the review."> of closed_event
 ] <json adapter.ocaml="Kind_field">
+
+(* An event with its place in the log. *)
+type logged_event = {
+  seq <doc text="Its position in the log.">
+    : event_seq;
+  event <doc text="What happened.">
+    : event;
+}
+
+(* A page of the log, oldest first. *)
+type event_page = {
+  events <doc text="Events after the position asked for, oldest first; empty when there are none yet.">
+    : logged_event list;
+  as_of <doc text="The position to ask from next: the last event's, or the one asked for when there are none.">
+    : event_seq;
+}
+
+(* What the web API takes to draft a thread. *)
+type new_thread_request = {
+  path <doc text="The file, relative to the repository root."> : string;
+  ~side <ocaml default="`New"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
+  start <doc text="The first line, 1-based."> : int;
+  end_ <json name="end"> <doc text="The last line, inclusive."> : int;
+  body <doc text="The first comment, as markdown."> : string;
+  ?suggestion <doc text="Replacement text for the lines, if the comment proposes one."> : string option;
+}
+
+type reply_request = {
+  body <doc text="The text, as markdown."> : string;
+  ?suggestion <doc text="Replacement text for the thread's lines, if the reply proposes one."> : string option;
+}
+
+(* What the web API takes to mark a thread addressed or reopen it. *)
+type note_request = {
+  ?body <doc text="A comment posted with the change, as markdown."> : string option;
+}
+
+type submit_request = {
+  ~verdict <ocaml default="`Comment"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
+  ?body <doc text="A note on the review as a whole."> : string option;
+}
+
+(* What [serve] prints once it is listening. *)
+type serving = {
+  url <doc text="Where the web UI is."> : string;
+}

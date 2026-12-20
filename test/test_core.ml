@@ -555,6 +555,7 @@ let () =
         ] );
       ("json", [ case "json shape" json_shape ]);
       ("cli", Cli_tests.tests);
+      ("server", Server_tests.tests);
       ("migrator", Migrator_tests.tests);
       ("query plans", Plan_tests.tests);
     ]

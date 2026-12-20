@@ -140,11 +140,21 @@ type submitted = {
     *)
 }
 
+type submit_request = {
+  verdict: verdict
+    (**
+      What the batch says about the review as a whole; comment if left out.
+    *);
+  body: string option (** A note on the review as a whole. *)
+}
+
 type state_change = {
   thread: thread_no (** The thread to change. *);
   state: thread_state (** The state to move it to. *);
   body: string option (** A comment posted with the change, as markdown. *)
 }
+
+type serving = { url: string (** Where the web UI is. *) }
 
 (** A git commit id, in full. *)
 type oid = Ids.Oid.t
@@ -223,6 +233,14 @@ type review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
+type reply_request = {
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the reply proposes one.
+    *)
+}
+
 type reply = {
   thread: thread_no (** The thread replied to. *);
   body: string (** The text, as markdown. *);
@@ -231,6 +249,26 @@ type reply = {
       Replacement text for the thread's lines, if the reply proposes one.
     *)
 }
+
+type note_request = {
+  body: string option (** A comment posted with the change, as markdown. *)
+}
+
+type new_thread_request = {
+  path: string (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on; new if left out. *);
+  start: int (** The first line, 1-based. *);
+  end_: int (** The last line, inclusive. *);
+  body: string (** The first comment, as markdown. *);
+  suggestion: string option
+    (** Replacement text for the lines, if the comment proposes one. *)
+}
+
+(**
+  A position in the repository's event log: events are numbered from 1, so 0
+  is before the first.
+*)
+type event_seq = Ids.Event_seq.t
 
 type closed_event = { review: review_id (** The review that was closed. *) }
 
@@ -245,6 +283,24 @@ type event = [
   | `Batch of batch_event (** A batch was submitted. *)
   | `Closed of closed_event (** The author closed the review. *)
 ]
+
+type logged_event = {
+  seq: event_seq (** Its position in the log. *);
+  event: event (** What happened. *)
+}
+
+type event_page = {
+  events: logged_event list
+    (**
+      Events after the position asked for, oldest first; empty when there are
+      none yet.
+    *);
+  as_of: event_seq
+    (**
+      The position to ask from next: the last event's, or the one asked for
+      when there are none.
+    *)
+}
 
 type draft_action = [
     `Start_thread of thread_start (** Start a thread. *)
