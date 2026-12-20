@@ -11,6 +11,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone.
 - Identity: you come from git config; an agent names itself (`--as` or `GIT_NIT_AUTHOR`).
+- Submitting never fails because someone else acted first. A drafted state change that no longer applies comes back as a conflicting change with its reason: `already_there` (the thread is in that state already) or `not_allowed` (it can't move there from the state it's in). Its comment is still posted.
 
 ## The loop
 

@@ -104,11 +104,25 @@ type thread = {
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 
-type dropped = {
+type conflict_reason = [
+    `Already_there
+      (**
+        Someone else had already moved the thread to the state the entry
+        asked for.
+      *)
+  | `Not_allowed
+      (**
+        Someone else had moved the thread to a state the entry's change can't
+        be made from.
+      *)
+]
+
+type conflicting_change = {
   entry: draft_entry_id (** The draft entry it came from. *);
   thread: thread_no (** The thread. *);
   wanted: thread_state (** The state the entry asked for. *);
-  found: thread_state (** The state the thread was in at submit. *)
+  found: thread_state (** The state the thread was in at submit. *);
+  reason: conflict_reason (** Why it no longer applied. *)
 }
 
 (**
@@ -130,7 +144,7 @@ type batch = {
 
 type submitted = {
   batch: batch (** The batch the draft became. *);
-  dropped: dropped list
+  conflicts: conflicting_change list
     (**
       State changes that no longer applied; empty when everything applied.
     *)

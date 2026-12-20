@@ -70,9 +70,9 @@ val discard : env -> Review_id.t -> Draft_entry_id.t -> draft
 
 val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
 (** Apply the actor's draft and publish it as one batch. Never fails because
-    someone else acted first: a state change that no longer applies is dropped
-    and reported, and its comment is still posted. Approving or requesting
-    changes is for reviewers only. *)
+    someone else acted first: a state change that no longer applies is reported
+    as a conflict, with why, and its comment is still posted. Approving or
+    requesting changes is for reviewers only. *)
 
 (** {1 Events} *)
 

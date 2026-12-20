@@ -39,6 +39,14 @@ module Thread_state = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
+module Conflict_reason = struct
+  type t = conflict_reason
+
+  let to_string = enum_name (fun x -> Api_j.string_of_conflict_reason x)
+  let of_string = enum_of_name (fun s -> Api_j.conflict_reason_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
 module Verdict = struct
   type t = verdict
 

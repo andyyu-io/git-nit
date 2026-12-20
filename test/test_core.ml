@@ -102,11 +102,12 @@ let state_of who dir rid tn =
       | Some t -> Thread_state.to_string t.state
       | None -> Alcotest.fail "thread missing")
 
-let dropped_pairs (s : submitted) =
+let conflicts (s : submitted) =
   List.map
-    (fun (d : dropped) ->
-      Thread_state.to_string d.wanted ^ "/" ^ Thread_state.to_string d.found)
-    s.dropped
+    (fun (c : conflicting_change) ->
+      Format.asprintf "%a/%a/%a" Thread_state.pp c.wanted Thread_state.pp
+        c.found Conflict_reason.pp c.reason)
+    s.conflicts
 
 (* Reviews *)
 
@@ -180,7 +181,7 @@ let entries_apply_in_order () =
           ignore (Core.addressed env rid tn ~body:(Some "second"));
           ignore (Core.comment env rid (new_thread (lines 1 1))));
       let s = submit agent dir rid in
-      Alcotest.check strings "nothing dropped" [] (dropped_pairs s);
+      Alcotest.check strings "no conflicts" [] (conflicts s);
       as_ you dir (fun env ->
           match Core.threads env rid None with
           | [ t1; t2 ] ->
@@ -371,8 +372,7 @@ let a_draft_can_move_a_thread_twice () =
       as_ you dir (fun env ->
           ignore (Core.resolve env rid tn);
           ignore (Core.reopen env rid tn ~body:(Some "on second thought")));
-      Alcotest.check strings "nothing dropped" []
-        (dropped_pairs (submit you dir rid));
+      Alcotest.check strings "no conflicts" [] (conflicts (submit you dir rid));
       Alcotest.check string "state" "open" (state_of agent dir rid tn))
 
 let a_closed_review_takes_nothing () =
@@ -450,28 +450,31 @@ let watch_once_returns_waiting_events () =
 
 (* Submitting after someone else acted *)
 
-let an_overtaken_state_change_is_dropped () =
+let an_overtaken_state_change_conflicts () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env ->
           ignore (Core.addressed env rid tn ~body:(Some "done")));
       as_ you dir (fun env -> ignore (Core.resolve env rid tn));
       ignore (submit you dir rid);
       let s = submit agent dir rid in
-      Alcotest.check strings "dropped" [ "addressed/resolved" ]
-        (dropped_pairs s);
+      Alcotest.check strings "conflicts"
+        [ "addressed/resolved/not_allowed" ]
+        (conflicts s);
       Alcotest.check string "state" "resolved" (state_of you dir rid tn);
       as_ you dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
           Alcotest.check strings "the comment was posted" [ "why?"; "done" ]
             (List.map (fun (c : comment) -> c.body) t.comments)))
 
-let a_change_already_made_is_dropped () =
+let a_change_already_made_conflicts () =
   with_thread (fun dir rid tn ->
       as_ you dir (fun env -> ignore (Core.resolve env rid tn));
       as_ carol dir (fun env -> ignore (Core.resolve env rid tn));
       ignore (submit you dir rid);
       let s = submit carol dir rid in
-      Alcotest.check strings "dropped" [ "resolved/resolved" ] (dropped_pairs s);
+      Alcotest.check strings "conflicts"
+        [ "resolved/resolved/already_there" ]
+        (conflicts s);
       Alcotest.check int "the batch is still recorded" 3
         (Batch_no.to_int s.batch.n))
 
@@ -483,8 +486,8 @@ let a_change_still_valid_after_another_applies () =
           ignore (Core.reopen env rid tn ~body:(Some "not quite")));
       as_ carol dir (fun env -> ignore (Core.resolve env rid tn));
       ignore (submit you dir rid);
-      Alcotest.check strings "nothing dropped" []
-        (dropped_pairs (submit carol dir rid));
+      Alcotest.check strings "no conflicts" []
+        (conflicts (submit carol dir rid));
       Alcotest.check string "state" "resolved" (state_of you dir rid tn))
 
 (* JSON *)
@@ -583,10 +586,9 @@ let () =
         ] );
       ( "submitting after someone else acted",
         [
-          case "an overtaken state change is dropped"
-            an_overtaken_state_change_is_dropped;
-          case "a change already made is dropped"
-            a_change_already_made_is_dropped;
+          case "an overtaken state change conflicts"
+            an_overtaken_state_change_conflicts;
+          case "a change already made conflicts" a_change_already_made_conflicts;
           case "a change still valid after another applies"
             a_change_still_valid_after_another_applies;
         ] );

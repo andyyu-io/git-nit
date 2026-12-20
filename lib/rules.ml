@@ -21,18 +21,17 @@ let allowed_from : thread_state -> thread_state list = function
   | `Resolved -> [ `Open; `Addressed ]
   | `Open -> [ `Addressed; `Resolved ]
 
-type transition = Allowed | Already_there | Not_allowed
+type transition = Allowed | Refused of Conflict_reason.t
 
 let transition ~from ~to_ =
-  if from = to_ then Already_there
+  if from = to_ then Refused `Already_there
   else if List.mem from (allowed_from to_) then Allowed
-  else Not_allowed
+  else Refused `Not_allowed
 
 let require_transition tn ~from ~to_ =
   match transition ~from ~to_ with
   | Allowed -> ()
-  | Already_there | Not_allowed ->
-      Error.fail (Invalid_thread_transition (tn, from, to_))
+  | Refused _ -> Error.fail (Invalid_thread_transition (tn, from, to_))
 
 let transition_action : thread_state -> Error.action = function
   | `Addressed -> Address_thread

@@ -11,10 +11,7 @@ val require_role :
 
 val require_live : Store.Reviews.row -> unit
 
-type transition =
-  | Allowed
-  | Already_there  (** The thread is in that state already. *)
-  | Not_allowed
+type transition = Allowed | Refused of Conflict_reason.t
 
 val transition : from:Thread_state.t -> to_:Thread_state.t -> transition
 

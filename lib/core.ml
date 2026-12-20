@@ -321,20 +321,22 @@ let apply_start_thread a (e : draft_entry) (s : thread_start) =
     };
   post a tn ~body:s.body ~suggestion:s.suggestion
 
-let apply_set_state a (e : draft_entry) (c : state_change) : dropped option =
+let apply_set_state a (e : draft_entry) (c : state_change) :
+    conflicting_change option =
   let found = Store.State_changes.current a.tx a.rid c.thread in
-  let dropped =
+  let conflict =
     match Rules.transition ~from:found ~to_:c.state with
     | Allowed ->
         Store.State_changes.insert a.tx a.rid c.thread ~author:a.author
           ~state:c.state ~revision:e.revision ~batch:a.bn
           ~changed_at:a.submitted_at;
         None
-    | Already_there | Not_allowed ->
-        Some { entry = e.id; thread = c.thread; wanted = c.state; found }
+    | Refused reason ->
+        Some
+          { entry = e.id; thread = c.thread; wanted = c.state; found; reason }
   in
   Option.iter (fun body -> post a c.thread ~body ~suggestion:None) c.body;
-  dropped
+  conflict
 
 let apply_entry a (e : draft_entry) =
   match e.action with
@@ -354,7 +356,7 @@ let submit env rid verdict ~body =
     (Rules.verdict_action verdict);
   let latest = latest_revision env rid in
   let submitted_at = Time.now () in
-  let bn, dropped =
+  let bn, conflicts =
     Store.write env.store (fun tx ->
         let entries = Store.Drafts.list tx rid ~author:env.actor in
         Rules.require_submittable rid ~entries:(List.length entries) ~body
@@ -370,21 +372,21 @@ let submit env rid verdict ~body =
             submitted_at;
           };
         let a = { tx; rid; author = env.actor; bn; submitted_at } in
-        let dropped = List.filter_map (apply_entry a) entries in
+        let conflicts = List.filter_map (apply_entry a) entries in
         Store.Drafts.clear tx rid ~author:env.actor;
         Option.iter
           (Store.Reviews.set_state tx rid)
           (Rules.verdict_state verdict);
         Store.Events.insert tx rid (Batch_published bn) ~author:env.actor
           ~occurred_at:submitted_at;
-        (bn, dropped))
+        (bn, conflicts))
   in
   let batch =
     List.find
       (fun (b : batch) -> Batch_no.equal b.n bn)
       (batch_views (snapshot env rid))
   in
-  ({ batch; dropped } : submitted)
+  ({ batch; conflicts } : submitted)
 
 (* Events *)
 
