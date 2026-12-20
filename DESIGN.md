@@ -10,7 +10,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 - Either side can author or review: an agent reviews your branch, or you review an agent's. A review has an author and reviewers; the commands below are the same for people and agents.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone.
-- Identity: you come from git config; an agent names itself (`--as` or `GIT_NIT_AUTHOR`).
+- Identity: a name is enough. An agent names itself (`--as` or `GIT_NIT_AUTHOR`); otherwise it's `user.name` from git config.
 - Submitting never fails because someone else acted first. A drafted state change the thread can no longer make, because someone else moved it, comes back as a conflicting change naming who it conflicted with. A change to the state the thread is already in counts as applied. Either way its comment is still posted.
 
 ## The loop
@@ -62,11 +62,11 @@ Where it should be better:
 
 Anyone can use the CLI, as author or reviewer; it's what agents use. Every command except `request` and `list` takes the review id as its first argument: an agent may run in any worktree or branch, so nothing is guessed from the working directory. Review ids are small numbers per repo; thread numbers are per review, so a thread is `<review> <thread>`.
 
-Output is JSON on stdout. A failure exits non-zero with `{ "error": <kind>, "message": <text> }`.
+Output is JSON on stdout. A failure exits 1 and prints one object with a stable code, the facts as typed fields and a message for people, as rustc's JSON diagnostics do: `{ "error": "invalid_thread_transition", "thread": 2, "from": "resolved", "to": "addressed", "message": "..." }`. `-o text`, for people, is reserved for later. A mistake on the command line itself (an unknown flag, lines that aren't numbers) is reported by the argument parser, as text on stderr with exit 124.
 
 ### Commands
 
-Written as signatures: arguments, then what is printed.
+Written as signatures: arguments, then what is printed. The types are in `lib/api.atd`, with a doc comment on every field.
 
 ```ts
 request(title: string, body?: string, base = "main"): Review      // current branch
@@ -75,60 +75,22 @@ show(review: ReviewId): ReviewDetail
 threads(review: ReviewId, state?: ThreadState): Thread[]
 
 // drafts: nothing is seen by others until submit
+draft(review: ReviewId): Draft
 comment(review: ReviewId, path: string, lines: Lines, body: string,
-        side: Side = "new", suggestion?: string): Thread
-reply(review: ReviewId, thread: ThreadNo, body: string): Comment
-addressed(review: ReviewId, thread: ThreadNo, body?: string): Thread   // author
-resolve(review: ReviewId, thread: ThreadNo): Thread                    // reviewer
-reopen(review: ReviewId, thread: ThreadNo, body?: string): Thread      // reviewer
-submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Batch
+        side: Side = "new", suggestion?: string): DraftEntry
+reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): DraftEntry
+addressed(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
+resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
+reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
+discard(review: ReviewId, entry: DraftEntryId): Draft
+submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
                                                   // approve and request_changes: reviewer only
 
 close(review: ReviewId): Review                   // author
 watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
 ```
 
-On the command line these are `git nit <name> <positional args> [--flag value]`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`.
-
-### Types
-
-```ts
-type ReviewId = number
-type ThreadNo = number
-type Oid = string
-type Lines = string                         // "42" or "40-45"
-type Side = "old" | "new"
-type ReviewState = "open" | "approved" | "closed"
-type ThreadState = "open" | "addressed" | "resolved"
-type Verdict = "comment" | "approve" | "request_changes"
-type Author = { name: string, kind: "human" | "agent" }
-
-type Revision = { n: number, base: Oid, head: Oid, at: string }
-
-type ReviewSummary = {
-  id: ReviewId, title: string, author: Author, branch: string, base: string,
-  state: ReviewState, latest_revision: number, open_threads: number, addressed_threads: number,
-}
-type Review = ReviewSummary & { body: string, revisions: Revision[] }
-type ReviewDetail = Review & { batches: Batch[], threads: Thread[] }
-
-type Thread = {
-  review: ReviewId, n: ThreadNo,
-  revision: number,                         // where it was started
-  path: string, side: Side, start: number, end: number,
-  quoted: string,                           // the lines as they were
-  outdated: boolean,                        // those lines changed in a later revision
-  state: ThreadState, addressed_in?: number,
-  comments: Comment[],
-}
-type Comment = { id: number, author: Author, body: string, suggestion?: string, at: string, draft: boolean }
-type Batch = { n: number, author: Author, verdict: Verdict, body?: string, revision: number, threads: ThreadNo[], at: string }
-
-type Event =
-  | { kind: "revision", review: ReviewId, revision: Revision }
-  | { kind: "batch", review: ReviewId, batch: Batch, threads: Thread[] }   // threads it touched, as they are after it
-  | { kind: "closed", review: ReviewId }
-```
+On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
 
 ### `watch`
 
