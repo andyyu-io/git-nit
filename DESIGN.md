@@ -7,6 +7,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 ## Decisions so far
 
 - Stack: OCaml 5 for the core, the CLI and a server that runs only while the web UI is open (cohttp-eio, SQLite through Caqti); a TypeScript frontend embedded in the binary. The CLI never needs the server. Haskell was dropped because HLS can't jump to definitions in libraries; PureScript because its language server isn't maintained well enough.
+- Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
 - Either side can author or review: an agent reviews your branch, or you review an agent's. A review has an author and reviewers; the commands below are the same for people and agents.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone.
