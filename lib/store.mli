@@ -17,8 +17,8 @@ type tx
 val path : common_dir:string -> string
 (** Where a repository's database lives. *)
 
-val open_ : string -> t
-(** Open a database, creating or upgrading its schema. *)
+val open_ : string -> Migrator.last -> t
+(** Open a database, bringing its schema to the code's latest version. *)
 
 val close : t -> unit
 
@@ -31,6 +31,11 @@ val write : t -> (tx -> 'a) -> 'a
 
 val data_version : tx -> int
 (** Changes whenever another connection commits a write. *)
+
+type plan = { sql : string; steps : string list }
+
+val query_plans : t -> plan list
+(** How SQLite would run each of the store's statements. *)
 
 module Reviews : sig
   type row = {
@@ -80,13 +85,14 @@ module Threads : sig
     last : int;
     quoted : string;
     created_by : Author.t;
+    at : Time.t;  (** When it was published. *)
   }
 
   val next_no : tx -> Review_id.t -> Thread_no.t
   val insert : tx -> Review_id.t -> row -> unit
 
   val all : tx -> Review_id.t -> row list
-  (** By number. *)
+  (** Oldest first. *)
 
   val exists : tx -> Review_id.t -> Thread_no.t -> bool
 end

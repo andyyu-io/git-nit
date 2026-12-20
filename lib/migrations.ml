@@ -1,0 +1,140 @@
+(* The schema's history. Never edit a migration once it is applied anywhere
+   but your own database; add a new one. Timestamps are RFC 3339 in UTC with
+   a fixed number of digits, so ordering them as text orders them in time;
+   rows with the same time keep the order they were written in. *)
+
+let all : Migrator.migration list =
+  [
+    {
+      version = 1;
+      name = "initial";
+      up =
+        {|
+CREATE TABLE reviews (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  author TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  base TEXT NOT NULL,
+  state TEXT NOT NULL,
+  created_at TEXT NOT NULL) STRICT;
+CREATE UNIQUE INDEX one_live_review_per_branch
+  ON reviews (branch) WHERE state <> 'closed';
+CREATE INDEX reviews_by_time ON reviews (created_at);
+CREATE INDEX reviews_by_state ON reviews (state, created_at);
+
+CREATE TABLE revisions (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  base TEXT NOT NULL,
+  head TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (review, n)) STRICT, WITHOUT ROWID;
+CREATE INDEX revisions_by_time ON revisions (review, at);
+
+CREATE TABLE batches (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  body TEXT,
+  revision INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (review, n),
+  FOREIGN KEY (review, revision) REFERENCES revisions (review, n)) STRICT, WITHOUT ROWID;
+CREATE INDEX batches_by_time ON batches (review, at);
+
+CREATE TABLE threads (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  revision INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  side TEXT NOT NULL,
+  first_line INTEGER NOT NULL,
+  last_line INTEGER NOT NULL,
+  quoted TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (review, n),
+  FOREIGN KEY (review, revision) REFERENCES revisions (review, n)) STRICT, WITHOUT ROWID;
+CREATE INDEX threads_by_time ON threads (review, at);
+
+CREATE TABLE comments (
+  id INTEGER PRIMARY KEY,
+  review INTEGER NOT NULL,
+  thread INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  suggestion TEXT,
+  batch INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  FOREIGN KEY (review, thread) REFERENCES threads (review, n),
+  FOREIGN KEY (review, batch) REFERENCES batches (review, n)) STRICT;
+CREATE INDEX comments_by_time ON comments (review, at);
+CREATE INDEX comments_by_thread ON comments (review, thread);
+CREATE INDEX comments_by_batch ON comments (review, batch);
+
+CREATE TABLE state_changes (
+  id INTEGER PRIMARY KEY,
+  review INTEGER NOT NULL,
+  thread INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  state TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  batch INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  FOREIGN KEY (review, thread) REFERENCES threads (review, n),
+  FOREIGN KEY (review, batch) REFERENCES batches (review, n)) STRICT;
+CREATE INDEX state_changes_by_time ON state_changes (review, at);
+CREATE INDEX state_changes_by_thread ON state_changes (review, thread, at);
+CREATE INDEX state_changes_by_batch ON state_changes (review, batch);
+
+CREATE TABLE draft_entries (
+  id INTEGER PRIMARY KEY,
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  author TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  thread INTEGER,
+  path TEXT,
+  side TEXT,
+  first_line INTEGER,
+  last_line INTEGER,
+  quoted TEXT,
+  state TEXT,
+  body TEXT,
+  suggestion TEXT) STRICT;
+CREATE INDEX draft_entries_by_author ON draft_entries (review, author, at);
+
+CREATE TABLE events (
+  seq INTEGER PRIMARY KEY,
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  kind TEXT NOT NULL,
+  revision INTEGER,
+  batch INTEGER,
+  author TEXT NOT NULL,
+  at TEXT NOT NULL) STRICT;
+CREATE INDEX events_by_review ON events (review);
+
+CREATE TABLE cursors (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  author TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (review, author)) STRICT, WITHOUT ROWID;
+|};
+      down =
+        {|
+DROP TABLE cursors;
+DROP TABLE events;
+DROP TABLE draft_entries;
+DROP TABLE state_changes;
+DROP TABLE comments;
+DROP TABLE threads;
+DROP TABLE batches;
+DROP TABLE revisions;
+DROP TABLE reviews;
+|};
+    };
+  ]

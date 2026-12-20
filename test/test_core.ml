@@ -45,7 +45,8 @@ let agent = Author.of_string "agent"
 let you = Author.of_string "you"
 
 let as_ actor dir f =
-  Eio_main.run (fun stdenv -> Core.with_env stdenv ~dir ~actor f)
+  Eio_main.run (fun stdenv ->
+      Core.with_env stdenv ~last_migration:Frozen ~dir ~actor f)
 
 let request dir =
   as_ agent dir (fun env ->
@@ -264,6 +265,21 @@ let replying_to_a_drafted_thread_fails () =
           as_ you dir (fun env ->
               Core.reply env rid (Thread_no.of_int 1) ~body:"hm"
                 ~suggestion:None)))
+
+let comments_follow_publish_order () =
+  with_thread (fun dir rid tn ->
+      as_ you dir (fun env ->
+          ignore (Core.reply env rid tn ~body:"drafted first" ~suggestion:None));
+      as_ agent dir (fun env ->
+          ignore
+            (Core.reply env rid tn ~body:"published first" ~suggestion:None));
+      ignore (submit agent dir rid);
+      ignore (submit you dir rid);
+      as_ agent dir (fun env ->
+          let t = List.hd (Core.threads env rid None) in
+          Alcotest.check strings "comments"
+            [ "why?"; "published first"; "drafted first" ]
+            (List.map (fun (c : comment) -> c.body) t.comments)))
 
 (* Lines *)
 
@@ -522,6 +538,7 @@ let () =
           case "drafts are hidden until submitted"
             drafts_are_hidden_until_submitted;
           case "entries apply in order" entries_apply_in_order;
+          case "comments follow publish order" comments_follow_publish_order;
           case "own events are not reported" own_events_are_not_reported;
           case "nothing to submit fails" nothing_to_submit_fails;
           case "a body alone can be submitted" a_body_alone_can_be_submitted;
@@ -574,4 +591,6 @@ let () =
             a_change_still_valid_after_another_applies;
         ] );
       ("json", [ case "json shape" json_shape ]);
+      ("migrator", Migrator_tests.tests);
+      ("query plans", Plan_tests.tests);
     ]

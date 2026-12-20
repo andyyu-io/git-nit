@@ -11,7 +11,12 @@ open Types
 type env
 
 val with_env :
-  Eio_unix.Stdenv.base -> dir:string -> actor:Author.t -> (env -> 'a) -> 'a
+  Eio_unix.Stdenv.base ->
+  last_migration:Migrator.last ->
+  dir:string ->
+  actor:Author.t ->
+  (env -> 'a) ->
+  'a
 (** Run with the repository containing [dir] and its database. *)
 
 (** {1 Reviews} *)

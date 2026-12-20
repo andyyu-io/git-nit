@@ -7,9 +7,11 @@ type env = {
   clock : float Eio.Time.clock_ty Eio.Resource.t;
 }
 
-let with_env (stdenv : Eio_unix.Stdenv.base) ~dir ~actor f =
+let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
-  let store = Store.open_ (Store.path ~common_dir:(Git.common_dir repo)) in
+  let store =
+    Store.open_ (Store.path ~common_dir:(Git.common_dir repo)) last_migration
+  in
   Fun.protect
     ~finally:(fun () -> Store.close store)
     (fun () -> f { repo; store; actor; clock = Eio.Stdenv.clock stdenv })
@@ -291,11 +293,13 @@ type applying = {
   rid : Review_id.t;
   author : Author.t;
   bn : Batch_no.t;
+  at : Time.t;
+      (** When the batch was submitted: what everything in it is dated. *)
 }
 
-let post a tn (e : draft_entry) ~body ~suggestion =
+let post a tn ~body ~suggestion =
   Store.Comments.insert a.tx a.rid tn ~author:a.author ~body ~suggestion
-    ~batch:a.bn ~at:e.at
+    ~batch:a.bn ~at:a.at
 
 let apply_start_thread a (e : draft_entry) (s : thread_start) =
   let tn = Store.Threads.next_no a.tx a.rid in
@@ -309,8 +313,9 @@ let apply_start_thread a (e : draft_entry) (s : thread_start) =
       last = s.end_;
       quoted = s.quoted;
       created_by = a.author;
+      at = a.at;
     };
-  post a tn e ~body:s.body ~suggestion:s.suggestion
+  post a tn ~body:s.body ~suggestion:s.suggestion
 
 let apply_set_state a (e : draft_entry) (c : state_change) : dropped option =
   let found = Store.State_changes.current a.tx a.rid c.thread in
@@ -318,12 +323,12 @@ let apply_set_state a (e : draft_entry) (c : state_change) : dropped option =
     match Rules.transition ~from:found ~to_:c.state with
     | Allowed ->
         Store.State_changes.insert a.tx a.rid c.thread ~author:a.author
-          ~state:c.state ~revision:e.revision ~batch:a.bn ~at:e.at;
+          ~state:c.state ~revision:e.revision ~batch:a.bn ~at:a.at;
         None
     | Already_there | Not_allowed ->
         Some { entry = e.id; thread = c.thread; wanted = c.state; found }
   in
-  Option.iter (fun body -> post a c.thread e ~body ~suggestion:None) c.body;
+  Option.iter (fun body -> post a c.thread ~body ~suggestion:None) c.body;
   dropped
 
 let apply_entry a (e : draft_entry) =
@@ -332,7 +337,7 @@ let apply_entry a (e : draft_entry) =
       apply_start_thread a e s;
       None
   | `Reply r ->
-      post a r.thread e ~body:r.body ~suggestion:r.suggestion;
+      post a r.thread ~body:r.body ~suggestion:r.suggestion;
       None
   | `Set_state c -> apply_set_state a e c
 
@@ -352,7 +357,7 @@ let submit env rid verdict ~body =
         let bn = Store.Batches.next_no tx rid in
         Store.Batches.insert tx rid
           { n = bn; author = env.actor; verdict; body; revision = latest.n; at };
-        let a = { tx; rid; author = env.actor; bn } in
+        let a = { tx; rid; author = env.actor; bn; at } in
         let dropped = List.filter_map (apply_entry a) entries in
         Store.Drafts.clear tx rid ~author:env.actor;
         Option.iter

@@ -28,6 +28,7 @@ type t =
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
+  | Schema_mismatch of Migrator.problem list
 
 exception Error of t
 
@@ -51,6 +52,7 @@ let kind = function
   | Branch_not_found _ -> "branch_not_found"
   | No_merge_base _ -> "no_merge_base"
   | Git_failed _ -> "git_failed"
+  | Schema_mismatch _ -> "schema_mismatch"
 
 let action_text = function
   | Address_thread -> "mark a thread addressed"
@@ -99,3 +101,6 @@ let message = function
   | Git_failed (args, err) ->
       Format.asprintf "git %s failed: %s" (String.concat " " args)
         (String.trim err)
+  | Schema_mismatch problems ->
+      Format.asprintf "the database doesn't match the code's migrations: %s"
+        (String.concat "; " (List.map Migrator.message problems))
