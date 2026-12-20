@@ -148,6 +148,9 @@ module State_changes : sig
   val all : tx -> Review_id.t -> row list
   (** Oldest first. *)
 
+  val latest : tx -> Review_id.t -> Thread_no.t -> row option
+  (** The thread's latest change, if it has one. *)
+
   val current : tx -> Review_id.t -> Thread_no.t -> Thread_state.t
   (** The thread's state: its latest change, or open. *)
 end

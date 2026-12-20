@@ -297,14 +297,16 @@ module State_changes = struct
   let insert db rid tn ~author ~state ~revision ~batch ~changed_at =
     Db.exec db insert_sql (rid, tn, author, state, revision, batch, changed_at)
 
-  let current_sql =
+  let latest_sql =
     Db.Sql.v
-      Ty.(t2 review_id thread_no -->? thread_state)
-      "SELECT state FROM state_changes WHERE review = ? AND thread = ? ORDER \
-       BY changed_at DESC, id DESC LIMIT 1"
+      Ty.(t2 review_id thread_no -->? row)
+      "SELECT thread, author, state, revision, batch FROM state_changes WHERE \
+       review = ? AND thread = ? ORDER BY changed_at DESC, id DESC LIMIT 1"
+
+  let latest db rid tn = Db.find_opt db latest_sql (rid, tn)
 
   let current db rid tn =
-    Option.value (Db.find_opt db current_sql (rid, tn)) ~default:`Open
+    match latest db rid tn with Some change -> change.state | None -> `Open
 
   let all_sql =
     Db.Sql.v

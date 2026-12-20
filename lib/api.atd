@@ -194,22 +194,16 @@ type draft = {
   entries <doc text="The entries, in the order they will be applied."> : draft_entry list;
 }
 
-(* Why a drafted state change no longer applied at submit. *)
-type conflict_reason = [
-  | Already_there <json name="already_there">
-      <doc text="Someone else had already moved the thread to the state the entry asked for.">
-  | Not_allowed <json name="not_allowed">
-      <doc text="Someone else had moved the thread to a state the entry's change can't be made from.">
-]
-
-(* A state change that no longer applied when its draft was submitted, because
-   someone else changed the thread first. Its comment was still posted. *)
+(* A state change that could not be applied when its draft was submitted,
+   because someone else moved the thread to a state it can't be made from. Its
+   comment was still posted. A change to the state the thread is already in is
+   not a conflict: it counts as applied. *)
 type conflicting_change = {
   entry <doc text="The draft entry it came from."> : draft_entry_id;
   thread <doc text="The thread."> : thread_no;
   wanted <doc text="The state the entry asked for."> : thread_state;
   found <doc text="The state the thread was in at submit."> : thread_state;
-  reason <doc text="Why it no longer applied."> : conflict_reason;
+  conflicted_with <doc text="Who made the latest change to the thread: the one this conflicts with."> : author;
 }
 
 (* Drafts one person published together, with an optional verdict. *)
@@ -232,7 +226,7 @@ type batch = {
 
 type submitted = {
   batch <doc text="The batch the draft became."> : batch;
-  conflicts <doc text="State changes that no longer applied; empty when everything applied."> : conflicting_change list;
+  conflicts <doc text="State changes that could not be applied; empty when everything applied."> : conflicting_change list;
 }
 
 type review_detail = {

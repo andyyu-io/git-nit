@@ -106,7 +106,7 @@ let conflicts (s : submitted) =
   List.map
     (fun (c : conflicting_change) ->
       Format.asprintf "%a/%a/%a" Thread_state.pp c.wanted Thread_state.pp
-        c.found Conflict_reason.pp c.reason)
+        c.found Author.pp c.conflicted_with)
     s.conflicts
 
 (* Reviews *)
@@ -458,7 +458,7 @@ let an_overtaken_state_change_conflicts () =
       ignore (submit you dir rid);
       let s = submit agent dir rid in
       Alcotest.check strings "conflicts"
-        [ "addressed/resolved/not_allowed" ]
+        [ "addressed/resolved/you" ]
         (conflicts s);
       Alcotest.check string "state" "resolved" (state_of you dir rid tn);
       as_ you dir (fun env ->
@@ -466,15 +466,14 @@ let an_overtaken_state_change_conflicts () =
           Alcotest.check strings "the comment was posted" [ "why?"; "done" ]
             (List.map (fun (c : comment) -> c.body) t.comments)))
 
-let a_change_already_made_conflicts () =
+let a_change_already_made_counts_as_applied () =
   with_thread (fun dir rid tn ->
       as_ you dir (fun env -> ignore (Core.resolve env rid tn));
       as_ carol dir (fun env -> ignore (Core.resolve env rid tn));
       ignore (submit you dir rid);
       let s = submit carol dir rid in
-      Alcotest.check strings "conflicts"
-        [ "resolved/resolved/already_there" ]
-        (conflicts s);
+      Alcotest.check strings "no conflicts" [] (conflicts s);
+      Alcotest.check string "state" "resolved" (state_of you dir rid tn);
       Alcotest.check int "the batch is still recorded" 3
         (Batch_no.to_int s.batch.n))
 
@@ -588,7 +587,8 @@ let () =
         [
           case "an overtaken state change conflicts"
             an_overtaken_state_change_conflicts;
-          case "a change already made conflicts" a_change_already_made_conflicts;
+          case "a change already made counts as applied"
+            a_change_already_made_counts_as_applied;
           case "a change still valid after another applies"
             a_change_still_valid_after_another_applies;
         ] );

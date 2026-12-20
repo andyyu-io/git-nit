@@ -321,6 +321,23 @@ let apply_start_thread a (e : draft_entry) (s : thread_start) =
     };
   post a tn ~body:s.body ~suggestion:s.suggestion
 
+let conflict a (e : draft_entry) (c : state_change) ~found : conflicting_change
+    =
+  match Store.State_changes.latest a.tx a.rid c.thread with
+  | Some latest ->
+      {
+        entry = e.id;
+        thread = c.thread;
+        wanted = c.state;
+        found;
+        conflicted_with = latest.author;
+      }
+  | None ->
+      Format.kasprintf failwith
+        "a state change on thread %a conflicts, but the thread has never \
+         changed"
+        Thread_no.pp c.thread
+
 let apply_set_state a (e : draft_entry) (c : state_change) :
     conflicting_change option =
   let found = Store.State_changes.current a.tx a.rid c.thread in
@@ -331,9 +348,8 @@ let apply_set_state a (e : draft_entry) (c : state_change) :
           ~state:c.state ~revision:e.revision ~batch:a.bn
           ~changed_at:a.submitted_at;
         None
-    | Refused reason ->
-        Some
-          { entry = e.id; thread = c.thread; wanted = c.state; found; reason }
+    | Already_there -> None
+    | Not_allowed -> Some (conflict a e c ~found)
   in
   Option.iter (fun body -> post a c.thread ~body ~suggestion:None) c.body;
   conflict
