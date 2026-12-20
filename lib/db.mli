@@ -5,7 +5,8 @@ type value = Sqlite3.Data.t
 type row
 
 (** A statement. Every one is made at startup with {!Sql.v} and recorded, so a
-    test can check the query plan of each. *)
+    test can check the query plan of each. A connection prepares each statement
+    the first time it runs and reuses it until the connection closes. *)
 module Sql : sig
   type t
 
@@ -21,6 +22,8 @@ val open_ : string -> t
     use it at once. *)
 
 val close : t -> unit
+(** Finalize the connection's prepared statements and close it. *)
+
 val exec : t -> Sql.t -> value list -> unit
 val query : t -> Sql.t -> value list -> (row -> 'a) -> 'a list
 val query_one : t -> Sql.t -> value list -> (row -> 'a) -> 'a
