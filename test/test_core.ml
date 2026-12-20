@@ -21,7 +21,8 @@ let write dir path text =
 let with_repo f =
   let dir = Filename.temp_dir "git-nit-test" "" in
   Fun.protect
-    ~finally:(fun () -> ignore (Sys.command ("rm -rf " ^ Filename.quote dir)))
+    ~finally:(fun () ->
+      ignore (Sys.command (Printf.sprintf "rm -rf %s" (Filename.quote dir))))
     (fun () ->
       sh dir "git init -q -b main";
       write dir "a.txt" {|one

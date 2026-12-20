@@ -69,7 +69,12 @@ let current_branch repo =
 
 let resolve_branch repo branch =
   let args =
-    [ "rev-parse"; "--verify"; "-q"; "refs/heads/" ^ branch ^ "^{commit}" ]
+    [
+      "rev-parse";
+      "--verify";
+      "-q";
+      Printf.sprintf "refs/heads/%s^{commit}" branch;
+    ]
   in
   let o = run repo.proc repo.root args in
   match o.code with
@@ -99,7 +104,11 @@ let file_lines repo (oid : Oid.t) path =
     Some
       (lines
          (ok repo.proc repo.root
-            [ "cat-file"; "blob"; Oid.to_string oid ^ ":" ^ path ]))
+            [
+              "cat-file";
+              "blob";
+              Printf.sprintf "%s:%s" (Oid.to_string oid) path;
+            ]))
   else None
 
 let changed_paths repo (a : Oid.t) (b : Oid.t) =

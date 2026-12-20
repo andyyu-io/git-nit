@@ -91,7 +91,7 @@ end = struct
   let of_string s =
     match Ptime.of_rfc3339 s with
     | Ok (t, _, _) -> t
-    | Error _ -> invalid_arg ("not an RFC 3339 timestamp: " ^ s)
+    | Error _ -> Printf.ksprintf invalid_arg "not an RFC 3339 timestamp: %s" s
 
   let wrap = of_string
   let unwrap = to_string

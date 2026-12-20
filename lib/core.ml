@@ -17,7 +17,9 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~dir ~actor f =
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r
-  | [] -> failwith ("review " ^ Review_id.to_string rid ^ " has no revisions")
+  | [] ->
+      Printf.ksprintf failwith "review %s has no revisions"
+        (Review_id.to_string rid)
 
 let latest_revision env rid = Store.read env.store (fun tx -> latest_in tx rid)
 

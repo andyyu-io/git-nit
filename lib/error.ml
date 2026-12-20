@@ -69,8 +69,9 @@ let message = function
   | Open_review_exists (b, r) ->
       Printf.sprintf "branch %s already has open review %s" b
         (Review_id.to_string r)
-  | Author_only a -> "only the review's author may " ^ action_text a
-  | Reviewer_only a -> "only a reviewer may " ^ action_text a
+  | Author_only a ->
+      Printf.sprintf "only the review's author may %s" (action_text a)
+  | Reviewer_only a -> Printf.sprintf "only a reviewer may %s" (action_text a)
   | Invalid_thread_transition (t, from, to_) ->
       Printf.sprintf "thread %s is %s and can't become %s"
         (Thread_no.to_string t)
@@ -91,7 +92,7 @@ let message = function
   | Path_not_in_revision (p, oid) ->
       Printf.sprintf "%s doesn't exist in %s" p (Oid.short oid)
   | Detached_head -> "HEAD is detached; check out the branch to review"
-  | Branch_not_found b -> "no branch " ^ b
+  | Branch_not_found b -> Printf.sprintf "no branch %s" b
   | No_merge_base (base, head) ->
       Printf.sprintf "%s and %s have no common ancestor" base (Oid.short head)
   | Git_failed (args, err) ->

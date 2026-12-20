@@ -26,6 +26,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - An internal invariant violation fails loudly (`failwith`, `invalid_arg`, `assert`). Never fall back to a default silently.
 - Document a variant or field whose meaning isn't obvious from its name, in the type's definition (`(** ... *)`).
 - Write multi-line strings with real newlines (`{|...|}`), not `\n` escapes.
+- Build strings with `Printf.sprintf` (and `Printf.ksprintf failwith` for failures), not `^`.
 - Log through `Logs`, never `print_endline`/`Printf.eprintf`: what happened as the message, what it's about as tags. The CLI's JSON output isn't a log.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
