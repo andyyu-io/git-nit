@@ -16,6 +16,8 @@ type draft_entry_id <doc text="An entry in someone's draft, unique in the reposi
   int wrap <ocaml module="Ids.Draft_entry_id">
 type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
+type blob_id <doc text="A git blob id, in full: a file's contents."> =
+  string wrap <ocaml module="Ids.Blob_id">
 type author <doc text="A person or agent, by the name they act under."> =
   string wrap <ocaml module="Ids.Author">
 type event_seq <doc text="A position in the repository's event log: events are numbered from 1, so 0 is before the first.">=
@@ -281,6 +283,90 @@ type event_page = {
     : logged_event list;
   as_of <doc text="The position to ask from next: the last event's, or the one asked for when there are none.">
     : event_seq;
+}
+
+(* A commit, as git describes it. *)
+type commit = {
+  oid <doc text="The commit."> : oid;
+  parents <doc text="Its parents, first parent first."> : oid list;
+  author <doc text="Who wrote it, as git records the author's name; not a git-nit author."> : string;
+  authored_at <doc text="When git says it was written."> : time;
+  subject <doc text="The first line of its message."> : string;
+  body <doc text="The rest of its message; empty when there is none."> : string;
+}
+
+(* How a file changed between two commits. *)
+type file_status = [
+  | Added <json name="added"> <doc text="Only on the new side.">
+  | Deleted <json name="deleted"> <doc text="Only on the old side.">
+  | Modified <json name="modified"> <doc text="On both sides, at the same path.">
+  | Renamed <json name="renamed"> <doc text="Moved to another path, perhaps with changes.">
+  | Copied <json name="copied"> <doc text="Copied from a file that is still there.">
+  | Type_changed <json name="type_changed"> <doc text="Became another kind of file, e.g. a file became a symlink.">
+]
+
+type file_mode = [
+  | Regular <json name="regular"> <doc text="A plain file.">
+  | Executable <json name="executable"> <doc text="A file with its executable bit set.">
+  | Symlink <json name="symlink"> <doc text="A symbolic link; its contents are its target.">
+  | Submodule <json name="submodule"> <doc text="A commit of another repository; its id is a commit, not a blob.">
+]
+
+(* A file on one side of a diff. *)
+type file_version = {
+  path <doc text="The file, relative to the repository root."> : string;
+  blob <doc text="Its contents, to fetch from /api/blobs."> : blob_id;
+  mode <doc text="What kind of file it is."> : file_mode;
+}
+
+type context_line = {
+  old <doc text="Its number on the old side, 1-based."> : int;
+  new_ <json name="new"> <doc text="Its number on the new side, 1-based."> : int;
+  text <doc text="The line, without its newline."> : string;
+  ~no_newline <doc text="The file ends with this line, which has no newline."> : bool;
+}
+
+type changed_line = {
+  n <doc text="Its number on its side, 1-based."> : int;
+  text <doc text="The line, without its newline."> : string;
+  ~no_newline <doc text="The file ends with this line, which has no newline."> : bool;
+}
+
+type diff_line = [
+  | Context <json name="context"> <doc text="On both sides."> of context_line
+  | Added <json name="added"> <doc text="Only on the new side."> of changed_line
+  | Deleted <json name="deleted"> <doc text="Only on the old side."> of changed_line
+]
+
+(* A run of changes and the unchanged lines around them. *)
+type hunk = {
+  old_start <doc text="Its first line on the old side; the line before it when it has none there."> : int;
+  old_count <doc text="How many of its lines are on the old side."> : int;
+  new_start <doc text="Its first line on the new side; the line before it when it has none there."> : int;
+  new_count <doc text="How many of its lines are on the new side."> : int;
+  heading <doc text="What git found as the enclosing function or section, after the @@ line; empty when it found none."> : string;
+  lines <doc text="Its lines in order."> : diff_line list;
+}
+
+type file_changes = [
+  | Text <json name="text"> <doc text="Lines changed, in hunks; empty when only the path or mode changed."> of hunk list
+  | Binary <json name="binary"> <doc text="Git found the contents binary, so there are no lines.">
+]
+
+type file_diff = {
+  status <doc text="How the file changed."> : file_status;
+  ?old <doc text="The file before; absent when it was added."> : file_version option;
+  ?new_ <json name="new"> <doc text="The file after; absent when it was deleted."> : file_version option;
+  ?similarity <doc text="For a rename or copy, how alike the two files are, as a percentage."> : int option;
+  changes <doc text="What changed in the contents."> : file_changes;
+}
+
+(* The changes from one commit to another, as git diff shows them, with
+   renames found. *)
+type diff = {
+  from_ <json name="from"> <doc text="The old side."> : oid;
+  to_ <json name="to"> <doc text="The new side."> : oid;
+  files <doc text="Each file that differs, in git's order: by path, the new path for a rename."> : file_diff list;
 }
 
 (* What the web API takes to draft a thread. *)

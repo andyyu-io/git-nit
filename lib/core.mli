@@ -78,6 +78,17 @@ val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
     comment is still posted. A change to the state the thread is already in
     counts as applied. Approving or requesting changes is for reviewers only. *)
 
+(** {1 Code} *)
+
+val commits : env -> from:Oid.t -> to_:Oid.t -> commit list
+(** The commits after [from] up to [to_], oldest first. *)
+
+val diff : env -> from:Oid.t -> to_:Oid.t -> diff
+(** What changed from one commit to another. *)
+
+val blob : env -> Blob_id.t -> string
+(** A file's contents. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

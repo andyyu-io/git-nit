@@ -277,6 +277,93 @@ type logged_event = {
   event: event (** What happened. *)
 }
 
+type context_line = {
+  old: int (** Its number on the old side, 1-based. *);
+  new_: int (** Its number on the new side, 1-based. *);
+  text: string (** The line, without its newline. *);
+  no_newline: bool (** The file ends with this line, which has no newline. *)
+}
+
+type changed_line = {
+  n: int (** Its number on its side, 1-based. *);
+  text: string (** The line, without its newline. *);
+  no_newline: bool (** The file ends with this line, which has no newline. *)
+}
+
+type diff_line = [
+    `Context of context_line (** On both sides. *)
+  | `Added of changed_line (** Only on the new side. *)
+  | `Deleted of changed_line (** Only on the old side. *)
+]
+
+type hunk = {
+  old_start: int
+    (**
+      Its first line on the old side; the line before it when it has none
+      there.
+    *);
+  old_count: int (** How many of its lines are on the old side. *);
+  new_start: int
+    (**
+      Its first line on the new side; the line before it when it has none
+      there.
+    *);
+  new_count: int (** How many of its lines are on the new side. *);
+  heading: string
+    (**
+      What git found as the enclosing function or section, after the \@\@
+      line; empty when it found none.
+    *);
+  lines: diff_line list (** Its lines in order. *)
+}
+
+type file_mode = [
+    `Regular (** A plain file. *)
+  | `Executable (** A file with its executable bit set. *)
+  | `Symlink (** A symbolic link; its contents are its target. *)
+  | `Submodule
+      (** A commit of another repository; its id is a commit, not a blob. *)
+]
+
+(** A git blob id, in full: a file's contents. *)
+type blob_id = Ids.Blob_id.t
+
+type file_version = {
+  path: string (** The file, relative to the repository root. *);
+  blob: blob_id (** Its contents, to fetch from /api/blobs. *);
+  mode: file_mode (** What kind of file it is. *)
+}
+
+type file_status = [
+    `Added (** Only on the new side. *)
+  | `Deleted (** Only on the old side. *)
+  | `Modified (** On both sides, at the same path. *)
+  | `Renamed (** Moved to another path, perhaps with changes. *)
+  | `Copied (** Copied from a file that is still there. *)
+  | `Type_changed
+      (** Became another kind of file, e.g. a file became a symlink. *)
+]
+
+type file_changes = [
+    `Text of hunk list
+      (**
+        Lines changed, in hunks; empty when only the path or mode changed.
+      *)
+  | `Binary (** Git found the contents binary, so there are no lines. *)
+]
+
+type file_diff = {
+  status: file_status (** How the file changed. *);
+  old: file_version option (** The file before; absent when it was added. *);
+  new_: file_version option
+    (** The file after; absent when it was deleted. *);
+  similarity: int option
+    (**
+      For a rename or copy, how alike the two files are, as a percentage.
+    *);
+  changes: file_changes (** What changed in the contents. *)
+}
+
 type event_page = {
   events: logged_event list
     (**
@@ -323,6 +410,28 @@ type draft = {
   author: author (** Whose draft it is. *);
   entries: draft_entry list
     (** The entries, in the order they will be applied. *)
+}
+
+type diff = {
+  from_: oid (** The old side. *);
+  to_: oid (** The new side. *);
+  files: file_diff list
+    (**
+      Each file that differs, in git's order: by path, the new path for a
+      rename.
+    *)
+}
+
+type commit = {
+  oid: oid (** The commit. *);
+  parents: oid list (** Its parents, first parent first. *);
+  author: string
+    (**
+      Who wrote it, as git records the author's name; not a git-nit author.
+    *);
+  authored_at: time (** When git says it was written. *);
+  subject: string (** The first line of its message. *);
+  body: string (** The rest of its message; empty when there is none. *)
 }
 
 type batch_request = {

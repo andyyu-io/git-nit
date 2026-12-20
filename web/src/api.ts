@@ -28,6 +28,8 @@ export type DraftEntryId = number /*int*/
 
 export type Oid = string
 
+export type BlobId = string
+
 export type Author = string
 
 export type EventSeq = number /*int*/
@@ -224,6 +226,80 @@ export type EventPage = {
   as_of: EventSeq;
 }
 
+export type Commit = {
+  oid: Oid;
+  parents: Oid[];
+  author: string;
+  authored_at: Time;
+  subject: string;
+  body: string;
+}
+
+export type FileStatus =
+| { kind: 'Added' /* JSON: "added" */ }
+| { kind: 'Deleted' /* JSON: "deleted" */ }
+| { kind: 'Modified' /* JSON: "modified" */ }
+| { kind: 'Renamed' /* JSON: "renamed" */ }
+| { kind: 'Copied' /* JSON: "copied" */ }
+| { kind: 'Type_changed' /* JSON: "type_changed" */ }
+
+export type FileMode =
+| { kind: 'Regular' /* JSON: "regular" */ }
+| { kind: 'Executable' /* JSON: "executable" */ }
+| { kind: 'Symlink' /* JSON: "symlink" */ }
+| { kind: 'Submodule' /* JSON: "submodule" */ }
+
+export type FileVersion = {
+  path: string;
+  blob: BlobId;
+  mode: FileMode;
+}
+
+export type ContextLine = {
+  old: number /*int*/;
+  new_: number /*int*/;
+  text: string;
+  no_newline: boolean;
+}
+
+export type ChangedLine = {
+  n: number /*int*/;
+  text: string;
+  no_newline: boolean;
+}
+
+export type DiffLine =
+| { kind: 'Context' /* JSON: "context" */; value: ContextLine }
+| { kind: 'Added' /* JSON: "added" */; value: ChangedLine }
+| { kind: 'Deleted' /* JSON: "deleted" */; value: ChangedLine }
+
+export type Hunk = {
+  old_start: number /*int*/;
+  old_count: number /*int*/;
+  new_start: number /*int*/;
+  new_count: number /*int*/;
+  heading: string;
+  lines: DiffLine[];
+}
+
+export type FileChanges =
+| { kind: 'Text' /* JSON: "text" */; value: Hunk[] }
+| { kind: 'Binary' /* JSON: "binary" */ }
+
+export type FileDiff = {
+  status: FileStatus;
+  old?: FileVersion;
+  new_?: FileVersion;
+  similarity?: number /*int*/;
+  changes: FileChanges;
+}
+
+export type Diff = {
+  from_: Oid;
+  to_: Oid;
+  files: FileDiff[];
+}
+
 export type NewThreadRequest = {
   path: string;
   side: Side;
@@ -304,6 +380,14 @@ export function writeOid(x: Oid, context: any = x): any {
 }
 
 export function readOid(x: any, context: any = x): Oid {
+  return _atd_read_string(x, context);
+}
+
+export function writeBlobId(x: BlobId, context: any = x): any {
+  return _atd_write_string(x, context);
+}
+
+export function readBlobId(x: any, context: any = x): BlobId {
   return _atd_read_string(x, context);
 }
 
@@ -887,6 +971,259 @@ export function readEventPage(x: any, context: any = x): EventPage {
   return {
     events: _atd_read_required_field('EventPage', 'events', _atd_read_array(readLoggedEvent), x['events'], x),
     as_of: _atd_read_required_field('EventPage', 'as_of', readEventSeq, x['as_of'], x),
+  };
+}
+
+export function writeCommit(x: Commit, context: any = x): any {
+  return {
+    'oid': _atd_write_required_field('Commit', 'oid', writeOid, x.oid, x),
+    'parents': _atd_write_required_field('Commit', 'parents', _atd_write_array(writeOid), x.parents, x),
+    'author': _atd_write_required_field('Commit', 'author', _atd_write_string, x.author, x),
+    'authored_at': _atd_write_required_field('Commit', 'authored_at', writeTime, x.authored_at, x),
+    'subject': _atd_write_required_field('Commit', 'subject', _atd_write_string, x.subject, x),
+    'body': _atd_write_required_field('Commit', 'body', _atd_write_string, x.body, x),
+  };
+}
+
+export function readCommit(x: any, context: any = x): Commit {
+  return {
+    oid: _atd_read_required_field('Commit', 'oid', readOid, x['oid'], x),
+    parents: _atd_read_required_field('Commit', 'parents', _atd_read_array(readOid), x['parents'], x),
+    author: _atd_read_required_field('Commit', 'author', _atd_read_string, x['author'], x),
+    authored_at: _atd_read_required_field('Commit', 'authored_at', readTime, x['authored_at'], x),
+    subject: _atd_read_required_field('Commit', 'subject', _atd_read_string, x['subject'], x),
+    body: _atd_read_required_field('Commit', 'body', _atd_read_string, x['body'], x),
+  };
+}
+
+export function writeFileStatus(x: FileStatus, context: any = x): any {
+  switch (x.kind) {
+    case 'Added':
+      return 'added'
+    case 'Deleted':
+      return 'deleted'
+    case 'Modified':
+      return 'modified'
+    case 'Renamed':
+      return 'renamed'
+    case 'Copied':
+      return 'copied'
+    case 'Type_changed':
+      return 'type_changed'
+  }
+}
+
+export function readFileStatus(x: any, context: any = x): FileStatus {
+  switch (x) {
+    case 'added':
+      return { kind: 'Added' }
+    case 'deleted':
+      return { kind: 'Deleted' }
+    case 'modified':
+      return { kind: 'Modified' }
+    case 'renamed':
+      return { kind: 'Renamed' }
+    case 'copied':
+      return { kind: 'Copied' }
+    case 'type_changed':
+      return { kind: 'Type_changed' }
+    default:
+      _atd_bad_json('FileStatus', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeFileMode(x: FileMode, context: any = x): any {
+  switch (x.kind) {
+    case 'Regular':
+      return 'regular'
+    case 'Executable':
+      return 'executable'
+    case 'Symlink':
+      return 'symlink'
+    case 'Submodule':
+      return 'submodule'
+  }
+}
+
+export function readFileMode(x: any, context: any = x): FileMode {
+  switch (x) {
+    case 'regular':
+      return { kind: 'Regular' }
+    case 'executable':
+      return { kind: 'Executable' }
+    case 'symlink':
+      return { kind: 'Symlink' }
+    case 'submodule':
+      return { kind: 'Submodule' }
+    default:
+      _atd_bad_json('FileMode', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeFileVersion(x: FileVersion, context: any = x): any {
+  return {
+    'path': _atd_write_required_field('FileVersion', 'path', _atd_write_string, x.path, x),
+    'blob': _atd_write_required_field('FileVersion', 'blob', writeBlobId, x.blob, x),
+    'mode': _atd_write_required_field('FileVersion', 'mode', writeFileMode, x.mode, x),
+  };
+}
+
+export function readFileVersion(x: any, context: any = x): FileVersion {
+  return {
+    path: _atd_read_required_field('FileVersion', 'path', _atd_read_string, x['path'], x),
+    blob: _atd_read_required_field('FileVersion', 'blob', readBlobId, x['blob'], x),
+    mode: _atd_read_required_field('FileVersion', 'mode', readFileMode, x['mode'], x),
+  };
+}
+
+export function writeContextLine(x: ContextLine, context: any = x): any {
+  return {
+    'old': _atd_write_required_field('ContextLine', 'old', _atd_write_int, x.old, x),
+    'new': _atd_write_required_field('ContextLine', 'new_', _atd_write_int, x.new_, x),
+    'text': _atd_write_required_field('ContextLine', 'text', _atd_write_string, x.text, x),
+    'no_newline': _atd_write_field_with_default(_atd_write_bool, false, x.no_newline, x),
+  };
+}
+
+export function readContextLine(x: any, context: any = x): ContextLine {
+  return {
+    old: _atd_read_required_field('ContextLine', 'old', _atd_read_int, x['old'], x),
+    new_: _atd_read_required_field('ContextLine', 'new', _atd_read_int, x['new'], x),
+    text: _atd_read_required_field('ContextLine', 'text', _atd_read_string, x['text'], x),
+    no_newline: _atd_read_field_with_default(_atd_read_bool, false, x['no_newline'], x),
+  };
+}
+
+export function writeChangedLine(x: ChangedLine, context: any = x): any {
+  return {
+    'n': _atd_write_required_field('ChangedLine', 'n', _atd_write_int, x.n, x),
+    'text': _atd_write_required_field('ChangedLine', 'text', _atd_write_string, x.text, x),
+    'no_newline': _atd_write_field_with_default(_atd_write_bool, false, x.no_newline, x),
+  };
+}
+
+export function readChangedLine(x: any, context: any = x): ChangedLine {
+  return {
+    n: _atd_read_required_field('ChangedLine', 'n', _atd_read_int, x['n'], x),
+    text: _atd_read_required_field('ChangedLine', 'text', _atd_read_string, x['text'], x),
+    no_newline: _atd_read_field_with_default(_atd_read_bool, false, x['no_newline'], x),
+  };
+}
+
+export function writeDiffLine(x: DiffLine, context: any = x): any {
+  switch (x.kind) {
+    case 'Context':
+      return ['context', writeContextLine(x.value, x)]
+    case 'Added':
+      return ['added', writeChangedLine(x.value, x)]
+    case 'Deleted':
+      return ['deleted', writeChangedLine(x.value, x)]
+  }
+}
+
+export function readDiffLine(x: any, context: any = x): DiffLine {
+  _atd_check_json_tuple(2, x, context)
+  switch (x[0]) {
+    case 'context':
+      return { kind: 'Context', value: readContextLine(x[1], x) }
+    case 'added':
+      return { kind: 'Added', value: readChangedLine(x[1], x) }
+    case 'deleted':
+      return { kind: 'Deleted', value: readChangedLine(x[1], x) }
+    default:
+      _atd_bad_json('DiffLine', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeHunk(x: Hunk, context: any = x): any {
+  return {
+    'old_start': _atd_write_required_field('Hunk', 'old_start', _atd_write_int, x.old_start, x),
+    'old_count': _atd_write_required_field('Hunk', 'old_count', _atd_write_int, x.old_count, x),
+    'new_start': _atd_write_required_field('Hunk', 'new_start', _atd_write_int, x.new_start, x),
+    'new_count': _atd_write_required_field('Hunk', 'new_count', _atd_write_int, x.new_count, x),
+    'heading': _atd_write_required_field('Hunk', 'heading', _atd_write_string, x.heading, x),
+    'lines': _atd_write_required_field('Hunk', 'lines', _atd_write_array(writeDiffLine), x.lines, x),
+  };
+}
+
+export function readHunk(x: any, context: any = x): Hunk {
+  return {
+    old_start: _atd_read_required_field('Hunk', 'old_start', _atd_read_int, x['old_start'], x),
+    old_count: _atd_read_required_field('Hunk', 'old_count', _atd_read_int, x['old_count'], x),
+    new_start: _atd_read_required_field('Hunk', 'new_start', _atd_read_int, x['new_start'], x),
+    new_count: _atd_read_required_field('Hunk', 'new_count', _atd_read_int, x['new_count'], x),
+    heading: _atd_read_required_field('Hunk', 'heading', _atd_read_string, x['heading'], x),
+    lines: _atd_read_required_field('Hunk', 'lines', _atd_read_array(readDiffLine), x['lines'], x),
+  };
+}
+
+export function writeFileChanges(x: FileChanges, context: any = x): any {
+  switch (x.kind) {
+    case 'Text':
+      return ['text', _atd_write_array(writeHunk)(x.value, x)]
+    case 'Binary':
+      return 'binary'
+  }
+}
+
+export function readFileChanges(x: any, context: any = x): FileChanges {
+  if (typeof x === 'string') {
+    switch (x) {
+      case 'binary':
+        return { kind: 'Binary' }
+      default:
+        _atd_bad_json('FileChanges', x, context)
+        throw new Error('impossible')
+    }
+  }
+  else {
+    _atd_check_json_tuple(2, x, context)
+    switch (x[0]) {
+      case 'text':
+        return { kind: 'Text', value: _atd_read_array(readHunk)(x[1], x) }
+      default:
+        _atd_bad_json('FileChanges', x, context)
+        throw new Error('impossible')
+    }
+  }
+}
+
+export function writeFileDiff(x: FileDiff, context: any = x): any {
+  return {
+    'status': _atd_write_required_field('FileDiff', 'status', writeFileStatus, x.status, x),
+    'old': _atd_write_optional_field(writeFileVersion, x.old, x),
+    'new': _atd_write_optional_field(writeFileVersion, x.new_, x),
+    'similarity': _atd_write_optional_field(_atd_write_int, x.similarity, x),
+    'changes': _atd_write_required_field('FileDiff', 'changes', writeFileChanges, x.changes, x),
+  };
+}
+
+export function readFileDiff(x: any, context: any = x): FileDiff {
+  return {
+    status: _atd_read_required_field('FileDiff', 'status', readFileStatus, x['status'], x),
+    old: _atd_read_optional_field(readFileVersion, x['old'], x),
+    new_: _atd_read_optional_field(readFileVersion, x['new'], x),
+    similarity: _atd_read_optional_field(_atd_read_int, x['similarity'], x),
+    changes: _atd_read_required_field('FileDiff', 'changes', readFileChanges, x['changes'], x),
+  };
+}
+
+export function writeDiff(x: Diff, context: any = x): any {
+  return {
+    'from': _atd_write_required_field('Diff', 'from_', writeOid, x.from_, x),
+    'to': _atd_write_required_field('Diff', 'to_', writeOid, x.to_, x),
+    'files': _atd_write_required_field('Diff', 'files', _atd_write_array(writeFileDiff), x.files, x),
+  };
+}
+
+export function readDiff(x: any, context: any = x): Diff {
+  return {
+    from_: _atd_read_required_field('Diff', 'from', readOid, x['from'], x),
+    to_: _atd_read_required_field('Diff', 'to', readOid, x['to'], x),
+    files: _atd_read_required_field('Diff', 'files', _atd_read_array(readFileDiff), x['files'], x),
   };
 }
 

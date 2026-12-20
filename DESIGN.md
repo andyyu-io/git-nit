@@ -75,10 +75,14 @@ DELETE /api/reviews/:id/draft/entries/:entry  Draft
 POST   /api/reviews/:id/batches               BatchRequest -> Submitted  // submit the draft
 GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
+GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first
+GET    /api/diff?from=&to=                    Diff
+GET    /api/blobs/:blob                       the file's bytes
 ```
 
 - Resources, not verbs: a thread's state isn't patched, because a change is a draft entry until its batch is submitted, so drafting one is adding an entry and submitting is creating a batch. The CLI keeps its verbs (`resolve`, `submit`); both go through one `Core.set_state`, and any state change can carry a comment.
 - Only for the browser on this machine: a request must name the server in `Host` (127.0.0.1 or localhost and its port), which stops DNS rebinding, and a request with an `Origin` must come from the server's own pages, which stops other sites posting to it. No token: any process running as you can open the database anyway.
+- Diffs are computed by the backend with `git diff` (renames found, three lines of context) and sent whole, as typed hunks and lines: git's rename detection and diff algorithm, and nothing to reimplement in the browser. Commits, diffs and blobs are named by object ids rather than by review, so the page asks for any range it needs (a revision, one commit, two revisions), and their answers never change, so they're cached as immutable.
 - Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new revisions, at most every 2 s. Long polling or SSE could come later over the same positions.
 
 ## CLI

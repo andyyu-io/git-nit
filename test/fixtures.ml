@@ -11,6 +11,17 @@ let sh dir cmd =
   in
   if Sys.command full <> 0 then Alcotest.failf "setup failed: %s" cmd
 
+(* The output of a git command in a repository. *)
+let git_out dir args =
+  let ic =
+    Unix.open_process_args_in "git"
+      (Array.of_list ("git" :: "-C" :: dir :: args))
+  in
+  let out = In_channel.input_all ic in
+  match Unix.close_process_in ic with
+  | WEXITED 0 -> String.trim out
+  | _ -> Alcotest.failf "git %s failed" (String.concat " " args)
+
 let write dir path text =
   Out_channel.with_open_text (Filename.concat dir path) (fun oc ->
       output_string oc text)

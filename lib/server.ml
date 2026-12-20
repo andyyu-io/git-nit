@@ -20,173 +20,6 @@ let port socket =
 
 let url socket = Format.asprintf "http://127.0.0.1:%d/" (port socket)
 
-(* A route, typed by what it answers with. *)
-type _ request =
-  | List_reviews : review_summary list request
-  | Show_review : Review_id.t -> review_detail request
-  | Patch_review : Review_id.t -> review request
-  | List_threads : Review_id.t -> thread list request
-  | Show_thread : Review_id.t * Thread_no.t -> thread request
-  | Show_draft : Review_id.t -> draft request
-  | Add_entry : Review_id.t -> draft_entry request
-  | Discard : Review_id.t * Draft_entry_id.t -> draft request
-  | Create_batch : Review_id.t -> submitted request
-  | Events : event_page request
-  | Latest_event : event_page request
-
-type any_request = Any : _ request -> any_request
-
-let ( let* ) = Option.bind
-let num of_int s = Option.map of_int (int_of_string_opt s)
-
-let route (meth : Http.Method.t) path =
-  let review = num Review_id.of_int and thread = num Thread_no.of_int in
-  let on_thread r n f =
-    let* r = review r in
-    let* n = thread n in
-    Some (f (r, n))
-  in
-  let on_review r f = Option.map f (review r) in
-  match (meth, path) with
-  | `GET, [ "api"; "reviews" ] -> Some (Any List_reviews)
-  | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Any (Show_review r))
-  | `PATCH, [ "api"; "reviews"; r ] ->
-      on_review r (fun r -> Any (Patch_review r))
-  | `GET, [ "api"; "reviews"; r; "threads" ] ->
-      on_review r (fun r -> Any (List_threads r))
-  | `GET, [ "api"; "reviews"; r; "threads"; n ] ->
-      on_thread r n (fun (r, n) -> Any (Show_thread (r, n)))
-  | `GET, [ "api"; "reviews"; r; "draft" ] ->
-      on_review r (fun r -> Any (Show_draft r))
-  | `POST, [ "api"; "reviews"; r; "draft"; "entries" ] ->
-      on_review r (fun r -> Any (Add_entry r))
-  | `DELETE, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
-      let* r = review r in
-      let* e = num Draft_entry_id.of_int e in
-      Some (Any (Discard (r, e)))
-  | `POST, [ "api"; "reviews"; r; "batches" ] ->
-      on_review r (fun r -> Any (Create_batch r))
-  | `GET, [ "api"; "events" ] -> Some (Any Events)
-  | `GET, [ "api"; "events"; "latest" ] -> Some (Any Latest_event)
-  | _ -> None
-
-let status : Error.t -> Http.Status.t = function
-  | Review_not_found _ | Thread_not_found _ | Draft_entry_not_found _
-  | No_route _ ->
-      `Not_found
-  | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
-    ->
-      `Forbidden
-  | Review_closed _ | Open_review_exists _ | Invalid_thread_transition _
-  | Detached_head | Branch_not_found _ | No_merge_base _ ->
-      `Conflict
-  | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
-  | Path_not_in_revision _ | Review_state_not_settable _ ->
-      `Unprocessable_entity
-  | Invalid_body _ | Invalid_query _ -> `Bad_request
-  | Git_failed _ | Schema_mismatch _ | No_author -> `Internal_server_error
-
-(* Requests and their answers *)
-
-let parse read text =
-  match read text with
-  | v -> v
-  | exception (Atdgen_runtime.Oj_run.Error reason | Yojson.Json_error reason) ->
-      Error.fail (Invalid_body reason)
-
-let query uri name of_string =
-  match Uri.get_query_param uri name with
-  | None -> None
-  | Some value -> (
-      match of_string value with
-      | Some v -> Some v
-      | None -> Error.fail (Invalid_query (name, value)))
-
-let positive s =
-  Option.bind (int_of_string_opt s) (fun n -> if n >= 1 then Some n else None)
-
-let position s =
-  Option.bind (int_of_string_opt s) (fun n ->
-      if n >= 0 then Some (Event_seq.of_int n) else None)
-
-let json_list write xs =
-  let b = Buffer.create 4096 in
-  Atdgen_runtime.Oj_run.write_list write b xs;
-  Buffer.contents b
-
-let sync_if_due t =
-  let now = Eio.Time.now t.clock in
-  match t.synced_at with
-  | Some at when now -. at < sync_seconds -> ()
-  | Some _ | None ->
-      Core.sync_reviews t.env;
-      t.synced_at <- Some now
-
-let events t uri =
-  sync_if_due t;
-  let after =
-    Option.value (query uri "after" position) ~default:(Event_seq.of_int 0)
-  in
-  let limit =
-    Option.value (query uri "limit" positive) ~default:default_limit
-  in
-  Core.events_since t.env after ~limit
-
-let start_thread env rid (r : new_thread_request) =
-  Core.comment env rid
-    {
-      path = r.path;
-      side = r.side;
-      lines = { first = r.start; last = r.end_ };
-      body = r.body;
-      suggestion = r.suggestion;
-    }
-
-let add_entry env rid body =
-  match parse Api_j.draft_request_of_string body with
-  | `Start_thread r -> start_thread env rid r
-  | `Reply r ->
-      Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
-  | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
-
-let patch_review env rid body =
-  match (parse Api_j.review_patch_of_string body).state with
-  | `Closed -> Core.close env rid
-  | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
-
-let create_batch env rid body =
-  let r = parse Api_j.batch_request_of_string body in
-  Core.submit env rid r.verdict ~body:r.body
-
-let answer : type a. t -> Uri.t -> string -> a request -> a =
- fun t uri body -> function
-  | List_reviews -> Core.list t.env (query uri "state" Review_state.of_string)
-  | Show_review rid -> Core.show t.env rid
-  | Patch_review rid -> patch_review t.env rid body
-  | List_threads rid ->
-      Core.threads t.env rid (query uri "state" Thread_state.of_string)
-  | Show_thread (rid, tn) -> Core.thread t.env rid tn
-  | Show_draft rid -> Core.draft t.env rid
-  | Add_entry rid -> add_entry t.env rid body
-  | Discard (rid, e) -> Core.discard t.env rid e
-  | Create_batch rid -> create_batch t.env rid body
-  | Events -> events t uri
-  | Latest_event -> Core.latest_event t.env
-
-(* The JSON of an answer. *)
-let encode : type a. a request -> a -> string = function
-  | List_reviews -> json_list Api_j.write_review_summary
-  | Show_review _ -> Api_j.string_of_review_detail ?len:None
-  | Patch_review _ -> Api_j.string_of_review ?len:None
-  | List_threads _ -> json_list Api_j.write_thread
-  | Show_thread _ -> Api_j.string_of_thread ?len:None
-  | Show_draft _ -> Api_j.string_of_draft ?len:None
-  | Add_entry _ -> Api_j.string_of_draft_entry ?len:None
-  | Discard _ -> Api_j.string_of_draft ?len:None
-  | Create_batch _ -> Api_j.string_of_submitted ?len:None
-  | Events -> Api_j.string_of_event_page ?len:None
-  | Latest_event -> Api_j.string_of_event_page ?len:None
-
 (* The web UI's files *)
 
 (* What kind of file a response holds. *)
@@ -247,6 +80,202 @@ let asset path =
       { status = `OK; media = media_of_path name; caching = No_store; body }
   | None, _ -> index ()
 
+(* A route, typed by what it answers with. *)
+type _ request =
+  | List_reviews : review_summary list request
+  | Show_review : Review_id.t -> review_detail request
+  | Patch_review : Review_id.t -> review request
+  | List_threads : Review_id.t -> thread list request
+  | Show_thread : Review_id.t * Thread_no.t -> thread request
+  | Show_draft : Review_id.t -> draft request
+  | Add_entry : Review_id.t -> draft_entry request
+  | Discard : Review_id.t * Draft_entry_id.t -> draft request
+  | Create_batch : Review_id.t -> submitted request
+  | Events : event_page request
+  | Latest_event : event_page request
+  | Commits : commit list request
+  | Diff : diff request
+  | Blob : Blob_id.t -> string request
+
+type any_request = Any : _ request -> any_request
+
+let ( let* ) = Option.bind
+let num of_int s = Option.map of_int (int_of_string_opt s)
+
+let route (meth : Http.Method.t) path =
+  let review = num Review_id.of_int and thread = num Thread_no.of_int in
+  let on_thread r n f =
+    let* r = review r in
+    let* n = thread n in
+    Some (f (r, n))
+  in
+  let on_review r f = Option.map f (review r) in
+  match (meth, path) with
+  | `GET, [ "api"; "reviews" ] -> Some (Any List_reviews)
+  | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Any (Show_review r))
+  | `PATCH, [ "api"; "reviews"; r ] ->
+      on_review r (fun r -> Any (Patch_review r))
+  | `GET, [ "api"; "reviews"; r; "threads" ] ->
+      on_review r (fun r -> Any (List_threads r))
+  | `GET, [ "api"; "reviews"; r; "threads"; n ] ->
+      on_thread r n (fun (r, n) -> Any (Show_thread (r, n)))
+  | `GET, [ "api"; "reviews"; r; "draft" ] ->
+      on_review r (fun r -> Any (Show_draft r))
+  | `POST, [ "api"; "reviews"; r; "draft"; "entries" ] ->
+      on_review r (fun r -> Any (Add_entry r))
+  | `DELETE, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
+      let* r = review r in
+      let* e = num Draft_entry_id.of_int e in
+      Some (Any (Discard (r, e)))
+  | `POST, [ "api"; "reviews"; r; "batches" ] ->
+      on_review r (fun r -> Any (Create_batch r))
+  | `GET, [ "api"; "events" ] -> Some (Any Events)
+  | `GET, [ "api"; "events"; "latest" ] -> Some (Any Latest_event)
+  | `GET, [ "api"; "commits" ] -> Some (Any Commits)
+  | `GET, [ "api"; "diff" ] -> Some (Any Diff)
+  | `GET, [ "api"; "blobs"; b ] ->
+      Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
+  | _ -> None
+
+let status : Error.t -> Http.Status.t = function
+  | Review_not_found _ | Thread_not_found _ | Draft_entry_not_found _
+  | No_route _ ->
+      `Not_found
+  | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
+    ->
+      `Forbidden
+  | Review_closed _ | Open_review_exists _ | Invalid_thread_transition _
+  | Commit_not_found _ | Blob_not_found _ ->
+      `Not_found
+  | Detached_head | Branch_not_found _ | No_merge_base _ -> `Conflict
+  | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
+  | Path_not_in_revision _ | Review_state_not_settable _ ->
+      `Unprocessable_entity
+  | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
+  | Git_failed _ | Schema_mismatch _ | No_author -> `Internal_server_error
+
+(* Requests and their answers *)
+
+let parse read text =
+  match read text with
+  | v -> v
+  | exception (Atdgen_runtime.Oj_run.Error reason | Yojson.Json_error reason) ->
+      Error.fail (Invalid_body reason)
+
+let query uri name of_string =
+  match Uri.get_query_param uri name with
+  | None -> None
+  | Some value -> (
+      match of_string value with
+      | Some v -> Some v
+      | None -> Error.fail (Invalid_query (name, value)))
+
+let positive s =
+  Option.bind (int_of_string_opt s) (fun n -> if n >= 1 then Some n else None)
+
+let position s =
+  Option.bind (int_of_string_opt s) (fun n ->
+      if n >= 0 then Some (Event_seq.of_int n) else None)
+
+let json_list write xs =
+  let b = Buffer.create 4096 in
+  Atdgen_runtime.Oj_run.write_list write b xs;
+  Buffer.contents b
+
+let sync_if_due t =
+  let now = Eio.Time.now t.clock in
+  match t.synced_at with
+  | Some at when now -. at < sync_seconds -> ()
+  | Some _ | None ->
+      Core.sync_reviews t.env;
+      t.synced_at <- Some now
+
+let events t uri =
+  sync_if_due t;
+  let after =
+    Option.value (query uri "after" position) ~default:(Event_seq.of_int 0)
+  in
+  let limit =
+    Option.value (query uri "limit" positive) ~default:default_limit
+  in
+  Core.events_since t.env after ~limit
+
+let required uri name of_string =
+  match query uri name of_string with
+  | Some v -> v
+  | None -> Error.fail (Missing_query name)
+
+let range uri = (required uri "from" Oid.of_hex, required uri "to" Oid.of_hex)
+
+let start_thread env rid (r : new_thread_request) =
+  Core.comment env rid
+    {
+      path = r.path;
+      side = r.side;
+      lines = { first = r.start; last = r.end_ };
+      body = r.body;
+      suggestion = r.suggestion;
+    }
+
+let add_entry env rid body =
+  match parse Api_j.draft_request_of_string body with
+  | `Start_thread r -> start_thread env rid r
+  | `Reply r ->
+      Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
+  | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
+
+let patch_review env rid body =
+  match (parse Api_j.review_patch_of_string body).state with
+  | `Closed -> Core.close env rid
+  | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
+
+let create_batch env rid body =
+  let r = parse Api_j.batch_request_of_string body in
+  Core.submit env rid r.verdict ~body:r.body
+
+let answer : type a. t -> Uri.t -> string -> a request -> a =
+ fun t uri body -> function
+  | List_reviews -> Core.list t.env (query uri "state" Review_state.of_string)
+  | Show_review rid -> Core.show t.env rid
+  | Patch_review rid -> patch_review t.env rid body
+  | List_threads rid ->
+      Core.threads t.env rid (query uri "state" Thread_state.of_string)
+  | Show_thread (rid, tn) -> Core.thread t.env rid tn
+  | Show_draft rid -> Core.draft t.env rid
+  | Add_entry rid -> add_entry t.env rid body
+  | Discard (rid, e) -> Core.discard t.env rid e
+  | Create_batch rid -> create_batch t.env rid body
+  | Events -> events t uri
+  | Latest_event -> Core.latest_event t.env
+  | Commits ->
+      let from, to_ = range uri in
+      Core.commits t.env ~from ~to_
+  | Diff ->
+      let from, to_ = range uri in
+      Core.diff t.env ~from ~to_
+  | Blob b -> Core.blob t.env b
+
+let fresh write x = json `OK (write x)
+
+(* An answer named by object ids, which never changes. *)
+let lasting media body = { status = `OK; media; caching = Immutable; body }
+
+let encode : type a. a request -> a -> response = function
+  | List_reviews -> fresh (json_list Api_j.write_review_summary)
+  | Show_review _ -> fresh (Api_j.string_of_review_detail ?len:None)
+  | Patch_review _ -> fresh (Api_j.string_of_review ?len:None)
+  | List_threads _ -> fresh (json_list Api_j.write_thread)
+  | Show_thread _ -> fresh (Api_j.string_of_thread ?len:None)
+  | Show_draft _ -> fresh (Api_j.string_of_draft ?len:None)
+  | Add_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
+  | Discard _ -> fresh (Api_j.string_of_draft ?len:None)
+  | Create_batch _ -> fresh (Api_j.string_of_submitted ?len:None)
+  | Events -> fresh (Api_j.string_of_event_page ?len:None)
+  | Latest_event -> fresh (Api_j.string_of_event_page ?len:None)
+  | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
+  | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
+  | Blob _ -> lasting Binary
+
 (* Who may call *)
 
 let require_host t headers =
@@ -270,7 +299,7 @@ let no_route meth uri =
 
 let api t meth uri path body =
   match route meth path with
-  | Some (Any r) -> json `OK (encode r (answer t uri body r))
+  | Some (Any r) -> encode r (answer t uri body r)
   | None -> no_route meth uri
 
 let handle t (request : Http.Request.t) body =

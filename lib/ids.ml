@@ -35,11 +35,21 @@ module Comment_id = Id ()
 module Event_seq = Id ()
 module Draft_entry_id = Id ()
 
-(* A git object id. *)
+(* Whether a string is a full git object id: 40 hex digits for SHA-1, 64 for
+   SHA-256, in lower case as git prints them. *)
+let is_full_hex s =
+  (String.length s = 40 || String.length s = 64)
+  && String.for_all (function '0' .. '9' | 'a' .. 'f' -> true | _ -> false) s
+
+(* A git commit id. *)
 module Oid : sig
   type t
 
   val of_string : string -> t
+
+  val of_hex : string -> t option
+  (** A full object id from a caller, or [None] if it isn't one. *)
+
   val to_string : t -> string
   val equal : t -> t -> bool
   val short : t -> string
@@ -54,11 +64,36 @@ end = struct
   type t = string
 
   let of_string s = s
+  let of_hex s = if is_full_hex s then Some s else None
   let to_string s = s
   let equal = String.equal
   let short s = if String.length s > 12 then String.sub s 0 12 else s
   let pp = Format.pp_print_string
   let pp_short ppf s = Format.pp_print_string ppf (short s)
+  let wrap s = s
+  let unwrap s = s
+end
+
+(* A git blob id: a file's contents. *)
+module Blob_id : sig
+  type t
+
+  val of_string : string -> t
+
+  val of_hex : string -> t option
+  (** A full object id from a caller, or [None] if it isn't one. *)
+
+  val to_string : t -> string
+  val pp : Format.formatter -> t -> unit
+  val wrap : string -> t
+  val unwrap : t -> string
+end = struct
+  type t = string
+
+  let of_string s = s
+  let of_hex s = if is_full_hex s then Some s else None
+  let to_string s = s
+  let pp = Format.pp_print_string
   let wrap s = s
   let unwrap s = s
 end

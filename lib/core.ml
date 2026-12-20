@@ -29,6 +29,24 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
     ~finally:(fun () -> Store.close store)
     (fun () -> f { repo; store; actor; clock = Eio.Stdenv.clock stdenv })
 
+let require_commit env oid =
+  if not (Git.commit_exists env.repo oid) then Error.fail (Commit_not_found oid)
+
+let commits env ~from ~to_ =
+  require_commit env from;
+  require_commit env to_;
+  Git.commits env.repo ~from ~to_
+
+let diff env ~from ~to_ =
+  require_commit env from;
+  require_commit env to_;
+  Git.diff env.repo ~from ~to_
+
+let blob env id =
+  match Git.blob env.repo id with
+  | Some contents -> contents
+  | None -> Error.fail (Blob_not_found id)
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

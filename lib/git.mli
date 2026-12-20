@@ -27,5 +27,17 @@ val merge_base : repo -> base:string -> Oid.t -> Oid.t
 val file_lines : repo -> Oid.t -> string -> string list option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
 
+val commit_exists : repo -> Oid.t -> bool
+
+val blob : repo -> Blob_id.t -> string option
+(** A blob's contents, or [None] if the repository has no such blob. *)
+
+val commits : repo -> from:Oid.t -> to_:Oid.t -> commit list
+(** The commits reachable from [to_] but not [from], oldest first. *)
+
+val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
+(** The changes from one commit to another, with renames found and three lines
+    of context. *)
+
 val changed_paths : repo -> Oid.t -> Oid.t -> String_set.t
 (** Paths that differ between two commits. *)

@@ -243,6 +243,69 @@ type logged_event = Api_t.logged_event = {
   event: event (** What happened. *)
 }
 
+type context_line = Api_t.context_line = {
+  old: int (** Its number on the old side, 1-based. *);
+  new_: int (** Its number on the new side, 1-based. *);
+  text: string (** The line, without its newline. *);
+  no_newline: bool (** The file ends with this line, which has no newline. *)
+}
+
+type changed_line = Api_t.changed_line = {
+  n: int (** Its number on its side, 1-based. *);
+  text: string (** The line, without its newline. *);
+  no_newline: bool (** The file ends with this line, which has no newline. *)
+}
+
+type diff_line = Api_t.diff_line
+
+type hunk = Api_t.hunk = {
+  old_start: int
+    (**
+      Its first line on the old side; the line before it when it has none
+      there.
+    *);
+  old_count: int (** How many of its lines are on the old side. *);
+  new_start: int
+    (**
+      Its first line on the new side; the line before it when it has none
+      there.
+    *);
+  new_count: int (** How many of its lines are on the new side. *);
+  heading: string
+    (**
+      What git found as the enclosing function or section, after the \@\@
+      line; empty when it found none.
+    *);
+  lines: diff_line list (** Its lines in order. *)
+}
+
+type file_mode = Api_t.file_mode
+
+(** A git blob id, in full: a file's contents. *)
+type blob_id = Api_t.blob_id
+
+type file_version = Api_t.file_version = {
+  path: string (** The file, relative to the repository root. *);
+  blob: blob_id (** Its contents, to fetch from /api/blobs. *);
+  mode: file_mode (** What kind of file it is. *)
+}
+
+type file_status = Api_t.file_status
+
+type file_changes = Api_t.file_changes
+
+type file_diff = Api_t.file_diff = {
+  status: file_status (** How the file changed. *);
+  old: file_version option (** The file before; absent when it was added. *);
+  new_: file_version option
+    (** The file after; absent when it was deleted. *);
+  similarity: int option
+    (**
+      For a rename or copy, how alike the two files are, as a percentage.
+    *);
+  changes: file_changes (** What changed in the contents. *)
+}
+
 type event_page = Api_t.event_page = {
   events: logged_event list
     (**
@@ -276,6 +339,28 @@ type draft = Api_t.draft = {
   author: author (** Whose draft it is. *);
   entries: draft_entry list
     (** The entries, in the order they will be applied. *)
+}
+
+type diff = Api_t.diff = {
+  from_: oid (** The old side. *);
+  to_: oid (** The new side. *);
+  files: file_diff list
+    (**
+      Each file that differs, in git's order: by path, the new path for a
+      rename.
+    *)
+}
+
+type commit = Api_t.commit = {
+  oid: oid (** The commit. *);
+  parents: oid list (** Its parents, first parent first. *);
+  author: string
+    (**
+      Who wrote it, as git records the author's name; not a git-nit author.
+    *);
+  authored_at: time (** When git says it was written. *);
+  subject: string (** The first line of its message. *);
+  body: string (** The rest of its message; empty when there is none. *)
 }
 
 type batch_request = Api_t.batch_request = {
@@ -986,6 +1071,206 @@ val logged_event_of_string :
   string -> logged_event
   (** Deserialize JSON data of type {!type:logged_event}. *)
 
+val write_context_line :
+  Buffer.t -> context_line -> unit
+  (** Output a JSON value of type {!type:context_line}. *)
+
+val string_of_context_line :
+  ?len:int -> context_line -> string
+  (** Serialize a value of type {!type:context_line}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_context_line :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> context_line
+  (** Input JSON data of type {!type:context_line}. *)
+
+val context_line_of_string :
+  string -> context_line
+  (** Deserialize JSON data of type {!type:context_line}. *)
+
+val write_changed_line :
+  Buffer.t -> changed_line -> unit
+  (** Output a JSON value of type {!type:changed_line}. *)
+
+val string_of_changed_line :
+  ?len:int -> changed_line -> string
+  (** Serialize a value of type {!type:changed_line}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_changed_line :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> changed_line
+  (** Input JSON data of type {!type:changed_line}. *)
+
+val changed_line_of_string :
+  string -> changed_line
+  (** Deserialize JSON data of type {!type:changed_line}. *)
+
+val write_diff_line :
+  Buffer.t -> diff_line -> unit
+  (** Output a JSON value of type {!type:diff_line}. *)
+
+val string_of_diff_line :
+  ?len:int -> diff_line -> string
+  (** Serialize a value of type {!type:diff_line}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_diff_line :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> diff_line
+  (** Input JSON data of type {!type:diff_line}. *)
+
+val diff_line_of_string :
+  string -> diff_line
+  (** Deserialize JSON data of type {!type:diff_line}. *)
+
+val write_hunk :
+  Buffer.t -> hunk -> unit
+  (** Output a JSON value of type {!type:hunk}. *)
+
+val string_of_hunk :
+  ?len:int -> hunk -> string
+  (** Serialize a value of type {!type:hunk}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_hunk :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> hunk
+  (** Input JSON data of type {!type:hunk}. *)
+
+val hunk_of_string :
+  string -> hunk
+  (** Deserialize JSON data of type {!type:hunk}. *)
+
+val write_file_mode :
+  Buffer.t -> file_mode -> unit
+  (** Output a JSON value of type {!type:file_mode}. *)
+
+val string_of_file_mode :
+  ?len:int -> file_mode -> string
+  (** Serialize a value of type {!type:file_mode}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_mode :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_mode
+  (** Input JSON data of type {!type:file_mode}. *)
+
+val file_mode_of_string :
+  string -> file_mode
+  (** Deserialize JSON data of type {!type:file_mode}. *)
+
+val write_blob_id :
+  Buffer.t -> blob_id -> unit
+  (** Output a JSON value of type {!type:blob_id}. *)
+
+val string_of_blob_id :
+  ?len:int -> blob_id -> string
+  (** Serialize a value of type {!type:blob_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_blob_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> blob_id
+  (** Input JSON data of type {!type:blob_id}. *)
+
+val blob_id_of_string :
+  string -> blob_id
+  (** Deserialize JSON data of type {!type:blob_id}. *)
+
+val write_file_version :
+  Buffer.t -> file_version -> unit
+  (** Output a JSON value of type {!type:file_version}. *)
+
+val string_of_file_version :
+  ?len:int -> file_version -> string
+  (** Serialize a value of type {!type:file_version}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_version :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_version
+  (** Input JSON data of type {!type:file_version}. *)
+
+val file_version_of_string :
+  string -> file_version
+  (** Deserialize JSON data of type {!type:file_version}. *)
+
+val write_file_status :
+  Buffer.t -> file_status -> unit
+  (** Output a JSON value of type {!type:file_status}. *)
+
+val string_of_file_status :
+  ?len:int -> file_status -> string
+  (** Serialize a value of type {!type:file_status}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_status :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_status
+  (** Input JSON data of type {!type:file_status}. *)
+
+val file_status_of_string :
+  string -> file_status
+  (** Deserialize JSON data of type {!type:file_status}. *)
+
+val write_file_changes :
+  Buffer.t -> file_changes -> unit
+  (** Output a JSON value of type {!type:file_changes}. *)
+
+val string_of_file_changes :
+  ?len:int -> file_changes -> string
+  (** Serialize a value of type {!type:file_changes}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_changes :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_changes
+  (** Input JSON data of type {!type:file_changes}. *)
+
+val file_changes_of_string :
+  string -> file_changes
+  (** Deserialize JSON data of type {!type:file_changes}. *)
+
+val write_file_diff :
+  Buffer.t -> file_diff -> unit
+  (** Output a JSON value of type {!type:file_diff}. *)
+
+val string_of_file_diff :
+  ?len:int -> file_diff -> string
+  (** Serialize a value of type {!type:file_diff}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_diff :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_diff
+  (** Input JSON data of type {!type:file_diff}. *)
+
+val file_diff_of_string :
+  string -> file_diff
+  (** Deserialize JSON data of type {!type:file_diff}. *)
+
 val write_event_page :
   Buffer.t -> event_page -> unit
   (** Output a JSON value of type {!type:event_page}. *)
@@ -1085,6 +1370,46 @@ val read_draft :
 val draft_of_string :
   string -> draft
   (** Deserialize JSON data of type {!type:draft}. *)
+
+val write_diff :
+  Buffer.t -> diff -> unit
+  (** Output a JSON value of type {!type:diff}. *)
+
+val string_of_diff :
+  ?len:int -> diff -> string
+  (** Serialize a value of type {!type:diff}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_diff :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> diff
+  (** Input JSON data of type {!type:diff}. *)
+
+val diff_of_string :
+  string -> diff
+  (** Deserialize JSON data of type {!type:diff}. *)
+
+val write_commit :
+  Buffer.t -> commit -> unit
+  (** Output a JSON value of type {!type:commit}. *)
+
+val string_of_commit :
+  ?len:int -> commit -> string
+  (** Serialize a value of type {!type:commit}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_commit :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> commit
+  (** Input JSON data of type {!type:commit}. *)
+
+val commit_of_string :
+  string -> commit
+  (** Deserialize JSON data of type {!type:commit}. *)
 
 val write_batch_request :
   Buffer.t -> batch_request -> unit

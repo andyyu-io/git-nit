@@ -24,6 +24,7 @@ type server = {
   as_ : 'a. Author.t -> (Core.env -> 'a) -> 'a;
       (** Act through Core, as another process would. *)
   host : string;  (** What [Host] should say. *)
+  dir : string;  (** The repository. *)
   raw : string -> string;
       (** Send a request as written; the response's status line, or fail after 5
           s. *)
@@ -102,7 +103,7 @@ let with_server f =
                         Format.asprintf "127.0.0.1:%d"
                           (Option.get (Uri.port (Uri.of_string base)))
                       in
-                      f { fetch; call; as_; host; raw })))))
+                      f { fetch; call; as_; host; dir; raw })))))
 
 let int = Alcotest.int
 let string = Alcotest.string
@@ -308,6 +309,47 @@ let unknown_api_paths_are_errors () =
       fails 404 "no_route" (s.call `GET "/api/nothing");
       fails 404 "no_route" (s.call ~body:"" `POST "/reviews/1"))
 
+let rev s rev = git_out s.dir [ "rev-parse"; rev ]
+
+let diffs_and_commits_by_id () =
+  with_server (fun s ->
+      let range =
+        Format.asprintf "from=%s&to=%s" (rev s "main") (rev s "feature")
+      in
+      let d =
+        Api_j.diff_of_string (get s (Format.asprintf "/api/diff?%s" range))
+      in
+      Alcotest.check int "files" 1 (List.length d.files);
+      let r = s.fetch (Format.asprintf "/api/commits?%s" range) in
+      Alcotest.check content_type "cache"
+        (Some "public, max-age=31536000, immutable") r.cache_control;
+      Alcotest.check int "commits" 1
+        (List.length
+           (Yojson.Safe.Util.to_list (Yojson.Safe.from_string r.body))))
+
+let a_range_needs_both_ends () =
+  with_server (fun s ->
+      fails 400 "missing_query"
+        (s.call `GET (Format.asprintf "/api/diff?from=%s" (rev s "main")));
+      fails 400 "invalid_query"
+        (s.call `GET
+           (Format.asprintf "/api/diff?from=main&to=%s" (rev s "main")));
+      fails 404 "commit_not_found"
+        (s.call `GET
+           (Format.asprintf "/api/commits?from=%s&to=%s" (String.make 40 'b')
+              (rev s "main"))))
+
+let blobs_are_raw () =
+  with_server (fun s ->
+      let r = s.fetch (Format.asprintf "/api/blobs/%s" (rev s "main:b.txt")) in
+      Alcotest.check int "status" 200 r.status;
+      Alcotest.check string "contents" "bee\n" r.body;
+      Alcotest.check content_type "type" (Some "application/octet-stream")
+        r.content_type;
+      fails 404 "blob_not_found"
+        (s.call `GET (Format.asprintf "/api/blobs/%s" (String.make 40 'c')));
+      fails 404 "no_route" (s.call `GET "/api/blobs/HEAD"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -329,4 +371,7 @@ let tests =
     case "pages of the app are the page" pages_of_the_app_are_the_page;
     case "assets are kept" assets_are_kept;
     case "unknown api paths are errors" unknown_api_paths_are_errors;
+    case "diffs and commits by id" diffs_and_commits_by_id;
+    case "a range needs both ends" a_range_needs_both_ends;
+    case "blobs are raw" blobs_are_raw;
   ]

@@ -39,8 +39,11 @@ type t =
   | Invalid_body of string
       (** A request body that isn't the JSON expected; the parser's reason. *)
   | Invalid_query of string * string  (** A query parameter and its value. *)
+  | Missing_query of string  (** A query parameter the route needs. *)
   | Review_state_not_settable of Review_state.t
       (** A state a review can't be patched to: only a verdict approves. *)
+  | Commit_not_found of Oid.t
+  | Blob_not_found of Blob_id.t
 
 exception Error of t
 
@@ -71,7 +74,10 @@ let kind = function
   | Origin_not_allowed _ -> "origin_not_allowed"
   | Invalid_body _ -> "invalid_body"
   | Invalid_query _ -> "invalid_query"
+  | Missing_query _ -> "missing_query"
   | Review_state_not_settable _ -> "review_state_not_settable"
+  | Commit_not_found _ -> "commit_not_found"
+  | Blob_not_found _ -> "blob_not_found"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -144,11 +150,14 @@ let message = function
       Format.asprintf "the request body isn't what was expected: %s" reason
   | Invalid_query (name, value) ->
       Format.asprintf "%S isn't a valid value for %s" value name
+  | Missing_query name -> Format.asprintf "the query needs %s" name
   | Review_state_not_settable state ->
       Format.asprintf
         "a review can't be set to %a: only closed can be set, and a verdict \
          approves"
         Review_state.pp state
+  | Commit_not_found oid -> Format.asprintf "no commit %a" Oid.pp oid
+  | Blob_not_found blob -> Format.asprintf "no blob %a" Blob_id.pp blob
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -181,6 +190,7 @@ let fields = function
   | Origin_not_allowed origin -> [ text "origin" origin ]
   | Invalid_body reason -> [ text "reason" reason ]
   | Invalid_query (name, value) -> [ text "parameter" name; text "value" value ]
+  | Missing_query name -> [ text "parameter" name ]
   | Review_state_not_settable state ->
       [ text "state" (Review_state.to_string state) ]
   | Branch_not_found b -> [ text "branch" b ]
@@ -192,6 +202,8 @@ let fields = function
       ]
   | Schema_mismatch problems ->
       [ ("problems", `List (List.map Migrator.json problems)) ]
+  | Commit_not_found oid -> [ text "commit" (Oid.to_string oid) ]
+  | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]
 
 (* A failure as JSON: its code, its facts and its message. *)
 let json e : Yojson.Safe.t =
