@@ -1,8 +1,5 @@
 open Types
 
-let last_where p xs =
-  List.fold_left (fun acc x -> if p x then Some x else acc) None xs
-
 let comment (c : Store.Comments.row) : comment =
   {
     id = c.id;
@@ -10,21 +7,11 @@ let comment (c : Store.Comments.row) : comment =
     body = c.body;
     suggestion = c.suggestion;
     at = c.at;
-    draft = Option.is_none c.batch;
   }
 
-let thread ~viewer ~review ~anchor comments states (t : Store.Threads.row) :
-    thread =
-  let published =
-    last_where
-      (fun (s : Store.State_changes.row) -> Option.is_some s.batch)
-      states
-  in
-  let pending =
-    last_where
-      (fun (s : Store.State_changes.row) ->
-        Option.is_none s.batch && Author.equal s.author viewer)
-      states
+let thread ~review ~anchor comments states (t : Store.Threads.row) : thread =
+  let latest : Store.State_changes.row option =
+    List.nth_opt (List.rev states) 0
   in
   {
     review;
@@ -36,18 +23,16 @@ let thread ~viewer ~review ~anchor comments states (t : Store.Threads.row) :
     end_ = t.last;
     quoted = t.quoted;
     anchor;
-    state = (match published with Some s -> s.state | None -> `Open);
-    pending_state =
-      Option.map (fun (s : Store.State_changes.row) -> s.state) pending;
+    state = (match latest with Some s -> s.state | None -> `Open);
     addressed_in =
-      (match published with
+      (match latest with
       | Some ({ state = `Addressed; _ } as s) -> Some s.revision
       | Some { state = `Open | `Resolved; _ } | None -> None);
     comments = List.map comment comments;
   }
 
 let touched comments states (b : Batch_no.t) =
-  let in_batch batch = Option.equal Batch_no.equal batch (Some b) in
+  let in_batch batch = Batch_no.equal batch b in
   List.filter_map
     (fun (c : Store.Comments.row) ->
       if in_batch c.batch then Some c.thread else None)

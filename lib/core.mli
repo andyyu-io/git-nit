@@ -28,26 +28,46 @@ val close : env -> Review_id.t -> review
 
 (** {1 Drafts}
 
-    Nothing here is seen by others until {!submit}. *)
+    Each person builds a draft of entries on a review: new threads, replies and
+    state changes. Only they see it. {!submit} applies the entries in order and
+    publishes them as one batch; until then threads and comments show only what
+    has been published. Every entry is checked when it is drafted. *)
 
-val comment : env -> Review_id.t -> New_thread.t -> thread
-(** Start a thread on lines of the latest revision. *)
+val draft : env -> Review_id.t -> draft
+(** The actor's draft. *)
 
-val reply : env -> Review_id.t -> Thread_no.t -> string -> comment
+val comment : env -> Review_id.t -> New_thread.t -> draft_entry
+(** Draft a thread on lines of the latest revision. It gets its number when
+    submitted. *)
+
+val reply :
+  env ->
+  Review_id.t ->
+  Thread_no.t ->
+  body:string ->
+  suggestion:string option ->
+  draft_entry
+(** Draft a comment on a published thread. *)
 
 val addressed :
-  env -> Review_id.t -> Thread_no.t -> body:string option -> thread
-(** Author only. *)
+  env -> Review_id.t -> Thread_no.t -> body:string option -> draft_entry
+(** Author only. Draft marking a thread addressed as of the latest revision. *)
 
-val resolve : env -> Review_id.t -> Thread_no.t -> thread
+val resolve : env -> Review_id.t -> Thread_no.t -> draft_entry
 (** Reviewer only. *)
 
-val reopen : env -> Review_id.t -> Thread_no.t -> body:string option -> thread
+val reopen :
+  env -> Review_id.t -> Thread_no.t -> body:string option -> draft_entry
 (** Reviewer only. *)
 
-val submit : env -> Review_id.t -> Verdict.t -> body:string option -> batch
-(** Publish the actor's drafts as one batch. Approving or requesting changes is
-    for reviewers only. *)
+val discard : env -> Review_id.t -> Draft_entry_id.t -> draft
+(** Remove one entry from the actor's draft; the draft left. *)
+
+val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
+(** Apply the actor's draft and publish it as one batch. Never fails because
+    someone else acted first: a state change that no longer applies is dropped
+    and reported, and its comment is still posted. Approving or requesting
+    changes is for reviewers only. *)
 
 (** {1 Events} *)
 

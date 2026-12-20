@@ -85,8 +85,10 @@ module Threads : sig
   val next_no : tx -> Review_id.t -> Thread_no.t
   val insert : tx -> Review_id.t -> row -> unit
 
-  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
-  (** Published threads, and the viewer's drafts. *)
+  val all : tx -> Review_id.t -> row list
+  (** By number. *)
+
+  val exists : tx -> Review_id.t -> Thread_no.t -> bool
 end
 
 module Comments : sig
@@ -96,7 +98,7 @@ module Comments : sig
     author : Author.t;
     body : string;
     suggestion : string option;
-    batch : Batch_no.t option;
+    batch : Batch_no.t;
     at : Time.t;
   }
 
@@ -107,11 +109,12 @@ module Comments : sig
     author:Author.t ->
     body:string ->
     suggestion:string option ->
+    batch:Batch_no.t ->
     at:Time.t ->
-    Comment_id.t
+    unit
 
-  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
-  (** Published comments, and the viewer's drafts, oldest first. *)
+  val all : tx -> Review_id.t -> row list
+  (** Oldest first. *)
 end
 
 module State_changes : sig
@@ -120,7 +123,7 @@ module State_changes : sig
     author : Author.t;
     state : Thread_state.t;
     revision : Revision_no.t;
-    batch : Batch_no.t option;
+    batch : Batch_no.t;
   }
 
   val insert :
@@ -130,11 +133,15 @@ module State_changes : sig
     author:Author.t ->
     state:Thread_state.t ->
     revision:Revision_no.t ->
+    batch:Batch_no.t ->
     at:Time.t ->
     unit
 
-  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
-  (** Published state changes, and the viewer's drafts, oldest first. *)
+  val all : tx -> Review_id.t -> row list
+  (** Oldest first. *)
+
+  val current : tx -> Review_id.t -> Thread_no.t -> Thread_state.t
+  (** The thread's state: its latest change, or open. *)
 end
 
 module Batches : sig
@@ -150,10 +157,25 @@ module Batches : sig
   val next_no : tx -> Review_id.t -> Batch_no.t
   val insert : tx -> Review_id.t -> row -> unit
   val all : tx -> Review_id.t -> row list
+end
 
-  val publish_drafts : tx -> Review_id.t -> author:Author.t -> Batch_no.t -> int
-  (** Put the author's draft comments and state changes into a batch; how many
-      there were. *)
+module Drafts : sig
+  val insert :
+    tx ->
+    Review_id.t ->
+    author:Author.t ->
+    revision:Revision_no.t ->
+    at:Time.t ->
+    draft_action ->
+    Draft_entry_id.t
+
+  val list : tx -> Review_id.t -> author:Author.t -> draft_entry list
+  (** In the order they were drafted. *)
+
+  val delete : tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> bool
+  (** Whether the author had that entry. *)
+
+  val clear : tx -> Review_id.t -> author:Author.t -> unit
 end
 
 module Events : sig

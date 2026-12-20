@@ -11,10 +11,18 @@ val require_role :
 
 val require_live : Store.Reviews.row -> unit
 
+type transition =
+  | Allowed
+  | Already_there  (** The thread is in that state already. *)
+  | Not_allowed
+
+val transition : from:Thread_state.t -> to_:Thread_state.t -> transition
+
 val require_transition :
   Thread_no.t -> from:Thread_state.t -> to_:Thread_state.t -> unit
 (** Open becomes addressed; open or addressed becomes resolved; addressed or
-    resolved becomes open again. *)
+    resolved becomes open again. A move to the state a thread is already in
+    fails too. *)
 
 val transition_action : Thread_state.t -> Error.action
 (** The action that moves a thread into a state. *)
@@ -29,8 +37,8 @@ val verdict_state : Verdict.t -> Review_state.t option
 (** The state a verdict puts the review in, if it changes it. *)
 
 val require_submittable :
-  Review_id.t -> published:int -> body:string option -> Verdict.t -> unit
-(** A batch must publish drafts, carry a body, or give a verdict. *)
+  Review_id.t -> entries:int -> body:string option -> Verdict.t -> unit
+(** A batch must publish draft entries, carry a body, or give a verdict. *)
 
 val quote : Line_range.t -> path:string -> string list -> string
 (** The lines of a file a new thread quotes, checking the range. *)

@@ -14,6 +14,7 @@ type action =
 type t =
   | Review_not_found of Review_id.t
   | Thread_not_found of Review_id.t * Thread_no.t
+  | Draft_entry_not_found of Review_id.t * Draft_entry_id.t
   | Review_closed of Review_id.t
   | Open_review_exists of string * Review_id.t
   | Author_only of action
@@ -36,6 +37,7 @@ let fail e = raise (Error e)
 let kind = function
   | Review_not_found _ -> "review_not_found"
   | Thread_not_found _ -> "thread_not_found"
+  | Draft_entry_not_found _ -> "draft_entry_not_found"
   | Review_closed _ -> "review_closed"
   | Open_review_exists _ -> "open_review_exists"
   | Author_only _ -> "author_only"
@@ -63,6 +65,9 @@ let message = function
   | Review_not_found r -> Format.asprintf "no review %a" Review_id.pp r
   | Thread_not_found (r, t) ->
       Format.asprintf "review %a has no thread %a" Review_id.pp r Thread_no.pp t
+  | Draft_entry_not_found (r, e) ->
+      Format.asprintf "you have no draft entry %a on review %a"
+        Draft_entry_id.pp e Review_id.pp r
   | Review_closed r -> Format.asprintf "review %a is closed" Review_id.pp r
   | Open_review_exists (b, r) ->
       Format.asprintf "branch %s already has open review %a" b Review_id.pp r
@@ -74,7 +79,8 @@ let message = function
         Thread_state.pp from Thread_state.pp to_
   | Nothing_to_submit r ->
       Format.asprintf
-        "nothing to submit on review %a: no drafts, no body and no verdict"
+        "nothing to submit on review %a: no draft entries, no body and no \
+         verdict"
         Review_id.pp r
   | Invalid_line_range l ->
       Format.asprintf

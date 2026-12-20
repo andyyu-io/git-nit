@@ -3,15 +3,13 @@
 open Types
 
 val thread :
-  viewer:Author.t ->
   review:Review_id.t ->
   anchor:anchor ->
   Store.Comments.row list ->
   Store.State_changes.row list ->
   Store.Threads.row ->
   thread
-(** A thread as the viewer sees it, from its own comments and state changes: its
-    published state, and the viewer's pending one. *)
+(** A thread from its own comments and state changes. *)
 
 val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
 

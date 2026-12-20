@@ -33,6 +33,7 @@ module Revision_no = Id ()
 module Batch_no = Id ()
 module Comment_id = Id ()
 module Event_seq = Id ()
+module Draft_entry_id = Id ()
 
 (* A git object id. *)
 module Oid : sig

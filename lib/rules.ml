@@ -21,9 +21,18 @@ let allowed_from : thread_state -> thread_state list = function
   | `Resolved -> [ `Open; `Addressed ]
   | `Open -> [ `Addressed; `Resolved ]
 
+type transition = Allowed | Already_there | Not_allowed
+
+let transition ~from ~to_ =
+  if from = to_ then Already_there
+  else if List.mem from (allowed_from to_) then Allowed
+  else Not_allowed
+
 let require_transition tn ~from ~to_ =
-  if not (List.mem from (allowed_from to_)) then
-    Error.fail (Invalid_thread_transition (tn, from, to_))
+  match transition ~from ~to_ with
+  | Allowed -> ()
+  | Already_there | Not_allowed ->
+      Error.fail (Invalid_thread_transition (tn, from, to_))
 
 let transition_action : thread_state -> Error.action = function
   | `Addressed -> Address_thread
@@ -44,8 +53,8 @@ let verdict_state : verdict -> review_state option = function
   | `Approve -> Some `Approved
   | `Request_changes -> Some `Open
 
-let require_submittable rid ~published ~body (verdict : verdict) =
-  let has_drafts = published > 0 in
+let require_submittable rid ~entries ~body (verdict : verdict) =
+  let has_drafts = entries > 0 in
   match (verdict, body) with
   | `Comment, None when not has_drafts -> Error.fail (Nothing_to_submit rid)
   | `Comment, (None | Some _) | `Approve, _ | `Request_changes, _ -> ()

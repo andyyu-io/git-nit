@@ -7,7 +7,7 @@
  (deps api.atd)
  (mode
   (promote
-   (only api_t.mli)))
+   (only api_t.ml)))
  (action
   (run atdgen -t %{deps})))
 

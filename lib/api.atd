@@ -12,6 +12,8 @@ type batch_no <doc text="A batch within its review; numbered from 1 in each revi
   int wrap <ocaml module="Ids.Batch_no">
 type comment_id <doc text="A comment, unique in the repository."> =
   int wrap <ocaml module="Ids.Comment_id">
+type draft_entry_id <doc text="An entry in someone's draft, unique in the repository."> =
+  int wrap <ocaml module="Ids.Draft_entry_id">
 type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type author <doc text="A person or agent, by the name they act under."> =
@@ -110,8 +112,6 @@ type comment = {
     : string option;
   at <doc text="When it was written; it becomes visible to others when submitted.">
     : time;
-  draft <doc text="Not submitted yet; only its author sees it.">
-    : bool;
 }
 
 type thread = {
@@ -135,12 +135,68 @@ type thread = {
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
     : thread_state;
-  ?pending_state <doc text="The state the viewer's own unsubmitted drafts would give it.">
-    : thread_state option;
   ?addressed_in <doc text="When addressed: the revision the author says deals with it.">
     : revision_no option;
   comments <doc text="The comments the viewer can see, oldest first.">
     : comment list;
+}
+
+(* A new thread, as drafted. *)
+type thread_start = {
+  path <doc text="The file, relative to the repository root."> : string;
+  side <doc text="Which side of the diff the lines are on."> : side;
+  start <doc text="The first line, 1-based."> : int;
+  end_ <json name="end"> <doc text="The last line, inclusive."> : int;
+  quoted <doc text="The lines as they were when it was drafted."> : string;
+  body <doc text="The first comment, as markdown."> : string;
+  ?suggestion <doc text="Replacement text for the lines, if the comment proposes one.">
+    : string option;
+}
+
+type reply = {
+  thread <doc text="The thread replied to."> : thread_no;
+  body <doc text="The text, as markdown."> : string;
+  ?suggestion <doc text="Replacement text for the thread's lines, if the reply proposes one.">
+    : string option;
+}
+
+type state_change = {
+  thread <doc text="The thread to change."> : thread_no;
+  state <doc text="The state to move it to."> : thread_state;
+  ?body <doc text="A comment posted with the change, as markdown."> : string option;
+}
+
+(* What a draft entry will do when its author submits. *)
+type draft_action = [
+  | Start_thread <json name="start_thread"> <doc text="Start a thread."> of thread_start
+  | Reply <json name="reply"> <doc text="Comment on a thread."> of reply
+  | Set_state <json name="set_state"> <doc text="Move a thread to another state.">
+      of state_change
+] <json adapter.ocaml="Kind_field">
+
+type draft_entry = {
+  id <doc text="The entry's id, for discarding it."> : draft_entry_id;
+  revision <doc text="The latest revision when it was drafted. A new thread is anchored to it; an addressed thread names it as the fix.">
+    : revision_no;
+  at <doc text="When it was drafted."> : time;
+  action <doc text="What submitting it does."> : draft_action;
+}
+
+(* What one person has drafted on a review and not yet submitted. Only they
+   see it. *)
+type draft = {
+  review <doc text="The review it is on."> : review_id;
+  author <doc text="Whose draft it is."> : author;
+  entries <doc text="The entries, in the order they will be applied."> : draft_entry list;
+}
+
+(* A state change that no longer applied when its draft was submitted, because
+   someone else changed the thread first. Its comment was still posted. *)
+type dropped = {
+  entry <doc text="The draft entry it came from."> : draft_entry_id;
+  thread <doc text="The thread."> : thread_no;
+  wanted <doc text="The state the entry asked for."> : thread_state;
+  found <doc text="The state the thread was in at submit."> : thread_state;
 }
 
 (* Drafts one person published together, with an optional verdict. *)
@@ -159,6 +215,11 @@ type batch = {
     : thread_no list;
   at <doc text="When it was submitted.">
     : time;
+}
+
+type submitted = {
+  batch <doc text="The batch the draft became."> : batch;
+  dropped <doc text="State changes that no longer applied; empty when everything applied."> : dropped list;
 }
 
 type review_detail = {

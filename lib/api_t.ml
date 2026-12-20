@@ -21,13 +21,24 @@ type thread_state = [
   | `Resolved (** A reviewer agreed it is done. *)
 ]
 
-(** A thread within its review; numbered from 1 in each review. *)
-type thread_no = Ids.Thread_no.t
-
 type side = [
     `Old (** The merge base: the code as it was before the branch. *)
   | `New (** The branch head: the code as the branch makes it. *)
 ]
+
+type thread_start = {
+  path: string (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on. *);
+  start: int (** The first line, 1-based. *);
+  end_: int (** The last line, inclusive. *);
+  quoted: string (** The lines as they were when it was drafted. *);
+  body: string (** The first comment, as markdown. *);
+  suggestion: string option
+    (** Replacement text for the lines, if the comment proposes one. *)
+}
+
+(** A thread within its review; numbered from 1 in each review. *)
+type thread_no = Ids.Thread_no.t
 
 (**
   A revision within its review: 1 is the branch when the review was
@@ -53,8 +64,7 @@ type comment = {
       Replacement text for the thread's lines, if the comment proposes one.
     *);
   at: time
-    (** When it was written; it becomes visible to others when submitted. *);
-  draft: bool (** Not submitted yet; only its author sees it. *)
+    (** When it was written; it becomes visible to others when submitted. *)
 }
 
 type anchor = [
@@ -80,12 +90,51 @@ type thread = {
   anchor: anchor
     (** Whether the quoted lines still match the latest revision. *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
-  pending_state: thread_state option
-    (** The state the viewer's own unsubmitted drafts would give it. *);
   addressed_in: revision_no option
     (** When addressed: the revision the author says deals with it. *);
   comments: comment list
     (** The comments the viewer can see, oldest first. *)
+}
+
+(** An entry in someone's draft, unique in the repository. *)
+type draft_entry_id = Ids.Draft_entry_id.t
+
+type dropped = {
+  entry: draft_entry_id (** The draft entry it came from. *);
+  thread: thread_no (** The thread. *);
+  wanted: thread_state (** The state the entry asked for. *);
+  found: thread_state (** The state the thread was in at submit. *)
+}
+
+(**
+  A batch within its review; numbered from 1 in each review, in the order
+  they were submitted.
+*)
+type batch_no = Ids.Batch_no.t
+
+type batch = {
+  n: batch_no (** The batch's number in its review. *);
+  author: author (** Who submitted it. *);
+  verdict: verdict (** What it says about the review as a whole. *);
+  body: string option (** A note on the review as a whole. *);
+  revision: revision_no (** The latest revision when it was submitted. *);
+  threads: thread_no list
+    (** The threads it has comments or state changes on. *);
+  at: time (** When it was submitted. *)
+}
+
+type submitted = {
+  batch: batch (** The batch the draft became. *);
+  dropped: dropped list
+    (**
+      State changes that no longer applied; empty when everything applied.
+    *)
+}
+
+type state_change = {
+  thread: thread_no (** The thread to change. *);
+  state: thread_state (** The state to move it to. *);
+  body: string option (** A comment posted with the change, as markdown. *)
 }
 
 (** A git commit id, in full. *)
@@ -131,23 +180,6 @@ type review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
-(**
-  A batch within its review; numbered from 1 in each review, in the order
-  they were submitted.
-*)
-type batch_no = Ids.Batch_no.t
-
-type batch = {
-  n: batch_no (** The batch's number in its review. *);
-  author: author (** Who submitted it. *);
-  verdict: verdict (** What it says about the review as a whole. *);
-  body: string option (** A note on the review as a whole. *);
-  revision: revision_no (** The latest revision when it was submitted. *);
-  threads: thread_no list
-    (** The threads it has comments or state changes on. *);
-  at: time (** When it was submitted. *)
-}
-
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -182,6 +214,15 @@ type review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
+type reply = {
+  thread: thread_no (** The thread replied to. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the reply proposes one.
+    *)
+}
+
 type closed_event = { review: review_id (** The review that was closed. *) }
 
 type batch_event = {
@@ -195,3 +236,27 @@ type event = [
   | `Batch of batch_event (** A batch was submitted. *)
   | `Closed of closed_event (** The author closed the review. *)
 ]
+
+type draft_action = [
+    `Start_thread of thread_start (** Start a thread. *)
+  | `Reply of reply (** Comment on a thread. *)
+  | `Set_state of state_change (** Move a thread to another state. *)
+]
+
+type draft_entry = {
+  id: draft_entry_id (** The entry's id, for discarding it. *);
+  revision: revision_no
+    (**
+      The latest revision when it was drafted. A new thread is anchored to
+      it; an addressed thread names it as the fix.
+    *);
+  at: time (** When it was drafted. *);
+  action: draft_action (** What submitting it does. *)
+}
+
+type draft = {
+  review: review_id (** The review it is on. *);
+  author: author (** Whose draft it is. *);
+  entries: draft_entry list
+    (** The entries, in the order they will be applied. *)
+}

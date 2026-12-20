@@ -63,7 +63,7 @@ let synced_review env rid =
 let side_oid (side : Side.t) (rev : revision) =
   match side with `Old -> rev.base | `New -> rev.head
 
-(* Everything the actor may see of a review, read at one moment. *)
+(* Everything published on a review, read at one moment. *)
 type snapshot = {
   revisions : revision list;
   threads : Store.Threads.row list;
@@ -72,17 +72,16 @@ type snapshot = {
   batches : Store.Batches.row list;
 }
 
-let snapshot_in tx ~viewer rid =
+let snapshot_in tx rid =
   {
     revisions = Store.Revisions.all tx rid;
-    threads = Store.Threads.visible tx rid ~viewer;
-    comments = Store.Comments.visible tx rid ~viewer;
-    states = Store.State_changes.visible tx rid ~viewer;
+    threads = Store.Threads.all tx rid;
+    comments = Store.Comments.all tx rid;
+    states = Store.State_changes.all tx rid;
     batches = Store.Batches.all tx rid;
   }
 
-let snapshot env rid =
-  Store.read env.store (fun tx -> snapshot_in tx ~viewer:env.actor rid)
+let snapshot env rid = Store.read env.store (fun tx -> snapshot_in tx rid)
 
 (* For each (revision, side) threads were started on, the paths changed on
    that side between it and the latest revision. *)
@@ -114,7 +113,7 @@ let thread_views env rid (s : snapshot) =
         | Some paths when Git.String_set.mem t.path paths -> `Outdated
         | Some _ | None -> `Current
       in
-      Views.thread ~viewer:env.actor ~review:rid ~anchor
+      Views.thread ~review:rid ~anchor
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
            s.comments)
@@ -129,15 +128,6 @@ let batch_views (s : snapshot) =
     (fun (b : Store.Batches.row) ->
       Views.batch ~touched:(Views.touched s.comments s.states b.n) b)
     s.batches
-
-let thread_view env rid tn =
-  match
-    List.find_opt
-      (fun (t : thread) -> Thread_no.equal t.n tn)
-      (thread_views env rid (snapshot env rid))
-  with
-  | Some t -> t
-  | None -> Error.fail (Thread_not_found (rid, tn))
 
 let review_view env rid =
   let row = find_review env rid in
@@ -206,83 +196,145 @@ let close env rid =
 
 (* Drafts *)
 
-let comment env rid (nt : New_thread.t) =
+let draft_in tx rid author : draft =
+  { review = rid; author; entries = Store.Drafts.list tx rid ~author }
+
+let draft env rid =
+  ignore (find_review env rid);
+  Store.read env.store (fun tx -> draft_in tx rid env.actor)
+
+let require_thread tx rid tn =
+  if not (Store.Threads.exists tx rid tn) then
+    Error.fail (Thread_not_found (rid, tn))
+
+(* Add an entry to the actor's draft, after [check] passes in the same
+   transaction. *)
+let add_entry env rid ?(check = fun _ -> ()) action =
   let review = synced_review env rid in
   Rules.require_live review;
   let latest = latest_revision env rid in
-  let oid = side_oid nt.side latest in
-  let lines =
-    match Git.file_lines env.repo oid nt.path with
-    | Some ls -> ls
-    | None -> Error.fail (Path_not_in_revision (nt.path, oid))
-  in
-  let quoted = Rules.quote nt.lines ~path:nt.path lines in
   let at = Time.now () in
-  let tn =
-    Store.write env.store (fun tx ->
-        let tn = Store.Threads.next_no tx rid in
-        Store.Threads.insert tx rid
-          {
-            n = tn;
-            revision = latest.n;
-            path = nt.path;
-            side = nt.side;
-            first = nt.lines.first;
-            last = nt.lines.last;
-            quoted;
-            created_by = env.actor;
-          };
-        ignore
-          (Store.Comments.insert tx rid tn ~author:env.actor ~body:nt.body
-             ~suggestion:nt.suggestion ~at);
-        tn)
-  in
-  thread_view env rid tn
+  Store.write env.store (fun tx ->
+      check tx;
+      let id =
+        Store.Drafts.insert tx rid ~author:env.actor ~revision:latest.n ~at
+          action
+      in
+      List.find
+        (fun (e : draft_entry) -> Draft_entry_id.equal e.id id)
+        (Store.Drafts.list tx rid ~author:env.actor))
 
-let reply env rid tn body =
-  let review = synced_review env rid in
-  Rules.require_live review;
-  ignore (thread_view env rid tn);
-  let at = Time.now () in
-  let id =
-    Store.write env.store (fun tx ->
-        Store.Comments.insert tx rid tn ~author:env.actor ~body ~suggestion:None
-          ~at)
-  in
-  match
-    List.find_opt
-      (fun (c : comment) -> Comment_id.equal c.id id)
-      (thread_view env rid tn).comments
-  with
-  | Some c -> c
-  | None -> failwith "reply: the comment just written is missing"
+let quoted_lines env rid (nt : New_thread.t) =
+  let oid = side_oid nt.side (latest_revision env rid) in
+  match Git.file_lines env.repo oid nt.path with
+  | Some lines -> Rules.quote nt.lines ~path:nt.path lines
+  | None -> Error.fail (Path_not_in_revision (nt.path, oid))
+
+let comment env rid (nt : New_thread.t) =
+  ignore (find_review env rid);
+  let quoted = quoted_lines env rid nt in
+  add_entry env rid
+    (`Start_thread
+       {
+         path = nt.path;
+         side = nt.side;
+         start = nt.lines.first;
+         end_ = nt.lines.last;
+         quoted;
+         body = nt.body;
+         suggestion = nt.suggestion;
+       })
+
+let reply env rid tn ~body ~suggestion =
+  add_entry env rid
+    ~check:(fun tx -> require_thread tx rid tn)
+    (`Reply { thread = tn; body; suggestion })
+
+(* The state a thread will be in once the actor's draft is applied. *)
+let drafted_state tx rid tn ~author =
+  List.fold_left
+    (fun state (e : draft_entry) ->
+      match e.action with
+      | `Set_state c when Thread_no.equal c.thread tn -> c.state
+      | `Set_state _ | `Start_thread _ | `Reply _ -> state)
+    (Store.State_changes.current tx rid tn)
+    (Store.Drafts.list tx rid ~author)
 
 let change_thread_state env rid tn (to_ : Thread_state.t) ~body =
-  let review = synced_review env rid in
-  Rules.require_live review;
+  let review = find_review env rid in
   Rules.require_role
     (Rules.transition_role to_)
     (Rules.transition_action to_)
     ~review env.actor;
-  let thread = thread_view env rid tn in
-  let from = Option.value thread.pending_state ~default:thread.state in
-  Rules.require_transition tn ~from ~to_;
-  let latest = latest_revision env rid in
-  let at = Time.now () in
-  Store.write env.store (fun tx ->
-      Store.State_changes.insert tx rid tn ~author:env.actor ~state:to_
-        ~revision:latest.n ~at;
-      Option.iter
-        (fun body ->
-          ignore
-            (Store.Comments.insert tx rid tn ~author:env.actor ~body
-               ~suggestion:None ~at))
-        body);
-  thread_view env rid tn
+  add_entry env rid
+    ~check:(fun tx ->
+      require_thread tx rid tn;
+      let from = drafted_state tx rid tn ~author:env.actor in
+      Rules.require_transition tn ~from ~to_)
+    (`Set_state { thread = tn; state = to_; body })
 
 let addressed env rid tn ~body = change_thread_state env rid tn `Addressed ~body
 let resolve env rid tn = change_thread_state env rid tn `Resolved ~body:None
 let reopen env rid tn ~body = change_thread_state env rid tn `Open ~body
+
+let discard env rid id =
+  ignore (find_review env rid);
+  Store.write env.store (fun tx ->
+      if not (Store.Drafts.delete tx rid ~author:env.actor id) then
+        Error.fail (Draft_entry_not_found (rid, id));
+      draft_in tx rid env.actor)
+
+(* Applying a submitted draft entry: each writes into batch [bn]. *)
+
+type applying = {
+  tx : Store.tx;
+  rid : Review_id.t;
+  author : Author.t;
+  bn : Batch_no.t;
+}
+
+let post a tn (e : draft_entry) ~body ~suggestion =
+  Store.Comments.insert a.tx a.rid tn ~author:a.author ~body ~suggestion
+    ~batch:a.bn ~at:e.at
+
+let apply_start_thread a (e : draft_entry) (s : thread_start) =
+  let tn = Store.Threads.next_no a.tx a.rid in
+  Store.Threads.insert a.tx a.rid
+    {
+      n = tn;
+      revision = e.revision;
+      path = s.path;
+      side = s.side;
+      first = s.start;
+      last = s.end_;
+      quoted = s.quoted;
+      created_by = a.author;
+    };
+  post a tn e ~body:s.body ~suggestion:s.suggestion
+
+let apply_set_state a (e : draft_entry) (c : state_change) : dropped option =
+  let found = Store.State_changes.current a.tx a.rid c.thread in
+  let dropped =
+    match Rules.transition ~from:found ~to_:c.state with
+    | Allowed ->
+        Store.State_changes.insert a.tx a.rid c.thread ~author:a.author
+          ~state:c.state ~revision:e.revision ~batch:a.bn ~at:e.at;
+        None
+    | Already_there | Not_allowed ->
+        Some { entry = e.id; thread = c.thread; wanted = c.state; found }
+  in
+  Option.iter (fun body -> post a c.thread e ~body ~suggestion:None) c.body;
+  dropped
+
+let apply_entry a (e : draft_entry) =
+  match e.action with
+  | `Start_thread s ->
+      apply_start_thread a e s;
+      None
+  | `Reply r ->
+      post a r.thread e ~body:r.body ~suggestion:r.suggestion;
+      None
+  | `Set_state c -> apply_set_state a e c
 
 let submit env rid verdict ~body =
   let review = synced_review env rid in
@@ -292,28 +344,29 @@ let submit env rid verdict ~body =
     (Rules.verdict_action verdict);
   let latest = latest_revision env rid in
   let at = Time.now () in
-  let bn =
+  let bn, dropped =
     Store.write env.store (fun tx ->
+        let entries = Store.Drafts.list tx rid ~author:env.actor in
+        Rules.require_submittable rid ~entries:(List.length entries) ~body
+          verdict;
         let bn = Store.Batches.next_no tx rid in
-        let published =
-          Store.Batches.publish_drafts tx rid ~author:env.actor bn
-        in
-        Rules.require_submittable rid ~published ~body verdict;
         Store.Batches.insert tx rid
           { n = bn; author = env.actor; verdict; body; revision = latest.n; at };
+        let a = { tx; rid; author = env.actor; bn } in
+        let dropped = List.filter_map (apply_entry a) entries in
+        Store.Drafts.clear tx rid ~author:env.actor;
         Option.iter
           (Store.Reviews.set_state tx rid)
           (Rules.verdict_state verdict);
         Store.Events.insert tx rid (Batch_published bn) ~author:env.actor ~at;
-        bn)
+        (bn, dropped))
   in
-  match
-    List.find_opt
+  let batch =
+    List.find
       (fun (b : batch) -> Batch_no.equal b.n bn)
       (batch_views (snapshot env rid))
-  with
-  | Some b -> b
-  | None -> failwith "submit: the batch just written is missing"
+  in
+  ({ batch; dropped } : submitted)
 
 (* Events *)
 
@@ -341,7 +394,7 @@ let pending_events env rid =
         let from = Store.Cursors.get tx rid env.actor in
         ( Store.Events.after tx rid ~viewer:env.actor from,
           Store.Events.last_seq tx rid,
-          snapshot_in tx ~viewer:env.actor rid ))
+          snapshot_in tx rid ))
   in
   let events =
     List.map
