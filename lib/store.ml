@@ -1,6 +1,7 @@
 open Types
 
-type t = Db.t
+type t = { db : Db.t; lock : Eio.Mutex.t }
+type tx = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit.db"
 
@@ -67,12 +68,21 @@ let migrate db =
       end)
 
 let open_ file =
-  let db = Db.open_ file in
-  migrate db;
-  db
+  let db =
+    Eio_unix.run_in_systhread (fun () ->
+        let db = Db.open_ file in
+        migrate db;
+        db)
+  in
+  { db; lock = Eio.Mutex.create () }
 
-let close = Db.close
-let transaction = Db.immediate
+let in_systhread t f =
+  Eio.Mutex.use_ro t.lock (fun () ->
+      Eio_unix.run_in_systhread (fun () -> f t.db))
+
+let close t = in_systhread t Db.close
+let read t f = in_systhread t (fun db -> Db.deferred db (fun () -> f db))
+let write t f = in_systhread t (fun db -> Db.immediate db (fun () -> f db))
 
 let data_version db =
   Db.query_one db "PRAGMA data_version" [] (fun r -> Db.Col.int r 0)

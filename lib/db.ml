@@ -46,8 +46,8 @@ let open_ path =
 
 let close db = ignore (Sqlite3.db_close db)
 
-let immediate db f =
-  exec db "BEGIN IMMEDIATE" [];
+let in_transaction db begin_ f =
+  exec db begin_ [];
   match f () with
   | v ->
       exec db "COMMIT" [];
@@ -57,6 +57,8 @@ let immediate db f =
       (try exec db "ROLLBACK" [] with Failure _ -> ());
       Printexc.raise_with_backtrace e bt
 
+let deferred db f = in_transaction db "BEGIN" f
+let immediate db f = in_transaction db "BEGIN IMMEDIATE" f
 let last_insert_rowid db = Int64.to_int (Sqlite3.last_insert_rowid db)
 let changes db = Sqlite3.changes db
 

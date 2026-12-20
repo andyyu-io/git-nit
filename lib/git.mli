@@ -3,10 +3,12 @@
 open Types
 module String_set : Set.S with type elt = string
 
+type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
+
 type repo
 (** A working tree and the git directory shared by all its worktrees. *)
 
-val discover : string -> repo
+val discover : proc -> string -> repo
 val root : repo -> string
 val common_dir : repo -> string
 

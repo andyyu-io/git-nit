@@ -42,7 +42,9 @@ four
 
 let agent = Author.of_string "agent"
 let you = Author.of_string "you"
-let as_ actor dir f = Core.with_env ~dir ~actor f
+
+let as_ actor dir f =
+  Eio_main.run (fun stdenv -> Core.with_env stdenv ~dir ~actor f)
 
 let request dir =
   as_ agent dir (fun env ->

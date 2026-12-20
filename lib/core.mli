@@ -10,7 +10,8 @@ open Types
 
 type env
 
-val with_env : dir:string -> actor:Author.t -> (env -> 'a) -> 'a
+val with_env :
+  Eio_unix.Stdenv.base -> dir:string -> actor:Author.t -> (env -> 'a) -> 'a
 (** Run with the repository containing [dir] and its database. *)
 
 (** {1 Reviews} *)
@@ -58,12 +59,5 @@ type watch_mode =
   | Follow  (** Until the review is closed. *)
   | Once  (** Until the first non-empty set of events. *)
 
-val watch :
-  ?sleep:(float -> unit) ->
-  env ->
-  Review_id.t ->
-  watch_mode ->
-  (event -> unit) ->
-  unit
-(** Hand each event to the callback as others publish it. [sleep] defaults to
-    [Unix.sleepf]; the server passes Eio's. *)
+val watch : env -> Review_id.t -> watch_mode -> (event -> unit) -> unit
+(** Hand each event to the callback as others publish it. *)

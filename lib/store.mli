@@ -1,10 +1,18 @@
 (** The database: schema and queries, one submodule per table. No rules live
-    here; see {!Rules} and {!Core}. Nothing here starts a transaction; callers
-    group writes with {!transaction}. *)
+    here; see {!Rules} and {!Core}.
+
+    Every query runs inside {!read} or {!write}, which hold the connection's
+    lock and run the whole callback in a system thread, so a query or a wait for
+    SQLite's write lock never blocks other fibers. A callback must only make
+    store calls: no Eio operations, no git. *)
 
 open Types
 
 type t
+(** A connection. *)
+
+type tx
+(** A transaction in progress. *)
 
 val path : common_dir:string -> string
 (** Where a repository's database lives. *)
@@ -13,9 +21,15 @@ val open_ : string -> t
 (** Open a database, creating or upgrading its schema. *)
 
 val close : t -> unit
-val transaction : t -> (unit -> 'a) -> 'a
 
-val data_version : t -> int
+val read : t -> (tx -> 'a) -> 'a
+(** Run queries that see one snapshot of the database. *)
+
+val write : t -> (tx -> 'a) -> 'a
+(** Run queries in a transaction that takes the write lock at once; roll back if
+    the callback raises. *)
+
+val data_version : tx -> int
 (** Changes whenever another connection commits a write. *)
 
 module Reviews : sig
@@ -31,7 +45,7 @@ module Reviews : sig
   }
 
   val insert :
-    t ->
+    tx ->
     title:string ->
     body:string ->
     author:Author.t ->
@@ -40,20 +54,20 @@ module Reviews : sig
     at:Time.t ->
     Review_id.t
 
-  val find : t -> Review_id.t -> row option
-  val list : t -> Review_state.t option -> row list
+  val find : tx -> Review_id.t -> row option
+  val list : tx -> Review_state.t option -> row list
 
-  val live_on_branch : t -> string -> Review_id.t option
+  val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)
 
-  val set_state : t -> Review_id.t -> Review_state.t -> unit
+  val set_state : tx -> Review_id.t -> Review_state.t -> unit
 end
 
 module Revisions : sig
-  val all : t -> Review_id.t -> revision list
+  val all : tx -> Review_id.t -> revision list
   (** Oldest first. *)
 
-  val insert : t -> Review_id.t -> revision -> unit
+  val insert : tx -> Review_id.t -> revision -> unit
 end
 
 module Threads : sig
@@ -68,10 +82,10 @@ module Threads : sig
     created_by : Author.t;
   }
 
-  val next_no : t -> Review_id.t -> Thread_no.t
-  val insert : t -> Review_id.t -> row -> unit
+  val next_no : tx -> Review_id.t -> Thread_no.t
+  val insert : tx -> Review_id.t -> row -> unit
 
-  val visible : t -> Review_id.t -> viewer:Author.t -> row list
+  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Published threads, and the viewer's drafts. *)
 end
 
@@ -87,7 +101,7 @@ module Comments : sig
   }
 
   val insert :
-    t ->
+    tx ->
     Review_id.t ->
     Thread_no.t ->
     author:Author.t ->
@@ -96,7 +110,7 @@ module Comments : sig
     at:Time.t ->
     Comment_id.t
 
-  val visible : t -> Review_id.t -> viewer:Author.t -> row list
+  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Published comments, and the viewer's drafts, oldest first. *)
 end
 
@@ -110,7 +124,7 @@ module State_changes : sig
   }
 
   val insert :
-    t ->
+    tx ->
     Review_id.t ->
     Thread_no.t ->
     author:Author.t ->
@@ -119,7 +133,7 @@ module State_changes : sig
     at:Time.t ->
     unit
 
-  val visible : t -> Review_id.t -> viewer:Author.t -> row list
+  val visible : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Published state changes, and the viewer's drafts, oldest first. *)
 end
 
@@ -133,11 +147,11 @@ module Batches : sig
     at : Time.t;
   }
 
-  val next_no : t -> Review_id.t -> Batch_no.t
-  val insert : t -> Review_id.t -> row -> unit
-  val all : t -> Review_id.t -> row list
+  val next_no : tx -> Review_id.t -> Batch_no.t
+  val insert : tx -> Review_id.t -> row -> unit
+  val all : tx -> Review_id.t -> row list
 
-  val publish_drafts : t -> Review_id.t -> author:Author.t -> Batch_no.t -> int
+  val publish_drafts : tx -> Review_id.t -> author:Author.t -> Batch_no.t -> int
   (** Put the author's draft comments and state changes into a batch; how many
       there were. *)
 end
@@ -150,15 +164,15 @@ module Events : sig
 
   type row = { seq : Event_seq.t; kind : kind }
 
-  val insert : t -> Review_id.t -> kind -> author:Author.t -> at:Time.t -> unit
+  val insert : tx -> Review_id.t -> kind -> author:Author.t -> at:Time.t -> unit
 
-  val after : t -> Review_id.t -> viewer:Author.t -> Event_seq.t -> row list
+  val after : tx -> Review_id.t -> viewer:Author.t -> Event_seq.t -> row list
   (** Events after a point that someone other than the viewer caused. *)
 
-  val last_seq : t -> Review_id.t -> Event_seq.t
+  val last_seq : tx -> Review_id.t -> Event_seq.t
 end
 
 module Cursors : sig
-  val get : t -> Review_id.t -> Author.t -> Event_seq.t
-  val set : t -> Review_id.t -> Author.t -> Event_seq.t -> unit
+  val get : tx -> Review_id.t -> Author.t -> Event_seq.t
+  val set : tx -> Review_id.t -> Author.t -> Event_seq.t -> unit
 end

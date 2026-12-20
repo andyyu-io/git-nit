@@ -13,6 +13,9 @@ val exec : t -> string -> value list -> unit
 val query : t -> string -> value list -> (row -> 'a) -> 'a list
 val query_one : t -> string -> value list -> (row -> 'a) -> 'a
 
+val deferred : t -> (unit -> 'a) -> 'a
+(** Run in a read transaction, so every query sees the same snapshot. *)
+
 val immediate : t -> (unit -> 'a) -> 'a
 (** Run in a transaction that takes the write lock at once; roll back if it
     raises. *)

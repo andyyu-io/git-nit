@@ -1,6 +1,6 @@
 (library
  (name git_nit)
- (libraries atdgen-runtime sqlite3 yojson ptime ptime.clock.os unix))
+ (libraries atdgen-runtime eio eio.unix sqlite3 yojson ptime ptime.clock.os))
 
 (rule
  (targets api_t.ml api_t.mli)
