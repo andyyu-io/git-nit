@@ -47,6 +47,14 @@ export const reviews = (state?: A.ReviewState) =>
 export const review = (id: A.ReviewId) =>
   call("GET", `/api/reviews/${id}`, A.readReviewDetail);
 
+const range = (from: A.Oid, to: A.Oid) => `from=${from}&to=${to}`;
+
+export const commits = (from: A.Oid, to: A.Oid) =>
+  call("GET", `/api/commits?${range(from, to)}`, list(A.readCommit));
+
+export const diff = (from: A.Oid, to: A.Oid) =>
+  call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
+
 export const latestEvent = () =>
   call("GET", "/api/events/latest", A.readEventPage);
 

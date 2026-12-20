@@ -1,11 +1,20 @@
-import { createResource, For, Show } from "solid-js";
+import { createContext, createResource, For, Show, useContext, type ParentProps } from "solid-js";
 import { A as Link, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
 import { ago, reviewState, shortOid, threadState, verdict } from "./format";
 import { eventReview, lastEvent } from "./live";
 
-export function ReviewPage() {
+const ReviewContext = createContext<() => A.ReviewDetail>();
+
+/** The review the page shows, for its tabs. */
+export function useReview(): () => A.ReviewDetail {
+  const r = useContext(ReviewContext);
+  if (!r) throw new Error("useReview outside a review page");
+  return r;
+}
+
+export function ReviewPage(props: ParentProps) {
   const params = useParams();
   const id = () => Number(params.id);
   const changed = () => {
@@ -21,9 +30,50 @@ export function ReviewPage() {
       <Show when={review.error}>
         <p class="error">{String(review.error)}</p>
       </Show>
-      <Show when={review.latest}>{(r) => <Conversation review={r()} />}</Show>
+      <Show when={review.latest}>
+        {(r) => (
+          <ReviewContext.Provider value={r}>
+            <Header review={r()} />
+            {props.children}
+          </ReviewContext.Provider>
+        )}
+      </Show>
     </main>
   );
+}
+
+function Header(props: { review: A.ReviewDetail }) {
+  const r = () => props.review;
+  const base = () => `/reviews/${r().id}`;
+  return (
+    <header class="review-header">
+      <h1>
+        {r().title} <span class="muted">#{r().id}</span>
+      </h1>
+      <div>
+        <span class={`state state-${r().state.kind.toLowerCase()}`}>{reviewState(r().state)}</span>{" "}
+        {r().author} wants to merge <code>{r().branch}</code> into <code>{r().base}</code>
+      </div>
+      <nav class="tabs">
+        <Link href={base()} end activeClass="active">
+          Conversation
+        </Link>
+        <Link href={`${base()}/commits`} activeClass="active">
+          Commits
+        </Link>
+        <Link href={`${base()}/files`} activeClass="active">
+          Files changed
+        </Link>
+      </nav>
+    </header>
+  );
+}
+
+/** The revision the tabs show: the latest. */
+export function latestRevision(r: A.ReviewDetail): A.Revision {
+  const rev = r.revisions.find((v) => v.n === r.latest_revision);
+  if (!rev) throw new Error(`review ${r.id} has no revision ${r.latest_revision}`);
+  return rev;
 }
 
 type Item =
@@ -47,19 +97,10 @@ function timeline(r: A.ReviewDetail): Item[] {
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-function Conversation(props: { review: A.ReviewDetail }) {
-  const r = () => props.review;
+export function Conversation() {
+  const r = useReview();
   return (
     <>
-      <header class="review-header">
-        <h1>
-          {r().title} <span class="muted">#{r().id}</span>
-        </h1>
-        <div>
-          <span class={`state state-${r().state.kind.toLowerCase()}`}>{reviewState(r().state)}</span>{" "}
-          {r().author} wants to merge <code>{r().branch}</code> into <code>{r().base}</code>
-        </div>
-      </header>
       <Show when={r().body}>
         <section class="card">
           <div class="card-head">

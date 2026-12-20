@@ -141,6 +141,176 @@ pre {
   margin-bottom: 16px;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.tabs a {
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--fg);
+}
+
+.tabs a.active {
+  background: var(--subtle);
+  font-weight: 600;
+}
+
+.commit-list {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.commit-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.commit-list li:first-child {
+  border-top: none;
+}
+
+.commit-main {
+  flex: 1;
+}
+
+.commit-subject {
+  font-weight: 600;
+}
+
+.files {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.file-tree {
+  position: sticky;
+  top: 8px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-link {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-link:hover {
+  background: var(--subtle);
+}
+
+.file-status {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+  background: var(--addressed);
+}
+
+.status-added {
+  background: var(--open);
+}
+
+.status-deleted {
+  background: var(--closed);
+}
+
+.diff .row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.file-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-top: 8px;
+  padding: 0 8px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+}
+
+.collapse {
+  all: unset;
+  cursor: pointer;
+  width: 16px;
+  text-align: center;
+}
+
+.file-path {
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  height: 20px;
+  line-height: 20px;
+  font-family: var(--mono);
+  font-size: 12px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.line .no {
+  flex: none;
+  width: 48px;
+  padding-right: 8px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+.line .text {
+  flex: 1;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.line.added {
+  background: color-mix(in srgb, var(--open) 15%, transparent);
+}
+
+.line.deleted {
+  background: color-mix(in srgb, var(--closed) 15%, transparent);
+}
+
+.line.hunk {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--muted);
+}
+
+.diff {
+  border-bottom: 1px solid var(--border);
+}
+
+.line.note {
+  padding-left: 16px;
+  font-family: inherit;
+}
+
 .review-header h1 {
   font-weight: 400;
   margin: 8px 0;
