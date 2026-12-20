@@ -1,0 +1,894 @@
+(* Auto-generated from "api.atd" *)
+[@@@ocaml.warning "-27-32-33-35-39"]
+
+type verdict = Api_t.verdict
+
+(** A moment, as RFC 3339 in UTC. *)
+type time = Api_t.time
+
+type thread_state = Api_t.thread_state
+
+type side = Api_t.side
+
+type thread_start = Api_t.thread_start = {
+  path: string (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on. *);
+  start: int (** The first line, 1-based. *);
+  end_: int (** The last line, inclusive. *);
+  quoted: string (** The lines as they were when it was drafted. *);
+  body: string (** The first comment, as markdown. *);
+  suggestion: string option
+    (** Replacement text for the lines, if the comment proposes one. *)
+}
+
+(** A thread within its review; numbered from 1 in each review. *)
+type thread_no = Api_t.thread_no
+
+(**
+  A revision within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type revision_no = Api_t.revision_no
+
+(** A review, unique in the repository; numbered from 1. *)
+type review_id = Api_t.review_id
+
+(** A comment, unique in the repository. *)
+type comment_id = Api_t.comment_id
+
+(** A person or agent, by the name they act under. *)
+type author = Api_t.author
+
+type comment = Api_t.comment = {
+  id: comment_id (** The comment's id. *);
+  author: author (** Who wrote it. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the comment proposes one.
+    *);
+  created_at: time
+    (** When it was published: when the batch it came in was submitted. *)
+}
+
+type anchor = Api_t.anchor
+
+type thread = Api_t.thread = {
+  review: review_id (** The review it is on. *);
+  n: thread_no (** The thread's number in its review. *);
+  revision: revision_no
+    (** The revision it was started on; its lines refer to that revision. *);
+  path: string (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on. *);
+  start: int (** The first line, 1-based. *);
+  end_: int (** The last line, inclusive. *);
+  quoted: string (** The lines as they were when the thread started. *);
+  created_by: author (** Who started it. *);
+  created_at: time
+    (**
+      When it was published: when the batch that started it was submitted.
+    *);
+  anchor: anchor
+    (** Whether the quoted lines still match the latest revision. *);
+  state: thread_state (** The state everyone sees, from submitted batches. *);
+  addressed_in: revision_no option
+    (** When addressed: the revision the author says deals with it. *);
+  comments: comment list
+    (** The comments the viewer can see, oldest first. *)
+}
+
+(** An entry in someone's draft, unique in the repository. *)
+type draft_entry_id = Api_t.draft_entry_id
+
+type conflicting_change = Api_t.conflicting_change = {
+  entry: draft_entry_id (** The draft entry it came from. *);
+  thread: thread_no (** The thread. *);
+  wanted: thread_state (** The state the entry asked for. *);
+  found: thread_state (** The state the thread was in at submit. *);
+  conflicted_with: author
+    (**
+      Who made the latest change to the thread: the one this conflicts with.
+    *)
+}
+
+(**
+  A batch within its review; numbered from 1 in each review, in the order
+  they were submitted.
+*)
+type batch_no = Api_t.batch_no
+
+type batch = Api_t.batch = {
+  n: batch_no (** The batch's number in its review. *);
+  author: author (** Who submitted it. *);
+  verdict: verdict (** What it says about the review as a whole. *);
+  body: string option (** A note on the review as a whole. *);
+  revision: revision_no (** The latest revision when it was submitted. *);
+  threads: thread_no list
+    (** The threads it has comments or state changes on. *);
+  submitted_at: time (** When it was submitted. *)
+}
+
+type submitted = Api_t.submitted = {
+  batch: batch (** The batch the draft became. *);
+  conflicts: conflicting_change list
+    (**
+      State changes that could not be applied; empty when everything applied.
+    *)
+}
+
+type state_change = Api_t.state_change = {
+  thread: thread_no (** The thread to change. *);
+  state: thread_state (** The state to move it to. *);
+  body: string option (** A comment posted with the change, as markdown. *)
+}
+
+(** A git commit id, in full. *)
+type oid = Api_t.oid
+
+type revision = Api_t.revision = {
+  n: revision_no (** Which revision this is. *);
+  base: oid
+    (**
+      The merge base of the branch and the review's base branch at this
+      revision: what the Old side shows.
+    *);
+  head: oid (** The branch head at this revision: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
+type revision_event = Api_t.revision_event = {
+  review: review_id (** The review whose branch moved. *);
+  revision: revision (** The new revision. *)
+}
+
+type review_state = Api_t.review_state
+
+type review_summary = Api_t.review_summary = {
+  id: review_id (** The review's id. *);
+  title: string (** One line saying what the change is. *);
+  author: author
+    (** Who requested the review; everyone else is a reviewer. *);
+  branch: string (** The branch under review. *);
+  base: string (** The branch it would merge into, e.g. main. *);
+  state: review_state (** Where the review is. *);
+  latest_revision: revision_no
+    (** The newest revision; new threads go on it. *);
+  open_threads: int (** Threads waiting for the author. *);
+  addressed_threads: int (** Threads waiting for a reviewer. *)
+}
+
+type review_detail = Api_t.review_detail = {
+  id: review_id (** The review's id. *);
+  title: string (** One line saying what the change is. *);
+  author: author
+    (** Who requested the review; everyone else is a reviewer. *);
+  branch: string (** The branch under review. *);
+  base: string (** The branch it would merge into, e.g. main. *);
+  state: review_state (** Where the review is. *);
+  latest_revision: revision_no
+    (** The newest revision; new threads go on it. *);
+  open_threads: int (** Threads waiting for the author. *);
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  body: string (** The longer description; may be empty. *);
+  revisions: revision list (** Every revision, oldest first. *);
+  batches: batch list (** Every submitted batch, oldest first. *);
+  threads: thread list (** Every thread the viewer can see, by number. *)
+}
+
+type review = Api_t.review = {
+  id: review_id (** The review's id. *);
+  title: string (** One line saying what the change is. *);
+  author: author
+    (** Who requested the review; everyone else is a reviewer. *);
+  branch: string (** The branch under review. *);
+  base: string (** The branch it would merge into, e.g. main. *);
+  state: review_state (** Where the review is. *);
+  latest_revision: revision_no
+    (** The newest revision; new threads go on it. *);
+  open_threads: int (** Threads waiting for the author. *);
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  body: string (** The longer description; may be empty. *);
+  revisions: revision list (** Every revision, oldest first. *)
+}
+
+type reply = Api_t.reply = {
+  thread: thread_no (** The thread replied to. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the reply proposes one.
+    *)
+}
+
+type closed_event = Api_t.closed_event = {
+  review: review_id (** The review that was closed. *)
+}
+
+type batch_event = Api_t.batch_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch (** The batch. *);
+  threads: thread list (** The threads the batch touched, as they are now. *)
+}
+
+type event = Api_t.event
+
+type draft_action = Api_t.draft_action
+
+type draft_entry = Api_t.draft_entry = {
+  id: draft_entry_id (** The entry's id, for discarding it. *);
+  revision: revision_no
+    (**
+      The latest revision when it was drafted. A new thread is anchored to
+      it; an addressed thread names it as the fix.
+    *);
+  drafted_at: time (** When it was drafted. *);
+  action: draft_action (** What submitting it does. *)
+}
+
+type draft = Api_t.draft = {
+  review: review_id (** The review it is on. *);
+  author: author (** Whose draft it is. *);
+  entries: draft_entry list
+    (** The entries, in the order they will be applied. *)
+}
+
+val write_verdict :
+  Buffer.t -> verdict -> unit
+  (** Output a JSON value of type {!type:verdict}. *)
+
+val string_of_verdict :
+  ?len:int -> verdict -> string
+  (** Serialize a value of type {!type:verdict}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_verdict :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> verdict
+  (** Input JSON data of type {!type:verdict}. *)
+
+val verdict_of_string :
+  string -> verdict
+  (** Deserialize JSON data of type {!type:verdict}. *)
+
+val write_time :
+  Buffer.t -> time -> unit
+  (** Output a JSON value of type {!type:time}. *)
+
+val string_of_time :
+  ?len:int -> time -> string
+  (** Serialize a value of type {!type:time}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_time :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> time
+  (** Input JSON data of type {!type:time}. *)
+
+val time_of_string :
+  string -> time
+  (** Deserialize JSON data of type {!type:time}. *)
+
+val write_thread_state :
+  Buffer.t -> thread_state -> unit
+  (** Output a JSON value of type {!type:thread_state}. *)
+
+val string_of_thread_state :
+  ?len:int -> thread_state -> string
+  (** Serialize a value of type {!type:thread_state}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_thread_state :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> thread_state
+  (** Input JSON data of type {!type:thread_state}. *)
+
+val thread_state_of_string :
+  string -> thread_state
+  (** Deserialize JSON data of type {!type:thread_state}. *)
+
+val write_side :
+  Buffer.t -> side -> unit
+  (** Output a JSON value of type {!type:side}. *)
+
+val string_of_side :
+  ?len:int -> side -> string
+  (** Serialize a value of type {!type:side}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_side :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> side
+  (** Input JSON data of type {!type:side}. *)
+
+val side_of_string :
+  string -> side
+  (** Deserialize JSON data of type {!type:side}. *)
+
+val write_thread_start :
+  Buffer.t -> thread_start -> unit
+  (** Output a JSON value of type {!type:thread_start}. *)
+
+val string_of_thread_start :
+  ?len:int -> thread_start -> string
+  (** Serialize a value of type {!type:thread_start}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_thread_start :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> thread_start
+  (** Input JSON data of type {!type:thread_start}. *)
+
+val thread_start_of_string :
+  string -> thread_start
+  (** Deserialize JSON data of type {!type:thread_start}. *)
+
+val write_thread_no :
+  Buffer.t -> thread_no -> unit
+  (** Output a JSON value of type {!type:thread_no}. *)
+
+val string_of_thread_no :
+  ?len:int -> thread_no -> string
+  (** Serialize a value of type {!type:thread_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_thread_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> thread_no
+  (** Input JSON data of type {!type:thread_no}. *)
+
+val thread_no_of_string :
+  string -> thread_no
+  (** Deserialize JSON data of type {!type:thread_no}. *)
+
+val write_revision_no :
+  Buffer.t -> revision_no -> unit
+  (** Output a JSON value of type {!type:revision_no}. *)
+
+val string_of_revision_no :
+  ?len:int -> revision_no -> string
+  (** Serialize a value of type {!type:revision_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_revision_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_no
+  (** Input JSON data of type {!type:revision_no}. *)
+
+val revision_no_of_string :
+  string -> revision_no
+  (** Deserialize JSON data of type {!type:revision_no}. *)
+
+val write_review_id :
+  Buffer.t -> review_id -> unit
+  (** Output a JSON value of type {!type:review_id}. *)
+
+val string_of_review_id :
+  ?len:int -> review_id -> string
+  (** Serialize a value of type {!type:review_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_id
+  (** Input JSON data of type {!type:review_id}. *)
+
+val review_id_of_string :
+  string -> review_id
+  (** Deserialize JSON data of type {!type:review_id}. *)
+
+val write_comment_id :
+  Buffer.t -> comment_id -> unit
+  (** Output a JSON value of type {!type:comment_id}. *)
+
+val string_of_comment_id :
+  ?len:int -> comment_id -> string
+  (** Serialize a value of type {!type:comment_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_comment_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> comment_id
+  (** Input JSON data of type {!type:comment_id}. *)
+
+val comment_id_of_string :
+  string -> comment_id
+  (** Deserialize JSON data of type {!type:comment_id}. *)
+
+val write_author :
+  Buffer.t -> author -> unit
+  (** Output a JSON value of type {!type:author}. *)
+
+val string_of_author :
+  ?len:int -> author -> string
+  (** Serialize a value of type {!type:author}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_author :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> author
+  (** Input JSON data of type {!type:author}. *)
+
+val author_of_string :
+  string -> author
+  (** Deserialize JSON data of type {!type:author}. *)
+
+val write_comment :
+  Buffer.t -> comment -> unit
+  (** Output a JSON value of type {!type:comment}. *)
+
+val string_of_comment :
+  ?len:int -> comment -> string
+  (** Serialize a value of type {!type:comment}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_comment :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> comment
+  (** Input JSON data of type {!type:comment}. *)
+
+val comment_of_string :
+  string -> comment
+  (** Deserialize JSON data of type {!type:comment}. *)
+
+val write_anchor :
+  Buffer.t -> anchor -> unit
+  (** Output a JSON value of type {!type:anchor}. *)
+
+val string_of_anchor :
+  ?len:int -> anchor -> string
+  (** Serialize a value of type {!type:anchor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_anchor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> anchor
+  (** Input JSON data of type {!type:anchor}. *)
+
+val anchor_of_string :
+  string -> anchor
+  (** Deserialize JSON data of type {!type:anchor}. *)
+
+val write_thread :
+  Buffer.t -> thread -> unit
+  (** Output a JSON value of type {!type:thread}. *)
+
+val string_of_thread :
+  ?len:int -> thread -> string
+  (** Serialize a value of type {!type:thread}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_thread :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> thread
+  (** Input JSON data of type {!type:thread}. *)
+
+val thread_of_string :
+  string -> thread
+  (** Deserialize JSON data of type {!type:thread}. *)
+
+val write_draft_entry_id :
+  Buffer.t -> draft_entry_id -> unit
+  (** Output a JSON value of type {!type:draft_entry_id}. *)
+
+val string_of_draft_entry_id :
+  ?len:int -> draft_entry_id -> string
+  (** Serialize a value of type {!type:draft_entry_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_draft_entry_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft_entry_id
+  (** Input JSON data of type {!type:draft_entry_id}. *)
+
+val draft_entry_id_of_string :
+  string -> draft_entry_id
+  (** Deserialize JSON data of type {!type:draft_entry_id}. *)
+
+val write_conflicting_change :
+  Buffer.t -> conflicting_change -> unit
+  (** Output a JSON value of type {!type:conflicting_change}. *)
+
+val string_of_conflicting_change :
+  ?len:int -> conflicting_change -> string
+  (** Serialize a value of type {!type:conflicting_change}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_conflicting_change :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> conflicting_change
+  (** Input JSON data of type {!type:conflicting_change}. *)
+
+val conflicting_change_of_string :
+  string -> conflicting_change
+  (** Deserialize JSON data of type {!type:conflicting_change}. *)
+
+val write_batch_no :
+  Buffer.t -> batch_no -> unit
+  (** Output a JSON value of type {!type:batch_no}. *)
+
+val string_of_batch_no :
+  ?len:int -> batch_no -> string
+  (** Serialize a value of type {!type:batch_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_batch_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> batch_no
+  (** Input JSON data of type {!type:batch_no}. *)
+
+val batch_no_of_string :
+  string -> batch_no
+  (** Deserialize JSON data of type {!type:batch_no}. *)
+
+val write_batch :
+  Buffer.t -> batch -> unit
+  (** Output a JSON value of type {!type:batch}. *)
+
+val string_of_batch :
+  ?len:int -> batch -> string
+  (** Serialize a value of type {!type:batch}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_batch :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> batch
+  (** Input JSON data of type {!type:batch}. *)
+
+val batch_of_string :
+  string -> batch
+  (** Deserialize JSON data of type {!type:batch}. *)
+
+val write_submitted :
+  Buffer.t -> submitted -> unit
+  (** Output a JSON value of type {!type:submitted}. *)
+
+val string_of_submitted :
+  ?len:int -> submitted -> string
+  (** Serialize a value of type {!type:submitted}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_submitted :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> submitted
+  (** Input JSON data of type {!type:submitted}. *)
+
+val submitted_of_string :
+  string -> submitted
+  (** Deserialize JSON data of type {!type:submitted}. *)
+
+val write_state_change :
+  Buffer.t -> state_change -> unit
+  (** Output a JSON value of type {!type:state_change}. *)
+
+val string_of_state_change :
+  ?len:int -> state_change -> string
+  (** Serialize a value of type {!type:state_change}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_state_change :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> state_change
+  (** Input JSON data of type {!type:state_change}. *)
+
+val state_change_of_string :
+  string -> state_change
+  (** Deserialize JSON data of type {!type:state_change}. *)
+
+val write_oid :
+  Buffer.t -> oid -> unit
+  (** Output a JSON value of type {!type:oid}. *)
+
+val string_of_oid :
+  ?len:int -> oid -> string
+  (** Serialize a value of type {!type:oid}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_oid :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> oid
+  (** Input JSON data of type {!type:oid}. *)
+
+val oid_of_string :
+  string -> oid
+  (** Deserialize JSON data of type {!type:oid}. *)
+
+val write_revision :
+  Buffer.t -> revision -> unit
+  (** Output a JSON value of type {!type:revision}. *)
+
+val string_of_revision :
+  ?len:int -> revision -> string
+  (** Serialize a value of type {!type:revision}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_revision :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision
+  (** Input JSON data of type {!type:revision}. *)
+
+val revision_of_string :
+  string -> revision
+  (** Deserialize JSON data of type {!type:revision}. *)
+
+val write_revision_event :
+  Buffer.t -> revision_event -> unit
+  (** Output a JSON value of type {!type:revision_event}. *)
+
+val string_of_revision_event :
+  ?len:int -> revision_event -> string
+  (** Serialize a value of type {!type:revision_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_revision_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_event
+  (** Input JSON data of type {!type:revision_event}. *)
+
+val revision_event_of_string :
+  string -> revision_event
+  (** Deserialize JSON data of type {!type:revision_event}. *)
+
+val write_review_state :
+  Buffer.t -> review_state -> unit
+  (** Output a JSON value of type {!type:review_state}. *)
+
+val string_of_review_state :
+  ?len:int -> review_state -> string
+  (** Serialize a value of type {!type:review_state}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_state :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_state
+  (** Input JSON data of type {!type:review_state}. *)
+
+val review_state_of_string :
+  string -> review_state
+  (** Deserialize JSON data of type {!type:review_state}. *)
+
+val write_review_summary :
+  Buffer.t -> review_summary -> unit
+  (** Output a JSON value of type {!type:review_summary}. *)
+
+val string_of_review_summary :
+  ?len:int -> review_summary -> string
+  (** Serialize a value of type {!type:review_summary}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_summary :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_summary
+  (** Input JSON data of type {!type:review_summary}. *)
+
+val review_summary_of_string :
+  string -> review_summary
+  (** Deserialize JSON data of type {!type:review_summary}. *)
+
+val write_review_detail :
+  Buffer.t -> review_detail -> unit
+  (** Output a JSON value of type {!type:review_detail}. *)
+
+val string_of_review_detail :
+  ?len:int -> review_detail -> string
+  (** Serialize a value of type {!type:review_detail}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_detail :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_detail
+  (** Input JSON data of type {!type:review_detail}. *)
+
+val review_detail_of_string :
+  string -> review_detail
+  (** Deserialize JSON data of type {!type:review_detail}. *)
+
+val write_review :
+  Buffer.t -> review -> unit
+  (** Output a JSON value of type {!type:review}. *)
+
+val string_of_review :
+  ?len:int -> review -> string
+  (** Serialize a value of type {!type:review}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review
+  (** Input JSON data of type {!type:review}. *)
+
+val review_of_string :
+  string -> review
+  (** Deserialize JSON data of type {!type:review}. *)
+
+val write_reply :
+  Buffer.t -> reply -> unit
+  (** Output a JSON value of type {!type:reply}. *)
+
+val string_of_reply :
+  ?len:int -> reply -> string
+  (** Serialize a value of type {!type:reply}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_reply :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> reply
+  (** Input JSON data of type {!type:reply}. *)
+
+val reply_of_string :
+  string -> reply
+  (** Deserialize JSON data of type {!type:reply}. *)
+
+val write_closed_event :
+  Buffer.t -> closed_event -> unit
+  (** Output a JSON value of type {!type:closed_event}. *)
+
+val string_of_closed_event :
+  ?len:int -> closed_event -> string
+  (** Serialize a value of type {!type:closed_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_closed_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> closed_event
+  (** Input JSON data of type {!type:closed_event}. *)
+
+val closed_event_of_string :
+  string -> closed_event
+  (** Deserialize JSON data of type {!type:closed_event}. *)
+
+val write_batch_event :
+  Buffer.t -> batch_event -> unit
+  (** Output a JSON value of type {!type:batch_event}. *)
+
+val string_of_batch_event :
+  ?len:int -> batch_event -> string
+  (** Serialize a value of type {!type:batch_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_batch_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> batch_event
+  (** Input JSON data of type {!type:batch_event}. *)
+
+val batch_event_of_string :
+  string -> batch_event
+  (** Deserialize JSON data of type {!type:batch_event}. *)
+
+val write_event :
+  Buffer.t -> event -> unit
+  (** Output a JSON value of type {!type:event}. *)
+
+val string_of_event :
+  ?len:int -> event -> string
+  (** Serialize a value of type {!type:event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> event
+  (** Input JSON data of type {!type:event}. *)
+
+val event_of_string :
+  string -> event
+  (** Deserialize JSON data of type {!type:event}. *)
+
+val write_draft_action :
+  Buffer.t -> draft_action -> unit
+  (** Output a JSON value of type {!type:draft_action}. *)
+
+val string_of_draft_action :
+  ?len:int -> draft_action -> string
+  (** Serialize a value of type {!type:draft_action}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_draft_action :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft_action
+  (** Input JSON data of type {!type:draft_action}. *)
+
+val draft_action_of_string :
+  string -> draft_action
+  (** Deserialize JSON data of type {!type:draft_action}. *)
+
+val write_draft_entry :
+  Buffer.t -> draft_entry -> unit
+  (** Output a JSON value of type {!type:draft_entry}. *)
+
+val string_of_draft_entry :
+  ?len:int -> draft_entry -> string
+  (** Serialize a value of type {!type:draft_entry}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_draft_entry :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft_entry
+  (** Input JSON data of type {!type:draft_entry}. *)
+
+val draft_entry_of_string :
+  string -> draft_entry
+  (** Deserialize JSON data of type {!type:draft_entry}. *)
+
+val write_draft :
+  Buffer.t -> draft -> unit
+  (** Output a JSON value of type {!type:draft}. *)
+
+val string_of_draft :
+  ?len:int -> draft -> string
+  (** Serialize a value of type {!type:draft}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_draft :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft
+  (** Input JSON data of type {!type:draft}. *)
+
+val draft_of_string :
+  string -> draft
+  (** Deserialize JSON data of type {!type:draft}. *)
+
