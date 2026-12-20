@@ -1,8 +1,3 @@
-(* Caqti does the typed parameters and rows and keeps each connection's
-   prepared statements. The raw SQLite handle is used only for what Caqti has
-   no request for: running a script of several statements, and asking SQLite
-   how it would run a statement. *)
-
 module Sql = struct
   type ('a, 'b, 'm) t = ('a, 'b, 'm) Caqti.Template.Request.t
   type any = { text : string }
@@ -19,7 +14,7 @@ module Sql = struct
   let all () = List.rev !made
 end
 
-type t = { conn : Caqti_eio.connection; raw : Sqlite3.db }
+type t = { conn : Caqti_eio.connection }
 
 let or_fail = Caqti_eio.or_fail
 
@@ -70,13 +65,7 @@ let open_ ~sw ~stdenv path =
     Uri.make ~scheme:"sqlite3" ~path ~query:[ ("busy_timeout", [ "5000" ]) ] ()
   in
   let conn = or_fail (Caqti_eio_unix.connect ~sw ~stdenv uri) in
-  let module C = (val conn) in
-  let raw =
-    match C.driver_connection with
-    | Some (Caqti_driver_sqlite3.Driver_connection db) -> db
-    | Some _ | None -> failwith "the sqlite3 driver gave no SQLite handle"
-  in
-  let t = { conn; raw } in
+  let t = { conn } in
   ignore (find t journal_mode ());
   exec t foreign_keys ();
   exec t synchronous ();
@@ -99,31 +88,26 @@ let in_transaction t begin_ f =
 
 let deferred t f = in_transaction t begin_deferred f
 let immediate t f = in_transaction t begin_immediate f
-let raw t f = Eio_unix.run_in_systhread (fun () -> f t.raw)
 
-let failed db text rc =
-  Format.kasprintf failwith "sqlite: %s: %s (%s)" (Sqlite3.Rc.to_string rc)
-    (Sqlite3.errmsg db) text
+(* Run as written, without Caqti parsing it. With no parameters and no rows,
+   the driver hands the text to sqlite3_exec, which runs every statement in
+   it. *)
+let script_sql text =
+  Caqti.Templater.direct_gen
+    Caqti.Templater.T.(unit -->. unit)
+    (fun _ -> Caqti.Template.Query.lit text)
 
-let exec_script t script =
-  raw t (fun db ->
-      match Sqlite3.exec db script with
-      | Sqlite3.Rc.OK -> ()
-      | rc -> failed db script rc)
+let exec_script t script = exec t (script_sql script) ()
 
-let query_plan t (sql : Sql.any) =
-  raw t (fun db ->
-      let text = Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text in
-      let stmt = Sqlite3.prepare db text in
-      Fun.protect
-        ~finally:(fun () -> ignore (Sqlite3.finalize stmt))
-        (fun () ->
-          let rec go acc =
-            match Sqlite3.step stmt with
-            | Sqlite3.Rc.ROW -> go (Sqlite3.column_text stmt 3 :: acc)
-            | Sqlite3.Rc.DONE -> List.rev acc
-            | rc -> failed db text rc
-          in
-          go []))
+(* Unbound parameters are NULL to SQLite, which is enough for a plan. *)
+let plan_sql (sql : Sql.any) =
+  Caqti.Templater.direct_gen
+    Caqti.Templater.T.(unit -->* t4 int int int string)
+    (fun _ ->
+      Caqti.Template.Query.lit
+        (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text))
+
+let query_plan t sql =
+  List.map (fun (_, _, _, detail) -> detail) (collect t (plan_sql sql) ())
 
 let data_version t = find t data_version_sql ()

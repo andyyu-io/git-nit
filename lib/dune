@@ -10,7 +10,6 @@
   eio.unix
   ptime
   ptime.clock.os
-  sqlite3
   uri
   yojson))
 

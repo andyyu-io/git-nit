@@ -30,7 +30,6 @@
             ocamlPackages.utop
             ocamlPackages.eio_main
             ocamlPackages.cohttp-eio
-            ocamlPackages.sqlite3
             ocamlPackages.caqti
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3

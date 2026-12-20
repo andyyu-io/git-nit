@@ -222,7 +222,8 @@ let the_log_is_append_only () =
       let refused sql =
         match Db.exec_script db sql with
         | () -> Alcotest.failf "expected %s to fail" sql
-        | exception Failure msg ->
+        | exception Caqti.Error.Exn e ->
+            let msg = Caqti.Error.show e in
             Alcotest.(check bool)
               msg true
               (Str_contains.contains msg "append-only")
