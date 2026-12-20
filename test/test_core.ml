@@ -269,9 +269,7 @@ let the_review_loop () =
             (Thread_state.to_string seen.state);
           Alcotest.(check (option int))
             "addressed in" (Some 2)
-            (Option.map
-               (fun (n : Revision_no.t) -> (n :> int))
-               seen.addressed_in);
+            (Option.map Revision_no.to_int seen.addressed_in);
           Alcotest.(check bool) "outdated" true seen.outdated;
           ignore (Core.resolve env rid t.n);
           ignore (Core.submit env rid `Approve ~body:None);

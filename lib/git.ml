@@ -72,7 +72,7 @@ let merge_base repo ~base (head : Oid.t) =
     | Some oid -> oid
     | None -> Error.fail (Branch_not_found base)
   in
-  let args = [ "merge-base"; (base_head :> string); (head :> string) ] in
+  let args = [ "merge-base"; Oid.to_string base_head; Oid.to_string head ] in
   let o = run repo.root args in
   match o.code with
   | Some 0 -> Oid.of_string (first_line o.out)
@@ -81,12 +81,12 @@ let merge_base repo ~base (head : Oid.t) =
 
 let file_lines repo (oid : Oid.t) path =
   let listed =
-    ok repo.root [ "ls-tree"; "--name-only"; (oid :> string); "--"; path ]
+    ok repo.root [ "ls-tree"; "--name-only"; Oid.to_string oid; "--"; path ]
   in
   if String.equal (first_line listed) path then
     Some
       (lines
-         (ok repo.root [ "cat-file"; "blob"; (oid :> string) ^ ":" ^ path ]))
+         (ok repo.root [ "cat-file"; "blob"; Oid.to_string oid ^ ":" ^ path ]))
   else None
 
 let changed_paths repo (a : Oid.t) (b : Oid.t) =
@@ -94,5 +94,9 @@ let changed_paths repo (a : Oid.t) (b : Oid.t) =
     (lines
        (ok repo.root
           [
-            "diff"; "--name-only"; "--no-renames"; (a :> string); (b :> string);
+            "diff";
+            "--name-only";
+            "--no-renames";
+            Oid.to_string a;
+            Oid.to_string b;
           ]))

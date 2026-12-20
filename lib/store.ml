@@ -86,10 +86,14 @@ let enum what of_string s =
 
 let p_text = Db.Param.text
 let p_int = Db.Param.int
-let p_id (id : int) = Db.Param.int id
 let p_time t = Db.Param.text (Time.to_string t)
-let p_oid (o : Oid.t) = Db.Param.text (o :> string)
-let p_author (a : Author.t) = [ p_text (a :> string) ]
+let p_oid o = Db.Param.text (Oid.to_string o)
+let p_author a = [ p_text (Author.to_string a) ]
+let p_review id = Db.Param.int (Review_id.to_int id)
+let p_thread n = Db.Param.int (Thread_no.to_int n)
+let p_revision n = Db.Param.int (Revision_no.to_int n)
+let p_batch n = Db.Param.int (Batch_no.to_int n)
+let p_seq s = Db.Param.int (Event_seq.to_int s)
 let c_time r i = Time.of_string (Db.Col.text r i)
 let c_oid r i = Oid.of_string (Db.Col.text r i)
 let c_author r i = Author.of_string (Db.Col.text r i)
@@ -105,13 +109,11 @@ let c_verdict r i = enum "verdict" Verdict.of_string (Db.Col.text r i)
 let c_batch_opt r i = Option.map Batch_no.of_int (Db.Col.int_opt r i)
 
 let next_no db sql (rid : Review_id.t) =
-  Db.query_one db sql [ p_id (rid :> int) ] (fun r -> Db.Col.int r 0)
+  Db.query_one db sql [ p_review rid ] (fun r -> Db.Col.int r 0)
 
 (* Rows visible to a viewer: published, or the viewer's own drafts. *)
 let visible_clause = "review = ? AND (batch IS NOT NULL OR (author = ?))"
-
-let visible_params (rid : Review_id.t) viewer =
-  p_id (rid :> int) :: p_author viewer
+let visible_params (rid : Review_id.t) viewer = p_review rid :: p_author viewer
 
 module Reviews = struct
   type row = {
@@ -157,7 +159,7 @@ module Reviews = struct
     match
       Db.query db
         ("SELECT " ^ columns ^ " FROM reviews WHERE id = ?")
-        [ p_id (rid :> int) ]
+        [ p_review rid ]
         of_row
     with
     | [ r ] -> Some r
@@ -186,14 +188,14 @@ module Reviews = struct
 
   let set_state db (rid : Review_id.t) s =
     Db.exec db "UPDATE reviews SET state = ? WHERE id = ?"
-      [ p_text (Review_state.to_string s); p_id (rid :> int) ]
+      [ p_text (Review_state.to_string s); p_review rid ]
 end
 
 module Revisions = struct
   let all db (rid : Review_id.t) =
     Db.query db
       "SELECT n, base, head, at FROM revisions WHERE review = ? ORDER BY n"
-      [ p_id (rid :> int) ]
+      [ p_review rid ]
       (fun r : revision ->
         {
           n = Revision_no.of_int (Db.Col.int r 0);
@@ -206,8 +208,8 @@ module Revisions = struct
     Db.exec db
       "INSERT INTO revisions (review, n, base, head, at) VALUES (?, ?, ?, ?, ?)"
       [
-        p_id (rid :> int);
-        p_id (rev.n :> int);
+        p_review rid;
+        p_revision rev.n;
         p_oid rev.base;
         p_oid rev.head;
         p_time rev.at;
@@ -236,9 +238,9 @@ module Threads = struct
       "INSERT INTO threads (review, n, revision, path, side, first_line, \
        last_line, quoted, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ([
-         p_id (rid :> int);
-         p_id (t.n :> int);
-         p_id (t.revision :> int);
+         p_review rid;
+         p_thread t.n;
+         p_revision t.revision;
          p_text t.path;
          p_text (Side.to_string t.side);
          p_int t.first;
@@ -256,8 +258,7 @@ module Threads = struct
                OR EXISTS (SELECT 1 FROM comments c
                           WHERE c.review = t.review AND c.thread = t.n AND c.batch IS NOT NULL))
         ORDER BY n|}
-      (p_id (rid :> int) :: p_author viewer)
-      (fun r ->
+      (p_review rid :: p_author viewer) (fun r ->
         {
           n = Thread_no.of_int (Db.Col.int r 0);
           revision = Revision_no.of_int (Db.Col.int r 1);
@@ -286,7 +287,7 @@ module Comments = struct
     Db.exec db
       "INSERT INTO comments (review, thread, author, body, suggestion, at) \
        VALUES (?, ?, ?, ?, ?, ?)"
-      ([ p_id (rid :> int); p_id (tn :> int) ]
+      ([ p_review rid; p_thread tn ]
       @ p_author author
       @ [ p_text body; Db.Param.opt p_text suggestion; p_time at ]);
     Comment_id.of_int (Db.last_insert_rowid db)
@@ -322,12 +323,10 @@ module State_changes = struct
     Db.exec db
       "INSERT INTO state_changes (review, thread, author, state, revision, at) \
        VALUES (?, ?, ?, ?, ?, ?)"
-      ([ p_id (rid :> int); p_id (tn :> int) ]
+      ([ p_review rid; p_thread tn ]
       @ p_author author
       @ [
-          p_text (Thread_state.to_string state);
-          p_id (revision :> int);
-          p_time at;
+          p_text (Thread_state.to_string state); p_revision revision; p_time at;
         ])
 
   let visible db rid ~viewer =
@@ -364,12 +363,12 @@ module Batches = struct
     Db.exec db
       "INSERT INTO batches (review, n, author, verdict, body, revision, at) \
        VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ([ p_id (rid :> int); p_id (b.n :> int) ]
+      ([ p_review rid; p_batch b.n ]
       @ p_author b.author
       @ [
           p_text (Verdict.to_string b.verdict);
           Db.Param.opt p_text b.body;
-          p_id (b.revision :> int);
+          p_revision b.revision;
           p_time b.at;
         ])
 
@@ -377,7 +376,7 @@ module Batches = struct
     Db.query db
       "SELECT n, author, verdict, body, revision, at FROM batches WHERE review \
        = ? ORDER BY n"
-      [ p_id (rid :> int) ]
+      [ p_review rid ]
       (fun r ->
         {
           n = Batch_no.of_int (Db.Col.int r 0);
@@ -389,7 +388,7 @@ module Batches = struct
         })
 
   let publish_drafts db (rid : Review_id.t) ~author (bn : Batch_no.t) =
-    let params = p_id (bn :> int) :: p_id (rid :> int) :: p_author author in
+    let params = p_batch bn :: p_review rid :: p_author author in
     let publish table =
       Db.exec db
         ("UPDATE " ^ table
@@ -414,15 +413,16 @@ module Events = struct
     let name, revision, batch =
       match kind with
       | Revision_published (n : Revision_no.t) ->
-          ("revision", Some (n :> int), None)
-      | Batch_published (n : Batch_no.t) -> ("batch", None, Some (n :> int))
+          ("revision", Some (Revision_no.to_int n), None)
+      | Batch_published (n : Batch_no.t) ->
+          ("batch", None, Some (Batch_no.to_int n))
       | Review_closed -> ("closed", None, None)
     in
     Db.exec db
       "INSERT INTO events (review, kind, revision, batch, author, at) VALUES \
        (?, ?, ?, ?, ?, ?)"
       ([
-         p_id (rid :> int);
+         p_review rid;
          p_text name;
          Db.Param.opt p_int revision;
          Db.Param.opt p_int batch;
@@ -449,7 +449,7 @@ module Events = struct
       {|SELECT seq, kind, revision, batch FROM events
         WHERE review = ? AND seq > ? AND NOT (author = ?)
         ORDER BY seq|}
-      ([ p_id (rid :> int); p_id (from :> int) ] @ p_author viewer)
+      ([ p_review rid; p_seq from ] @ p_author viewer)
       (fun r ->
         { seq = Event_seq.of_int (Db.Col.int r 0); kind = kind_of_row r })
 
@@ -463,8 +463,8 @@ module Cursors = struct
   let get db (rid : Review_id.t) viewer =
     match
       Db.query db "SELECT seq FROM cursors WHERE review = ? AND author = ?"
-        (p_id (rid :> int) :: p_author viewer)
-        (fun r -> Event_seq.of_int (Db.Col.int r 0))
+        (p_review rid :: p_author viewer) (fun r ->
+          Event_seq.of_int (Db.Col.int r 0))
     with
     | [ s ] -> s
     | _ -> Event_seq.of_int 0
@@ -473,5 +473,5 @@ module Cursors = struct
     Db.exec db
       {|INSERT INTO cursors (review, author, seq) VALUES (?, ?, ?)
         ON CONFLICT (review, author) DO UPDATE SET seq = excluded.seq|}
-      ((p_id (rid :> int) :: p_author viewer) @ [ p_id (s :> int) ])
+      ((p_review rid :: p_author viewer) @ [ p_seq s ])
 end

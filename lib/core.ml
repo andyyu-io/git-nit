@@ -19,7 +19,7 @@ let latest_revision env rid =
   | r :: _ -> r
   | [] -> failwith ("review " ^ Review_id.to_string rid ^ " has no revisions")
 
-let next_revision_no (n : Revision_no.t) = Revision_no.of_int ((n :> int) + 1)
+let next_revision_no n = Revision_no.of_int (Revision_no.to_int n + 1)
 
 (* Record a new revision if the review's branch has moved; whether it did. *)
 let sync_revisions env (review : Store.Reviews.row) =
