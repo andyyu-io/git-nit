@@ -60,41 +60,36 @@ let action_text = function
 
 (* The [message] field of a failure, for people. *)
 let message = function
-  | Review_not_found r -> Printf.sprintf "no review %s" (Review_id.to_string r)
+  | Review_not_found r -> Format.asprintf "no review %a" Review_id.pp r
   | Thread_not_found (r, t) ->
-      Printf.sprintf "review %s has no thread %s" (Review_id.to_string r)
-        (Thread_no.to_string t)
-  | Review_closed r ->
-      Printf.sprintf "review %s is closed" (Review_id.to_string r)
+      Format.asprintf "review %a has no thread %a" Review_id.pp r Thread_no.pp t
+  | Review_closed r -> Format.asprintf "review %a is closed" Review_id.pp r
   | Open_review_exists (b, r) ->
-      Printf.sprintf "branch %s already has open review %s" b
-        (Review_id.to_string r)
+      Format.asprintf "branch %s already has open review %a" b Review_id.pp r
   | Author_only a ->
-      Printf.sprintf "only the review's author may %s" (action_text a)
-  | Reviewer_only a -> Printf.sprintf "only a reviewer may %s" (action_text a)
+      Format.asprintf "only the review's author may %s" (action_text a)
+  | Reviewer_only a -> Format.asprintf "only a reviewer may %s" (action_text a)
   | Invalid_thread_transition (t, from, to_) ->
-      Printf.sprintf "thread %s is %s and can't become %s"
-        (Thread_no.to_string t)
-        (Thread_state.to_string from)
-        (Thread_state.to_string to_)
+      Format.asprintf "thread %a is %a and can't become %a" Thread_no.pp t
+        Thread_state.pp from Thread_state.pp to_
   | Nothing_to_submit r ->
-      Printf.sprintf
-        "nothing to submit on review %s: no drafts, no body and no verdict"
-        (Review_id.to_string r)
+      Format.asprintf
+        "nothing to submit on review %a: no drafts, no body and no verdict"
+        Review_id.pp r
   | Invalid_line_range l ->
-      Printf.sprintf
-        "invalid line range %s: lines start at 1 and the range must not be \
+      Format.asprintf
+        "invalid line range %a: lines start at 1 and the range must not be \
          backwards"
-        (Line_range.to_string l)
+        Line_range.pp l
   | Lines_out_of_range (p, l, len) ->
-      Printf.sprintf "lines %s are outside %s, which has %d lines"
-        (Line_range.to_string l) p len
+      Format.asprintf "lines %a are outside %s, which has %d lines"
+        Line_range.pp l p len
   | Path_not_in_revision (p, oid) ->
-      Printf.sprintf "%s doesn't exist in %s" p (Oid.short oid)
+      Format.asprintf "%s doesn't exist in %a" p Oid.pp_short oid
   | Detached_head -> "HEAD is detached; check out the branch to review"
-  | Branch_not_found b -> Printf.sprintf "no branch %s" b
+  | Branch_not_found b -> Format.asprintf "no branch %s" b
   | No_merge_base (base, head) ->
-      Printf.sprintf "%s and %s have no common ancestor" base (Oid.short head)
+      Format.asprintf "%s and %a have no common ancestor" base Oid.pp_short head
   | Git_failed (args, err) ->
-      Printf.sprintf "git %s failed: %s" (String.concat " " args)
+      Format.asprintf "git %s failed: %s" (String.concat " " args)
         (String.trim err)

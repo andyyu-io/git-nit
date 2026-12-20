@@ -9,6 +9,7 @@ module type ID = sig
   val equal : t -> t -> bool
   val compare : t -> t -> int
   val to_string : t -> string
+  val pp : Format.formatter -> t -> unit
   val wrap : int -> t
   val unwrap : t -> int
 end
@@ -21,6 +22,7 @@ module Id () : ID = struct
   let equal = Int.equal
   let compare = Int.compare
   let to_string = string_of_int
+  let pp = Format.pp_print_int
   let wrap n = n
   let unwrap n = n
 end
@@ -40,6 +42,11 @@ module Oid : sig
   val to_string : t -> string
   val equal : t -> t -> bool
   val short : t -> string
+  val pp : Format.formatter -> t -> unit
+
+  val pp_short : Format.formatter -> t -> unit
+  (** The first 12 characters, as in messages. *)
+
   val wrap : string -> t
   val unwrap : t -> string
 end = struct
@@ -49,6 +56,8 @@ end = struct
   let to_string s = s
   let equal = String.equal
   let short s = if String.length s > 12 then String.sub s 0 12 else s
+  let pp = Format.pp_print_string
+  let pp_short ppf s = Format.pp_print_string ppf (short s)
   let wrap s = s
   let unwrap s = s
 end
@@ -61,6 +70,7 @@ module Author : sig
   val of_string : string -> t
   val to_string : t -> string
   val equal : t -> t -> bool
+  val pp : Format.formatter -> t -> unit
   val wrap : string -> t
   val unwrap : t -> string
 end = struct
@@ -69,6 +79,7 @@ end = struct
   let of_string s = s
   let to_string s = s
   let equal = String.equal
+  let pp = Format.pp_print_string
   let wrap s = s
   let unwrap s = s
 end
@@ -80,6 +91,7 @@ module Time : sig
   val now : unit -> t
   val to_string : t -> string
   val of_string : string -> t
+  val pp : Format.formatter -> t -> unit
   val wrap : string -> t
   val unwrap : t -> string
 end = struct
@@ -91,8 +103,9 @@ end = struct
   let of_string s =
     match Ptime.of_rfc3339 s with
     | Ok (t, _, _) -> t
-    | Error _ -> Printf.ksprintf invalid_arg "not an RFC 3339 timestamp: %s" s
+    | Error _ -> Format.kasprintf invalid_arg "not an RFC 3339 timestamp: %s" s
 
+  let pp ppf t = Format.pp_print_string ppf (to_string t)
   let wrap = of_string
   let unwrap = to_string
 end

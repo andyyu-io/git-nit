@@ -20,6 +20,7 @@ module Side = struct
 
   let to_string = enum_name (fun x -> Api_j.string_of_side x)
   let of_string = enum_of_name (fun s -> Api_j.side_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
 module Review_state = struct
@@ -27,6 +28,7 @@ module Review_state = struct
 
   let to_string = enum_name (fun x -> Api_j.string_of_review_state x)
   let of_string = enum_of_name (fun s -> Api_j.review_state_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
 module Thread_state = struct
@@ -34,6 +36,7 @@ module Thread_state = struct
 
   let to_string = enum_name (fun x -> Api_j.string_of_thread_state x)
   let of_string = enum_of_name (fun s -> Api_j.thread_state_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
 module Verdict = struct
@@ -41,13 +44,14 @@ module Verdict = struct
 
   let to_string = enum_name (fun x -> Api_j.string_of_verdict x)
   let of_string = enum_of_name (fun s -> Api_j.verdict_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
 (* Lines [first] to [last], 1-based and inclusive. *)
 module Line_range = struct
   type t = { first : int; last : int }
 
-  let to_string r = Printf.sprintf "%d-%d" r.first r.last
+  let pp ppf r = Format.fprintf ppf "%d-%d" r.first r.last
 end
 
 (* What [Core.comment] needs to start a thread. *)

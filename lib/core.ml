@@ -18,8 +18,7 @@ let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r
   | [] ->
-      Printf.ksprintf failwith "review %s has no revisions"
-        (Review_id.to_string rid)
+      Format.kasprintf failwith "review %a has no revisions" Review_id.pp rid
 
 let latest_revision env rid = Store.read env.store (fun tx -> latest_in tx rid)
 

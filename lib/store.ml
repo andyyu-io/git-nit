@@ -92,7 +92,7 @@ let data_version db =
 let enum what of_string s =
   match of_string s with
   | Some x -> x
-  | None -> failwith (Printf.sprintf "unknown %s in the database: %s" what s)
+  | None -> Format.kasprintf failwith "unknown %s in the database: %s" what s
 
 let p_text = Db.Param.text
 let p_int = Db.Param.int
@@ -168,7 +168,7 @@ module Reviews = struct
   let find db (rid : Review_id.t) =
     match
       Db.query db
-        (Printf.sprintf "SELECT %s FROM reviews WHERE id = ?" columns)
+        (Format.asprintf "SELECT %s FROM reviews WHERE id = ?" columns)
         [ p_review rid ]
         of_row
     with
@@ -178,11 +178,11 @@ module Reviews = struct
   let list db = function
     | None ->
         Db.query db
-          (Printf.sprintf "SELECT %s FROM reviews ORDER BY id" columns)
+          (Format.asprintf "SELECT %s FROM reviews ORDER BY id" columns)
           [] of_row
     | Some s ->
         Db.query db
-          (Printf.sprintf "SELECT %s FROM reviews WHERE state = ? ORDER BY id"
+          (Format.asprintf "SELECT %s FROM reviews WHERE state = ? ORDER BY id"
              columns)
           [ p_text (Review_state.to_string s) ]
           of_row
@@ -195,7 +195,7 @@ module Reviews = struct
     with
     | [ id ] -> Some id
     | [] -> None
-    | _ -> Printf.ksprintf failwith "several live reviews on branch %s" branch
+    | _ -> Format.kasprintf failwith "several live reviews on branch %s" branch
 
   let set_state db (rid : Review_id.t) s =
     Db.exec db "UPDATE reviews SET state = ? WHERE id = ?"
@@ -305,7 +305,7 @@ module Comments = struct
 
   let visible db rid ~viewer =
     Db.query db
-      (Printf.sprintf
+      (Format.asprintf
          "SELECT id, thread, author, body, suggestion, batch, at FROM comments \
           WHERE %s ORDER BY id"
          visible_clause) (visible_params rid viewer) (fun r ->
@@ -342,7 +342,7 @@ module State_changes = struct
 
   let visible db rid ~viewer =
     Db.query db
-      (Printf.sprintf
+      (Format.asprintf
          "SELECT thread, author, state, revision, batch FROM state_changes \
           WHERE %s ORDER BY id"
          visible_clause) (visible_params rid viewer) (fun r ->
@@ -402,7 +402,7 @@ module Batches = struct
     let params = p_batch bn :: p_review rid :: p_author author in
     let publish table =
       Db.exec db
-        (Printf.sprintf
+        (Format.asprintf
            "UPDATE %s SET batch = ? WHERE review = ? AND author = ? AND batch \
             IS NULL"
            table)
@@ -445,7 +445,7 @@ module Events = struct
 
   let kind_of_row r =
     let missing what =
-      Printf.ksprintf failwith "event row without its %s" what
+      Format.kasprintf failwith "event row without its %s" what
     in
     match Db.Col.text r 1 with
     | "revision" -> (
@@ -458,7 +458,7 @@ module Events = struct
         | None -> missing "batch")
     | "closed" -> Review_closed
     | other ->
-        Printf.ksprintf failwith "unknown event kind in the database: %s" other
+        Format.kasprintf failwith "unknown event kind in the database: %s" other
 
   let after db (rid : Review_id.t) ~viewer (from : Event_seq.t) =
     Db.query db

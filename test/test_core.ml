@@ -6,7 +6,7 @@ open Types
 
 let sh dir cmd =
   let full =
-    Printf.sprintf
+    Format.asprintf
       "cd %s && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
        GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t \
        GIT_COMMITTER_EMAIL=t@t %s > /dev/null 2>&1"
@@ -22,7 +22,7 @@ let with_repo f =
   let dir = Filename.temp_dir "git-nit-test" "" in
   Fun.protect
     ~finally:(fun () ->
-      ignore (Sys.command (Printf.sprintf "rm -rf %s" (Filename.quote dir))))
+      ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
     (fun () ->
       sh dir "git init -q -b main";
       write dir "a.txt" {|one

@@ -4,7 +4,7 @@ type row = Sqlite3.stmt
 
 let failed db sql rc =
   failwith
-    (Printf.sprintf "sqlite: %s: %s (%s)" (Sqlite3.Rc.to_string rc)
+    (Format.asprintf "sqlite: %s: %s (%s)" (Sqlite3.Rc.to_string rc)
        (Sqlite3.errmsg db) sql)
 
 let with_stmt db sql params f =
@@ -32,7 +32,7 @@ let query_one db sql params row =
   | [ x ] -> x
   | rows ->
       failwith
-        (Printf.sprintf "expected one row, got %d (%s)" (List.length rows) sql)
+        (Format.asprintf "expected one row, got %d (%s)" (List.length rows) sql)
 
 let exec db sql params = ignore (query db sql params (fun _ -> ()))
 
