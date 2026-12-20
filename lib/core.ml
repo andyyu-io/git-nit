@@ -109,12 +109,12 @@ let thread_views env rid (s : snapshot) =
   let changed = changed_since env s in
   List.map
     (fun (t : Store.Threads.row) ->
-      let outdated =
+      let anchor =
         match List.assoc_opt (t.revision, t.side) changed with
-        | Some paths -> Git.String_set.mem t.path paths
-        | None -> false
+        | Some paths when Git.String_set.mem t.path paths -> `Outdated
+        | Some _ | None -> `Current
       in
-      Views.thread ~viewer:env.actor ~review:rid ~outdated
+      Views.thread ~viewer:env.actor ~review:rid ~anchor
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
            s.comments)

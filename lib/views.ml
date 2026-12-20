@@ -13,7 +13,7 @@ let comment (c : Store.Comments.row) : comment =
     draft = Option.is_none c.batch;
   }
 
-let thread ~viewer ~review ~outdated comments states (t : Store.Threads.row) :
+let thread ~viewer ~review ~anchor comments states (t : Store.Threads.row) :
     thread =
   let published =
     last_where
@@ -35,7 +35,7 @@ let thread ~viewer ~review ~outdated comments states (t : Store.Threads.row) :
     start = t.first;
     end_ = t.last;
     quoted = t.quoted;
-    outdated;
+    anchor;
     state = (match published with Some s -> s.state | None -> `Open);
     pending_state =
       Option.map (fun (s : Store.State_changes.row) -> s.state) pending;

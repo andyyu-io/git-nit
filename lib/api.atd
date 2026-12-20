@@ -1,15 +1,23 @@
 (* What git-nit sends and receives as JSON: the CLI's output, the web API,
    and the events [watch] reports. atdgen makes the OCaml types (Api_t) and
-   their JSON (Api_j) from this file. *)
+   their JSON (Api_j) from this file. Every field has a doc comment. *)
 
-type review_id = int wrap <ocaml module="Ids.Review_id">
-type thread_no = int wrap <ocaml module="Ids.Thread_no">
-type revision_no = int wrap <ocaml module="Ids.Revision_no">
-type batch_no = int wrap <ocaml module="Ids.Batch_no">
-type comment_id = int wrap <ocaml module="Ids.Comment_id">
-type oid = string wrap <ocaml module="Ids.Oid">
-type author = string wrap <ocaml module="Ids.Author">
-type time = string wrap <ocaml module="Ids.Time">
+type review_id <doc text="A review, unique in the repository; numbered from 1."> =
+  int wrap <ocaml module="Ids.Review_id">
+type thread_no <doc text="A thread within its review; numbered from 1 in each review."> =
+  int wrap <ocaml module="Ids.Thread_no">
+type revision_no <doc text="A revision within its review: 1 is the branch when the review was requested, and each later number is a new head of the branch."> =
+  int wrap <ocaml module="Ids.Revision_no">
+type batch_no <doc text="A batch within its review; numbered from 1 in each review, in the order they were submitted."> =
+  int wrap <ocaml module="Ids.Batch_no">
+type comment_id <doc text="A comment, unique in the repository."> =
+  int wrap <ocaml module="Ids.Comment_id">
+type oid <doc text="A git commit id, in full."> =
+  string wrap <ocaml module="Ids.Oid">
+type author <doc text="A person or agent, by the name they act under."> =
+  string wrap <ocaml module="Ids.Author">
+type time <doc text="A moment, as RFC 3339 in UTC."> =
+  string wrap <ocaml module="Ids.Time">
 
 (* Which side of the review's diff a thread's lines are on. *)
 type side = [
@@ -42,85 +50,145 @@ type verdict = [
       <doc text="Reviewer only; takes an approved review back to open.">
 ]
 
+(* Whether a thread's quoted lines still match the latest revision. *)
+type anchor = [
+  | Current <json name="current">
+      <doc text="The file is unchanged on this side since the thread's revision.">
+  | Outdated <json name="outdated">
+      <doc text="The file changed on this side since the thread's revision, so the quoted lines may have moved or gone.">
+]
+
 (* The branch as it was at one point: recorded whenever its head moves. *)
 type revision = {
-  n : revision_no;
-  base : oid;
-  head : oid;
-  at : time;
+  n <doc text="Which revision this is.">
+    : revision_no;
+  base <doc text="The merge base of the branch and the review's base branch at this revision: what the Old side shows.">
+    : oid;
+  head <doc text="The branch head at this revision: what the New side shows.">
+    : oid;
+  at <doc text="When git-nit saw the branch move here.">
+    : time;
 }
 
 type review_summary = {
-  id : review_id;
-  title : string;
-  author : author;
-  branch : string;
-  base : string;
-  state : review_state;
-  latest_revision : revision_no;
-  open_threads : int;
-  addressed_threads : int;
+  id <doc text="The review's id.">
+    : review_id;
+  title <doc text="One line saying what the change is.">
+    : string;
+  author <doc text="Who requested the review; everyone else is a reviewer.">
+    : author;
+  branch <doc text="The branch under review.">
+    : string;
+  base <doc text="The branch it would merge into, e.g. main.">
+    : string;
+  state <doc text="Where the review is.">
+    : review_state;
+  latest_revision <doc text="The newest revision; new threads go on it.">
+    : revision_no;
+  open_threads <doc text="Threads waiting for the author.">
+    : int;
+  addressed_threads <doc text="Threads waiting for a reviewer.">
+    : int;
 }
 
 type review = {
   inherit review_summary;
-  body : string;
-  revisions : revision list;
+  body <doc text="The longer description; may be empty.">
+    : string;
+  revisions <doc text="Every revision, oldest first.">
+    : revision list;
 }
 
 type comment = {
-  id : comment_id;
-  author : author;
-  body : string;
-  ?suggestion : string option;
-  at : time;
-  draft : bool <doc text="Not submitted yet; only its author sees it.">;
+  id <doc text="The comment's id.">
+    : comment_id;
+  author <doc text="Who wrote it.">
+    : author;
+  body <doc text="The text, as markdown.">
+    : string;
+  ?suggestion <doc text="Replacement text for the thread's lines, if the comment proposes one.">
+    : string option;
+  at <doc text="When it was written; it becomes visible to others when submitted.">
+    : time;
+  draft <doc text="Not submitted yet; only its author sees it.">
+    : bool;
 }
 
 type thread = {
-  review : review_id;
-  n : thread_no;
-  revision : revision_no <doc text="The revision it was started on.">;
-  path : string;
-  side : side;
-  start : int;
-  end_ <json name="end"> : int;
-  quoted : string <doc text="The lines as they were when the thread started.">;
-  outdated : bool <doc text="The file changed on this side since the thread's revision.">;
-  state : thread_state;
-  ?pending_state : thread_state option
-    <doc text="The state the viewer's own unsubmitted drafts would give it.">;
-  ?addressed_in : revision_no option
-    <doc text="When addressed: the revision the author says deals with it.">;
-  comments : comment list;
+  review <doc text="The review it is on.">
+    : review_id;
+  n <doc text="The thread's number in its review.">
+    : thread_no;
+  revision <doc text="The revision it was started on; its lines refer to that revision.">
+    : revision_no;
+  path <doc text="The file, relative to the repository root.">
+    : string;
+  side <doc text="Which side of the diff the lines are on.">
+    : side;
+  start <doc text="The first line, 1-based.">
+    : int;
+  end_ <json name="end"> <doc text="The last line, inclusive.">
+    : int;
+  quoted <doc text="The lines as they were when the thread started.">
+    : string;
+  anchor <doc text="Whether the quoted lines still match the latest revision.">
+    : anchor;
+  state <doc text="The state everyone sees, from submitted batches.">
+    : thread_state;
+  ?pending_state <doc text="The state the viewer's own unsubmitted drafts would give it.">
+    : thread_state option;
+  ?addressed_in <doc text="When addressed: the revision the author says deals with it.">
+    : revision_no option;
+  comments <doc text="The comments the viewer can see, oldest first.">
+    : comment list;
 }
 
 (* Drafts one person published together, with an optional verdict. *)
 type batch = {
-  n : batch_no;
-  author : author;
-  verdict : verdict;
-  ?body : string option;
-  revision : revision_no;
-  threads : thread_no list;
-  at : time;
+  n <doc text="The batch's number in its review.">
+    : batch_no;
+  author <doc text="Who submitted it.">
+    : author;
+  verdict <doc text="What it says about the review as a whole.">
+    : verdict;
+  ?body <doc text="A note on the review as a whole.">
+    : string option;
+  revision <doc text="The latest revision when it was submitted.">
+    : revision_no;
+  threads <doc text="The threads it has comments or state changes on.">
+    : thread_no list;
+  at <doc text="When it was submitted.">
+    : time;
 }
 
 type review_detail = {
   inherit review;
-  batches : batch list;
-  threads : thread list;
+  batches <doc text="Every submitted batch, oldest first.">
+    : batch list;
+  threads <doc text="Every thread the viewer can see, by number.">
+    : thread list;
 }
 
-type revision_event = { review : review_id; revision : revision }
+type revision_event = {
+  review <doc text="The review whose branch moved.">
+    : review_id;
+  revision <doc text="The new revision.">
+    : revision;
+}
 
 type batch_event = {
-  review : review_id;
-  batch : batch;
-  threads : thread list <doc text="The threads the batch touched, as they are now.">;
+  review <doc text="The review it was submitted on.">
+    : review_id;
+  batch <doc text="The batch.">
+    : batch;
+  threads <doc text="The threads the batch touched, as they are now.">
+    : thread list;
 }
 
-type closed_event = { review : review_id }
+type closed_event = {
+  review <doc text="The review that was closed.">
+    : review_id;
+}
 
 (* What [watch] reports: something another person published. *)
 type event = [

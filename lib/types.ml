@@ -47,6 +47,14 @@ module Verdict = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
+module Anchor = struct
+  type t = anchor
+
+  let to_string = enum_name (fun x -> Api_j.string_of_anchor x)
+  let of_string = enum_of_name (fun s -> Api_j.anchor_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
 (* Lines [first] to [last], 1-based and inclusive. *)
 module Line_range = struct
   type t = { first : int; last : int }

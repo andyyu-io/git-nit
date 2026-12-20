@@ -5,7 +5,7 @@ open Types
 val thread :
   viewer:Author.t ->
   review:Review_id.t ->
-  outdated:bool ->
+  anchor:anchor ->
   Store.Comments.row list ->
   Store.State_changes.row list ->
   Store.Threads.row ->

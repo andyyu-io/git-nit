@@ -123,7 +123,7 @@ let drafts_are_hidden_until_submitted () =
           let ts = Core.threads env rid None in
           Alcotest.check int "agent sees the thread" 1 (List.length ts);
           Alcotest.(check bool)
-            "published" false (List.hd (List.hd ts).comments).draft;
+            "draft" false (List.hd (List.hd ts).comments).draft;
           Alcotest.check strings "events" [ "batch" ]
             (kinds (Core.pending_events env rid));
           Alcotest.check strings "events are seen once" []
@@ -273,7 +273,8 @@ let the_review_loop () =
           Alcotest.(check (option int))
             "addressed in" (Some 2)
             (Option.map Revision_no.to_int seen.addressed_in);
-          Alcotest.(check bool) "outdated" true seen.outdated;
+          Alcotest.check string "anchor" "outdated"
+            (Anchor.to_string seen.anchor);
           ignore (Core.resolve env rid t.n);
           ignore (Core.submit env rid `Approve ~body:None);
           Alcotest.check string "review" "approved"
@@ -291,7 +292,7 @@ let threads_on_unchanged_files_stay_current () =
       sh dir "printf 'one\n' > a.txt && git commit -q -am more";
       as_ you dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
-          Alcotest.(check bool) "outdated" false t.outdated))
+          Alcotest.check string "anchor" "current" (Anchor.to_string t.anchor)))
 
 let watch_once_returns_waiting_events () =
   with_repo (fun dir ->
