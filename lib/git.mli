@@ -12,6 +12,9 @@ val discover : proc -> string -> repo
 val root : repo -> string
 val common_dir : repo -> string
 
+val user_name : repo -> string option
+(** [user.name] from git config, if it is set. *)
+
 val current_branch : repo -> string
 (** The branch checked out in the repo's working tree. *)
 

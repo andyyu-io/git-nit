@@ -18,6 +18,7 @@ let enum_of_name read name =
 module Side = struct
   type t = side
 
+  let all : t list = [ `Old; `New ]
   let to_string = enum_name (fun x -> Api_j.string_of_side x)
   let of_string = enum_of_name (fun s -> Api_j.side_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
@@ -26,6 +27,7 @@ end
 module Review_state = struct
   type t = review_state
 
+  let all : t list = [ `Open; `Approved; `Closed ]
   let to_string = enum_name (fun x -> Api_j.string_of_review_state x)
   let of_string = enum_of_name (fun s -> Api_j.review_state_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
@@ -34,6 +36,7 @@ end
 module Thread_state = struct
   type t = thread_state
 
+  let all : t list = [ `Open; `Addressed; `Resolved ]
   let to_string = enum_name (fun x -> Api_j.string_of_thread_state x)
   let of_string = enum_of_name (fun s -> Api_j.thread_state_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
@@ -42,6 +45,7 @@ end
 module Verdict = struct
   type t = verdict
 
+  let all : t list = [ `Comment; `Approve; `Request_changes ]
   let to_string = enum_name (fun x -> Api_j.string_of_verdict x)
   let of_string = enum_of_name (fun s -> Api_j.verdict_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
@@ -71,4 +75,11 @@ module New_thread = struct
     body : string;
     suggestion : string option;
   }
+end
+
+(* Who an operation acts as. *)
+module Identity = struct
+  type t =
+    | Named of Author.t
+    | Git_user  (** [user.name] from the repository's git config. *)
 end

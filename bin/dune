@@ -1,0 +1,3 @@
+(executable
+ (name main)
+ (libraries git_nit cmdliner eio_main yojson atdgen-runtime))

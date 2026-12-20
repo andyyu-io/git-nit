@@ -7,8 +7,17 @@ type env = {
   clock : float Eio.Time.clock_ty Eio.Resource.t;
 }
 
+let actor_of repo (identity : Identity.t) =
+  match identity with
+  | Named author -> author
+  | Git_user -> (
+      match Git.user_name repo with
+      | Some name -> Author.of_string name
+      | None -> Error.fail No_author)
+
 let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
+  let actor = actor_of repo actor in
   Eio.Switch.run @@ fun sw ->
   let store =
     Store.open_ ~sw

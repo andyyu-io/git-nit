@@ -1,52 +1,13 @@
 open Git_nit
 open Types
-
-(* A repository with a base branch [main] and a branch [feature] that changes
-   a.txt, checked out. *)
-
-let sh dir cmd =
-  let full =
-    Format.asprintf
-      "cd %s && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-       GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t \
-       GIT_COMMITTER_EMAIL=t@t %s > /dev/null 2>&1"
-      (Filename.quote dir) cmd
-  in
-  if Sys.command full <> 0 then Alcotest.failf "setup failed: %s" cmd
-
-let write dir path text =
-  Out_channel.with_open_text (Filename.concat dir path) (fun oc ->
-      output_string oc text)
-
-let with_repo f =
-  let dir = Filename.temp_dir "git-nit-test" "" in
-  Fun.protect
-    ~finally:(fun () ->
-      ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
-    (fun () ->
-      sh dir "git init -q -b main";
-      write dir "a.txt" {|one
-two
-three
-|};
-      write dir "b.txt" {|bee
-|};
-      sh dir "git add -A && git commit -q -m base";
-      sh dir "git checkout -q -b feature";
-      write dir "a.txt" {|one
-two changed
-three
-four
-|};
-      sh dir "git commit -q -am change";
-      f dir)
+open Fixtures
 
 let agent = Author.of_string "agent"
 let you = Author.of_string "you"
 
 let as_ actor dir f =
   Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir ~actor f)
+      Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named actor) f)
 
 let request dir =
   as_ agent dir (fun env ->
@@ -593,6 +554,7 @@ let () =
             a_change_still_valid_after_another_applies;
         ] );
       ("json", [ case "json shape" json_shape ]);
+      ("cli", Cli_tests.tests);
       ("migrator", Migrator_tests.tests);
       ("query plans", Plan_tests.tests);
     ]

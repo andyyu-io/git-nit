@@ -1,0 +1,264 @@
+open Cmdliner
+open Git_nit
+open Types
+
+let print_line s =
+  print_string s;
+  print_char '\n';
+  flush stdout
+
+let out write v = print_line (write v)
+
+let out_list write xs =
+  let b = Buffer.create 4096 in
+  Atdgen_runtime.Oj_run.write_list write b xs;
+  print_line (Buffer.contents b)
+
+(* Runs an operation as the caller in the working directory; the exit code. *)
+let run identity f =
+  match
+    Eio_main.run (fun stdenv ->
+        Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ())
+          ~actor:identity f)
+  with
+  | () -> 0
+  | exception Error.Error e ->
+      print_line (Yojson.Safe.to_string (Error.json e));
+      1
+
+let identity =
+  let named =
+    Arg.(
+      value
+      & opt (some string) None
+      & info [ "as" ] ~docv:"NAME"
+          ~env:(Cmd.Env.info "GIT_NIT_AUTHOR")
+          ~doc:"Act as $(docv), rather than as user.name from git config.")
+  in
+  Term.(
+    const (function
+      | Some name -> Identity.Named (Author.of_string name)
+      | None -> Git_user)
+    $ named)
+
+let pos_int n docv = Arg.(required & pos n (some int) None & info [] ~docv)
+let review = Term.(const Review_id.of_int $ pos_int 0 "REVIEW")
+let thread = Term.(const Thread_no.of_int $ pos_int 1 "THREAD")
+let entry = Term.(const Draft_entry_id.of_int $ pos_int 1 "ENTRY")
+
+let body =
+  Arg.(
+    value
+    & opt (some string) None
+    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
+
+let required_body =
+  Arg.(
+    required
+    & opt (some string) None
+    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
+
+let suggestion =
+  Arg.(
+    value
+    & opt (some string) None
+    & info [ "suggestion" ] ~docv:"TEXT" ~doc:"Replacement text for the lines.")
+
+let choice all to_string = Arg.enum (List.map (fun v -> (to_string v, v)) all)
+
+let state_filter all to_string =
+  Arg.(
+    value
+    & opt (some (choice all to_string)) None
+    & info [ "state" ] ~docv:"STATE" ~doc:"Only those in $(docv).")
+
+let parse_lines s : Line_range.t option =
+  match List.map int_of_string_opt (String.split_on_char '-' s) with
+  | [ Some n ] -> Some { first = n; last = n }
+  | [ Some first; Some last ] -> Some { first; last }
+  | _ -> None
+
+let lines =
+  Arg.conv' ~docv:"LINES"
+    ( (fun s ->
+        match parse_lines s with
+        | Some l -> Ok l
+        | None ->
+            Error
+              (Format.asprintf "%S is not a line or a range of lines (N or N-M)"
+                 s)),
+      Line_range.pp )
+
+let cmd name doc term = Cmd.v (Cmd.info name ~doc) term
+
+let request =
+  let title =
+    Arg.(required & pos 0 (some string) None & info [] ~docv:"TITLE")
+  in
+  let base =
+    Arg.(
+      value & opt string "main"
+      & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
+  in
+  cmd "request" "Open a review of the current branch."
+    Term.(
+      const (fun who title body base ->
+          run who (fun env ->
+              out Api_j.string_of_review
+                (Core.request env ~title
+                   ~body:(Option.value body ~default:"")
+                   ~base)))
+      $ identity $ title $ body $ base)
+
+let list =
+  cmd "list" "List the repository's reviews."
+    Term.(
+      const (fun who state ->
+          run who (fun env ->
+              out_list Api_j.write_review_summary (Core.list env state)))
+      $ identity
+      $ state_filter Review_state.all Review_state.to_string)
+
+let show =
+  cmd "show" "Show a review with its batches and threads."
+    Term.(
+      const (fun who rid ->
+          run who (fun env ->
+              out Api_j.string_of_review_detail (Core.show env rid)))
+      $ identity $ review)
+
+let threads =
+  cmd "threads" "List a review's threads."
+    Term.(
+      const (fun who rid state ->
+          run who (fun env ->
+              out_list Api_j.write_thread (Core.threads env rid state)))
+      $ identity $ review
+      $ state_filter Thread_state.all Thread_state.to_string)
+
+let draft =
+  cmd "draft" "Show your draft on a review."
+    Term.(
+      const (fun who rid ->
+          run who (fun env -> out Api_j.string_of_draft (Core.draft env rid)))
+      $ identity $ review)
+
+let comment =
+  let path = Arg.(required & pos 1 (some string) None & info [] ~docv:"PATH") in
+  let range =
+    Arg.(required & pos 2 (some lines) None & info [] ~docv:"LINES")
+  in
+  let side =
+    Arg.(
+      value
+      & opt (choice Side.all Side.to_string) `New
+      & info [ "side" ] ~docv:"SIDE" ~doc:"Which side of the diff.")
+  in
+  cmd "comment" "Draft a thread on lines of the latest revision."
+    Term.(
+      const (fun who rid path lines body side suggestion ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry
+                (Core.comment env rid { path; side; lines; body; suggestion })))
+      $ identity $ review $ path $ range $ required_body $ side $ suggestion)
+
+let reply =
+  cmd "reply" "Draft a comment on a thread."
+    Term.(
+      const (fun who rid tn body suggestion ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry
+                (Core.reply env rid tn ~body ~suggestion)))
+      $ identity $ review $ thread $ required_body $ suggestion)
+
+let addressed =
+  cmd "addressed" "Draft marking a thread addressed. Author only."
+    Term.(
+      const (fun who rid tn body ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry (Core.addressed env rid tn ~body)))
+      $ identity $ review $ thread $ body)
+
+let resolve =
+  cmd "resolve" "Draft resolving a thread. Reviewer only."
+    Term.(
+      const (fun who rid tn ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry (Core.resolve env rid tn)))
+      $ identity $ review $ thread)
+
+let reopen =
+  cmd "reopen" "Draft reopening a thread. Reviewer only."
+    Term.(
+      const (fun who rid tn body ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry (Core.reopen env rid tn ~body)))
+      $ identity $ review $ thread $ body)
+
+let discard =
+  cmd "discard" "Remove an entry from your draft."
+    Term.(
+      const (fun who rid e ->
+          run who (fun env ->
+              out Api_j.string_of_draft (Core.discard env rid e)))
+      $ identity $ review $ entry)
+
+let submit =
+  let verdict =
+    Arg.(
+      value
+      & opt (choice Verdict.all Verdict.to_string) `Comment
+      & info [ "verdict" ] ~docv:"VERDICT"
+          ~doc:"What the batch says about the review as a whole.")
+  in
+  cmd "submit" "Publish your draft as one batch."
+    Term.(
+      const (fun who rid verdict body ->
+          run who (fun env ->
+              out Api_j.string_of_submitted (Core.submit env rid verdict ~body)))
+      $ identity $ review $ verdict $ body)
+
+let close =
+  cmd "close" "Close a review. Author only."
+    Term.(
+      const (fun who rid ->
+          run who (fun env -> out Api_j.string_of_review (Core.close env rid)))
+      $ identity $ review)
+
+let watch =
+  let once =
+    Arg.(
+      value & flag
+      & info [ "once" ]
+          ~doc:"Print the events waiting, or wait for one, then exit.")
+  in
+  cmd "watch" "Print what others publish on a review, one event per line."
+    Term.(
+      const (fun who rid once ->
+          let mode : Core.watch_mode = if once then Once else Follow in
+          run who (fun env ->
+              Core.watch env rid mode (out Api_j.string_of_event)))
+      $ identity $ review $ once)
+
+let () =
+  exit
+    (Cmd.eval'
+       (Cmd.group
+          (Cmd.info "git-nit"
+             ~doc:"Local code review between people and agents.")
+          [
+            request;
+            list;
+            show;
+            threads;
+            draft;
+            comment;
+            reply;
+            addressed;
+            resolve;
+            reopen;
+            discard;
+            submit;
+            close;
+            watch;
+          ]))

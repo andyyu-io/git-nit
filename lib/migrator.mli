@@ -50,6 +50,9 @@ type problem =
 
 val message : problem -> string
 
+val json : problem -> Yojson.Safe.t
+(** Its code as [problem], its facts, and its message. *)
+
 (** Whether the code's last migration may have changed since it was applied. *)
 type last = Frozen | Mutable
 

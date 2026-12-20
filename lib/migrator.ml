@@ -48,6 +48,49 @@ let message = function
   | No_such_version { target; latest } ->
       Format.asprintf "no version %d: the versions are 0 to %d" target latest
 
+let json problem : Yojson.Safe.t =
+  let int name n = (name, `Int n) in
+  let text name s = (name, `String s) in
+  let fields =
+    match problem with
+    | Applied_out_of_order { seq; version; current } ->
+        [
+          text "problem" "applied_out_of_order";
+          int "seq" seq;
+          int "version" version;
+          int "current" current;
+        ]
+    | Reverted_out_of_order { seq; version; current } ->
+        [
+          text "problem" "reverted_out_of_order";
+          int "seq" seq;
+          int "version" version;
+          int "current" current;
+        ]
+    | Missing_from_code { version; name } ->
+        [
+          text "problem" "missing_from_code";
+          int "version" version;
+          text "name" name;
+        ]
+    | Renamed { version; applied_as; in_code } ->
+        [
+          text "problem" "renamed";
+          int "version" version;
+          text "applied_as" applied_as;
+          text "in_code" in_code;
+        ]
+    | Edited { version; name } ->
+        [ text "problem" "edited"; int "version" version; text "name" name ]
+    | No_such_version { target; latest } ->
+        [
+          text "problem" "no_such_version";
+          int "target" target;
+          int "latest" latest;
+        ]
+  in
+  `Assoc (fields @ [ text "message" (message problem) ])
+
 type last = Frozen | Mutable
 
 let checksum sql = Digest.BLAKE256.to_hex (Digest.BLAKE256.string sql)

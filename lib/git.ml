@@ -59,6 +59,14 @@ let discover proc dir =
            [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ]);
   }
 
+let user_name repo =
+  let args = [ "config"; "--get"; "user.name" ] in
+  let o = run repo.proc repo.root args in
+  match o.code with
+  | Some 0 -> Some (first_line o.out)
+  | Some 1 -> None
+  | _ -> failed args o
+
 let current_branch repo =
   let args = [ "symbolic-ref"; "--short"; "-q"; "HEAD" ] in
   let o = run repo.proc repo.root args in

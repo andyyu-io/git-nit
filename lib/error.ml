@@ -29,6 +29,7 @@ type t =
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
   | Schema_mismatch of Migrator.problem list
+  | No_author  (** No name given, and no [user.name] in git config. *)
 
 exception Error of t
 
@@ -53,6 +54,15 @@ let kind = function
   | No_merge_base _ -> "no_merge_base"
   | Git_failed _ -> "git_failed"
   | Schema_mismatch _ -> "schema_mismatch"
+  | No_author -> "no_author"
+
+let action_code = function
+  | Address_thread -> "address_thread"
+  | Resolve_thread -> "resolve_thread"
+  | Reopen_thread -> "reopen_thread"
+  | Approve -> "approve"
+  | Request_changes -> "request_changes"
+  | Close_review -> "close_review"
 
 let action_text = function
   | Address_thread -> "mark a thread addressed"
@@ -104,3 +114,47 @@ let message = function
   | Schema_mismatch problems ->
       Format.asprintf "the database doesn't match the code's migrations: %s"
         (String.concat "; " (List.map Migrator.message problems))
+  | No_author ->
+      "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
+       user.name"
+
+let review r = ("review", `Int (Review_id.to_int r))
+let thread t = ("thread", `Int (Thread_no.to_int t))
+let text name s = (name, `String s)
+let range (l : Line_range.t) = [ ("start", `Int l.first); ("end", `Int l.last) ]
+
+(* The facts of a failure, as the fields of its JSON object. *)
+let fields = function
+  | Review_not_found r | Review_closed r | Nothing_to_submit r -> [ review r ]
+  | Thread_not_found (r, t) -> [ review r; thread t ]
+  | Draft_entry_not_found (r, e) ->
+      [ review r; ("entry", `Int (Draft_entry_id.to_int e)) ]
+  | Open_review_exists (b, r) -> [ text "branch" b; review r ]
+  | Author_only a | Reviewer_only a -> [ text "action" (action_code a) ]
+  | Invalid_thread_transition (t, from, to_) ->
+      [
+        thread t;
+        text "from" (Thread_state.to_string from);
+        text "to" (Thread_state.to_string to_);
+      ]
+  | Invalid_line_range l -> range l
+  | Lines_out_of_range (p, l, len) ->
+      (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
+  | Path_not_in_revision (p, oid) ->
+      [ text "path" p; text "commit" (Oid.to_string oid) ]
+  | Detached_head | No_author -> []
+  | Branch_not_found b -> [ text "branch" b ]
+  | No_merge_base (base, head) ->
+      [ text "base" base; text "head" (Oid.to_string head) ]
+  | Git_failed (args, err) ->
+      [
+        ("args", `List (List.map (fun a -> `String a) args)); text "stderr" err;
+      ]
+  | Schema_mismatch problems ->
+      [ ("problems", `List (List.map Migrator.json problems)) ]
+
+(* A failure as JSON: its code, its facts and its message. *)
+let json e : Yojson.Safe.t =
+  `Assoc
+    ((("error", `String (kind e)) :: fields e)
+    @ [ ("message", `String (message e)) ])

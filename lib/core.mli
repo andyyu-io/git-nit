@@ -14,10 +14,10 @@ val with_env :
   Eio_unix.Stdenv.base ->
   last_migration:Migrator.last ->
   dir:string ->
-  actor:Author.t ->
+  actor:Identity.t ->
   (env -> 'a) ->
   'a
-(** Run with the repository containing [dir] and its database. *)
+(** Run as [actor] with the repository containing [dir] and its database. *)
 
 (** {1 Reviews} *)
 
