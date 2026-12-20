@@ -17,6 +17,15 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         ocamlPackages = pkgs.ocaml-ng.ocamlPackages_5_5 or pkgs.ocamlPackages;
+        atdts = ocamlPackages.buildDunePackage {
+          pname = "atdts";
+          inherit (ocamlPackages.atd) version src;
+          buildInputs = [
+            ocamlPackages.atd
+            ocamlPackages.cmdliner
+            ocamlPackages.re
+          ];
+        };
       in
       {
         devShells.default = pkgs.mkShell {
@@ -37,6 +46,8 @@
             ocamlPackages.ptime
             ocamlPackages.atdgen
             ocamlPackages.atdgen-runtime
+            atdts
+            ocamlPackages.crunch
             ocamlPackages.cmdliner
             ocamlPackages.alcotest
             pkgs.sqlite
