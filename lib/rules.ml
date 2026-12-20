@@ -1,0 +1,60 @@
+open Types
+
+type role = As_author | As_reviewer
+
+let role_of ~(review : Store.Reviews.row) actor =
+  if Author.equal review.author actor then As_author else As_reviewer
+
+let require_role role action ~review actor =
+  match (role, role_of ~review actor) with
+  | As_author, As_reviewer -> Error.fail (Author_only action)
+  | As_reviewer, As_author -> Error.fail (Reviewer_only action)
+  | As_author, As_author | As_reviewer, As_reviewer -> ()
+
+let require_live (review : Store.Reviews.row) =
+  match review.state with
+  | `Closed -> Error.fail (Review_closed review.id)
+  | `Open | `Approved -> ()
+
+let allowed_from : thread_state -> thread_state list = function
+  | `Addressed -> [ `Open ]
+  | `Resolved -> [ `Open; `Addressed ]
+  | `Open -> [ `Addressed; `Resolved ]
+
+let require_transition tn ~from ~to_ =
+  if not (List.mem from (allowed_from to_)) then
+    Error.fail (Invalid_thread_transition (tn, from, to_))
+
+let transition_action : thread_state -> Error.action = function
+  | `Addressed -> Address_thread
+  | `Resolved -> Resolve_thread
+  | `Open -> Reopen_thread
+
+let transition_role : thread_state -> role = function
+  | `Addressed -> As_author
+  | `Resolved | `Open -> As_reviewer
+
+let verdict_action : verdict -> Error.action option = function
+  | `Comment -> None
+  | `Approve -> Some Approve
+  | `Request_changes -> Some Request_changes
+
+let verdict_state : verdict -> review_state option = function
+  | `Comment -> None
+  | `Approve -> Some `Approved
+  | `Request_changes -> Some `Open
+
+let require_submittable rid ~published ~body (verdict : verdict) =
+  let has_drafts = published > 0 in
+  match (verdict, body) with
+  | `Comment, None when not has_drafts -> Error.fail (Nothing_to_submit rid)
+  | `Comment, (None | Some _) | `Approve, _ | `Request_changes, _ -> ()
+
+let quote (range : Line_range.t) ~path lines =
+  if range.first < 1 || range.last < range.first then
+    Error.fail (Invalid_line_range range);
+  let len = List.length lines in
+  if range.last > len then Error.fail (Lines_out_of_range (path, range, len));
+  lines
+  |> List.filteri (fun i _ -> i + 1 >= range.first && i + 1 <= range.last)
+  |> String.concat "\n"

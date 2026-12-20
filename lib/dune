@@ -1,0 +1,15 @@
+(library
+ (name git_nit)
+ (libraries atdgen-runtime sqlite3 yojson ptime ptime.clock.os unix))
+
+(rule
+ (targets api_t.ml api_t.mli)
+ (deps api.atd)
+ (action
+  (run atdgen -t %{deps})))
+
+(rule
+ (targets api_j.ml api_j.mli)
+ (deps api.atd)
+ (action
+  (run atdgen -j %{deps})))

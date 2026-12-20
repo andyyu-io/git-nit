@@ -1,0 +1,130 @@
+(* What git-nit sends and receives as JSON: the CLI's output, the web API,
+   and the events [watch] reports. atdgen makes the OCaml types (Api_t) and
+   their JSON (Api_j) from this file. *)
+
+type review_id = int wrap <ocaml module="Ids.Review_id">
+type thread_no = int wrap <ocaml module="Ids.Thread_no">
+type revision_no = int wrap <ocaml module="Ids.Revision_no">
+type batch_no = int wrap <ocaml module="Ids.Batch_no">
+type comment_id = int wrap <ocaml module="Ids.Comment_id">
+type oid = string wrap <ocaml module="Ids.Oid">
+type author = string wrap <ocaml module="Ids.Author">
+type time = string wrap <ocaml module="Ids.Time">
+
+(* Which side of the review's diff a thread's lines are on. *)
+type side = [
+  | Old <json name="old">
+      <doc text="The merge base: the code as it was before the branch.">
+  | New <json name="new">
+      <doc text="The branch head: the code as the branch makes it.">
+]
+
+type review_state = [
+  | Open <json name="open"> <doc text="Under review.">
+  | Approved <json name="approved">
+      <doc text="A reviewer approved it. Nothing else happens; the author decides what to do next, e.g. open the PR. Still accepts comments.">
+  | Closed <json name="closed"> <doc text="The author ended it. Accepts nothing more.">
+]
+
+type thread_state = [
+  | Open <json name="open"> <doc text="Waiting for the author to deal with it.">
+  | Addressed <json name="addressed">
+      <doc text="The author says it is dealt with as of a revision, and waits for a reviewer to resolve or reopen it.">
+  | Resolved <json name="resolved"> <doc text="A reviewer agreed it is done.">
+]
+
+(* What a batch says about the review as a whole. *)
+type verdict = [
+  | Comment <json name="comment">
+      <doc text="Nothing; the batch only publishes drafts or a note.">
+  | Approve <json name="approve"> <doc text="Reviewer only; marks the review approved.">
+  | Request_changes <json name="request_changes">
+      <doc text="Reviewer only; takes an approved review back to open.">
+]
+
+(* The branch as it was at one point: recorded whenever its head moves. *)
+type revision = {
+  n : revision_no;
+  base : oid;
+  head : oid;
+  at : time;
+}
+
+type review_summary = {
+  id : review_id;
+  title : string;
+  author : author;
+  branch : string;
+  base : string;
+  state : review_state;
+  latest_revision : revision_no;
+  open_threads : int;
+  addressed_threads : int;
+}
+
+type review = {
+  inherit review_summary;
+  body : string;
+  revisions : revision list;
+}
+
+type comment = {
+  id : comment_id;
+  author : author;
+  body : string;
+  ?suggestion : string option;
+  at : time;
+  draft : bool <doc text="Not submitted yet; only its author sees it.">;
+}
+
+type thread = {
+  review : review_id;
+  n : thread_no;
+  revision : revision_no <doc text="The revision it was started on.">;
+  path : string;
+  side : side;
+  start : int;
+  end_ <json name="end"> : int;
+  quoted : string <doc text="The lines as they were when the thread started.">;
+  outdated : bool <doc text="The file changed on this side since the thread's revision.">;
+  state : thread_state;
+  ?pending_state : thread_state option
+    <doc text="The state the viewer's own unsubmitted drafts would give it.">;
+  ?addressed_in : revision_no option
+    <doc text="When addressed: the revision the author says deals with it.">;
+  comments : comment list;
+}
+
+(* Drafts one person published together, with an optional verdict. *)
+type batch = {
+  n : batch_no;
+  author : author;
+  verdict : verdict;
+  ?body : string option;
+  revision : revision_no;
+  threads : thread_no list;
+  at : time;
+}
+
+type review_detail = {
+  inherit review;
+  batches : batch list;
+  threads : thread list;
+}
+
+type revision_event = { review : review_id; revision : revision }
+
+type batch_event = {
+  review : review_id;
+  batch : batch;
+  threads : thread list <doc text="The threads the batch touched, as they are now.">;
+}
+
+type closed_event = { review : review_id }
+
+(* What [watch] reports: something another person published. *)
+type event = [
+  | Revision <json name="revision"> <doc text="The branch moved."> of revision_event
+  | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
+  | Closed <json name="closed"> <doc text="The author closed the review."> of closed_event
+] <json adapter.ocaml="Kind_field">

@@ -1,0 +1,51 @@
+# AGENTS.md
+
+git-nit is a local code review tool between people and agents, in OCaml 5 with a TypeScript frontend. The design is in DESIGN.md.
+
+## Build and test
+
+- Use the nix dev shell: `nix develop` (or direnv, `.envrc` has `use flake`). Every tool comes from the flake, not the user's profile.
+- `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
+- Keep each test under 10 s.
+
+## Layers
+
+- Each layer is a module with an `.mli` that hides how it works: `Db` (SQLite), `Store` (schema and queries, one submodule per table), `Git` (the `git` command), `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations). The CLI and the server call `Core` only.
+- Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
+- SQLite is used blocking. In the server, wrap a call in `Eio_unix.run_in_systhread` only if it turns out to matter.
+
+## Code
+
+- Don't identify things by strings. Ids are their own types (`Review_id.t`, `Thread_no.t`, `Oid.t`); names are for printing. Prefer a type that says what a string holds to `string`.
+- Match on our own variants exhaustively, without a `_` case, even when there are two, so a new variant is a compile error wherever it needs a decision.
+- Use `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-constructor variant or a labelled argument.
+- Represent "absent" with `option` or a variant, never a sentinel (`""`, `0`, `-1`).
+- Prefer typed errors to string errors: a variant that says what went wrong, keeping the source error rather than its message. Results callers branch on are variants; messages are for people. Each error's message is built in one place (`Error.message`), so the same mistake reads the same everywhere.
+- Keep facts structured end to end, in the database, the JSON API and the events: typed fields and variants with stable codes, not prose that encodes them. Never parse display text to recover meaning.
+- Name records rather than passing tuples of three or more; destructure tuples rather than using `fst`/`snd`.
+- An internal invariant violation fails loudly (`failwith`, `invalid_arg`, `assert`). Never fall back to a default silently.
+- Document a variant or field whose meaning isn't obvious from its name, in the type's definition (`(** ... *)`).
+- Write multi-line strings with real newlines (`{|...|}`), not `\n` escapes.
+- Log through `Logs`, never `print_endline`/`Printf.eprintf`: what happened as the message, what it's about as tags. The CLI's JSON output isn't a log.
+- One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
+- The second time some logic is written, factor it out.
+- Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.
+
+## SQL
+
+- Timestamps are named for what happened, with `_at` (`created_at`).
+- A table alias is a word, not a letter.
+- Don't put lists of application values (states, kinds, verdicts) in `CHECK` constraints; the OCaml types check them at the boundary, and SQLite needs a table rebuild to change a `CHECK`.
+- Change the schema with a new migration (`PRAGMA user_version`), never by editing one that has shipped.
+
+## Tests
+
+- Test against the real thing: real git repositories in temp directories, a real SQLite file. No stubs or mocks; a test that stubs what it's about only shows the code does what the stub assumes.
+- Test through each module's public interface, so tests pin down behaviour rather than internals.
+- Every feature gets tests, and so does every error: for each rule, write the ways it can be broken and check the error says so.
+
+## Process
+
+- Design decisions belong to the user: ask with options rather than picking one silently, and record the answer in DESIGN.md.
+- Report anything that doesn't feel clean (a flag threaded through many functions, a rule that needs a second pass, a type stretched to a second meaning) and what design change might remove it, rather than working around it quietly.
+- Commit as you go, one change per commit. Don't sweep unrelated files into a commit.
