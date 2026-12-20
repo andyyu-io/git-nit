@@ -1,3 +1,4 @@
 (executable
  (name main)
+ (public_name git-nit)
  (libraries git_nit cmdliner eio_main yojson atdgen-runtime))
