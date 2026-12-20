@@ -25,6 +25,8 @@
 (rule
  (targets api_j.ml api_j.mli)
  (deps api.atd)
- (mode promote)
+ (mode
+  (promote
+   (only api_j.mli)))
  (action
   (run atdgen -j %{deps})))
