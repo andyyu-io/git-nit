@@ -5,26 +5,19 @@ type tx = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit.db"
 
-let open_ file last =
-  let db =
-    Eio_unix.run_in_systhread (fun () ->
-        let db = Db.open_ file in
-        let target = List.length Migrations.all in
-        match Migrator.run db last ~target Migrations.all with
-        | Ok () -> db
-        | Error problems ->
-            Db.close db;
-            Error.fail (Schema_mismatch problems))
-  in
-  { db; lock = Eio.Mutex.create () }
+let open_ ~sw ~stdenv file last =
+  let db = Db.open_ ~sw ~stdenv file in
+  let target = List.length Migrations.all in
+  match Migrator.run db last ~target Migrations.all with
+  | Ok () -> { db; lock = Eio.Mutex.create () }
+  | Error problems ->
+      Db.close db;
+      Error.fail (Schema_mismatch problems)
 
-let in_systhread t f =
-  Eio.Mutex.use_ro t.lock (fun () ->
-      Eio_unix.run_in_systhread (fun () -> f t.db))
-
-let close t = in_systhread t Db.close
-let read t f = in_systhread t (fun db -> Db.deferred db (fun () -> f db))
-let write t f = in_systhread t (fun db -> Db.immediate db (fun () -> f db))
+let locked t f = Eio.Mutex.use_ro t.lock (fun () -> f t.db)
+let close t = locked t Db.close
+let read t f = locked t (fun db -> Db.deferred db (fun () -> f db))
+let write t f = locked t (fun db -> Db.immediate db (fun () -> f db))
 let data_version = Db.data_version
 
 type plan = { sql : string; steps : string list }
@@ -35,40 +28,16 @@ let query_plans t =
         (fun sql -> { sql = Db.Sql.text sql; steps = Db.query_plan db sql })
         (Db.Sql.all ()))
 
-(* Parameters and columns for the domain types. *)
+(* The domain's enums, stored by name. *)
 
-let enum what of_string s =
-  match of_string s with
-  | Some x -> x
-  | None -> Format.kasprintf failwith "unknown %s in the database: %s" what s
+let side = Ty.named "side" Side.of_string Side.to_string
+let verdict = Ty.named "verdict" Verdict.of_string Verdict.to_string
 
-let p_text = Db.Param.text
-let p_int = Db.Param.int
-let p_time t = Db.Param.text (Time.to_string t)
-let p_oid o = Db.Param.text (Oid.to_string o)
-let p_author a = [ p_text (Author.to_string a) ]
-let p_review id = Db.Param.int (Review_id.to_int id)
-let p_thread n = Db.Param.int (Thread_no.to_int n)
-let p_revision n = Db.Param.int (Revision_no.to_int n)
-let p_batch n = Db.Param.int (Batch_no.to_int n)
-let p_seq s = Db.Param.int (Event_seq.to_int s)
-let c_time r i = Time.of_string (Db.Col.text r i)
-let c_oid r i = Oid.of_string (Db.Col.text r i)
-let c_author r i = Author.of_string (Db.Col.text r i)
-let c_batch r i = Batch_no.of_int (Db.Col.int r i)
-let c_revision r i = Revision_no.of_int (Db.Col.int r i)
+let review_state =
+  Ty.named "review state" Review_state.of_string Review_state.to_string
 
-let c_review_state r i =
-  enum "review state" Review_state.of_string (Db.Col.text r i)
-
-let c_thread_state r i =
-  enum "thread state" Thread_state.of_string (Db.Col.text r i)
-
-let c_side r i = enum "side" Side.of_string (Db.Col.text r i)
-let c_verdict r i = enum "verdict" Verdict.of_string (Db.Col.text r i)
-
-let next_no db sql (rid : Review_id.t) =
-  Db.query_one db sql [ p_review rid ] (fun r -> Db.Col.int r 0)
+let thread_state =
+  Ty.named "thread state" Thread_state.of_string Thread_state.to_string
 
 module Reviews = struct
   type row = {
@@ -82,110 +51,107 @@ module Reviews = struct
     created_at : Time.t;
   }
 
+  let row =
+    Ty.(
+      product (fun id title body author branch base state created_at ->
+          Ok { id; title; body; author; branch; base; state; created_at })
+      @@ proj review_id (fun r -> r.id)
+      @@ proj string (fun r -> r.title)
+      @@ proj string (fun r -> r.body)
+      @@ proj author (fun r -> r.author)
+      @@ proj string (fun r -> r.branch)
+      @@ proj string (fun r -> r.base)
+      @@ proj review_state (fun r -> r.state)
+      @@ proj time (fun r -> r.created_at)
+      @@ proj_end)
+
   let select =
     "SELECT id, title, body, author, branch, base, state, created_at FROM \
      reviews"
 
-  let of_row r =
-    {
-      id = Review_id.of_int (Db.Col.int r 0);
-      title = Db.Col.text r 1;
-      body = Db.Col.text r 2;
-      author = c_author r 3;
-      branch = Db.Col.text r 4;
-      base = Db.Col.text r 5;
-      state = c_review_state r 6;
-      created_at = c_time r 7;
-    }
-
   let insert_sql =
     Db.Sql.v
+      Ty.(
+        t7 string string author string string review_state time -->! review_id)
       "INSERT INTO reviews (title, body, author, branch, base, state, \
-       created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+       created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
 
   let insert db ~title ~body ~author ~branch ~base ~created_at =
-    Db.exec db insert_sql
-      ([ p_text title; p_text body ]
-      @ p_author author
-      @ [
-          p_text branch;
-          p_text base;
-          p_text (Review_state.to_string `Open);
-          p_time created_at;
-        ]);
-    Review_id.of_int (Db.last_insert_rowid db)
+    Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
 
-  let find_sql = Db.Sql.v (Format.asprintf "%s WHERE id = ?" select)
+  let find_sql =
+    Db.Sql.v Ty.(review_id -->? row) (Format.asprintf "%s WHERE id = ?" select)
 
-  let find db (rid : Review_id.t) =
-    match Db.query db find_sql [ p_review rid ] of_row with
-    | [ r ] -> Some r
-    | _ -> None
+  let find db rid = Db.find_opt db find_sql rid
 
-  let all_sql = Db.Sql.v (Format.asprintf "%s ORDER BY created_at, id" select)
+  let all_sql =
+    Db.Sql.v
+      Ty.(unit -->* row)
+      (Format.asprintf "%s ORDER BY created_at, id" select)
 
   let in_state_sql =
     Db.Sql.v
+      Ty.(review_state -->* row)
       (Format.asprintf "%s WHERE state = ? ORDER BY created_at, id" select)
 
   let list db = function
-    | None -> Db.query db all_sql [] of_row
-    | Some s ->
-        Db.query db in_state_sql [ p_text (Review_state.to_string s) ] of_row
+    | None -> Db.collect db all_sql ()
+    | Some s -> Db.collect db in_state_sql s
 
   (* The condition is written as in [one_live_review_per_branch], so the
      query can use that index. *)
   let live_on_branch_sql =
-    Db.Sql.v "SELECT id FROM reviews WHERE branch = ? AND state <> 'closed'"
+    Db.Sql.v
+      Ty.(string -->* review_id)
+      "SELECT id FROM reviews WHERE branch = ? AND state <> 'closed'"
 
   let live_on_branch db branch =
-    match
-      Db.query db live_on_branch_sql
-        [ p_text branch ]
-        (fun r -> Review_id.of_int (Db.Col.int r 0))
-    with
+    match Db.collect db live_on_branch_sql branch with
     | [ id ] -> Some id
     | [] -> None
     | _ -> Format.kasprintf failwith "several live reviews on branch %s" branch
 
-  let set_state_sql = Db.Sql.v "UPDATE reviews SET state = ? WHERE id = ?"
+  let set_state_sql =
+    Db.Sql.v
+      Ty.(t2 review_state review_id -->. unit)
+      "UPDATE reviews SET state = ? WHERE id = ?"
 
-  let set_state db (rid : Review_id.t) s =
-    Db.exec db set_state_sql [ p_text (Review_state.to_string s); p_review rid ]
+  let set_state db rid s = Db.exec db set_state_sql (s, rid)
 end
 
 module Revisions = struct
+  let revision =
+    Ty.(
+      product (fun n base head seen_at ->
+          Ok ({ n; base; head; seen_at } : revision))
+      @@ proj revision_no (fun (r : revision) -> r.n)
+      @@ proj oid (fun (r : revision) -> r.base)
+      @@ proj oid (fun (r : revision) -> r.head)
+      @@ proj time (fun (r : revision) -> r.seen_at)
+      @@ proj_end)
+
   let all_sql =
     Db.Sql.v
+      Ty.(review_id -->* revision)
       "SELECT n, base, head, seen_at FROM revisions WHERE review = ? ORDER BY \
        seen_at, n"
 
-  let all db (rid : Review_id.t) =
-    Db.query db all_sql
-      [ p_review rid ]
-      (fun r : revision ->
-        {
-          n = c_revision r 0;
-          base = c_oid r 1;
-          head = c_oid r 2;
-          seen_at = c_time r 3;
-        })
+  let all db rid = Db.collect db all_sql rid
 
   let insert_sql =
     Db.Sql.v
+      Ty.(t2 review_id revision -->. unit)
       "INSERT INTO revisions (review, n, base, head, seen_at) VALUES (?, ?, ?, \
        ?, ?)"
 
-  let insert db (rid : Review_id.t) (rev : revision) =
-    Db.exec db insert_sql
-      [
-        p_review rid;
-        p_revision rev.n;
-        p_oid rev.base;
-        p_oid rev.head;
-        p_time rev.seen_at;
-      ]
+  let insert db rid rev = Db.exec db insert_sql (rid, rev)
 end
+
+let next_no_of table =
+  Db.Sql.v
+    Ty.(review_id -->! int)
+    (Format.asprintf "SELECT coalesce(max(n), 0) + 1 FROM %s WHERE review = ?"
+       table)
 
 module Threads = struct
   type row = {
@@ -200,58 +166,60 @@ module Threads = struct
     created_at : Time.t;
   }
 
-  let next_no_sql =
-    Db.Sql.v "SELECT coalesce(max(n), 0) + 1 FROM threads WHERE review = ?"
+  let row =
+    Ty.(
+      product
+        (fun n revision path side first last quoted created_by created_at ->
+          Ok
+            {
+              n;
+              revision;
+              path;
+              side;
+              first;
+              last;
+              quoted;
+              created_by;
+              created_at;
+            })
+      @@ proj thread_no (fun r -> r.n)
+      @@ proj revision_no (fun r -> r.revision)
+      @@ proj string (fun r -> r.path)
+      @@ proj side (fun r -> r.side)
+      @@ proj int (fun r -> r.first)
+      @@ proj int (fun r -> r.last)
+      @@ proj string (fun r -> r.quoted)
+      @@ proj author (fun r -> r.created_by)
+      @@ proj time (fun r -> r.created_at)
+      @@ proj_end)
 
-  let next_no db rid = Thread_no.of_int (next_no db next_no_sql rid)
+  let next_no_sql = next_no_of "threads"
+  let next_no db rid = Thread_no.of_int (Db.find db next_no_sql rid)
 
   let insert_sql =
     Db.Sql.v
+      Ty.(t2 review_id row -->. unit)
       "INSERT INTO threads (review, n, revision, path, side, first_line, \
        last_line, quoted, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \
        ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) t =
-    Db.exec db insert_sql
-      ([
-         p_review rid;
-         p_thread t.n;
-         p_revision t.revision;
-         p_text t.path;
-         p_text (Side.to_string t.side);
-         p_int t.first;
-         p_int t.last;
-         p_text t.quoted;
-       ]
-      @ p_author t.created_by
-      @ [ p_time t.created_at ])
+  let insert db rid t = Db.exec db insert_sql (rid, t)
 
   let all_sql =
     Db.Sql.v
+      Ty.(review_id -->* row)
       {|SELECT n, revision, path, side, first_line, last_line, quoted,
           created_by, created_at
         FROM threads WHERE review = ? ORDER BY created_at, n|}
 
-  let all db (rid : Review_id.t) =
-    Db.query db all_sql
-      [ p_review rid ]
-      (fun r ->
-        {
-          n = Thread_no.of_int (Db.Col.int r 0);
-          revision = c_revision r 1;
-          path = Db.Col.text r 2;
-          side = c_side r 3;
-          first = Db.Col.int r 4;
-          last = Db.Col.int r 5;
-          quoted = Db.Col.text r 6;
-          created_by = c_author r 7;
-          created_at = c_time r 8;
-        })
+  let all db rid = Db.collect db all_sql rid
 
-  let exists_sql = Db.Sql.v "SELECT 1 FROM threads WHERE review = ? AND n = ?"
+  let exists_sql =
+    Db.Sql.v
+      Ty.(t2 review_id thread_no -->? int)
+      "SELECT 1 FROM threads WHERE review = ? AND n = ?"
 
-  let exists db (rid : Review_id.t) (tn : Thread_no.t) =
-    Db.query db exists_sql [ p_review rid; p_thread tn ] (fun _ -> ()) <> []
+  let exists db rid tn = Option.is_some (Db.find_opt db exists_sql (rid, tn))
 end
 
 module Comments = struct
@@ -265,41 +233,37 @@ module Comments = struct
     created_at : Time.t;
   }
 
+  let row =
+    Ty.(
+      product (fun id thread author body suggestion batch created_at ->
+          Ok { id; thread; author; body; suggestion; batch; created_at })
+      @@ proj comment_id (fun r -> r.id)
+      @@ proj thread_no (fun r -> r.thread)
+      @@ proj author (fun r -> r.author)
+      @@ proj string (fun r -> r.body)
+      @@ proj (option string) (fun r -> r.suggestion)
+      @@ proj batch_no (fun r -> r.batch)
+      @@ proj time (fun r -> r.created_at)
+      @@ proj_end)
+
   let insert_sql =
     Db.Sql.v
+      Ty.(
+        t7 review_id thread_no author string (option string) batch_no time
+        -->. unit)
       "INSERT INTO comments (review, thread, author, body, suggestion, batch, \
        created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) (tn : Thread_no.t) ~author ~body ~suggestion
-      ~batch ~created_at =
-    Db.exec db insert_sql
-      ([ p_review rid; p_thread tn ]
-      @ p_author author
-      @ [
-          p_text body;
-          Db.Param.opt p_text suggestion;
-          p_batch batch;
-          p_time created_at;
-        ])
+  let insert db rid tn ~author ~body ~suggestion ~batch ~created_at =
+    Db.exec db insert_sql (rid, tn, author, body, suggestion, batch, created_at)
 
   let all_sql =
     Db.Sql.v
+      Ty.(review_id -->* row)
       "SELECT id, thread, author, body, suggestion, batch, created_at FROM \
        comments WHERE review = ? ORDER BY created_at, id"
 
-  let all db (rid : Review_id.t) =
-    Db.query db all_sql
-      [ p_review rid ]
-      (fun r ->
-        {
-          id = Comment_id.of_int (Db.Col.int r 0);
-          thread = Thread_no.of_int (Db.Col.int r 1);
-          author = c_author r 2;
-          body = Db.Col.text r 3;
-          suggestion = Db.Col.text_opt r 4;
-          batch = c_batch r 5;
-          created_at = c_time r 6;
-        })
+  let all db rid = Db.collect db all_sql rid
 end
 
 module State_changes = struct
@@ -311,54 +275,44 @@ module State_changes = struct
     batch : Batch_no.t;
   }
 
+  let row =
+    Ty.(
+      product (fun thread author state revision batch ->
+          Ok { thread; author; state; revision; batch })
+      @@ proj thread_no (fun r -> r.thread)
+      @@ proj author (fun r -> r.author)
+      @@ proj thread_state (fun r -> r.state)
+      @@ proj revision_no (fun r -> r.revision)
+      @@ proj batch_no (fun r -> r.batch)
+      @@ proj_end)
+
   let insert_sql =
     Db.Sql.v
+      Ty.(
+        t7 review_id thread_no author thread_state revision_no batch_no time
+        -->. unit)
       "INSERT INTO state_changes (review, thread, author, state, revision, \
        batch, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) (tn : Thread_no.t) ~author ~state
-      ~(revision : Revision_no.t) ~batch ~changed_at =
-    Db.exec db insert_sql
-      ([ p_review rid; p_thread tn ]
-      @ p_author author
-      @ [
-          p_text (Thread_state.to_string state);
-          p_revision revision;
-          p_batch batch;
-          p_time changed_at;
-        ])
+  let insert db rid tn ~author ~state ~revision ~batch ~changed_at =
+    Db.exec db insert_sql (rid, tn, author, state, revision, batch, changed_at)
 
   let current_sql =
     Db.Sql.v
+      Ty.(t2 review_id thread_no -->? thread_state)
       "SELECT state FROM state_changes WHERE review = ? AND thread = ? ORDER \
        BY changed_at DESC, id DESC LIMIT 1"
 
-  let current db (rid : Review_id.t) (tn : Thread_no.t) =
-    match
-      Db.query db current_sql
-        [ p_review rid; p_thread tn ]
-        (fun r -> c_thread_state r 0)
-    with
-    | [ s ] -> s
-    | [] -> `Open
-    | _ -> failwith "LIMIT 1 returned several rows"
+  let current db rid tn =
+    Option.value (Db.find_opt db current_sql (rid, tn)) ~default:`Open
 
   let all_sql =
     Db.Sql.v
+      Ty.(review_id -->* row)
       "SELECT thread, author, state, revision, batch FROM state_changes WHERE \
        review = ? ORDER BY changed_at, id"
 
-  let all db (rid : Review_id.t) =
-    Db.query db all_sql
-      [ p_review rid ]
-      (fun r ->
-        {
-          thread = Thread_no.of_int (Db.Col.int r 0);
-          author = c_author r 1;
-          state = c_thread_state r 2;
-          revision = c_revision r 3;
-          batch = c_batch r 4;
-        })
+  let all db rid = Db.collect db all_sql rid
 end
 
 module Batches = struct
@@ -371,181 +325,205 @@ module Batches = struct
     submitted_at : Time.t;
   }
 
-  let next_no_sql =
-    Db.Sql.v "SELECT coalesce(max(n), 0) + 1 FROM batches WHERE review = ?"
+  let row =
+    Ty.(
+      product (fun n author verdict body revision submitted_at ->
+          Ok { n; author; verdict; body; revision; submitted_at })
+      @@ proj batch_no (fun r -> r.n)
+      @@ proj author (fun r -> r.author)
+      @@ proj verdict (fun r -> r.verdict)
+      @@ proj (option string) (fun r -> r.body)
+      @@ proj revision_no (fun r -> r.revision)
+      @@ proj time (fun r -> r.submitted_at)
+      @@ proj_end)
 
-  let next_no db rid = Batch_no.of_int (next_no db next_no_sql rid)
+  let next_no_sql = next_no_of "batches"
+  let next_no db rid = Batch_no.of_int (Db.find db next_no_sql rid)
 
   let insert_sql =
     Db.Sql.v
+      Ty.(t2 review_id row -->. unit)
       "INSERT INTO batches (review, n, author, verdict, body, revision, \
        submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) b =
-    Db.exec db insert_sql
-      ([ p_review rid; p_batch b.n ]
-      @ p_author b.author
-      @ [
-          p_text (Verdict.to_string b.verdict);
-          Db.Param.opt p_text b.body;
-          p_revision b.revision;
-          p_time b.submitted_at;
-        ])
+  let insert db rid b = Db.exec db insert_sql (rid, b)
 
   let all_sql =
     Db.Sql.v
+      Ty.(review_id -->* row)
       "SELECT n, author, verdict, body, revision, submitted_at FROM batches \
        WHERE review = ? ORDER BY submitted_at, n"
 
-  let all db (rid : Review_id.t) =
-    Db.query db all_sql
-      [ p_review rid ]
-      (fun r ->
-        {
-          n = c_batch r 0;
-          author = c_author r 1;
-          verdict = c_verdict r 2;
-          body = Db.Col.text_opt r 3;
-          revision = c_revision r 4;
-          submitted_at = c_time r 5;
-        })
+  let all db rid = Db.collect db all_sql rid
 end
 
 module Drafts = struct
-  let need what = function
-    | Some x -> x
-    | None -> Format.kasprintf failwith "draft entry without its %s" what
+  (* The columns from kind to suggestion, which each kind of entry fills
+     differently. *)
+  type columns = {
+    kind : string;
+    thread : Thread_no.t option;
+    path : string option;
+    side : Side.t option;
+    first : int option;
+    last : int option;
+    quoted : string option;
+    state : Thread_state.t option;
+    body : string option;
+    suggestion : string option;
+  }
 
-  let thread_start r : thread_start =
+  let columns =
+    Ty.(
+      product
+        (fun kind thread path side first last quoted state body suggestion ->
+          Ok
+            {
+              kind;
+              thread;
+              path;
+              side;
+              first;
+              last;
+              quoted;
+              state;
+              body;
+              suggestion;
+            })
+      @@ proj string (fun c -> c.kind)
+      @@ proj (option thread_no) (fun c -> c.thread)
+      @@ proj (option string) (fun c -> c.path)
+      @@ proj (option side) (fun c -> c.side)
+      @@ proj (option int) (fun c -> c.first)
+      @@ proj (option int) (fun c -> c.last)
+      @@ proj (option string) (fun c -> c.quoted)
+      @@ proj (option thread_state) (fun c -> c.state)
+      @@ proj (option string) (fun c -> c.body)
+      @@ proj (option string) (fun c -> c.suggestion)
+      @@ proj_end)
+
+  let empty kind =
     {
-      path = need "path" (Db.Col.text_opt r 5);
-      side = enum "side" Side.of_string (need "side" (Db.Col.text_opt r 6));
-      start = need "first line" (Db.Col.int_opt r 7);
-      end_ = need "last line" (Db.Col.int_opt r 8);
-      quoted = need "quoted lines" (Db.Col.text_opt r 9);
-      body = need "body" (Db.Col.text_opt r 11);
-      suggestion = Db.Col.text_opt r 12;
+      kind;
+      thread = None;
+      path = None;
+      side = None;
+      first = None;
+      last = None;
+      quoted = None;
+      state = None;
+      body = None;
+      suggestion = None;
     }
 
-  let thread r = Thread_no.of_int (need "thread" (Db.Col.int_opt r 4))
-
-  let reply r : reply =
-    {
-      thread = thread r;
-      body = need "body" (Db.Col.text_opt r 11);
-      suggestion = Db.Col.text_opt r 12;
-    }
-
-  let state_change r : state_change =
-    {
-      thread = thread r;
-      state =
-        enum "thread state" Thread_state.of_string
-          (need "state" (Db.Col.text_opt r 10));
-      body = Db.Col.text_opt r 11;
-    }
-
-  let action_of_row r : draft_action =
-    match Db.Col.text r 3 with
-    | "start_thread" -> `Start_thread (thread_start r)
-    | "reply" -> `Reply (reply r)
-    | "set_state" -> `Set_state (state_change r)
-    | other ->
-        Format.kasprintf failwith "unknown draft entry kind in the database: %s"
-          other
-
-  (* The kind column and the columns each kind fills, in schema order from
-     thread to suggestion. *)
-  let action_params : draft_action -> Db.value list =
-    let none = Db.Param.null in
-    function
+  let to_columns : draft_action -> columns = function
     | `Start_thread (s : thread_start) ->
-        [
-          p_text "start_thread";
-          none;
-          p_text s.path;
-          p_text (Side.to_string s.side);
-          p_int s.start;
-          p_int s.end_;
-          p_text s.quoted;
-          none;
-          p_text s.body;
-          Db.Param.opt p_text s.suggestion;
-        ]
+        {
+          (empty "start_thread") with
+          path = Some s.path;
+          side = Some s.side;
+          first = Some s.start;
+          last = Some s.end_;
+          quoted = Some s.quoted;
+          body = Some s.body;
+          suggestion = s.suggestion;
+        }
     | `Reply (r : reply) ->
-        [
-          p_text "reply";
-          p_thread r.thread;
-          none;
-          none;
-          none;
-          none;
-          none;
-          none;
-          p_text r.body;
-          Db.Param.opt p_text r.suggestion;
-        ]
+        {
+          (empty "reply") with
+          thread = Some r.thread;
+          body = Some r.body;
+          suggestion = r.suggestion;
+        }
     | `Set_state (c : state_change) ->
-        [
-          p_text "set_state";
-          p_thread c.thread;
-          none;
-          none;
-          none;
-          none;
-          none;
-          p_text (Thread_state.to_string c.state);
-          Db.Param.opt p_text c.body;
-          none;
-        ]
+        {
+          (empty "set_state") with
+          thread = Some c.thread;
+          state = Some c.state;
+          body = c.body;
+        }
+
+  let need what =
+    Option.to_result ~none:(Format.asprintf "a draft entry without its %s" what)
+
+  let of_columns c : (draft_action, string) result =
+    let ( let* ) = Result.bind in
+    match c.kind with
+    | "start_thread" ->
+        let* path = need "path" c.path in
+        let* side = need "side" c.side in
+        let* start = need "first line" c.first in
+        let* end_ = need "last line" c.last in
+        let* quoted = need "quoted lines" c.quoted in
+        let* body = need "body" c.body in
+        Ok
+          (`Start_thread
+             {
+               path;
+               side;
+               start;
+               end_;
+               quoted;
+               body;
+               suggestion = c.suggestion;
+             })
+    | "reply" ->
+        let* thread = need "thread" c.thread in
+        let* body = need "body" c.body in
+        Ok (`Reply { thread; body; suggestion = c.suggestion })
+    | "set_state" ->
+        let* thread = need "thread" c.thread in
+        let* state = need "state" c.state in
+        Ok (`Set_state { thread; state; body = c.body })
+    | other -> Error (Format.asprintf "unknown draft entry kind: %s" other)
+
+  let action =
+    Ty.custom ~encode:(fun a -> Ok (to_columns a)) ~decode:of_columns columns
+
+  let entry =
+    Ty.(
+      product (fun id revision drafted_at action ->
+          Ok ({ id; revision; drafted_at; action } : draft_entry))
+      @@ proj draft_entry_id (fun (e : draft_entry) -> e.id)
+      @@ proj revision_no (fun (e : draft_entry) -> e.revision)
+      @@ proj time (fun (e : draft_entry) -> e.drafted_at)
+      @@ proj action (fun (e : draft_entry) -> e.action)
+      @@ proj_end)
 
   let insert_sql =
     Db.Sql.v
+      Ty.(t5 review_id author revision_no time action -->! draft_entry_id)
       {|INSERT INTO draft_entries (review, author, revision, drafted_at, kind,
-          thread,
-          path, side, first_line, last_line, quoted, state, body, suggestion)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
+          thread, path, side, first_line, last_line, quoted, state, body,
+          suggestion)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id|}
 
-  let insert db (rid : Review_id.t) ~author ~(revision : Revision_no.t)
-      ~drafted_at action =
-    Db.exec db insert_sql
-      ((p_review rid :: p_author author)
-      @ [ p_revision revision; p_time drafted_at ]
-      @ action_params action);
-    Draft_entry_id.of_int (Db.last_insert_rowid db)
+  let insert db rid ~author ~revision ~drafted_at action =
+    Db.find db insert_sql (rid, author, revision, drafted_at, action)
 
   let list_sql =
     Db.Sql.v
+      Ty.(t2 review_id author -->* entry)
       {|SELECT id, revision, drafted_at, kind, thread, path, side, first_line,
           last_line, quoted, state, body, suggestion
         FROM draft_entries WHERE review = ? AND author = ?
         ORDER BY drafted_at, id|}
 
-  let list db (rid : Review_id.t) ~author =
-    Db.query db list_sql (p_review rid :: p_author author)
-      (fun r : draft_entry ->
-        {
-          id = Draft_entry_id.of_int (Db.Col.int r 0);
-          revision = c_revision r 1;
-          drafted_at = c_time r 2;
-          action = action_of_row r;
-        })
+  let list db rid ~author = Db.collect db list_sql (rid, author)
 
   let delete_sql =
     Db.Sql.v
+      Ty.(t3 draft_entry_id review_id author -->. unit)
       "DELETE FROM draft_entries WHERE id = ? AND review = ? AND author = ?"
 
-  let delete db (rid : Review_id.t) ~author (id : Draft_entry_id.t) =
-    Db.exec db delete_sql
-      (Db.Param.int (Draft_entry_id.to_int id)
-      :: p_review rid :: p_author author);
-    Db.changes db > 0
+  let delete db rid ~author id = Db.affected db delete_sql (id, rid, author) > 0
 
   let clear_sql =
-    Db.Sql.v "DELETE FROM draft_entries WHERE review = ? AND author = ?"
+    Db.Sql.v
+      Ty.(t2 review_id author -->. unit)
+      "DELETE FROM draft_entries WHERE review = ? AND author = ?"
 
-  let clear db (rid : Review_id.t) ~author =
-    Db.exec db clear_sql (p_review rid :: p_author author)
+  let clear db rid ~author = Db.exec db clear_sql (rid, author)
 end
 
 module Events = struct
@@ -556,84 +534,72 @@ module Events = struct
 
   type row = { seq : Event_seq.t; kind : kind }
 
+  let encode = function
+    | Revision_published n -> Ok ("revision", Some n, None)
+    | Batch_published n -> Ok ("batch", None, Some n)
+    | Review_closed -> Ok ("closed", None, None)
+
+  let decode = function
+    | "revision", Some n, None -> Ok (Revision_published n)
+    | "batch", None, Some n -> Ok (Batch_published n)
+    | "closed", None, None -> Ok Review_closed
+    | name, _, _ -> Error (Format.asprintf "a malformed %s event" name)
+
+  let kind =
+    Ty.(
+      custom ~encode ~decode (t3 string (option revision_no) (option batch_no)))
+
   let insert_sql =
     Db.Sql.v
+      Ty.(t4 review_id kind author time -->. unit)
       "INSERT INTO events (review, kind, revision, batch, author, occurred_at) \
        VALUES (?, ?, ?, ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) kind ~author ~occurred_at =
-    let name, revision, batch =
-      match kind with
-      | Revision_published (n : Revision_no.t) ->
-          ("revision", Some (Revision_no.to_int n), None)
-      | Batch_published (n : Batch_no.t) ->
-          ("batch", None, Some (Batch_no.to_int n))
-      | Review_closed -> ("closed", None, None)
-    in
-    Db.exec db insert_sql
-      ([
-         p_review rid;
-         p_text name;
-         Db.Param.opt p_int revision;
-         Db.Param.opt p_int batch;
-       ]
-      @ p_author author
-      @ [ p_time occurred_at ])
+  let insert db rid kind ~author ~occurred_at =
+    Db.exec db insert_sql (rid, kind, author, occurred_at)
 
-  let kind_of_row r =
-    let missing what =
-      Format.kasprintf failwith "event row without its %s" what
-    in
-    match Db.Col.text r 1 with
-    | "revision" -> (
-        match Db.Col.int_opt r 2 with
-        | Some n -> Revision_published (Revision_no.of_int n)
-        | None -> missing "revision")
-    | "batch" -> (
-        match Db.Col.int_opt r 3 with
-        | Some n -> Batch_published (Batch_no.of_int n)
-        | None -> missing "batch")
-    | "closed" -> Review_closed
-    | other ->
-        Format.kasprintf failwith "unknown event kind in the database: %s" other
+  let row =
+    Ty.(
+      product (fun seq kind -> Ok { seq; kind })
+      @@ proj event_seq (fun r -> r.seq)
+      @@ proj kind (fun r -> r.kind)
+      @@ proj_end)
 
   (* Ordered by sequence number rather than time: a cursor needs a value that
      only ever grows. *)
   let after_sql =
     Db.Sql.v
+      Ty.(t3 review_id event_seq author -->* row)
       {|SELECT seq, kind, revision, batch FROM events
         WHERE review = ? AND seq > ? AND author <> ?
         ORDER BY seq|}
 
-  let after db (rid : Review_id.t) ~viewer (from : Event_seq.t) =
-    Db.query db after_sql
-      ([ p_review rid; p_seq from ] @ p_author viewer)
-      (fun r ->
-        { seq = Event_seq.of_int (Db.Col.int r 0); kind = kind_of_row r })
+  let after db rid ~viewer from = Db.collect db after_sql (rid, from, viewer)
 
   let last_seq_sql =
-    Db.Sql.v "SELECT coalesce(max(seq), 0) FROM events WHERE review = ?"
+    Db.Sql.v
+      Ty.(review_id -->! event_seq)
+      "SELECT coalesce(max(seq), 0) FROM events WHERE review = ?"
 
-  let last_seq db rid = Event_seq.of_int (next_no db last_seq_sql rid)
+  let last_seq db rid = Db.find db last_seq_sql rid
 end
 
 module Cursors = struct
   let get_sql =
-    Db.Sql.v "SELECT seq FROM cursors WHERE review = ? AND author = ?"
+    Db.Sql.v
+      Ty.(t2 review_id author -->? event_seq)
+      "SELECT seq FROM cursors WHERE review = ? AND author = ?"
 
-  let get db (rid : Review_id.t) viewer =
-    match
-      Db.query db get_sql (p_review rid :: p_author viewer) (fun r ->
-          Event_seq.of_int (Db.Col.int r 0))
-    with
-    | [ s ] -> s
-    | _ -> Event_seq.of_int 0
+  let get db rid viewer =
+    Option.value
+      (Db.find_opt db get_sql (rid, viewer))
+      ~default:(Event_seq.of_int 0)
 
   let set_sql =
     Db.Sql.v
+      Ty.(t3 review_id author event_seq -->. unit)
       {|INSERT INTO cursors (review, author, seq) VALUES (?, ?, ?)
         ON CONFLICT (review, author) DO UPDATE SET seq = excluded.seq|}
 
-  let set db (rid : Review_id.t) viewer (s : Event_seq.t) =
-    Db.exec db set_sql ((p_review rid :: p_author viewer) @ [ p_seq s ])
+  let set db rid viewer s = Db.exec db set_sql (rid, viewer, s)
 end

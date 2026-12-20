@@ -1,37 +1,47 @@
-(** A thin layer over SQLite: a connection, statements and transactions. *)
-
-type t
-type value = Sqlite3.Data.t
-type row
+(** A thin layer over Caqti's SQLite driver: a connection, typed statements and
+    transactions. Caqti prepares each statement once per connection and reuses
+    it. A connection must be used by one fiber at a time. *)
 
 (** A statement. Every one is made at startup with {!Sql.v} and recorded, so a
-    test can check the query plan of each. A connection prepares each statement
-    the first time it runs and reuses it until the connection closes. *)
+    test can check the query plan of each. *)
 module Sql : sig
-  type t
+  type ('a, 'b, 'm) t = ('a, 'b, 'm) Caqti.Template.Request.t
 
-  val v : string -> t
-  val text : t -> string
+  val v : ('a, 'b, 'm) Caqti.Template.Request_type.t -> string -> ('a, 'b, 'm) t
+  (** A statement with its parameter type, row type and how many rows it
+      returns, e.g. [T.(int -->* string)]. *)
 
-  val all : unit -> t list
+  type any
+  (** A recorded statement, whatever its types. *)
+
+  val text : any -> string
+
+  val all : unit -> any list
   (** Every statement made so far, in the order they were made. *)
 end
 
-val open_ : string -> t
+type t
+
+val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> t
 (** Open a database in WAL mode with a busy timeout, so several processes can
     use it at once. *)
 
 val close : t -> unit
 (** Finalize the connection's prepared statements and close it. *)
 
-val exec : t -> Sql.t -> value list -> unit
-val query : t -> Sql.t -> value list -> (row -> 'a) -> 'a list
-val query_one : t -> Sql.t -> value list -> (row -> 'a) -> 'a
+val exec : t -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> unit
+
+val affected : t -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> int
+(** Run a statement and say how many rows it changed. *)
+
+val find : t -> ('a, 'b, [< `One ]) Sql.t -> 'a -> 'b
+val find_opt : t -> ('a, 'b, [< `Zero | `One ]) Sql.t -> 'a -> 'b option
+val collect : t -> ('a, 'b, [< `Zero | `One | `Many ]) Sql.t -> 'a -> 'b list
 
 val exec_script : t -> string -> unit
 (** Run several statements, such as a migration. *)
 
-val query_plan : t -> Sql.t -> string list
+val query_plan : t -> Sql.any -> string list
 (** What [EXPLAIN QUERY PLAN] says about a statement, one step per line. *)
 
 val data_version : t -> int
@@ -43,20 +53,3 @@ val deferred : t -> (unit -> 'a) -> 'a
 val immediate : t -> (unit -> 'a) -> 'a
 (** Run in a transaction that takes the write lock at once; roll back if it
     raises. *)
-
-val last_insert_rowid : t -> int
-val changes : t -> int
-
-module Param : sig
-  val text : string -> value
-  val int : int -> value
-  val opt : ('a -> value) -> 'a option -> value
-  val null : value
-end
-
-module Col : sig
-  val text : row -> int -> string
-  val int : row -> int -> int
-  val text_opt : row -> int -> string option
-  val int_opt : row -> int -> int option
-end

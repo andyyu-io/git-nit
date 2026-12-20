@@ -19,8 +19,14 @@ let every_query_uses_an_index () =
     ~finally:(fun () ->
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
     (fun () ->
-      Eio_main.run (fun _ ->
-          let store = Store.open_ (Filename.concat dir "plans.db") Frozen in
+      Eio_main.run (fun stdenv ->
+          Eio.Switch.run @@ fun sw ->
+          let store =
+            Store.open_ ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Filename.concat dir "plans.db")
+              Frozen
+          in
           let plans = Store.query_plans store in
           Store.close store;
           let bad =

@@ -1,6 +1,18 @@
 (library
  (name git_nit)
- (libraries atdgen-runtime eio eio.unix sqlite3 yojson ptime ptime.clock.os))
+ (libraries
+  atdgen-runtime
+  caqti
+  caqti-driver-sqlite3
+  caqti-eio
+  caqti-eio.unix
+  eio
+  eio.unix
+  ptime
+  ptime.clock.os
+  sqlite3
+  uri
+  yojson))
 
 (rule
  (targets api_t.ml api_t.mli)

@@ -9,8 +9,12 @@ type env = {
 
 let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
+  Eio.Switch.run @@ fun sw ->
   let store =
-    Store.open_ (Store.path ~common_dir:(Git.common_dir repo)) last_migration
+    Store.open_ ~sw
+      ~stdenv:(stdenv :> Caqti_eio.stdenv)
+      (Store.path ~common_dir:(Git.common_dir repo))
+      last_migration
   in
   Fun.protect
     ~finally:(fun () -> Store.close store)

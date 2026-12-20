@@ -2,9 +2,10 @@
     here; see {!Rules} and {!Core}.
 
     Every query runs inside {!read} or {!write}, which hold the connection's
-    lock and run the whole callback in a system thread, so a query or a wait for
-    SQLite's write lock never blocks other fibers. A callback must only make
-    store calls: no Eio operations, no git. *)
+    lock for the whole transaction. Caqti runs each statement in a system
+    thread, so a query or a wait for SQLite's write lock never blocks other
+    fibers. A callback should only make store calls, no git, since it holds the
+    lock until it returns. *)
 
 open Types
 
@@ -17,7 +18,8 @@ type tx
 val path : common_dir:string -> string
 (** Where a repository's database lives. *)
 
-val open_ : string -> Migrator.last -> t
+val open_ :
+  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> Migrator.last -> t
 (** Open a database, bringing its schema to the code's latest version. *)
 
 val close : t -> unit

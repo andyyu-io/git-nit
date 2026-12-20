@@ -156,43 +156,45 @@ CREATE TRIGGER IF NOT EXISTS migration_log_no_delete BEFORE DELETE ON migration_
 let direction_name = function Up -> "up" | Down -> "down"
 
 let direction_of_name = function
-  | "up" -> Up
-  | "down" -> Down
-  | other -> Format.kasprintf failwith "unknown migration direction: %s" other
+  | "up" -> Some Up
+  | "down" -> Some Down
+  | _ -> None
+
+let direction = Ty.named "migration direction" direction_of_name direction_name
+
+let entry =
+  Ty.(
+    product (fun seq version name direction checksum down applied_at ->
+        Ok
+          ({ seq; version; name; direction; checksum; down; applied_at }
+            : entry))
+    @@ proj int (fun (e : entry) -> e.seq)
+    @@ proj int (fun (e : entry) -> e.version)
+    @@ proj string (fun (e : entry) -> e.name)
+    @@ proj direction (fun (e : entry) -> e.direction)
+    @@ proj string (fun (e : entry) -> e.checksum)
+    @@ proj (option string) (fun (e : entry) -> e.down)
+    @@ proj time (fun (e : entry) -> e.applied_at)
+    @@ proj_end)
 
 let read_log_sql =
   Db.Sql.v
+    Ty.(unit -->* entry)
     "SELECT seq, version, name, direction, checksum, down, applied_at FROM \
      migration_log ORDER BY seq"
 
-let read_log db =
-  Db.query db read_log_sql [] (fun r : entry ->
-      {
-        seq = Db.Col.int r 0;
-        version = Db.Col.int r 1;
-        name = Db.Col.text r 2;
-        direction = direction_of_name (Db.Col.text r 3);
-        checksum = Db.Col.text r 4;
-        down = Db.Col.text_opt r 5;
-        applied_at = Ids.Time.of_string (Db.Col.text r 6);
-      })
+let read_log db = Db.collect db read_log_sql ()
 
 let record_sql =
   Db.Sql.v
+    Ty.(t6 int string direction string (option string) time -->. unit)
     "INSERT INTO migration_log (version, name, direction, checksum, down, \
      applied_at) VALUES (?, ?, ?, ?, ?, ?)"
 
 let apply db (s : step) =
   Db.exec_script db s.sql;
   Db.exec db record_sql
-    [
-      Db.Param.int s.version;
-      Db.Param.text s.name;
-      Db.Param.text (direction_name s.direction);
-      Db.Param.text s.checksum;
-      Db.Param.opt Db.Param.text s.down;
-      Db.Param.text (Ids.Time.to_string (Ids.Time.now ()));
-    ]
+    (s.version, s.name, s.direction, s.checksum, s.down, Ids.Time.now ())
 
 let drop_last xs = List.rev (List.tl (List.rev xs))
 

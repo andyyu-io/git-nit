@@ -155,23 +155,29 @@ let only_the_last_edited_migration_reverts () =
 
 let with_db f =
   let dir = Filename.temp_dir "git-nit-migrator" "" in
-  let db = Db.open_ (Filename.concat dir "test.db") in
   Fun.protect
     ~finally:(fun () ->
-      Db.close db;
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
-    (fun () -> f db)
+    (fun () ->
+      Eio_main.run @@ fun stdenv ->
+      Eio.Switch.run @@ fun sw ->
+      let db =
+        Db.open_ ~sw
+          ~stdenv:(stdenv :> Caqti_eio.stdenv)
+          (Filename.concat dir "test.db")
+      in
+      Fun.protect ~finally:(fun () -> Db.close db) (fun () -> f db))
 
 let tables_sql =
   Db.Sql.v
+    Ty.(unit -->* string)
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('one', \
      'two')"
 
-let tables db =
-  List.sort String.compare
-    (Db.query db tables_sql [] (fun r -> Db.Col.text r 0))
+let tables db = List.sort String.compare (Db.collect db tables_sql ())
 
-let columns_sql = Db.Sql.v "SELECT name FROM pragma_table_info('two')"
+let columns_sql =
+  Db.Sql.v Ty.(unit -->* string) "SELECT name FROM pragma_table_info('two')"
 
 let run db last ~target ms =
   match Migrator.run db last ~target ms with
@@ -206,7 +212,7 @@ let an_edited_last_migration_is_redone_when_mutable () =
       in
       Alcotest.check strings "redone" [] (run db Mutable ~target:2 edited);
       Alcotest.check strings "new schema" [ "id"; "n" ]
-        (Db.query db columns_sql [] (fun r -> Db.Col.text r 0));
+        (Db.collect db columns_sql ());
       Alcotest.check strings "then it's current" []
         (run db Frozen ~target:2 edited))
 

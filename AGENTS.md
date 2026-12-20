@@ -12,7 +12,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Each layer is a module with an `.mli` that hides how it works: `Db` (SQLite), `Store` (schema and queries, one submodule per table), `Git` (the `git` command), `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations). The CLI and the server call `Core` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
-- SQLite is used blocking. In the server, wrap a call in `Eio_unix.run_in_systhread` only if it turns out to matter.
+- SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
 
 ## Code
 
