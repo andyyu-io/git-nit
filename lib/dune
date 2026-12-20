@@ -5,6 +5,7 @@
 (rule
  (targets api_t.ml api_t.mli)
  (deps api.atd)
+ (mode promote)
  (action
   (run atdgen -t %{deps})))
 
