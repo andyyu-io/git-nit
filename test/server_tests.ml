@@ -5,7 +5,15 @@ open Fixtures
 let agent = Author.of_string "agent"
 let you = Author.of_string "you"
 
+type fetched = {
+  status : int;
+  content_type : string option;
+  cache_control : string option;
+  body : string;
+}
+
 type server = {
+  fetch : string -> fetched;  (** A GET of a path, with the headers we check. *)
   call :
     ?headers:(string * string) list ->
     ?body:string ->
@@ -45,7 +53,7 @@ let with_server f =
                         socket);
                   let client = Cohttp_eio.Client.make ~https:None net in
                   let base = Server.url socket in
-                  let call ?(headers = []) ?body meth path =
+                  let request ?(headers = []) ?body meth path =
                     Eio.Switch.run (fun sw ->
                         let uri =
                           Uri.of_string
@@ -58,10 +66,22 @@ let with_server f =
                             ?body:(Option.map Cohttp_eio.Body.of_string body)
                             meth uri
                         in
-                        ( Http.Status.to_int (Http.Response.status response),
-                          Eio.Buf_read.(parse_exn take_all)
-                            body ~max_size:max_int ))
+                        let h = Http.Response.headers response in
+                        {
+                          status =
+                            Http.Status.to_int (Http.Response.status response);
+                          content_type = Http.Header.get h "content-type";
+                          cache_control = Http.Header.get h "cache-control";
+                          body =
+                            Eio.Buf_read.(parse_exn take_all)
+                              body ~max_size:max_int;
+                        })
                   in
+                  let call ?headers ?body meth path =
+                    let r = request ?headers ?body meth path in
+                    (r.status, r.body)
+                  in
+                  let fetch path = request `GET path in
                   let raw text =
                     Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 5.0
                       (fun () ->
@@ -82,7 +102,7 @@ let with_server f =
                         Format.asprintf "127.0.0.1:%d"
                           (Option.get (Uri.port (Uri.of_string base)))
                       in
-                      f { call; as_; host; raw })))))
+                      f { fetch; call; as_; host; raw })))))
 
 let int = Alcotest.int
 let string = Alcotest.string
@@ -247,6 +267,47 @@ let patching_a_review () =
       fails 403 "author_only"
         (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
 
+let content_type = Alcotest.(option string)
+
+let the_page_is_served () =
+  with_server (fun s ->
+      let r = s.fetch "/" in
+      Alcotest.check int "status" 200 r.status;
+      Alcotest.check content_type "type" (Some "text/html; charset=utf-8")
+        r.content_type;
+      Alcotest.check content_type "cache" (Some "no-store") r.cache_control;
+      Alcotest.check Alcotest.bool "the app's root" true
+        (Str_contains.contains r.body {|<div id="root">|}))
+
+let pages_of_the_app_are_the_page () =
+  with_server (fun s ->
+      Alcotest.check string "a review's page" (s.fetch "/").body
+        (s.fetch "/reviews/1").body)
+
+(* The script index.html loads, as Vite names it. *)
+let script_of index =
+  let prefix = {|src="/assets/|} in
+  let rec find i =
+    if String.sub index i (String.length prefix) = prefix then i + 5
+    else find (i + 1)
+  in
+  let start = find 0 in
+  String.sub index start (String.index_from index start '"' - start)
+
+let assets_are_kept () =
+  with_server (fun s ->
+      let r = s.fetch (script_of (s.fetch "/").body) in
+      Alcotest.check int "status" 200 r.status;
+      Alcotest.check content_type "type" (Some "text/javascript; charset=utf-8")
+        r.content_type;
+      Alcotest.check content_type "cache"
+        (Some "public, max-age=31536000, immutable") r.cache_control)
+
+let unknown_api_paths_are_errors () =
+  with_server (fun s ->
+      fails 404 "no_route" (s.call `GET "/api/nothing");
+      fails 404 "no_route" (s.call ~body:"" `POST "/reviews/1"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -264,4 +325,8 @@ let tests =
     case "patching a review" patching_a_review;
     case "a POST without a length has no body"
       a_post_without_a_length_has_no_body;
+    case "the page is served" the_page_is_served;
+    case "pages of the app are the page" pages_of_the_app_are_the_page;
+    case "assets are kept" assets_are_kept;
+    case "unknown api paths are errors" unknown_api_paths_are_errors;
   ]

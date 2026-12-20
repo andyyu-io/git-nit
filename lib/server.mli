@@ -1,6 +1,7 @@
 (** The web API: JSON over HTTP on localhost, one route per {!Core} operation,
-    acting as the server's actor. Requests must name the server's own address in
-    [Host], and, when a browser sends [Origin], come from its own pages. *)
+    acting as the server's actor, and the web UI's files at every other path.
+    Requests must name the server's own address in [Host], and, when a browser
+    sends [Origin], come from its own pages. *)
 
 val url : _ Eio.Net.listening_socket -> string
 (** Where a socket bound to localhost is served. *)

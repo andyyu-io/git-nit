@@ -1,0 +1,42 @@
+import { createSignal } from "solid-js";
+import type * as A from "./api";
+import * as client from "./client";
+
+const pollMs = 1500;
+
+const [latest, setLatest] = createSignal<A.LoggedEvent | undefined>();
+
+/** The last event seen in the repository, so views can refetch when it moves. */
+export const lastEvent = latest;
+
+/** The review an event is about. */
+export function eventReview(e: A.Event): A.ReviewId {
+  switch (e.kind) {
+    case "Revision":
+      return e.value.review;
+    case "Batch":
+      return e.value.review;
+    case "Closed":
+      return e.value.review;
+  }
+}
+
+async function poll(after: A.EventSeq): Promise<never> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      const page = await client.events(after);
+      after = page.as_of;
+      for (const e of page.events) setLatest(e);
+    } catch (e) {
+      console.warn("polling events failed", e);
+    }
+  }
+}
+
+/** Starts following the event log from where it is now. Call before the
+    first load, so nothing between the load and the first poll is missed. */
+export async function start(): Promise<void> {
+  const page = await client.latestEvent();
+  void poll(page.as_of);
+}

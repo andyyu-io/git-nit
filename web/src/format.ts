@@ -1,0 +1,55 @@
+import type * as A from "./api";
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+const units: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/** How long ago a time was, as "3 hours ago". */
+export function ago(time: A.Time, now = Date.now()): string {
+  const seconds = (Date.parse(time) - now) / 1000;
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}
+
+export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
+
+export function reviewState(s: A.ReviewState): string {
+  switch (s.kind) {
+    case "Open":
+      return "Open";
+    case "Approved":
+      return "Approved";
+    case "Closed":
+      return "Closed";
+  }
+}
+
+export function threadState(s: A.ThreadState): string {
+  switch (s.kind) {
+    case "Open":
+      return "Open";
+    case "Addressed":
+      return "Addressed";
+    case "Resolved":
+      return "Resolved";
+  }
+}
+
+export function verdict(v: A.Verdict): string {
+  switch (v.kind) {
+    case "Comment":
+      return "commented";
+    case "Approve":
+      return "approved these changes";
+    case "Request_changes":
+      return "requested changes";
+  }
+}

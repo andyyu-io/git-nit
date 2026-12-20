@@ -286,7 +286,7 @@ type event_page = {
 (* What the web API takes to draft a thread. *)
 type new_thread_request = {
   path <doc text="The file, relative to the repository root."> : string;
-  ~side <ocaml default="`New"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
+  ~side <ocaml default="`New"> <ts default="{kind: 'New'}"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
   start <doc text="The first line, 1-based."> : int;
   end_ <json name="end"> <doc text="The last line, inclusive."> : int;
   body <doc text="The first comment, as markdown."> : string;
@@ -302,7 +302,7 @@ type draft_request = [
 
 (* What the web API takes to submit a draft as a batch. *)
 type batch_request = {
-  ~verdict <ocaml default="`Comment"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
+  ~verdict <ocaml default="`Comment"> <ts default="{kind: 'Comment'}"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
   ?body <doc text="A note on the review as a whole."> : string option;
 }
 

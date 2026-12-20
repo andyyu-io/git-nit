@@ -187,6 +187,66 @@ let encode : type a. a request -> a -> string = function
   | Events -> Api_j.string_of_event_page ?len:None
   | Latest_event -> Api_j.string_of_event_page ?len:None
 
+(* The web UI's files *)
+
+(* What kind of file a response holds. *)
+type media = Json | Html | Javascript | Css | Svg | Wasm | Binary
+
+let media_type = function
+  | Json -> "application/json"
+  | Html -> "text/html; charset=utf-8"
+  | Javascript -> "text/javascript; charset=utf-8"
+  | Css -> "text/css; charset=utf-8"
+  | Svg -> "image/svg+xml"
+  | Wasm -> "application/wasm"
+  | Binary -> "application/octet-stream"
+
+let media_of_path path =
+  match Filename.extension path with
+  | ".html" -> Html
+  | ".js" -> Javascript
+  | ".css" -> Css
+  | ".svg" -> Svg
+  | ".wasm" -> Wasm
+  | ".json" -> Json
+  | _ -> Binary
+
+(* How long a browser may keep a response. *)
+type caching =
+  | No_store
+  | Immutable
+      (** Vite names the files under [assets/] by their hash, so a name never
+          means other content. *)
+
+let cache_control = function
+  | No_store -> "no-store"
+  | Immutable -> "public, max-age=31536000, immutable"
+
+type response = {
+  status : Http.Status.t;
+  media : media;
+  caching : caching;
+  body : string;
+}
+
+let json status body = { status; media = Json; caching = No_store; body }
+
+let index () =
+  match Assets.read "index.html" with
+  | Some body -> { status = `OK; media = Html; caching = No_store; body }
+  | None -> failwith "Server.index: the web UI has no index.html"
+
+(* A path that names no file is one of the app's own pages, which index.html
+   draws. *)
+let asset path =
+  let name = String.concat "/" path in
+  match (Assets.read name, path) with
+  | Some body, "assets" :: _ ->
+      { status = `OK; media = media_of_path name; caching = Immutable; body }
+  | Some body, _ ->
+      { status = `OK; media = media_of_path name; caching = No_store; body }
+  | None, _ -> index ()
+
 (* Who may call *)
 
 let require_host t headers =
@@ -205,6 +265,14 @@ let require_origin t headers =
       ()
   | Some origin -> Error.fail (Origin_not_allowed origin)
 
+let no_route meth uri =
+  Error.fail (No_route (Http.Method.to_string meth, Uri.path uri))
+
+let api t meth uri path body =
+  match route meth path with
+  | Some (Any r) -> json `OK (encode r (answer t uri body r))
+  | None -> no_route meth uri
+
 let handle t (request : Http.Request.t) body =
   let headers = Http.Request.headers request in
   let uri = Uri.of_string (Http.Request.resource request) in
@@ -215,12 +283,14 @@ let handle t (request : Http.Request.t) body =
   match
     require_host t headers;
     require_origin t headers;
-    match route meth path with
-    | Some (Any r) -> encode r (answer t uri body r)
-    | None -> Error.fail (No_route (Http.Method.to_string meth, Uri.path uri))
+    match (meth, path) with
+    | _, "api" :: _ -> api t meth uri path body
+    | `GET, _ -> asset path
+    | _, _ -> no_route meth uri
   with
-  | text -> (`OK, text)
-  | exception Error.Error e -> (status e, Yojson.Safe.to_string (Error.json e))
+  | response -> response
+  | exception Error.Error e ->
+      json (status e) (Yojson.Safe.to_string (Error.json e))
 
 (* A request that declares no length has no body (RFC 9112, 6.3); cohttp
    would read one until the connection closes. *)
@@ -241,12 +311,15 @@ let run env ~clock ?stop socket =
     }
   in
   let callback _conn request body =
-    let status, text = handle t request (read_body request body) in
+    let r = handle t request (read_body request body) in
     let headers =
       Http.Header.of_list
-        [ ("content-type", "application/json"); ("cache-control", "no-store") ]
+        [
+          ("content-type", media_type r.media);
+          ("cache-control", cache_control r.caching);
+        ]
     in
-    Cohttp_eio.Server.respond_string ~headers ~status ~body:text ()
+    Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body:r.body ()
   in
   let on_error exn = Logs.err (fun m -> m "request failed: %a" Fmt.exn exn) in
   match stop with

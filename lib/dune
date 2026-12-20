@@ -17,6 +17,18 @@
   yojson))
 
 (rule
+ (targets api.ts)
+ (deps api.atd)
+ (action
+  (run atdts %{deps})))
+
+(rule
+ (targets assets.ml)
+ (deps ../web/dist)
+ (action
+  (run ocaml-crunch --mode=plain --output=%{targets} ../web/dist)))
+
+(rule
  (targets api_t.ml api_t.mli)
  (deps api.atd)
  (mode
