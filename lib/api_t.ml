@@ -63,8 +63,8 @@ type comment = {
     (**
       Replacement text for the thread's lines, if the comment proposes one.
     *);
-  at: time
-    (** When it was written; it becomes visible to others when submitted. *)
+  created_at: time
+    (** When it was published: when the batch it came in was submitted. *)
 }
 
 type anchor = [
@@ -87,6 +87,11 @@ type thread = {
   start: int (** The first line, 1-based. *);
   end_: int (** The last line, inclusive. *);
   quoted: string (** The lines as they were when the thread started. *);
+  created_by: author (** Who started it. *);
+  created_at: time
+    (**
+      When it was published: when the batch that started it was submitted.
+    *);
   anchor: anchor
     (** Whether the quoted lines still match the latest revision. *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
@@ -120,7 +125,7 @@ type batch = {
   revision: revision_no (** The latest revision when it was submitted. *);
   threads: thread_no list
     (** The threads it has comments or state changes on. *);
-  at: time (** When it was submitted. *)
+  submitted_at: time (** When it was submitted. *)
 }
 
 type submitted = {
@@ -148,7 +153,7 @@ type revision = {
       revision: what the Old side shows.
     *);
   head: oid (** The branch head at this revision: what the New side shows. *);
-  at: time (** When git-nit saw the branch move here. *)
+  seen_at: time (** When git-nit saw the branch move here. *)
 }
 
 type revision_event = {
@@ -250,7 +255,7 @@ type draft_entry = {
       The latest revision when it was drafted. A new thread is anchored to
       it; an addressed thread names it as the fix.
     *);
-  at: time (** When it was drafted. *);
+  drafted_at: time (** When it was drafted. *);
   action: draft_action (** What submitting it does. *)
 }
 

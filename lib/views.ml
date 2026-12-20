@@ -6,7 +6,7 @@ let comment (c : Store.Comments.row) : comment =
     author = c.author;
     body = c.body;
     suggestion = c.suggestion;
-    at = c.at;
+    created_at = c.created_at;
   }
 
 let thread ~review ~anchor comments states (t : Store.Threads.row) : thread =
@@ -22,6 +22,8 @@ let thread ~review ~anchor comments states (t : Store.Threads.row) : thread =
     start = t.first;
     end_ = t.last;
     quoted = t.quoted;
+    created_by = t.created_by;
+    created_at = t.created_at;
     anchor;
     state = (match latest with Some s -> s.state | None -> `Open);
     addressed_in =
@@ -51,7 +53,7 @@ let batch ~touched (b : Store.Batches.row) : batch =
     body = b.body;
     revision = b.revision;
     threads = touched;
-    at = b.at;
+    submitted_at = b.submitted_at;
   }
 
 let latest_no revisions =

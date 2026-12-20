@@ -68,7 +68,7 @@ type revision = {
     : oid;
   head <doc text="The branch head at this revision: what the New side shows.">
     : oid;
-  at <doc text="When git-nit saw the branch move here.">
+  seen_at <doc text="When git-nit saw the branch move here.">
     : time;
 }
 
@@ -110,7 +110,7 @@ type comment = {
     : string;
   ?suggestion <doc text="Replacement text for the thread's lines, if the comment proposes one.">
     : string option;
-  at <doc text="When it was written; it becomes visible to others when submitted.">
+  created_at <doc text="When it was published: when the batch it came in was submitted.">
     : time;
 }
 
@@ -131,6 +131,10 @@ type thread = {
     : int;
   quoted <doc text="The lines as they were when the thread started.">
     : string;
+  created_by <doc text="Who started it.">
+    : author;
+  created_at <doc text="When it was published: when the batch that started it was submitted.">
+    : time;
   anchor <doc text="Whether the quoted lines still match the latest revision.">
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
@@ -178,7 +182,7 @@ type draft_entry = {
   id <doc text="The entry's id, for discarding it."> : draft_entry_id;
   revision <doc text="The latest revision when it was drafted. A new thread is anchored to it; an addressed thread names it as the fix.">
     : revision_no;
-  at <doc text="When it was drafted."> : time;
+  drafted_at <doc text="When it was drafted."> : time;
   action <doc text="What submitting it does."> : draft_action;
 }
 
@@ -213,7 +217,7 @@ type batch = {
     : revision_no;
   threads <doc text="The threads it has comments or state changes on.">
     : thread_no list;
-  at <doc text="When it was submitted.">
+  submitted_at <doc text="When it was submitted.">
     : time;
 }
 

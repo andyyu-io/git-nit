@@ -29,9 +29,9 @@ CREATE TABLE revisions (
   n INTEGER NOT NULL,
   base TEXT NOT NULL,
   head TEXT NOT NULL,
-  at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,
   PRIMARY KEY (review, n)) STRICT, WITHOUT ROWID;
-CREATE INDEX revisions_by_time ON revisions (review, at);
+CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 
 CREATE TABLE batches (
   review INTEGER NOT NULL REFERENCES reviews (id),
@@ -40,10 +40,10 @@ CREATE TABLE batches (
   verdict TEXT NOT NULL,
   body TEXT,
   revision INTEGER NOT NULL,
-  at TEXT NOT NULL,
+  submitted_at TEXT NOT NULL,
   PRIMARY KEY (review, n),
   FOREIGN KEY (review, revision) REFERENCES revisions (review, n)) STRICT, WITHOUT ROWID;
-CREATE INDEX batches_by_time ON batches (review, at);
+CREATE INDEX batches_by_time ON batches (review, submitted_at);
 
 CREATE TABLE threads (
   review INTEGER NOT NULL REFERENCES reviews (id),
@@ -55,10 +55,10 @@ CREATE TABLE threads (
   last_line INTEGER NOT NULL,
   quoted TEXT NOT NULL,
   created_by TEXT NOT NULL,
-  at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
   PRIMARY KEY (review, n),
   FOREIGN KEY (review, revision) REFERENCES revisions (review, n)) STRICT, WITHOUT ROWID;
-CREATE INDEX threads_by_time ON threads (review, at);
+CREATE INDEX threads_by_time ON threads (review, created_at);
 
 CREATE TABLE comments (
   id INTEGER PRIMARY KEY,
@@ -68,10 +68,10 @@ CREATE TABLE comments (
   body TEXT NOT NULL,
   suggestion TEXT,
   batch INTEGER NOT NULL,
-  at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
   FOREIGN KEY (review, thread) REFERENCES threads (review, n),
   FOREIGN KEY (review, batch) REFERENCES batches (review, n)) STRICT;
-CREATE INDEX comments_by_time ON comments (review, at);
+CREATE INDEX comments_by_time ON comments (review, created_at);
 CREATE INDEX comments_by_thread ON comments (review, thread);
 CREATE INDEX comments_by_batch ON comments (review, batch);
 
@@ -83,11 +83,11 @@ CREATE TABLE state_changes (
   state TEXT NOT NULL,
   revision INTEGER NOT NULL,
   batch INTEGER NOT NULL,
-  at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
   FOREIGN KEY (review, thread) REFERENCES threads (review, n),
   FOREIGN KEY (review, batch) REFERENCES batches (review, n)) STRICT;
-CREATE INDEX state_changes_by_time ON state_changes (review, at);
-CREATE INDEX state_changes_by_thread ON state_changes (review, thread, at);
+CREATE INDEX state_changes_by_time ON state_changes (review, changed_at);
+CREATE INDEX state_changes_by_thread ON state_changes (review, thread, changed_at);
 CREATE INDEX state_changes_by_batch ON state_changes (review, batch);
 
 CREATE TABLE draft_entries (
@@ -95,7 +95,7 @@ CREATE TABLE draft_entries (
   review INTEGER NOT NULL REFERENCES reviews (id),
   author TEXT NOT NULL,
   revision INTEGER NOT NULL,
-  at TEXT NOT NULL,
+  drafted_at TEXT NOT NULL,
   kind TEXT NOT NULL,
   thread INTEGER,
   path TEXT,
@@ -106,7 +106,7 @@ CREATE TABLE draft_entries (
   state TEXT,
   body TEXT,
   suggestion TEXT) STRICT;
-CREATE INDEX draft_entries_by_author ON draft_entries (review, author, at);
+CREATE INDEX draft_entries_by_author ON draft_entries (review, author, drafted_at);
 
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY,
@@ -115,7 +115,7 @@ CREATE TABLE events (
   revision INTEGER,
   batch INTEGER,
   author TEXT NOT NULL,
-  at TEXT NOT NULL) STRICT;
+  occurred_at TEXT NOT NULL) STRICT;
 CREATE INDEX events_by_review ON events (review);
 
 CREATE TABLE cursors (

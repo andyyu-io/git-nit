@@ -103,7 +103,7 @@ module Reviews = struct
       "INSERT INTO reviews (title, body, author, branch, base, state, \
        created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-  let insert db ~title ~body ~author ~branch ~base ~at =
+  let insert db ~title ~body ~author ~branch ~base ~created_at =
     Db.exec db insert_sql
       ([ p_text title; p_text body ]
       @ p_author author
@@ -111,7 +111,7 @@ module Reviews = struct
           p_text branch;
           p_text base;
           p_text (Review_state.to_string `Open);
-          p_time at;
+          p_time created_at;
         ]);
     Review_id.of_int (Db.last_insert_rowid db)
 
@@ -157,7 +157,8 @@ end
 module Revisions = struct
   let all_sql =
     Db.Sql.v
-      "SELECT n, base, head, at FROM revisions WHERE review = ? ORDER BY at, n"
+      "SELECT n, base, head, seen_at FROM revisions WHERE review = ? ORDER BY \
+       seen_at, n"
 
   let all db (rid : Review_id.t) =
     Db.query db all_sql
@@ -167,12 +168,13 @@ module Revisions = struct
           n = c_revision r 0;
           base = c_oid r 1;
           head = c_oid r 2;
-          at = c_time r 3;
+          seen_at = c_time r 3;
         })
 
   let insert_sql =
     Db.Sql.v
-      "INSERT INTO revisions (review, n, base, head, at) VALUES (?, ?, ?, ?, ?)"
+      "INSERT INTO revisions (review, n, base, head, seen_at) VALUES (?, ?, ?, \
+       ?, ?)"
 
   let insert db (rid : Review_id.t) (rev : revision) =
     Db.exec db insert_sql
@@ -181,7 +183,7 @@ module Revisions = struct
         p_revision rev.n;
         p_oid rev.base;
         p_oid rev.head;
-        p_time rev.at;
+        p_time rev.seen_at;
       ]
 end
 
@@ -195,7 +197,7 @@ module Threads = struct
     last : int;
     quoted : string;
     created_by : Author.t;
-    at : Time.t;
+    created_at : Time.t;
   }
 
   let next_no_sql =
@@ -206,8 +208,8 @@ module Threads = struct
   let insert_sql =
     Db.Sql.v
       "INSERT INTO threads (review, n, revision, path, side, first_line, \
-       last_line, quoted, created_by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \
-       ?)"
+       last_line, quoted, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \
+       ?, ?, ?)"
 
   let insert db (rid : Review_id.t) t =
     Db.exec db insert_sql
@@ -222,13 +224,13 @@ module Threads = struct
          p_text t.quoted;
        ]
       @ p_author t.created_by
-      @ [ p_time t.at ])
+      @ [ p_time t.created_at ])
 
   let all_sql =
     Db.Sql.v
       {|SELECT n, revision, path, side, first_line, last_line, quoted,
-          created_by, at
-        FROM threads WHERE review = ? ORDER BY at, n|}
+          created_by, created_at
+        FROM threads WHERE review = ? ORDER BY created_at, n|}
 
   let all db (rid : Review_id.t) =
     Db.query db all_sql
@@ -243,7 +245,7 @@ module Threads = struct
           last = Db.Col.int r 5;
           quoted = Db.Col.text r 6;
           created_by = c_author r 7;
-          at = c_time r 8;
+          created_at = c_time r 8;
         })
 
   let exists_sql = Db.Sql.v "SELECT 1 FROM threads WHERE review = ? AND n = ?"
@@ -260,27 +262,30 @@ module Comments = struct
     body : string;
     suggestion : string option;
     batch : Batch_no.t;
-    at : Time.t;
+    created_at : Time.t;
   }
 
   let insert_sql =
     Db.Sql.v
       "INSERT INTO comments (review, thread, author, body, suggestion, batch, \
-       at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+       created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
   let insert db (rid : Review_id.t) (tn : Thread_no.t) ~author ~body ~suggestion
-      ~batch ~at =
+      ~batch ~created_at =
     Db.exec db insert_sql
       ([ p_review rid; p_thread tn ]
       @ p_author author
       @ [
-          p_text body; Db.Param.opt p_text suggestion; p_batch batch; p_time at;
+          p_text body;
+          Db.Param.opt p_text suggestion;
+          p_batch batch;
+          p_time created_at;
         ])
 
   let all_sql =
     Db.Sql.v
-      "SELECT id, thread, author, body, suggestion, batch, at FROM comments \
-       WHERE review = ? ORDER BY at, id"
+      "SELECT id, thread, author, body, suggestion, batch, created_at FROM \
+       comments WHERE review = ? ORDER BY created_at, id"
 
   let all db (rid : Review_id.t) =
     Db.query db all_sql
@@ -293,7 +298,7 @@ module Comments = struct
           body = Db.Col.text r 3;
           suggestion = Db.Col.text_opt r 4;
           batch = c_batch r 5;
-          at = c_time r 6;
+          created_at = c_time r 6;
         })
 end
 
@@ -309,10 +314,10 @@ module State_changes = struct
   let insert_sql =
     Db.Sql.v
       "INSERT INTO state_changes (review, thread, author, state, revision, \
-       batch, at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+       batch, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
   let insert db (rid : Review_id.t) (tn : Thread_no.t) ~author ~state
-      ~(revision : Revision_no.t) ~batch ~at =
+      ~(revision : Revision_no.t) ~batch ~changed_at =
     Db.exec db insert_sql
       ([ p_review rid; p_thread tn ]
       @ p_author author
@@ -320,13 +325,13 @@ module State_changes = struct
           p_text (Thread_state.to_string state);
           p_revision revision;
           p_batch batch;
-          p_time at;
+          p_time changed_at;
         ])
 
   let current_sql =
     Db.Sql.v
       "SELECT state FROM state_changes WHERE review = ? AND thread = ? ORDER \
-       BY at DESC, id DESC LIMIT 1"
+       BY changed_at DESC, id DESC LIMIT 1"
 
   let current db (rid : Review_id.t) (tn : Thread_no.t) =
     match
@@ -341,7 +346,7 @@ module State_changes = struct
   let all_sql =
     Db.Sql.v
       "SELECT thread, author, state, revision, batch FROM state_changes WHERE \
-       review = ? ORDER BY at, id"
+       review = ? ORDER BY changed_at, id"
 
   let all db (rid : Review_id.t) =
     Db.query db all_sql
@@ -363,7 +368,7 @@ module Batches = struct
     verdict : Verdict.t;
     body : string option;
     revision : Revision_no.t;
-    at : Time.t;
+    submitted_at : Time.t;
   }
 
   let next_no_sql =
@@ -373,8 +378,8 @@ module Batches = struct
 
   let insert_sql =
     Db.Sql.v
-      "INSERT INTO batches (review, n, author, verdict, body, revision, at) \
-       VALUES (?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO batches (review, n, author, verdict, body, revision, \
+       submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
   let insert db (rid : Review_id.t) b =
     Db.exec db insert_sql
@@ -384,13 +389,13 @@ module Batches = struct
           p_text (Verdict.to_string b.verdict);
           Db.Param.opt p_text b.body;
           p_revision b.revision;
-          p_time b.at;
+          p_time b.submitted_at;
         ])
 
   let all_sql =
     Db.Sql.v
-      "SELECT n, author, verdict, body, revision, at FROM batches WHERE review \
-       = ? ORDER BY at, n"
+      "SELECT n, author, verdict, body, revision, submitted_at FROM batches \
+       WHERE review = ? ORDER BY submitted_at, n"
 
   let all db (rid : Review_id.t) =
     Db.query db all_sql
@@ -402,7 +407,7 @@ module Batches = struct
           verdict = c_verdict r 2;
           body = Db.Col.text_opt r 3;
           revision = c_revision r 4;
-          at = c_time r 5;
+          submitted_at = c_time r 5;
         })
 end
 
@@ -496,23 +501,25 @@ module Drafts = struct
 
   let insert_sql =
     Db.Sql.v
-      {|INSERT INTO draft_entries (review, author, revision, at, kind, thread,
+      {|INSERT INTO draft_entries (review, author, revision, drafted_at, kind,
+          thread,
           path, side, first_line, last_line, quoted, state, body, suggestion)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)|}
 
-  let insert db (rid : Review_id.t) ~author ~(revision : Revision_no.t) ~at
-      action =
+  let insert db (rid : Review_id.t) ~author ~(revision : Revision_no.t)
+      ~drafted_at action =
     Db.exec db insert_sql
       ((p_review rid :: p_author author)
-      @ [ p_revision revision; p_time at ]
+      @ [ p_revision revision; p_time drafted_at ]
       @ action_params action);
     Draft_entry_id.of_int (Db.last_insert_rowid db)
 
   let list_sql =
     Db.Sql.v
-      {|SELECT id, revision, at, kind, thread, path, side, first_line,
+      {|SELECT id, revision, drafted_at, kind, thread, path, side, first_line,
           last_line, quoted, state, body, suggestion
-        FROM draft_entries WHERE review = ? AND author = ? ORDER BY at, id|}
+        FROM draft_entries WHERE review = ? AND author = ?
+        ORDER BY drafted_at, id|}
 
   let list db (rid : Review_id.t) ~author =
     Db.query db list_sql (p_review rid :: p_author author)
@@ -520,7 +527,7 @@ module Drafts = struct
         {
           id = Draft_entry_id.of_int (Db.Col.int r 0);
           revision = c_revision r 1;
-          at = c_time r 2;
+          drafted_at = c_time r 2;
           action = action_of_row r;
         })
 
@@ -551,10 +558,10 @@ module Events = struct
 
   let insert_sql =
     Db.Sql.v
-      "INSERT INTO events (review, kind, revision, batch, author, at) VALUES \
-       (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO events (review, kind, revision, batch, author, occurred_at) \
+       VALUES (?, ?, ?, ?, ?, ?)"
 
-  let insert db (rid : Review_id.t) kind ~author ~at =
+  let insert db (rid : Review_id.t) kind ~author ~occurred_at =
     let name, revision, batch =
       match kind with
       | Revision_published (n : Revision_no.t) ->
@@ -571,7 +578,7 @@ module Events = struct
          Db.Param.opt p_int batch;
        ]
       @ p_author author
-      @ [ p_time at ])
+      @ [ p_time occurred_at ])
 
   let kind_of_row r =
     let missing what =

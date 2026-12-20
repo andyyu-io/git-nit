@@ -56,7 +56,7 @@ module Reviews : sig
     author:Author.t ->
     branch:string ->
     base:string ->
-    at:Time.t ->
+    created_at:Time.t ->
     Review_id.t
 
   val find : tx -> Review_id.t -> row option
@@ -85,7 +85,7 @@ module Threads : sig
     last : int;
     quoted : string;
     created_by : Author.t;
-    at : Time.t;  (** When it was published. *)
+    created_at : Time.t;  (** When it was published. *)
   }
 
   val next_no : tx -> Review_id.t -> Thread_no.t
@@ -105,7 +105,7 @@ module Comments : sig
     body : string;
     suggestion : string option;
     batch : Batch_no.t;
-    at : Time.t;
+    created_at : Time.t;  (** When it was published. *)
   }
 
   val insert :
@@ -116,7 +116,7 @@ module Comments : sig
     body:string ->
     suggestion:string option ->
     batch:Batch_no.t ->
-    at:Time.t ->
+    created_at:Time.t ->
     unit
 
   val all : tx -> Review_id.t -> row list
@@ -140,7 +140,7 @@ module State_changes : sig
     state:Thread_state.t ->
     revision:Revision_no.t ->
     batch:Batch_no.t ->
-    at:Time.t ->
+    changed_at:Time.t ->
     unit
 
   val all : tx -> Review_id.t -> row list
@@ -157,7 +157,7 @@ module Batches : sig
     verdict : Verdict.t;
     body : string option;
     revision : Revision_no.t;
-    at : Time.t;
+    submitted_at : Time.t;
   }
 
   val next_no : tx -> Review_id.t -> Batch_no.t
@@ -171,7 +171,7 @@ module Drafts : sig
     Review_id.t ->
     author:Author.t ->
     revision:Revision_no.t ->
-    at:Time.t ->
+    drafted_at:Time.t ->
     draft_action ->
     Draft_entry_id.t
 
@@ -192,7 +192,8 @@ module Events : sig
 
   type row = { seq : Event_seq.t; kind : kind }
 
-  val insert : tx -> Review_id.t -> kind -> author:Author.t -> at:Time.t -> unit
+  val insert :
+    tx -> Review_id.t -> kind -> author:Author.t -> occurred_at:Time.t -> unit
 
   val after : tx -> Review_id.t -> viewer:Author.t -> Event_seq.t -> row list
   (** Events after a point that someone other than the viewer caused. *)
