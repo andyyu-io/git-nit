@@ -192,6 +192,16 @@ let show env rid =
   let s = snapshot env rid in
   Views.detail row s.revisions (thread_views env rid s) (batch_views s)
 
+let thread env rid tn =
+  ignore (synced_review env rid);
+  match
+    List.find_opt
+      (fun (t : thread) -> Thread_no.equal t.n tn)
+      (thread_views env rid (snapshot env rid))
+  with
+  | Some t -> t
+  | None -> Error.fail (Thread_not_found (rid, tn))
+
 let threads env rid state =
   ignore (synced_review env rid);
   let all = thread_views env rid (snapshot env rid) in
@@ -275,7 +285,7 @@ let drafted_state tx rid tn ~author =
     (Store.State_changes.current tx rid tn)
     (Store.Drafts.list tx rid ~author)
 
-let change_thread_state env rid tn (to_ : Thread_state.t) ~body =
+let set_state env rid tn (to_ : Thread_state.t) ~body =
   let review = find_review env rid in
   Rules.require_role
     (Rules.transition_role to_)
@@ -287,10 +297,6 @@ let change_thread_state env rid tn (to_ : Thread_state.t) ~body =
       let from = drafted_state tx rid tn ~author:env.actor in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
-
-let addressed env rid tn ~body = change_thread_state env rid tn `Addressed ~body
-let resolve env rid tn = change_thread_state env rid tn `Resolved ~body:None
-let reopen env rid tn ~body = change_thread_state env rid tn `Open ~body
 
 let discard env rid id =
   ignore (find_review env rid);

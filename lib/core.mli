@@ -54,16 +54,19 @@ val reply :
   draft_entry
 (** Draft a comment on a published thread. *)
 
-val addressed :
-  env -> Review_id.t -> Thread_no.t -> body:string option -> draft_entry
-(** Author only. Draft marking a thread addressed as of the latest revision. *)
+val set_state :
+  env ->
+  Review_id.t ->
+  Thread_no.t ->
+  Thread_state.t ->
+  body:string option ->
+  draft_entry
+(** Draft moving a thread to a state, with an optional comment. Only the author
+    marks a thread addressed, as of the latest revision; only a reviewer
+    resolves or reopens one. *)
 
-val resolve : env -> Review_id.t -> Thread_no.t -> draft_entry
-(** Reviewer only. *)
-
-val reopen :
-  env -> Review_id.t -> Thread_no.t -> body:string option -> draft_entry
-(** Reviewer only. *)
+val thread : env -> Review_id.t -> Thread_no.t -> thread
+(** One thread, as the actor sees it. *)
 
 val discard : env -> Review_id.t -> Draft_entry_id.t -> draft
 (** Remove one entry from the actor's draft; the draft left. *)

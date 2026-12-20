@@ -123,12 +123,12 @@ let reviews_are_listed () =
 let drafting_and_submitting () =
   with_server (fun s ->
       ignore
-        (post s "/api/reviews/1/threads"
-           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+        (post s "/api/reviews/1/draft/entries"
+           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
       let draft = Api_j.draft_of_string (get s "/api/reviews/1/draft") in
       Alcotest.check int "one entry" 1 (List.length draft.entries);
       let submitted =
-        Api_j.submitted_of_string (post s "/api/reviews/1/submit" "{}")
+        Api_j.submitted_of_string (post s "/api/reviews/1/batches" "{}")
       in
       Alcotest.check int "batch 1" 1 (Batch_no.to_int submitted.batch.n);
       let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
@@ -137,9 +137,9 @@ let drafting_and_submitting () =
 let events_include_your_own () =
   with_server (fun s ->
       ignore
-        (post s "/api/reviews/1/threads"
-           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
-      ignore (post s "/api/reviews/1/submit" "{}");
+        (post s "/api/reviews/1/draft/entries"
+           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      ignore (post s "/api/reviews/1/batches" "{}");
       let p = page s "/api/events?after=0" in
       Alcotest.check strings "events" [ "revision"; "batch" ] (kinds p);
       Alcotest.check int "as of" 2 (Event_seq.to_int p.as_of);
@@ -175,19 +175,21 @@ let errors_have_a_status () =
       fails 404 "review_not_found" (s.call `GET "/api/reviews/99");
       fails 404 "no_route" (s.call `GET "/api/nothing");
       fails 400 "invalid_body"
-        (s.call ~body:"nope" `POST "/api/reviews/1/submit");
+        (s.call ~body:"nope" `POST "/api/reviews/1/batches");
       fails 400 "invalid_query" (s.call `GET "/api/events?limit=0");
       fails 422 "nothing_to_submit"
-        (s.call ~body:"{}" `POST "/api/reviews/1/submit"))
+        (s.call ~body:"{}" `POST "/api/reviews/1/batches"))
 
 let roles_are_enforced () =
   with_server (fun s ->
       ignore
-        (post s "/api/reviews/1/threads"
-           {|{"path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
-      ignore (post s "/api/reviews/1/submit" "{}");
+        (post s "/api/reviews/1/draft/entries"
+           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      ignore (post s "/api/reviews/1/batches" "{}");
       fails 403 "author_only"
-        (s.call ~body:"{}" `POST "/api/reviews/1/threads/1/addressed"))
+        (s.call
+           ~body:{|{"kind": "set_state", "thread": 1, "state": "addressed"}|}
+           `POST "/api/reviews/1/draft/entries"))
 
 let other_hosts_are_refused () =
   with_server (fun s ->
@@ -199,19 +201,51 @@ let other_origins_are_refused () =
       fails 403 "origin_not_allowed"
         (s.call
            ~headers:[ ("origin", "http://evil.example") ]
-           ~body:"{}" `POST "/api/reviews/1/close"))
+           ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
 
 let a_post_without_a_length_has_no_body () =
   with_server (fun s ->
-      s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
-      Alcotest.check string "status line" "HTTP/1.1 409 Conflict"
+      Alcotest.check string "status line" "HTTP/1.1 400 Bad Request"
         (s.raw
            (Format.asprintf
-              "POST /api/reviews/1/close HTTP/1.1\r\n\
+              "POST /api/reviews/1/batches HTTP/1.1\r\n\
                Host: %s\r\n\
                Connection: close\r\n\
                \r\n"
               s.host)))
+
+let with_published_thread f =
+  with_server (fun s ->
+      ignore
+        (post s "/api/reviews/1/draft/entries"
+           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+      ignore (post s "/api/reviews/1/batches" "{}");
+      f s)
+
+let a_thread_by_number () =
+  with_published_thread (fun s ->
+      let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
+      Alcotest.check string "path" "a.txt" t.path;
+      fails 404 "thread_not_found" (s.call `GET "/api/reviews/1/threads/2"))
+
+let resolving_with_a_comment () =
+  with_published_thread (fun s ->
+      ignore
+        (post s "/api/reviews/1/draft/entries"
+           {|{"kind": "set_state", "thread": 1, "state": "resolved", "body": "thanks"}|});
+      ignore (post s "/api/reviews/1/batches" "{}");
+      let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
+      Alcotest.check string "state" "resolved" (Thread_state.to_string t.state);
+      Alcotest.(check (list string))
+        "comments" [ "why?"; "thanks" ]
+        (List.map (fun (c : comment) -> c.body) t.comments))
+
+let patching_a_review () =
+  with_server (fun s ->
+      fails 422 "review_state_not_settable"
+        (s.call ~body:{|{"state": "approved"}|} `PATCH "/api/reviews/1");
+      fails 403 "author_only"
+        (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
 
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
@@ -225,6 +259,9 @@ let tests =
     case "roles are enforced" roles_are_enforced;
     case "other hosts are refused" other_hosts_are_refused;
     case "other origins are refused" other_origins_are_refused;
+    case "a thread by number" a_thread_by_number;
+    case "resolving with a comment" resolving_with_a_comment;
+    case "patching a review" patching_a_review;
     case "a POST without a length has no body"
       a_post_without_a_length_has_no_body;
   ]

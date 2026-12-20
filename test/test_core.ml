@@ -139,7 +139,7 @@ let entries_apply_in_order () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env ->
           ignore (Core.reply env rid tn ~body:"first" ~suggestion:None);
-          ignore (Core.addressed env rid tn ~body:(Some "second"));
+          ignore (Core.set_state env rid tn `Addressed ~body:(Some "second"));
           ignore (Core.comment env rid (new_thread (lines 1 1))));
       let s = submit agent dir rid in
       Alcotest.check strings "no conflicts" [] (conflicts s);
@@ -303,12 +303,14 @@ let only_reviewers_approve () =
 let only_the_author_addresses () =
   with_thread (fun dir rid tn ->
       expect_error "author_only" (fun () ->
-          as_ you dir (fun env -> Core.addressed env rid tn ~body:None)))
+          as_ you dir (fun env ->
+              Core.set_state env rid tn `Addressed ~body:None)))
 
 let only_reviewers_resolve () =
   with_thread (fun dir rid tn ->
       expect_error "reviewer_only" (fun () ->
-          as_ agent dir (fun env -> Core.resolve env rid tn)))
+          as_ agent dir (fun env ->
+              Core.set_state env rid tn `Resolved ~body:None)))
 
 let only_the_author_closes () =
   with_repo (fun dir ->
@@ -319,20 +321,21 @@ let only_the_author_closes () =
 let reopening_an_open_thread_fails () =
   with_thread (fun dir rid tn ->
       expect_error "invalid_thread_transition" (fun () ->
-          as_ you dir (fun env -> Core.reopen env rid tn ~body:None)))
+          as_ you dir (fun env -> Core.set_state env rid tn `Open ~body:None)))
 
 let addressing_twice_in_a_draft_fails () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env ->
-          ignore (Core.addressed env rid tn ~body:None);
+          ignore (Core.set_state env rid tn `Addressed ~body:None);
           expect_error "invalid_thread_transition" (fun () ->
-              Core.addressed env rid tn ~body:None)))
+              Core.set_state env rid tn `Addressed ~body:None)))
 
 let a_draft_can_move_a_thread_twice () =
   with_thread (fun dir rid tn ->
       as_ you dir (fun env ->
-          ignore (Core.resolve env rid tn);
-          ignore (Core.reopen env rid tn ~body:(Some "on second thought")));
+          ignore (Core.set_state env rid tn `Resolved ~body:None);
+          ignore
+            (Core.set_state env rid tn `Open ~body:(Some "on second thought")));
       Alcotest.check strings "no conflicts" [] (conflicts (submit you dir rid));
       Alcotest.check string "state" "open" (state_of agent dir rid tn))
 
@@ -365,7 +368,7 @@ let the_review_loop () =
          four\n\
          ' > a.txt && git commit -q -am fix";
       as_ agent dir (fun env ->
-          let e = Core.addressed env rid tn ~body:(Some "fixed") in
+          let e = Core.set_state env rid tn `Addressed ~body:(Some "fixed") in
           Alcotest.check int "addressed as of" 2 (Revision_no.to_int e.revision));
       Alcotest.check string "still open until submitted" "open"
         (state_of you dir rid tn);
@@ -382,7 +385,7 @@ let the_review_loop () =
             (Option.map Revision_no.to_int seen.addressed_in);
           Alcotest.check string "anchor" "outdated"
             (Anchor.to_string seen.anchor);
-          ignore (Core.resolve env rid tn));
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit ~verdict:`Approve you dir rid);
       as_ agent dir (fun env ->
           Alcotest.check string "review" "approved"
@@ -414,8 +417,9 @@ let watch_once_returns_waiting_events () =
 let an_overtaken_state_change_conflicts () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env ->
-          ignore (Core.addressed env rid tn ~body:(Some "done")));
-      as_ you dir (fun env -> ignore (Core.resolve env rid tn));
+          ignore (Core.set_state env rid tn `Addressed ~body:(Some "done")));
+      as_ you dir (fun env ->
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit you dir rid);
       let s = submit agent dir rid in
       Alcotest.check strings "conflicts"
@@ -429,8 +433,10 @@ let an_overtaken_state_change_conflicts () =
 
 let a_change_already_made_counts_as_applied () =
   with_thread (fun dir rid tn ->
-      as_ you dir (fun env -> ignore (Core.resolve env rid tn));
-      as_ carol dir (fun env -> ignore (Core.resolve env rid tn));
+      as_ you dir (fun env ->
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
+      as_ carol dir (fun env ->
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit you dir rid);
       let s = submit carol dir rid in
       Alcotest.check strings "no conflicts" [] (conflicts s);
@@ -440,11 +446,13 @@ let a_change_already_made_counts_as_applied () =
 
 let a_change_still_valid_after_another_applies () =
   with_thread (fun dir rid tn ->
-      as_ agent dir (fun env -> ignore (Core.addressed env rid tn ~body:None));
+      as_ agent dir (fun env ->
+          ignore (Core.set_state env rid tn `Addressed ~body:None));
       ignore (submit agent dir rid);
       as_ you dir (fun env ->
-          ignore (Core.reopen env rid tn ~body:(Some "not quite")));
-      as_ carol dir (fun env -> ignore (Core.resolve env rid tn));
+          ignore (Core.set_state env rid tn `Open ~body:(Some "not quite")));
+      as_ carol dir (fun env ->
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit you dir rid);
       Alcotest.check strings "no conflicts" []
         (conflicts (submit carol dir rid));

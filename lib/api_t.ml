@@ -140,14 +140,6 @@ type submitted = {
     *)
 }
 
-type submit_request = {
-  verdict: verdict
-    (**
-      What the batch says about the review as a whole; comment if left out.
-    *);
-  body: string option (** A note on the review as a whole. *)
-}
-
 type state_change = {
   thread: thread_no (** The thread to change. *);
   state: thread_state (** The state to move it to. *);
@@ -199,6 +191,14 @@ type review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
+type review_patch = {
+  state: review_state
+    (**
+      The state to move it to. Only closed can be set; approved comes from a
+      verdict.
+    *)
+}
+
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -233,14 +233,6 @@ type review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
-type reply_request = {
-  body: string (** The text, as markdown. *);
-  suggestion: string option
-    (**
-      Replacement text for the thread's lines, if the reply proposes one.
-    *)
-}
-
 type reply = {
   thread: thread_no (** The thread replied to. *);
   body: string (** The text, as markdown. *);
@@ -248,10 +240,6 @@ type reply = {
     (**
       Replacement text for the thread's lines, if the reply proposes one.
     *)
-}
-
-type note_request = {
-  body: string option (** A comment posted with the change, as markdown. *)
 }
 
 type new_thread_request = {
@@ -302,6 +290,17 @@ type event_page = {
     *)
 }
 
+type draft_request = [
+    `Start_thread of new_thread_request
+      (** Start a thread on lines of the latest revision. *)
+  | `Reply of reply (** Comment on a published thread. *)
+  | `Set_state of state_change
+      (**
+        Move a thread to another state: addressed by the author, resolved or
+        reopened by a reviewer.
+      *)
+]
+
 type draft_action = [
     `Start_thread of thread_start (** Start a thread. *)
   | `Reply of reply (** Comment on a thread. *)
@@ -324,4 +323,12 @@ type draft = {
   author: author (** Whose draft it is. *);
   entries: draft_entry list
     (** The entries, in the order they will be applied. *)
+}
+
+type batch_request = {
+  verdict: verdict
+    (**
+      What the batch says about the review as a whole; comment if left out.
+    *);
+  body: string option (** A note on the review as a whole. *)
 }

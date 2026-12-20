@@ -23,16 +23,13 @@ let url socket = Format.asprintf "http://127.0.0.1:%d/" (port socket)
 type request =
   | List_reviews
   | Show_review of Review_id.t
+  | Patch_review of Review_id.t
   | List_threads of Review_id.t
-  | Start_thread of Review_id.t
-  | Reply of Review_id.t * Thread_no.t
-  | Mark_addressed of Review_id.t * Thread_no.t
-  | Resolve of Review_id.t * Thread_no.t
-  | Reopen of Review_id.t * Thread_no.t
+  | Show_thread of Review_id.t * Thread_no.t
   | Show_draft of Review_id.t
+  | Add_entry of Review_id.t
   | Discard of Review_id.t * Draft_entry_id.t
-  | Submit of Review_id.t
-  | Close of Review_id.t
+  | Create_batch of Review_id.t
   | Events
   | Latest_event
 
@@ -50,26 +47,21 @@ let route (meth : Http.Method.t) path =
   match (meth, path) with
   | `GET, [ "api"; "reviews" ] -> Some List_reviews
   | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Show_review r)
+  | `PATCH, [ "api"; "reviews"; r ] -> on_review r (fun r -> Patch_review r)
   | `GET, [ "api"; "reviews"; r; "threads" ] ->
       on_review r (fun r -> List_threads r)
-  | `POST, [ "api"; "reviews"; r; "threads" ] ->
-      on_review r (fun r -> Start_thread r)
-  | `POST, [ "api"; "reviews"; r; "threads"; n; "replies" ] ->
-      on_thread r n (fun (r, n) -> Reply (r, n))
-  | `POST, [ "api"; "reviews"; r; "threads"; n; "addressed" ] ->
-      on_thread r n (fun (r, n) -> Mark_addressed (r, n))
-  | `POST, [ "api"; "reviews"; r; "threads"; n; "resolve" ] ->
-      on_thread r n (fun (r, n) -> Resolve (r, n))
-  | `POST, [ "api"; "reviews"; r; "threads"; n; "reopen" ] ->
-      on_thread r n (fun (r, n) -> Reopen (r, n))
+  | `GET, [ "api"; "reviews"; r; "threads"; n ] ->
+      on_thread r n (fun (r, n) -> Show_thread (r, n))
   | `GET, [ "api"; "reviews"; r; "draft" ] ->
       on_review r (fun r -> Show_draft r)
-  | `DELETE, [ "api"; "reviews"; r; "draft"; e ] ->
+  | `POST, [ "api"; "reviews"; r; "draft"; "entries" ] ->
+      on_review r (fun r -> Add_entry r)
+  | `DELETE, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
       let* r = review r in
       let* e = num Draft_entry_id.of_int e in
       Some (Discard (r, e))
-  | `POST, [ "api"; "reviews"; r; "submit" ] -> on_review r (fun r -> Submit r)
-  | `POST, [ "api"; "reviews"; r; "close" ] -> on_review r (fun r -> Close r)
+  | `POST, [ "api"; "reviews"; r; "batches" ] ->
+      on_review r (fun r -> Create_batch r)
   | `GET, [ "api"; "events" ] -> Some Events
   | `GET, [ "api"; "events"; "latest" ] -> Some Latest_event
   | _ -> None
@@ -85,7 +77,7 @@ let status : Error.t -> Http.Status.t = function
   | Detached_head | Branch_not_found _ | No_merge_base _ ->
       `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
-  | Path_not_in_revision _ ->
+  | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author -> `Internal_server_error
@@ -138,8 +130,7 @@ let events t uri =
   in
   json Api_j.string_of_event_page (Core.events_since t.env after ~limit)
 
-let start_thread env rid body =
-  let r = parse Api_j.new_thread_request_of_string body in
+let start_thread env rid (r : new_thread_request) =
   Core.comment env rid
     {
       path = r.path;
@@ -149,14 +140,20 @@ let start_thread env rid body =
       suggestion = r.suggestion;
     }
 
-let reply env rid tn body =
-  let r = parse Api_j.reply_request_of_string body in
-  Core.reply env rid tn ~body:r.body ~suggestion:r.suggestion
+let add_entry env rid body =
+  match parse Api_j.draft_request_of_string body with
+  | `Start_thread r -> start_thread env rid r
+  | `Reply r ->
+      Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
+  | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
 
-let note body = (parse Api_j.note_request_of_string body).body
+let patch_review env rid body =
+  match (parse Api_j.review_patch_of_string body).state with
+  | `Closed -> Core.close env rid
+  | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
 
-let submit env rid body =
-  let r = parse Api_j.submit_request_of_string body in
+let create_batch env rid body =
+  let r = parse Api_j.batch_request_of_string body in
   Core.submit env rid r.verdict ~body:r.body
 
 let answer t uri body = function
@@ -164,25 +161,18 @@ let answer t uri body = function
       json_list Api_j.write_review_summary
         (Core.list t.env (query uri "state" Review_state.of_string))
   | Show_review rid -> json Api_j.string_of_review_detail (Core.show t.env rid)
+  | Patch_review rid ->
+      json Api_j.string_of_review (patch_review t.env rid body)
   | List_threads rid ->
       json_list Api_j.write_thread
         (Core.threads t.env rid (query uri "state" Thread_state.of_string))
-  | Start_thread rid ->
-      json Api_j.string_of_draft_entry (start_thread t.env rid body)
-  | Reply (rid, tn) ->
-      json Api_j.string_of_draft_entry (reply t.env rid tn body)
-  | Mark_addressed (rid, tn) ->
-      json Api_j.string_of_draft_entry
-        (Core.addressed t.env rid tn ~body:(note body))
-  | Resolve (rid, tn) ->
-      json Api_j.string_of_draft_entry (Core.resolve t.env rid tn)
-  | Reopen (rid, tn) ->
-      json Api_j.string_of_draft_entry
-        (Core.reopen t.env rid tn ~body:(note body))
+  | Show_thread (rid, tn) ->
+      json Api_j.string_of_thread (Core.thread t.env rid tn)
   | Show_draft rid -> json Api_j.string_of_draft (Core.draft t.env rid)
+  | Add_entry rid -> json Api_j.string_of_draft_entry (add_entry t.env rid body)
   | Discard (rid, e) -> json Api_j.string_of_draft (Core.discard t.env rid e)
-  | Submit rid -> json Api_j.string_of_submitted (submit t.env rid body)
-  | Close rid -> json Api_j.string_of_review (Core.close t.env rid)
+  | Create_batch rid ->
+      json Api_j.string_of_submitted (create_batch t.env rid body)
   | Events -> events t uri
   | Latest_event -> json Api_j.string_of_event_page (Core.latest_event t.env)
 

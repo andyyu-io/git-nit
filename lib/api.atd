@@ -293,19 +293,22 @@ type new_thread_request = {
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one."> : string option;
 }
 
-type reply_request = {
-  body <doc text="The text, as markdown."> : string;
-  ?suggestion <doc text="Replacement text for the thread's lines, if the reply proposes one."> : string option;
-}
+(* What the web API takes to add an entry to a draft. *)
+type draft_request = [
+  | Start_thread <json name="start_thread"> <doc text="Start a thread on lines of the latest revision."> of new_thread_request
+  | Reply <json name="reply"> <doc text="Comment on a published thread."> of reply
+  | Set_state <json name="set_state"> <doc text="Move a thread to another state: addressed by the author, resolved or reopened by a reviewer."> of state_change
+] <json adapter.ocaml="Kind_field">
 
-(* What the web API takes to mark a thread addressed or reopen it. *)
-type note_request = {
-  ?body <doc text="A comment posted with the change, as markdown."> : string option;
-}
-
-type submit_request = {
+(* What the web API takes to submit a draft as a batch. *)
+type batch_request = {
   ~verdict <ocaml default="`Comment"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
   ?body <doc text="A note on the review as a whole."> : string option;
+}
+
+(* What the web API takes to change a review. *)
+type review_patch = {
+  state <doc text="The state to move it to. Only closed can be set; approved comes from a verdict."> : review_state;
 }
 
 (* What [serve] prints once it is listening. *)

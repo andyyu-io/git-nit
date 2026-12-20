@@ -175,29 +175,25 @@ let reply =
                 (Core.reply env rid tn ~body ~suggestion)))
       $ identity $ review $ thread $ required_body $ suggestion)
 
-let addressed =
-  cmd "addressed" "Draft marking a thread addressed. Author only."
+(* A command that drafts moving a thread to [state]. *)
+let state_command name doc state =
+  cmd name doc
     Term.(
       const (fun who rid tn body ->
           run who (fun env ->
-              out Api_j.string_of_draft_entry (Core.addressed env rid tn ~body)))
+              out Api_j.string_of_draft_entry
+                (Core.set_state env rid tn state ~body)))
       $ identity $ review $ thread $ body)
+
+let addressed =
+  state_command "addressed" "Draft marking a thread addressed. Author only."
+    `Addressed
 
 let resolve =
-  cmd "resolve" "Draft resolving a thread. Reviewer only."
-    Term.(
-      const (fun who rid tn ->
-          run who (fun env ->
-              out Api_j.string_of_draft_entry (Core.resolve env rid tn)))
-      $ identity $ review $ thread)
+  state_command "resolve" "Draft resolving a thread. Reviewer only." `Resolved
 
 let reopen =
-  cmd "reopen" "Draft reopening a thread. Reviewer only."
-    Term.(
-      const (fun who rid tn body ->
-          run who (fun env ->
-              out Api_j.string_of_draft_entry (Core.reopen env rid tn ~body)))
-      $ identity $ review $ thread $ body)
+  state_command "reopen" "Draft reopening a thread. Reviewer only." `Open
 
 let discard =
   cmd "discard" "Remove an entry from your draft."

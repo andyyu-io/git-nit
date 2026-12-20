@@ -39,6 +39,8 @@ type t =
   | Invalid_body of string
       (** A request body that isn't the JSON expected; the parser's reason. *)
   | Invalid_query of string * string  (** A query parameter and its value. *)
+  | Review_state_not_settable of Review_state.t
+      (** A state a review can't be patched to: only a verdict approves. *)
 
 exception Error of t
 
@@ -69,6 +71,7 @@ let kind = function
   | Origin_not_allowed _ -> "origin_not_allowed"
   | Invalid_body _ -> "invalid_body"
   | Invalid_query _ -> "invalid_query"
+  | Review_state_not_settable _ -> "review_state_not_settable"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -141,6 +144,11 @@ let message = function
       Format.asprintf "the request body isn't what was expected: %s" reason
   | Invalid_query (name, value) ->
       Format.asprintf "%S isn't a valid value for %s" value name
+  | Review_state_not_settable state ->
+      Format.asprintf
+        "a review can't be set to %a: only closed can be set, and a verdict \
+         approves"
+        Review_state.pp state
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -173,6 +181,8 @@ let fields = function
   | Origin_not_allowed origin -> [ text "origin" origin ]
   | Invalid_body reason -> [ text "reason" reason ]
   | Invalid_query (name, value) -> [ text "parameter" name; text "value" value ]
+  | Review_state_not_settable state ->
+      [ text "state" (Review_state.to_string state) ]
   | Branch_not_found b -> [ text "branch" b ]
   | No_merge_base (base, head) ->
       [ text "base" base; text "head" (Oid.to_string head) ]
