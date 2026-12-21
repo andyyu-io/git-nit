@@ -471,7 +471,8 @@ let json_shape () =
           let j = Yojson.Safe.from_string (Api_j.string_of_draft_entry e) in
           Alcotest.check string "action kind" {|"start_thread"|}
             (field "kind" (member "action" j));
-          Alcotest.check string "end" "3" (field "end" (member "action" j));
+          Alcotest.check string "line_end" "3"
+            (field "line_end" (member "action" j));
           Alcotest.check string "no suggestion" "null"
             (field "suggestion" (member "action" j)));
       ignore (submit you dir rid);

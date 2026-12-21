@@ -106,8 +106,8 @@ export type Thread = {
   revision: RevisionNo;
   path: string;
   side: Side;
-  start: number /*int*/;
-  end_: number /*int*/;
+  line_start: number /*int*/;
+  line_end: number /*int*/;
   quoted: string;
   created_by: Author;
   created_at: Time;
@@ -120,8 +120,8 @@ export type Thread = {
 export type ThreadStart = {
   path: string;
   side: Side;
-  start: number /*int*/;
-  end_: number /*int*/;
+  line_start: number /*int*/;
+  line_end: number /*int*/;
   quoted: string;
   body: string;
   suggestion?: string;
@@ -276,8 +276,8 @@ export type Diff = {
 export type NewThreadRequest = {
   path: string;
   side: Side;
-  start: number /*int*/;
-  end_: number /*int*/;
+  line_start: number /*int*/;
+  line_end: number /*int*/;
   body: string;
   suggestion?: string;
 }
@@ -610,8 +610,8 @@ export function writeThread(x: Thread, context: any = x): any {
     'revision': _atd_write_required_field('Thread', 'revision', writeRevisionNo, x.revision, x),
     'path': _atd_write_required_field('Thread', 'path', _atd_write_string, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
-    'start': _atd_write_required_field('Thread', 'start', _atd_write_int, x.start, x),
-    'end': _atd_write_required_field('Thread', 'end_', _atd_write_int, x.end_, x),
+    'line_start': _atd_write_required_field('Thread', 'line_start', _atd_write_int, x.line_start, x),
+    'line_end': _atd_write_required_field('Thread', 'line_end', _atd_write_int, x.line_end, x),
     'quoted': _atd_write_required_field('Thread', 'quoted', _atd_write_string, x.quoted, x),
     'created_by': _atd_write_required_field('Thread', 'created_by', writeAuthor, x.created_by, x),
     'created_at': _atd_write_required_field('Thread', 'created_at', writeTime, x.created_at, x),
@@ -629,8 +629,8 @@ export function readThread(x: any, context: any = x): Thread {
     revision: _atd_read_required_field('Thread', 'revision', readRevisionNo, x['revision'], x),
     path: _atd_read_required_field('Thread', 'path', _atd_read_string, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
-    start: _atd_read_required_field('Thread', 'start', _atd_read_int, x['start'], x),
-    end_: _atd_read_required_field('Thread', 'end', _atd_read_int, x['end'], x),
+    line_start: _atd_read_required_field('Thread', 'line_start', _atd_read_int, x['line_start'], x),
+    line_end: _atd_read_required_field('Thread', 'line_end', _atd_read_int, x['line_end'], x),
     quoted: _atd_read_required_field('Thread', 'quoted', _atd_read_string, x['quoted'], x),
     created_by: _atd_read_required_field('Thread', 'created_by', readAuthor, x['created_by'], x),
     created_at: _atd_read_required_field('Thread', 'created_at', readTime, x['created_at'], x),
@@ -645,8 +645,8 @@ export function writeThreadStart(x: ThreadStart, context: any = x): any {
   return {
     'path': _atd_write_required_field('ThreadStart', 'path', _atd_write_string, x.path, x),
     'side': _atd_write_required_field('ThreadStart', 'side', writeSide, x.side, x),
-    'start': _atd_write_required_field('ThreadStart', 'start', _atd_write_int, x.start, x),
-    'end': _atd_write_required_field('ThreadStart', 'end_', _atd_write_int, x.end_, x),
+    'line_start': _atd_write_required_field('ThreadStart', 'line_start', _atd_write_int, x.line_start, x),
+    'line_end': _atd_write_required_field('ThreadStart', 'line_end', _atd_write_int, x.line_end, x),
     'quoted': _atd_write_required_field('ThreadStart', 'quoted', _atd_write_string, x.quoted, x),
     'body': _atd_write_required_field('ThreadStart', 'body', _atd_write_string, x.body, x),
     'suggestion': _atd_write_optional_field(_atd_write_string, x.suggestion, x),
@@ -657,8 +657,8 @@ export function readThreadStart(x: any, context: any = x): ThreadStart {
   return {
     path: _atd_read_required_field('ThreadStart', 'path', _atd_read_string, x['path'], x),
     side: _atd_read_required_field('ThreadStart', 'side', readSide, x['side'], x),
-    start: _atd_read_required_field('ThreadStart', 'start', _atd_read_int, x['start'], x),
-    end_: _atd_read_required_field('ThreadStart', 'end', _atd_read_int, x['end'], x),
+    line_start: _atd_read_required_field('ThreadStart', 'line_start', _atd_read_int, x['line_start'], x),
+    line_end: _atd_read_required_field('ThreadStart', 'line_end', _atd_read_int, x['line_end'], x),
     quoted: _atd_read_required_field('ThreadStart', 'quoted', _atd_read_string, x['quoted'], x),
     body: _atd_read_required_field('ThreadStart', 'body', _atd_read_string, x['body'], x),
     suggestion: _atd_read_optional_field(_atd_read_string, x['suggestion'], x),
@@ -1122,8 +1122,8 @@ export function writeNewThreadRequest(x: NewThreadRequest, context: any = x): an
   return {
     'path': _atd_write_required_field('NewThreadRequest', 'path', _atd_write_string, x.path, x),
     'side': _atd_write_field_with_default(writeSide, {kind: 'New'}, x.side, x),
-    'start': _atd_write_required_field('NewThreadRequest', 'start', _atd_write_int, x.start, x),
-    'end': _atd_write_required_field('NewThreadRequest', 'end_', _atd_write_int, x.end_, x),
+    'line_start': _atd_write_required_field('NewThreadRequest', 'line_start', _atd_write_int, x.line_start, x),
+    'line_end': _atd_write_required_field('NewThreadRequest', 'line_end', _atd_write_int, x.line_end, x),
     'body': _atd_write_required_field('NewThreadRequest', 'body', _atd_write_string, x.body, x),
     'suggestion': _atd_write_optional_field(_atd_write_string, x.suggestion, x),
   };
@@ -1133,8 +1133,8 @@ export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest
   return {
     path: _atd_read_required_field('NewThreadRequest', 'path', _atd_read_string, x['path'], x),
     side: _atd_read_field_with_default(readSide, {kind: 'New'}, x['side'], x),
-    start: _atd_read_required_field('NewThreadRequest', 'start', _atd_read_int, x['start'], x),
-    end_: _atd_read_required_field('NewThreadRequest', 'end', _atd_read_int, x['end'], x),
+    line_start: _atd_read_required_field('NewThreadRequest', 'line_start', _atd_read_int, x['line_start'], x),
+    line_end: _atd_read_required_field('NewThreadRequest', 'line_end', _atd_read_int, x['line_end'], x),
     body: _atd_read_required_field('NewThreadRequest', 'body', _atd_read_string, x['body'], x),
     suggestion: _atd_read_optional_field(_atd_read_string, x['suggestion'], x),
   };

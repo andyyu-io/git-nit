@@ -212,7 +212,7 @@ let start_thread env rid (r : new_thread_request) =
     {
       path = r.path;
       side = r.side;
-      lines = { first = r.start; last = r.end_ };
+      lines = { first = r.line_start; last = r.line_end };
       body = r.body;
       suggestion = r.suggestion;
     }

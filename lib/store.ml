@@ -424,8 +424,8 @@ module Drafts = struct
           (empty "start_thread") with
           path = Some s.path;
           side = Some s.side;
-          first = Some s.start;
-          last = Some s.end_;
+          first = Some s.line_start;
+          last = Some s.line_end;
           quoted = Some s.quoted;
           body = Some s.body;
           suggestion = s.suggestion;
@@ -454,8 +454,8 @@ module Drafts = struct
     | "start_thread" ->
         let* path = need "path" c.path in
         let* side = need "side" c.side in
-        let* start = need "first line" c.first in
-        let* end_ = need "last line" c.last in
+        let* line_start = need "first line" c.first in
+        let* line_end = need "last line" c.last in
         let* quoted = need "quoted lines" c.quoted in
         let* body = need "body" c.body in
         Ok
@@ -463,8 +463,8 @@ module Drafts = struct
              {
                path;
                side;
-               start;
-               end_;
+               line_start;
+               line_end;
                quoted;
                body;
                suggestion = c.suggestion;

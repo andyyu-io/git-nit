@@ -29,8 +29,8 @@ type side = [
 type thread_start = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  start: int (** The first line, 1-based. *);
-  end_: int (** The last line, inclusive. *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *);
   quoted: string (** The lines as they were when it was drafted. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
@@ -84,8 +84,8 @@ type thread = {
     (** The revision it was started on; its lines refer to that revision. *);
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  start: int (** The first line, 1-based. *);
-  end_: int (** The last line, inclusive. *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *);
   quoted: string (** The lines as they were when the thread started. *);
   created_by: author (** Who started it. *);
   created_at: time
@@ -245,8 +245,8 @@ type reply = {
 type new_thread_request = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
-  start: int (** The first line, 1-based. *);
-  end_: int (** The last line, inclusive. *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
     (** Replacement text for the lines, if the comment proposes one. *)

@@ -145,7 +145,7 @@ let drafting_and_submitting () =
   with_server (fun s ->
       ignore
         (post s "/api/reviews/1/draft/entries"
-           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+           {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
       let draft = Api_j.draft_of_string (get s "/api/reviews/1/draft") in
       Alcotest.check int "one entry" 1 (List.length draft.entries);
       let submitted =
@@ -159,7 +159,7 @@ let events_include_your_own () =
   with_server (fun s ->
       ignore
         (post s "/api/reviews/1/draft/entries"
-           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+           {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
       ignore (post s "/api/reviews/1/batches" "{}");
       let p = page s "/api/events?after=0" in
       Alcotest.check strings "events" [ "revision"; "batch" ] (kinds p);
@@ -205,7 +205,7 @@ let roles_are_enforced () =
   with_server (fun s ->
       ignore
         (post s "/api/reviews/1/draft/entries"
-           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+           {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
       ignore (post s "/api/reviews/1/batches" "{}");
       fails 403 "author_only"
         (s.call
@@ -239,7 +239,7 @@ let with_published_thread f =
   with_server (fun s ->
       ignore
         (post s "/api/reviews/1/draft/entries"
-           {|{"kind": "start_thread", "path": "a.txt", "start": 2, "end": 2, "body": "why?"}|});
+           {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
       ignore (post s "/api/reviews/1/batches" "{}");
       f s)
 

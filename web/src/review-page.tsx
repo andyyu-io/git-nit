@@ -154,7 +154,7 @@ function ThreadView(props: { thread: A.Thread }) {
     <div class="thread">
       <div class="thread-head">
         <code>
-          {t.path}:{t.start === t.end_ ? t.start : `${t.start}-${t.end_}`}
+          {t.path}:{t.line_start === t.line_end ? t.line_start : `${t.line_start}-${t.line_end}`}
         </code>
         <span class={`state state-${t.state.kind.toLowerCase()}`}>{threadState(t.state)}</span>
         <Show when={t.anchor.kind === "Outdated"}>

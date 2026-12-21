@@ -281,8 +281,8 @@ let comment env rid (nt : New_thread.t) =
        {
          path = nt.path;
          side = nt.side;
-         start = nt.lines.first;
-         end_ = nt.lines.last;
+         line_start = nt.lines.first;
+         line_end = nt.lines.last;
          quoted;
          body = nt.body;
          suggestion = nt.suggestion;
@@ -346,8 +346,8 @@ let apply_start_thread a (e : draft_entry) (s : thread_start) =
       revision = e.revision;
       path = s.path;
       side = s.side;
-      first = s.start;
-      last = s.end_;
+      first = s.line_start;
+      last = s.line_end;
       quoted = s.quoted;
       created_by = a.author;
       created_at = a.submitted_at;

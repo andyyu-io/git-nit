@@ -129,9 +129,9 @@ type thread = {
     : string;
   side <doc text="Which side of the diff the lines are on.">
     : side;
-  start <doc text="The first line, 1-based.">
+  line_start <doc text="The first line, 1-based.">
     : int;
-  end_ <json name="end"> <doc text="The last line, inclusive.">
+  line_end <doc text="The last line, inclusive.">
     : int;
   quoted <doc text="The lines as they were when the thread started.">
     : string;
@@ -153,8 +153,8 @@ type thread = {
 type thread_start = {
   path <doc text="The file, relative to the repository root."> : string;
   side <doc text="Which side of the diff the lines are on."> : side;
-  start <doc text="The first line, 1-based."> : int;
-  end_ <json name="end"> <doc text="The last line, inclusive."> : int;
+  line_start <doc text="The first line, 1-based."> : int;
+  line_end <doc text="The last line, inclusive."> : int;
   quoted <doc text="The lines as they were when it was drafted."> : string;
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one.">
@@ -344,8 +344,8 @@ type diff = {
 type new_thread_request = {
   path <doc text="The file, relative to the repository root."> : string;
   ~side <ocaml default="`New"> <ts default="{kind: 'New'}"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
-  start <doc text="The first line, 1-based."> : int;
-  end_ <json name="end"> <doc text="The last line, inclusive."> : int;
+  line_start <doc text="The first line, 1-based."> : int;
+  line_end <doc text="The last line, inclusive."> : int;
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one."> : string option;
 }
