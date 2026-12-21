@@ -19,6 +19,14 @@ let port socket =
   | `Unix path ->
       Format.kasprintf invalid_arg "Server.port: a Unix socket, %s" path
 
+let listen ~sw net port =
+  try
+    Eio.Net.listen ~sw ~backlog:128 ~reuse_addr:true net
+      (`Tcp (Eio.Net.Ipaddr.V4.loopback, Option.value port ~default:0))
+  with
+  | Eio.Io (Eio.Exn.X (Eio_unix.Unix_error (EADDRINUSE, _, _)), _) as e -> (
+    match port with Some p -> Error.fail (Port_in_use p) | None -> raise e)
+
 let url socket = Format.asprintf "http://127.0.0.1:%d/" (port socket)
 
 (* The web UI's files *)
@@ -170,7 +178,8 @@ let status : Error.t -> Http.Status.t = function
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
-  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _ ->
+  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _ | Invalid_port _
+  | Port_in_use _ ->
       `Internal_server_error
 
 (* Requests and their answers *)

@@ -66,6 +66,9 @@ type t =
   | Invalid_key of Key_action.t * key_problem
   | Key_bound_twice of Key.t * Key_action.t * Key_action.t
       (** Two actions given the same key, in the order the help lists them. *)
+  | Invalid_port of string
+      (** The value of git config's [nit.port], which isn't a port. *)
+  | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
 
 exception Error of t
 
@@ -105,6 +108,8 @@ let kind = function
   | Unknown_key_action _ -> "unknown_key_action"
   | Invalid_key _ -> "invalid_key"
   | Key_bound_twice _ -> "key_bound_twice"
+  | Invalid_port _ -> "invalid_port"
+  | Port_in_use _ -> "port_in_use"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -232,6 +237,15 @@ let message = function
          config %a or %a"
         Key_action.pp first Key_action.pp second Key.pp key
         Key_action.pp_setting first Key_action.pp_setting second
+  | Invalid_port value ->
+      Format.asprintf
+        "git config's %s is %S, which isn't a port from 1 to 65535" Port.setting
+        value
+  | Port_in_use port ->
+      Format.asprintf
+        "port %a on 127.0.0.1 is in use, perhaps by another git nit serve; \
+         pass --port, or set another with git config %s"
+        Port.pp port Port.setting
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -301,6 +315,8 @@ let fields = function
               `String (Key_action.to_string second);
             ] );
       ]
+  | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
+  | Port_in_use port -> [ ("port", `Int port) ]
 
 (* A failure as JSON: its code, its facts and its message. *)
 let json e : Yojson.Safe.t =

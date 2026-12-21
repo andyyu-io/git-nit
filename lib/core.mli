@@ -133,6 +133,15 @@ val keymap : env -> keymap
 (** The web UI's keys, as git config sets them for the repository over the
     defaults. *)
 
+val stored_port : env -> Port.t option
+(** The port the web UI is served on, set in git config's {!Port.setting} by an
+    earlier {!store_port} or by hand. Fails with {!Error.Invalid_port} if it
+    isn't a port. *)
+
+val store_port : env -> Port.t -> unit
+(** Set {!Port.setting} in the repository's own git config, so the web UI is
+    served at the same address each time. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

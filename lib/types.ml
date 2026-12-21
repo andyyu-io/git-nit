@@ -89,6 +89,22 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
+(* A TCP port the web UI is served on. *)
+module Port = struct
+  type t = int
+
+  (* The git config variable that holds the port `serve` reuses. *)
+  let setting = "nit.port"
+
+  let of_string s : t option =
+    match int_of_string_opt s with
+    | Some n when n >= 1 && n <= 65535 && String.equal (string_of_int n) s ->
+        Some n
+    | Some _ | None -> None
+
+  let pp = Format.pp_print_int
+end
+
 module Named_key = struct
   type t = named_key
 
