@@ -19,6 +19,13 @@ export function ago(time: A.Time, now = Date.now()): string {
   return "just now";
 }
 
+/** A time in full, for tooltips. */
+export const fullTime = (time: A.Time) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** The calendar day of a time, as "Dec 20, 2026". */
+export const day = (time: A.Time) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
+
 export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
 
 export function reviewState(s: A.ReviewState): string {

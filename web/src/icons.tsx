@@ -1,0 +1,83 @@
+import type { JSX } from "solid-js";
+
+function Svg(props: { class?: string; size?: number; children: JSX.Element }) {
+  return (
+    <svg
+      class={`icon ${props.class ?? ""}`}
+      width={props.size ?? 16}
+      height={props.size ?? 16}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {props.children}
+    </svg>
+  );
+}
+
+export const OpenIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <circle cx="8" cy="8" r="6.25" />
+    <circle cx="8" cy="8" r="1.75" fill="currentColor" />
+  </Svg>
+);
+
+export const ApprovedIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <circle cx="8" cy="8" r="6.25" />
+    <path d="M5.25 8.25 7.1 10.1 10.9 6" />
+  </Svg>
+);
+
+export const ClosedIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <circle cx="8" cy="8" r="6.25" />
+    <path d="M5.75 5.75 10.25 10.25M10.25 5.75 5.75 10.25" />
+  </Svg>
+);
+
+export const CommitIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <circle cx="8" cy="8" r="2.5" />
+    <path d="M1 8h4.5M10.5 8H15" />
+  </Svg>
+);
+
+export const CommentIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11H3.5a1 1 0 0 1-1-1z" />
+  </Svg>
+);
+
+export const FileIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="M4 1.75h5L12.25 5v9.25H4z" />
+    <path d="M9 1.75V5h3.25" />
+  </Svg>
+);
+
+export const BranchIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="5" r="1.5" />
+    <path d="M4.5 5v6M11.5 6.5c0 3-7 2-7 4.5" />
+  </Svg>
+);
+
+export const ChevronIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="m4.5 6 3.5 3.5L11.5 6" />
+  </Svg>
+);
+
+export const CopyIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <rect x="5.25" y="5.25" width="8" height="8.5" rx="1.25" />
+    <path d="M10.75 5.25v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h2" />
+  </Svg>
+);

@@ -1,44 +1,86 @@
 import { createResource, For, Show } from "solid-js";
 import { A as Link } from "@solidjs/router";
+import type * as A from "./api";
 import * as client from "./client";
-import { reviewState } from "./format";
+import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
+import { ReviewStateIcon } from "./ui";
+
+const count = (rs: A.ReviewSummary[], kind: A.ReviewState["kind"]) => rs.filter((r) => r.state.kind === kind).length;
 
 export function ReviewList() {
-  const [reviews] = createResource(lastEvent, () => client.reviews());
+  const [reviews] = createResource(
+    () => ({ seq: lastEvent()?.seq }),
+    () => client.reviews(),
+  );
   return (
     <main class="page">
-      <h1>Reviews</h1>
+      <h1 class="page-title">Reviews</h1>
       <Show when={reviews.error}>
         <p class="error">{String(reviews.error)}</p>
       </Show>
-      <Show when={reviews()}>
+      <Show when={reviews.latest}>
         {(rs) => (
-          <Show when={rs().length > 0} fallback={<p class="muted">No reviews yet. An agent starts one with <code>git nit request</code>.</p>}>
-            <ul class="review-list">
-              <For each={rs()}>
-                {(r) => (
-                  <li>
-                    <span class={`state state-${r.state.kind.toLowerCase()}`}>{reviewState(r.state)}</span>
-                    <div class="review-list-main">
-                      <Link href={`/reviews/${r.id}`} class="review-title">
-                        {r.title}
-                      </Link>
-                      <div class="muted">
-                        #{r.id} by {r.author} · <code>{r.branch}</code> into <code>{r.base}</code>
-                      </div>
-                    </div>
-                    <div class="counts">
-                      <span title="open threads">{r.open_threads} open</span>
-                      <span title="addressed threads">{r.addressed_threads} addressed</span>
-                    </div>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
+          <section class="box">
+            <div class="box-head review-counts">
+              <span class="count-open">
+                <ReviewStateIcon state={{ kind: "Open" }} /> {count(rs(), "Open")} Open
+              </span>
+              <span>
+                <ReviewStateIcon state={{ kind: "Approved" }} /> {count(rs(), "Approved")} Approved
+              </span>
+              <span>
+                <ReviewStateIcon state={{ kind: "Closed" }} /> {count(rs(), "Closed")} Closed
+              </span>
+            </div>
+            <Show
+              when={rs().length > 0}
+              fallback={
+                <div class="blank">
+                  <h2>No reviews yet</h2>
+                  <p class="muted">
+                    An agent starts one with <code>git nit request</code>.
+                  </p>
+                </div>
+              }
+            >
+              <ul class="review-list">
+                <For each={rs()}>{(r) => <ReviewRow review={r} />}</For>
+              </ul>
+            </Show>
+          </section>
         )}
       </Show>
     </main>
+  );
+}
+
+function ReviewRow(props: { review: A.ReviewSummary }) {
+  const r = () => props.review;
+  return (
+    <li>
+      <ReviewStateIcon state={r().state} class={`state-icon state-${r().state.kind.toLowerCase()}`} />
+      <div class="review-list-main">
+        <Link href={`/reviews/${r().id}`} class="review-title">
+          {r().title}
+        </Link>
+        <div class="meta">
+          #{r().id} by {r().author} · <code class="branch">{r().branch}</code> into{" "}
+          <code class="branch">{r().base}</code> · revision {r().latest_revision}
+        </div>
+      </div>
+      <div class="counts">
+        <Show when={r().open_threads > 0}>
+          <span class="count-open" title="open threads">
+            <CommentIcon /> {r().open_threads} open
+          </span>
+        </Show>
+        <Show when={r().addressed_threads > 0}>
+          <span class="count-addressed" title="addressed threads">
+            <CommentIcon /> {r().addressed_threads} addressed
+          </span>
+        </Show>
+      </div>
+    </li>
   );
 }

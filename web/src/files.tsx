@@ -1,55 +1,48 @@
-import { createMemo, createResource, createSignal, For, Match, onMount, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
-import parseDiff from "parse-diff";
 import type * as A from "./api";
-import * as client from "./client";
-import { latestRevision, useReview } from "./review-page";
+import { filePath, statusLabel, type Line, type ParsedFile, type Segment } from "./diffs";
+import { ChevronIcon } from "./icons";
+import { useReview } from "./review-page";
+import { DiffStat } from "./ui";
 
 /** One row of the diff as it is drawn: every row has a fixed height, so the
     virtualizer never measures. */
 type Row =
-  | { kind: "file"; file: A.FileDiff; index: number }
+  | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string }
-  | { kind: "line"; line: parseDiff.Change }
-  | { kind: "note"; text: string };
-
-const lineHeight = 20;
-const fileHeight = 44;
+  | { kind: "line"; line: Line }
+  | { kind: "note"; text: string }
+  | { kind: "end"; collapsed: boolean };
 
 function rowHeight(row: Row): number {
   switch (row.kind) {
     case "file":
-      return fileHeight;
+      return 42;
     case "hunk":
+      return 28;
     case "line":
+      return 20;
     case "note":
-      return lineHeight;
+      return 40;
+    case "end":
+      return 16;
   }
 }
 
-export function filePath(f: A.FileDiff): string {
-  const v = f.new_ ?? f.old;
-  if (!v) throw new Error("a file diff with neither side");
-  return v.path;
-}
-
-function contentRows(f: A.FileDiff): Row[] {
+function contentRows(p: ParsedFile): Row[] {
+  const f = p.file;
   switch (f.changes.kind) {
     case "Binary":
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
-      if (f.changes.value === "") return [{ kind: "note", text: noLinesNote(f) }];
-      return parseDiff(f.changes.value).flatMap((file) =>
-        file.chunks.flatMap((chunk): Row[] => [
-          { kind: "hunk", header: chunk.content },
-          ...chunk.changes.filter(isLine).map((line): Row => ({ kind: "line", line })),
-        ]),
-      );
+      if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
+      return p.hunks.flatMap((h): Row[] => [
+        { kind: "hunk", header: h.header },
+        ...h.lines.map((line): Row => ({ kind: "line", line })),
+      ]);
   }
 }
-
-/** Git's "\\ No newline at end of file" marker isn't a line of the file. */
-const isLine = (c: parseDiff.Change) => !c.content.startsWith("\\");
 
 function noLinesNote(f: A.FileDiff): string {
   switch (f.status.kind) {
@@ -67,44 +60,54 @@ function noLinesNote(f: A.FileDiff): string {
   }
 }
 
+type Layout = { rows: Row[]; fileRows: number[]; fileTops: number[] };
+
 /** The rows of the diff, with collapsed files drawn as their header alone;
-    and where each file's header is. */
-function layout(diff: A.Diff, collapsed: ReadonlySet<number>): { rows: Row[]; fileRows: number[] } {
+    and where each file's header is, by row and by offset. */
+function layout(files: ParsedFile[], collapsed: ReadonlySet<number>): Layout {
   const rows: Row[] = [];
   const fileRows: number[] = [];
-  diff.files.forEach((file, index) => {
+  const fileTops: number[] = [];
+  let top = 0;
+  const push = (r: Row) => {
+    rows.push(r);
+    top += rowHeight(r);
+  };
+  files.forEach((parsed, index) => {
+    const isCollapsed = collapsed.has(index);
     fileRows.push(rows.length);
-    rows.push({ kind: "file", file, index });
-    if (!collapsed.has(index)) rows.push(...contentRows(file));
+    fileTops.push(top);
+    push({ kind: "file", parsed, index, collapsed: isCollapsed });
+    if (!isCollapsed) contentRows(parsed).forEach(push);
+    push({ kind: "end", collapsed: isCollapsed });
   });
-  return { rows, fileRows };
+  return { rows, fileRows, fileTops };
 }
 
 export function Files() {
-  const review = useReview();
-  const [diff] = createResource(
-    () => {
-      const rev = latestRevision(review());
-      return { base: rev.base, head: rev.head, key: `${rev.base}..${rev.head}` };
-    },
-    (rev) => client.diff(rev.base, rev.head),
-  );
+  const { diff, files } = useReview();
   return (
     <>
       <Show when={diff.error}>
         <p class="error">{String(diff.error)}</p>
       </Show>
-      <Show when={diff.latest}>{(d) => <DiffView diff={d()} />}</Show>
+      <Show when={files()}>{(fs) => <DiffView files={fs()} />}</Show>
     </>
   );
 }
 
-function DiffView(props: { diff: A.Diff }) {
+function splitPath(path: string): { dir: string; name: string } {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+}
+
+function DiffView(props: { files: ParsedFile[] }) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
-  const view = createMemo(() => layout(props.diff, collapsed()));
+  const [filter, setFilter] = createSignal("");
+  const [active, setActive] = createSignal(0);
+  const view = createMemo(() => layout(props.files, collapsed()));
   let list!: HTMLDivElement;
   const [margin, setMargin] = createSignal(0);
-  onMount(() => setMargin(list.getBoundingClientRect().top + window.scrollY));
   const virtualizer = createWindowVirtualizer({
     get count() {
       return view().rows.length;
@@ -115,117 +118,195 @@ function DiffView(props: { diff: A.Diff }) {
     },
     overscan: 30,
   });
+  const track = () => {
+    const at = window.scrollY - margin() + 120;
+    const tops = view().fileTops;
+    let lo = 0;
+    let hi = tops.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (tops[mid]! <= at) lo = mid;
+      else hi = mid - 1;
+    }
+    setActive(lo);
+  };
+  onMount(() => {
+    setMargin(list.getBoundingClientRect().top + window.scrollY);
+    window.addEventListener("scroll", track, { passive: true });
+    onCleanup(() => window.removeEventListener("scroll", track));
+  });
   const toggle = (index: number) =>
     setCollapsed((c) => {
       const next = new Set(c);
       if (!next.delete(index)) next.add(index);
       return next;
     });
+  const allCollapsed = () => collapsed().size === props.files.length;
+  const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const goTo = (index: number) => {
     const row = view().fileRows[index];
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
   };
+  const shown = () =>
+    props.files
+      .map((p, index) => ({ p, index }))
+      .filter(({ p }) => filePath(p.file).toLowerCase().includes(filter().toLowerCase()));
   return (
     <div class="files">
       <nav class="file-tree">
-        <For each={props.diff.files}>
-          {(f, i) => (
-            <button class="file-link" onClick={() => goTo(i())} title={filePath(f)}>
-              <span class={`file-status status-${f.status.kind.toLowerCase()}`} />
-              {filePath(f)}
-            </button>
-          )}
-        </For>
-      </nav>
-      <div class="diff" ref={list}>
-        <Show when={props.diff.files.length === 0}>
-          <p class="muted">No changes.</p>
-        </Show>
-        <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
-          <For each={virtualizer.getVirtualItems()}>
-            {(item) => (
-              <div
-                class="row"
-                style={{
-                  transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                  height: `${item.size}px`,
-                }}
-              >
-                <RowView row={view().rows[item.index]!} collapsed={collapsed()} toggle={toggle} />
-              </div>
-            )}
+        <input
+          class="filter"
+          placeholder="Filter files…"
+          value={filter()}
+          onInput={(e) => setFilter(e.currentTarget.value)}
+        />
+        <div class="tree-items">
+          <For each={shown()}>
+            {({ p, index }) => {
+              const path = splitPath(filePath(p.file));
+              return (
+                <button
+                  class={`tree-item ${active() === index ? "tree-active" : ""}`}
+                  onClick={() => goTo(index)}
+                  title={filePath(p.file)}
+                >
+                  <span class={`status-letter status-${p.file.status.kind.toLowerCase()}`}>
+                    {statusLabel(p.file.status).slice(0, 1)}
+                  </span>
+                  <span class="tree-path">
+                    <span class="tree-name">{path.name}</span>
+                    <span class="tree-dir">{path.dir}</span>
+                  </span>
+                </button>
+              );
+            }}
           </For>
+        </div>
+      </nav>
+      <div class="diff-column">
+        <div class="diff-toolbar">
+          <span>
+            <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
+          </span>
+          <button class="button" onClick={toggleAll}>
+            {allCollapsed() ? "Expand all" : "Collapse all"}
+          </button>
+        </div>
+        <div class="diff" ref={list}>
+          <Show when={props.files.length === 0}>
+            <div class="blank">
+              <h2>No changes</h2>
+              <p class="muted">The two sides of this revision are the same.</p>
+            </div>
+          </Show>
+          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
+            <For each={virtualizer.getVirtualItems()}>
+              {(item) => (
+                <div
+                  class="row"
+                  style={{
+                    transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                    height: `${item.size}px`,
+                  }}
+                >
+                  <RowView row={view().rows[item.index]!} toggle={toggle} />
+                </div>
+              )}
+            </For>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function RowView(props: { row: Row; collapsed: ReadonlySet<number>; toggle: (i: number) => void }) {
+function RowView(props: { row: Row; toggle: (i: number) => void }) {
   return (
     <Switch>
       <Match when={props.row.kind === "file" && props.row}>
-        {(r) => (
-          <FileHeader file={r().file} collapsed={props.collapsed.has(r().index)} toggle={() => props.toggle(r().index)} />
-        )}
+        {(r) => <FileHeader parsed={r().parsed} collapsed={r().collapsed} toggle={() => props.toggle(r().index)} />}
       </Match>
       <Match when={props.row.kind === "hunk" && props.row}>
         {(r) => (
           <div class="line hunk">
-            <span class="no" />
-            <span class="no" />
+            <span class="hunk-gutter" />
             <span class="text">{r().header}</span>
           </div>
         )}
       </Match>
       <Match when={props.row.kind === "line" && props.row}>{(r) => <LineView line={r().line} />}</Match>
-      <Match when={props.row.kind === "note" && props.row}>
-        {(r) => <div class="line note muted">{r().text}</div>}
+      <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
+      <Match when={props.row.kind === "end" && props.row}>
+        {(r) => <div class={r().collapsed ? "file-end" : "file-end file-end-cap"} />}
       </Match>
     </Switch>
   );
 }
 
-function FileHeader(props: { file: A.FileDiff; collapsed: boolean; toggle: () => void }) {
-  const f = () => props.file;
+function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () => void }) {
+  const f = () => props.parsed.file;
+  const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
   return (
-    <div class="file-header">
-      <button class="collapse" onClick={() => props.toggle()} title={props.collapsed ? "Expand" : "Collapse"}>
-        {props.collapsed ? "▸" : "▾"}
+    <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
+      <button
+        class={props.collapsed ? "collapse collapse-closed" : "collapse"}
+        onClick={() => props.toggle()}
+        title={props.collapsed ? "Expand" : "Collapse"}
+      >
+        <ChevronIcon />
       </button>
-      <Show when={f().status.kind === "Renamed" || f().status.kind === "Copied"}>
-        <code class="muted">{f().old?.path} →</code>
-      </Show>
-      <code class="file-path">{filePath(f())}</code>
+      <span class={`status-chip status-${f().status.kind.toLowerCase()}`}>{statusLabel(f().status)}</span>
+      <code class="file-path">
+        <Show when={renamed()}>
+          <span class="muted">{f().old?.path} → </span>
+        </Show>
+        {filePath(f())}
+      </code>
+      <span class="file-header-end">
+        <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
+      </span>
     </div>
   );
 }
 
-function LineView(props: { line: parseDiff.Change }) {
+function Text(props: { text: string; segments?: Segment[] }) {
+  return (
+    <span class="text">
+      <Show when={props.segments} fallback={props.text}>
+        {(segs) => <For each={segs()}>{(s) => (s.changed ? <mark>{s.text}</mark> : s.text)}</For>}
+      </Show>
+    </span>
+  );
+}
+
+function LineView(props: { line: Line }) {
   const l = props.line;
   switch (l.type) {
     case "normal":
       return (
         <div class="line">
-          <span class="no">{l.ln1}</span>
-          <span class="no">{l.ln2}</span>
-          <span class="text">{l.content}</span>
+          <span class="no">{l.old}</span>
+          <span class="no">{l.new_}</span>
+          <span class="marker" />
+          <Text text={l.text} />
         </div>
       );
     case "add":
       return (
         <div class="line added">
           <span class="no" />
-          <span class="no">{l.ln}</span>
-          <span class="text">{l.content}</span>
+          <span class="no">{l.new_}</span>
+          <span class="marker">+</span>
+          <Text text={l.text} segments={l.segments} />
         </div>
       );
     case "del":
       return (
         <div class="line deleted">
-          <span class="no">{l.ln}</span>
+          <span class="no">{l.old}</span>
           <span class="no" />
-          <span class="text">{l.content}</span>
+          <span class="marker">−</span>
+          <Text text={l.text} segments={l.segments} />
         </div>
       );
   }
