@@ -453,16 +453,35 @@ let closing_a_missing_review_fails () =
       expect_error "review_not_found" (fun () ->
           as_ you dir (fun env -> Core.close env (Review_id.of_int 2))))
 
-let reopening_an_open_thread_fails () =
-  with_thread (fun dir rid tn ->
-      expect_error "invalid_thread_transition" (fun () ->
-          as_ you dir (fun env -> Core.set_state env rid tn `Open ~body:None)))
+let bodies who dir rid tn =
+  as_ who dir (fun env ->
+      List.map (fun (c : comment) -> c.body) (Core.thread env rid tn).comments)
 
-let addressing_twice_in_a_draft_fails () =
+let reopening_an_open_thread_changes_nothing () =
+  with_thread (fun dir rid tn ->
+      as_ you dir (fun env ->
+          ignore (Core.set_state env rid tn `Open ~body:(Some "still open")));
+      Alcotest.check strings "no conflicts" [] (conflicts (submit you dir rid));
+      Alcotest.check string "state" "open" (state_of agent dir rid tn);
+      Alcotest.check strings "comments" [ "why?"; "still open" ]
+        (bodies agent dir rid tn))
+
+let addressing_twice_in_a_draft_changes_nothing () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env ->
           ignore (Core.set_state env rid tn `Addressed ~body:None);
-          expect_error "invalid_thread_transition" (fun () ->
+          ignore (Core.set_state env rid tn `Addressed ~body:None));
+      Alcotest.check strings "no conflicts" []
+        (conflicts (submit agent dir rid));
+      Alcotest.check string "state" "addressed" (state_of you dir rid tn))
+
+let addressing_a_resolved_thread_fails () =
+  with_thread (fun dir rid tn ->
+      as_ you dir (fun env ->
+          ignore (Core.set_state env rid tn `Resolved ~body:None));
+      ignore (submit you dir rid);
+      expect_error "invalid_thread_transition" (fun () ->
+          as_ agent dir (fun env ->
               Core.set_state env rid tn `Addressed ~body:None)))
 
 let a_draft_can_move_a_thread_twice () =
@@ -860,9 +879,12 @@ let () =
           case "an approved review closes" an_approved_review_closes;
           case "closing twice fails" closing_twice_fails;
           case "closing a missing review fails" closing_a_missing_review_fails;
-          case "reopening an open thread fails" reopening_an_open_thread_fails;
-          case "addressing twice in a draft fails"
-            addressing_twice_in_a_draft_fails;
+          case "reopening an open thread changes nothing"
+            reopening_an_open_thread_changes_nothing;
+          case "addressing twice in a draft changes nothing"
+            addressing_twice_in_a_draft_changes_nothing;
+          case "addressing a resolved thread fails"
+            addressing_a_resolved_thread_fails;
           case "a draft can move a thread twice" a_draft_can_move_a_thread_twice;
           case "a closed review takes nothing" a_closed_review_takes_nothing;
           case "a review closed before submit rejects the draft"
