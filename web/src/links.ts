@@ -33,8 +33,6 @@ export const commit = (oid: A.Oid) => `/commits/${oid}`;
 export const files = (id: A.ReviewId, range?: Range) =>
   range ? `${review(id)}/files/${rangeParam(range)}` : `${review(id)}/files`;
 
-export const revisionRange = (v: A.Revision): Range => ({ from: v.base, to: v.head });
-
 /** A commit's own changes, from its first parent; undefined for a root commit. */
 export function commitRange(c: A.Commit): Range | undefined {
   const parent = c.parents[0];

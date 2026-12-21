@@ -18,6 +18,8 @@ import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
+import { me } from "./me";
+import { betweenRange, choices, compared, label, latestRevision, ownRange, revision, type Compared } from "./revisions";
 import { retry } from "./retry";
 import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
@@ -104,7 +106,7 @@ function diffOf(range: () => string | undefined): Shown {
 
 function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () => void }>) {
   const params = useParams();
-  const range = createMemo(() => links.rangeParam(links.revisionRange(latestRevision(props.review()))));
+  const range = createMemo(() => links.rangeParam(ownRange(latestRevision(props.review()))));
   const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
   const latest = diffOf(range);
   const picked = diffOf(() => params.range);
@@ -209,44 +211,125 @@ function Header() {
   );
 }
 
-export function revision(r: A.ReviewDetail, n: A.RevisionNo): A.Revision {
-  const rev = r.revisions.find((v) => v.n === n);
-  if (!rev) throw new Error(`review ${r.id} has no revision ${n}`);
-  return rev;
-}
-
-/** The revision the tabs show: the latest. */
-export const latestRevision = (r: A.ReviewDetail): A.Revision => revision(r, r.latest_revision);
-
 const sameRange = (a: links.Range, b: links.Range) => a.from === b.from && a.to === b.to;
 
-/** What a range is to the review: one of its commits, one of its revisions, or two commits. */
+/** What a range is to the review: its revisions compared, one of its commits, or two commits. */
 function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): string {
+  const c = compared(r, range);
+  if (c) return label(r, c);
   const commit = commits.find((c) => {
     const cr = links.commitRange(c);
     return cr && sameRange(cr, range);
   });
   if (commit) return `commit ${shortOid(commit.oid)}: ${commit.subject}`;
-  const rev = r.revisions.find((v) => sameRange(links.revisionRange(v), range));
-  if (rev) return `revision ${rev.n}`;
   return `${shortOid(range.from)}..${shortOid(range.to)}`;
 }
 
-/** Above the Files tab when it shows a range of its URL rather than the latest revision. */
-export function RangeBanner() {
+/** The range in the Files tab's URL, if it shows one rather than the latest revision. */
+function useShownRange(): () => links.Range | undefined {
   const params = useParams();
+  return () => (params.range === undefined ? undefined : links.parseRange(params.range));
+}
+
+/** Above the Files tab: what it shows, the revision picker, and a link back to the latest revision. */
+export function RevisionBar() {
+  const range = useShownRange();
   const { review, commits } = useReview();
   return (
-    <Show when={params.range === undefined ? undefined : links.parseRange(params.range)}>
-      {(range) => (
-        <div class="range-banner">
+    <Show when={range() || review().revisions.length > 1}>
+      <div class="range-banner">
+        <span class="range-name">
+          <Show when={review().revisions.length > 1}>
+            <RevisionPicker />
+          </Show>
           <span>
-            Showing changes from <b>{describe(review(), commits.latest ?? [], range())}</b>
+            Showing{" "}
+            <b>
+              {(() => {
+                const g = range();
+                return g ? describe(review(), commits.latest ?? [], g) : `the latest revision (${review().latest_revision})`;
+              })()}
+            </b>
           </span>
+        </span>
+        <Show when={range()}>
           <Link href={links.files(review().id)}>Show the latest revision</Link>
-        </div>
-      )}
+        </Show>
+      </div>
     </Show>
+  );
+}
+
+/** Chooses what the Files tab shows: the latest revision, the changes since an
+    older one or the viewer's last review, or between any two revisions. */
+function RevisionPicker() {
+  const range = useShownRange();
+  const { review } = useReview();
+  const navigate = useNavigate();
+  let menu: HTMLDetailsElement | undefined;
+  const close = () => menu && (menu.open = false);
+  const current = (): Compared | undefined => {
+    const g = range();
+    return g && compared(review(), g);
+  };
+  const pair = () => {
+    const c = current();
+    switch (c?.kind) {
+      case "between":
+        return { from: c.from.n, to: c.to.n };
+      case "own":
+      case undefined:
+        return { from: review().latest_revision - 1, to: review().latest_revision };
+    }
+  };
+  const compare = (from: A.RevisionNo, to: A.RevisionNo) => {
+    const r = review();
+    close();
+    navigate(links.files(r.id, betweenRange(revision(r, from), revision(r, Math.max(to, from + 1)))));
+  };
+  const isShown = (c: { range?: links.Range }) => {
+    const g = range();
+    return c.range === undefined ? g === undefined : g !== undefined && sameRange(c.range, g);
+  };
+  return (
+    <details class="picker" ref={menu}>
+      <summary class="button">Revisions ▾</summary>
+      <div class="picker-menu">
+        <For each={choices(review(), me())}>
+          {(c) => (
+            <Link
+              href={links.files(review().id, c.range)}
+              class={isShown(c) ? "picker-item picker-shown" : "picker-item"}
+              onClick={close}
+            >
+              {c.label}
+            </Link>
+          )}
+        </For>
+        <div class="picker-compare">
+          Compare revision
+          <select
+            aria-label="From revision"
+            value={pair().from}
+            onChange={(e) => compare(Number(e.currentTarget.value), pair().to)}
+          >
+            <For each={review().revisions.filter((v) => v.n < review().latest_revision)}>
+              {(v) => <option value={v.n}>{v.n}</option>}
+            </For>
+          </select>
+          to
+          <select
+            aria-label="To revision"
+            value={pair().to}
+            onChange={(e) => compare(pair().from, Number(e.currentTarget.value))}
+          >
+            <For each={review().revisions.filter((v) => v.n > pair().from)}>
+              {(v) => <option value={v.n}>{v.n}</option>}
+            </For>
+          </select>
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -350,7 +433,7 @@ function ClosedItem(props: { closed: A.Closure }) {
 function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
   const { review } = useReview();
   const v = props.revision;
-  const href = () => links.files(review().id, links.revisionRange(v));
+  const href = () => links.files(review().id, ownRange(v));
   return (
     <div class="timeline-event">
       <span class="event-badge">
@@ -377,7 +460,7 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
 /** A link to a revision's diff, by its number. */
 function RevisionLink(props: { n: A.RevisionNo }) {
   const { review } = useReview();
-  const href = () => links.files(review().id, links.revisionRange(revision(review(), props.n)));
+  const href = () => links.files(review().id, ownRange(revision(review(), props.n)));
   return <Link href={href()}>revision {props.n}</Link>;
 }
 
@@ -412,7 +495,7 @@ function ThreadView(props: { thread: A.Thread }) {
   const t = props.thread;
   const quoted = () => t.quoted.replace(/\n$/, "").split("\n");
   const href = () =>
-    links.files(review().id, links.revisionRange(revision(review(), t.revision))) +
+    links.files(review().id, ownRange(revision(review(), t.revision))) +
     links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
     <div class="thread">
@@ -478,7 +561,7 @@ function Sidebar(props: { review: A.ReviewDetail }) {
             {(v) => (
               <li>
                 <Link
-                  href={links.files(r().id, links.revisionRange(v))}
+                  href={links.files(r().id, ownRange(v))}
                   class="side-revision"
                   title={`The changes of revision ${v.n}`}
                 >

@@ -1,0 +1,78 @@
+import type * as A from "./api";
+import type { Range } from "./links";
+
+export function revision(r: A.ReviewDetail, n: A.RevisionNo): A.Revision {
+  const rev = r.revisions.find((v) => v.n === n);
+  if (!rev) throw new Error(`review ${r.id} has no revision ${n}`);
+  return rev;
+}
+
+/** The revision the tabs show: the latest. */
+export const latestRevision = (r: A.ReviewDetail): A.Revision => revision(r, r.latest_revision);
+
+/** A revision's own changes, from its base to its head. */
+export const ownRange = (v: A.Revision): Range => ({ from: v.base, to: v.head });
+
+/** What changed from one revision's head to another's. */
+export const betweenRange = (from: A.Revision, to: A.Revision): Range => ({ from: from.head, to: to.head });
+
+/** What a range of the Files tab is to the review's revisions. */
+export type Compared =
+  /** One revision's own changes, base to head. */
+  | { kind: "own"; revision: A.Revision }
+  /** From an older revision's head to a newer one's. */
+  | { kind: "between"; from: A.Revision; to: A.Revision };
+
+/** The last element of a list that passes a test. */
+function findLast<T>(xs: readonly T[], p: (x: T) => boolean): T | undefined {
+  for (let i = xs.length - 1; i >= 0; i--) if (p(xs[i]!)) return xs[i];
+  return undefined;
+}
+
+/** The newest revision with this head: a branch can come back to a head it had. */
+const byHead = (r: A.ReviewDetail, head: A.Oid) => findLast(r.revisions, (v) => v.head === head);
+
+/** What a range is in the review's revisions; undefined when it is neither a
+    revision's own changes nor from an older revision's head to a newer one's. */
+export function compared(r: A.ReviewDetail, range: Range): Compared | undefined {
+  const own = findLast(r.revisions, (v) => v.base === range.from && v.head === range.to);
+  if (own) return { kind: "own", revision: own };
+  const from = byHead(r, range.from);
+  const to = byHead(r, range.to);
+  return from && to && from.n < to.n ? { kind: "between", from, to } : undefined;
+}
+
+/** What the Files tab names a comparison. */
+export function label(r: A.ReviewDetail, c: Compared): string {
+  switch (c.kind) {
+    case "own":
+      return `revision ${c.revision.n}`;
+    case "between":
+      return c.to.n === r.latest_revision ? `changes since revision ${c.from.n}` : `revision ${c.from.n}..${c.to.n}`;
+  }
+}
+
+/** The revision the viewer's last batch was submitted on, which "since your
+    last review" compares the latest with; undefined when they have submitted
+    nothing or their last batch was on the latest revision. */
+export function lastReviewed(r: A.ReviewDetail, viewer: A.Author): A.Revision | undefined {
+  const last = findLast(r.batches, (b) => b.author.name === viewer.name);
+  return last && last.revision !== r.latest_revision ? revision(r, last.revision) : undefined;
+}
+
+/** An entry of the Files tab's revision picker: what it shows, and the range,
+    absent for the latest revision. */
+export type Choice = { label: string; range?: Range };
+
+/** The revision picker's entries: the latest revision, since the viewer's last
+    review when there is one, and since each older revision, newest first. */
+export function choices(r: A.ReviewDetail, viewer: A.Author): Choice[] {
+  const latest = latestRevision(r);
+  const since = lastReviewed(r, viewer);
+  const older = r.revisions.filter((v) => v.n < latest.n).reverse();
+  return [
+    { label: `Latest revision (${latest.n})` },
+    ...(since ? [{ label: `Since your last review (revision ${since.n})`, range: betweenRange(since, latest) }] : []),
+    ...older.map((v) => ({ label: `Changes since revision ${v.n}`, range: betweenRange(v, latest) })),
+  ];
+}
