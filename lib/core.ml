@@ -230,36 +230,49 @@ let snapshot env rid = Store.read env.store (fun tx -> snapshot_in tx rid)
 
 (* For each (revision, side) threads were started on, the paths changed on
    that side between it and the latest revision. *)
-let changed_since env (s : snapshot) =
-  let latest : revision =
+let span (r : Line_range.t) : anchor =
+  `Current { line_start = r.first; line_end = r.last }
+
+(* Each thread's lines followed from its revision to the latest. A thread whose
+   revision's commit is gone is outdated: there is nothing to follow. *)
+let anchors env (s : snapshot) =
+  let latest =
     match List.rev s.revisions with
     | r :: _ -> r
     | [] -> failwith "a review has at least one revision"
   in
-  s.threads
-  |> List.filter (fun (t : Store.Threads.row) ->
-      not (Revision_no.equal t.revision latest.n))
-  |> List.map (fun (t : Store.Threads.row) -> (t.revision, t.side))
-  |> List.sort_uniq compare
-  |> List.map (fun ((rn, side) as key) ->
-      let from =
-        List.find (fun (r : revision) -> Revision_no.equal r.n rn) s.revisions
-      in
-      ( key,
-        Git.changed_paths env.repo (side_oid side from) (side_oid side latest)
-      ))
+  let hunks = Hashtbl.create 8 in
+  let hunks_of ~from ~to_ path =
+    match Hashtbl.find_opt hunks (from, to_, path) with
+    | Some h -> h
+    | None ->
+        let h = Git.diff_hunks env.repo ~from ~to_ path in
+        Hashtbl.add hunks (from, to_, path) h;
+        h
+  in
+  fun (t : Store.Threads.row) ->
+    let lines : Line_range.t = { first = t.first; last = t.last } in
+    let from =
+      side_oid t.side
+        (List.find
+           (fun (r : revision) -> Revision_no.equal r.n t.revision)
+           s.revisions)
+    in
+    let to_ = side_oid t.side latest in
+    if Oid.equal from to_ then span lines
+    else if not (Git.commit_exists env.repo from) then `Outdated
+    else
+      match Line_map.follow (hunks_of ~from ~to_ t.path) lines with
+      | Some r -> span r
+      | None -> `Outdated
 
 let thread_views env (s : snapshot) =
   let rid = s.review.id in
   let moves from = Rules.moves ~review:s.review env.actor.name ~from in
-  let changed = changed_since env s in
+  let anchor = anchors env s in
   List.map
     (fun (t : Store.Threads.row) ->
-      let anchor =
-        match List.assoc_opt (t.revision, t.side) changed with
-        | Some paths when Git.String_set.mem t.path paths -> `Outdated
-        | Some _ | None -> `Current
-      in
+      let anchor = anchor t in
       Views.thread ~review:rid ~anchor ~moves
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)

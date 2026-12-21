@@ -10,7 +10,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 - Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
 - Either side can author or review: an agent reviews your branch, or you review an agent's. A review has an author and reviewers; the commands below are the same for people and agents.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
-- No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone.
+- No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone. A thread whose revision's commit is gone counts as outdated.
 - Identity: a name is enough. An agent names itself (`--as` or `GIT_NIT_AUTHOR`); otherwise it's `user.name` from git config.
 - Whether an author is a person or an agent is a stored fact, never guessed from the name: an agent says so with `--agent`, or `GIT_NIT_AGENT=1` set once in its environment, and the page marks it as GitHub marks a bot. The kind belongs to the name, not to each action: the `authors` table records the kind a name first acts as, and a name that later acts as the other kind fails with `author_kind_mismatch`, so one name never shows both ways. Only actions that record something (request, draft, submit, close) check; reads don't. Names from before kinds existed are people. The JSON gives every author as `{name, kind}`.
 - Submitting never fails because someone else acted first. A drafted state change the thread can no longer make, because someone else moved it, comes back as a conflicting change naming who it conflicted with. A change to the state the thread is already in counts as applied. Either way its comment is still posted.
@@ -54,6 +54,7 @@ What carries over from GitHub:
 
 Threads in the diff:
 
+- A thread's lines are followed to the latest revision through git's diff from the thread's revision (`git diff -U0`, as GitHub does): lines added or removed above move them, and a change that touches them, or adds lines between them, makes the thread outdated. The thread's `anchor` gives where its lines are now. Rebases are no different: the branch head moved.
 - Threads are drawn under the line they end on, on the review's diff at the latest revision. A thread whose lines changed since (outdated) is only on the Conversation tab, as on GitHub.
 - New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
 - Replies and state changes are drafted from the thread, in the diff and on the Conversation tab. A thread carries `moves`, the states the viewer may move it to (by role and state, none once the review is closed), so the page offers only those without repeating the rules.

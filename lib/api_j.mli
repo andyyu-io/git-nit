@@ -33,6 +33,11 @@ type revision_no = Api_t.revision_no
 (** A review, unique in the repository; numbered from 1. *)
 type review_id = Api_t.review_id
 
+type line_span = Api_t.line_span = {
+  line_start: int (** The first line. *);
+  line_end: int (** The last line. *)
+}
+
 (** A comment, unique in the repository. *)
 type comment_id = Api_t.comment_id
 
@@ -582,6 +587,26 @@ val read_review_id :
 val review_id_of_string :
   string -> review_id
   (** Deserialize JSON data of type {!type:review_id}. *)
+
+val write_line_span :
+  Buffer.t -> line_span -> unit
+  (** Output a JSON value of type {!type:line_span}. *)
+
+val string_of_line_span :
+  ?len:int -> line_span -> string
+  (** Serialize a value of type {!type:line_span}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_line_span :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> line_span
+  (** Input JSON data of type {!type:line_span}. *)
+
+val line_span_of_string :
+  string -> line_span
+  (** Deserialize JSON data of type {!type:line_span}. *)
 
 val write_comment_id :
   Buffer.t -> comment_id -> unit

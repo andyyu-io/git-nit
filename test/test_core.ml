@@ -33,6 +33,10 @@ let kinds events =
       | `Revision _ -> "revision" | `Batch _ -> "batch" | `Closed _ -> "closed")
     events
 
+let anchor_name : anchor -> string = function
+  | `Current _ -> "current"
+  | `Outdated -> "outdated"
+
 let int = Alcotest.int
 let string = Alcotest.string
 let strings = Alcotest.(list string)
@@ -320,7 +324,57 @@ let a_drafted_thread_keeps_its_revision () =
       as_ you dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
           Alcotest.check int "revision" 1 (Revision_no.to_int t.revision);
-          Alcotest.check string "anchor" "outdated" (Anchor.to_string t.anchor)))
+          Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)))
+
+let a_thread_survives_its_commits_being_pruned () =
+  with_thread (fun dir rid _ ->
+      let old_head = git_out dir [ "rev-parse"; "HEAD" ] in
+      sh dir "git commit -q --amend -m 'change, reworded'";
+      as_ you dir (fun env -> ignore (Core.show env rid));
+      sh dir
+        "git reflog expire --expire-unreachable=now --all && git gc -q \
+         --prune=now";
+      sh dir (Format.asprintf "! git cat-file -e %s^{commit}" old_head);
+      as_ you dir (fun env ->
+          let t = List.hd (Core.threads env rid None) in
+          Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)))
+
+let current_lines who dir rid =
+  as_ who dir (fun env ->
+      match (List.hd (Core.threads env rid None)).anchor with
+      | `Current l -> Format.asprintf "%d-%d" l.line_start l.line_end
+      | `Outdated -> "outdated")
+
+let a_thread_follows_its_lines_down () =
+  with_thread (fun dir rid _ ->
+      write dir "a.txt" {|zero
+one
+two changed
+three
+four
+|};
+      sh dir "git commit -q -am 'add a line above'";
+      Alcotest.check string "moved" "3-3" (current_lines you dir rid))
+
+let a_change_to_its_lines_outdates_a_thread () =
+  with_thread (fun dir rid _ ->
+      write dir "a.txt" {|one
+two changed again
+three
+four
+|};
+      sh dir "git commit -q -am 'change line 2'";
+      Alcotest.check string "outdated" "outdated" (current_lines you dir rid))
+
+let a_change_elsewhere_in_the_file_keeps_a_thread () =
+  with_thread (fun dir rid _ ->
+      write dir "a.txt" {|one
+two changed
+three
+four, edited
+|};
+      sh dir "git commit -q -am 'change line 4'";
+      Alcotest.check string "kept" "2-2" (current_lines you dir rid))
 
 (* Roles and states *)
 
@@ -413,8 +467,7 @@ let the_review_loop () =
           Alcotest.(check (option int))
             "addressed in" (Some 2)
             (Option.map Revision_no.to_int seen.addressed_in);
-          Alcotest.check string "anchor" "outdated"
-            (Anchor.to_string seen.anchor);
+          Alcotest.check string "anchor" "outdated" (anchor_name seen.anchor);
           ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit ~verdict:`Approve you dir rid);
       as_ agent dir (fun env ->
@@ -432,7 +485,7 @@ let threads_on_unchanged_files_stay_current () =
       sh dir "printf 'one\n' > a.txt && git commit -q -am more";
       as_ you dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
-          Alcotest.check string "anchor" "current" (Anchor.to_string t.anchor)))
+          Alcotest.check string "anchor" "current" (anchor_name t.anchor)))
 
 let watch_once_returns_waiting_events () =
   with_repo (fun dir ->
@@ -512,7 +565,9 @@ let json_shape () =
           let t = List.hd (Core.threads env rid None) in
           let j = Yojson.Safe.from_string (Api_j.string_of_thread t) in
           Alcotest.check string "state" {|"open"|} (field "state" j);
-          Alcotest.check string "anchor" {|"current"|} (field "anchor" j);
+          Alcotest.(check (list string))
+            "anchor is tagged by its kind" [ "current" ]
+            (keys (member "anchor" j));
           match Core.pending_events env rid with
           | [ e ] ->
               let j = Yojson.Safe.from_string (Api_j.string_of_event e) in
@@ -608,6 +663,13 @@ let () =
           case "missing path fails" missing_path_fails;
           case "a drafted thread keeps its revision"
             a_drafted_thread_keeps_its_revision;
+          case "a thread survives its commits being pruned"
+            a_thread_survives_its_commits_being_pruned;
+          case "a thread follows its lines down" a_thread_follows_its_lines_down;
+          case "a change to its lines outdates a thread"
+            a_change_to_its_lines_outdates_a_thread;
+          case "a change elsewhere in the file keeps a thread"
+            a_change_elsewhere_in_the_file_keeps_a_thread;
         ] );
       ( "roles and states",
         [
@@ -653,4 +715,5 @@ let () =
       ("commits and branches", History_tests.tests);
       ("migrator", Migrator_tests.tests);
       ("query plans", Plan_tests.tests);
+      ("line map", Line_map_tests.tests);
     ]

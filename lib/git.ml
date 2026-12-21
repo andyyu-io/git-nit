@@ -1,5 +1,4 @@
 open Types
-module String_set = Set.Make (String)
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo = { proc : proc; root : string; common_dir : string }
@@ -389,14 +388,42 @@ let diff repo ~from ~to_ =
         entries sections;
   }
 
-let changed_paths repo (a : Oid.t) (b : Oid.t) =
-  String_set.of_list
-    (lines
-       (ok repo.proc repo.root
-          [
-            "diff";
-            "--name-only";
-            "--no-renames";
-            Oid.to_string a;
-            Oid.to_string b;
-          ]))
+(* "@@ -12,3 +14 @@ ..."; a missing count is 1. *)
+let hunk_span line : Hunk_span.t option =
+  let span s =
+    match String.split_on_char ',' s with
+    | [ start ] -> Some (int_of_string start, 1)
+    | [ start; count ] -> Some (int_of_string start, int_of_string count)
+    | _ -> None
+  in
+  match String.split_on_char ' ' line with
+  | "@@" :: old :: new_ :: "@@" :: _
+    when String.starts_with ~prefix:"-" old
+         && String.starts_with ~prefix:"+" new_ -> (
+      let tail s = String.sub s 1 (String.length s - 1) in
+      match (span (tail old), span (tail new_)) with
+      | Some (old_start, old_count), Some (new_start, new_count) ->
+          Some { old_start; old_count; new_start; new_count }
+      | _ -> None)
+  | _ -> None
+
+let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) path =
+  ok repo.proc repo.root
+    [
+      "--literal-pathspecs";
+      "diff";
+      "-U0";
+      "--no-renames";
+      "--no-ext-diff";
+      "--no-color";
+      Oid.to_string from;
+      Oid.to_string to_;
+      "--";
+      path;
+    ]
+  |> lines
+  |> List.filter (String.starts_with ~prefix:"@@ ")
+  |> List.map (fun l ->
+      match hunk_span l with
+      | Some h -> h
+      | None -> Format.kasprintf failwith "git diff gave a hunk header %S" l)

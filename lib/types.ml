@@ -59,14 +59,6 @@ module Author_kind = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
-module Anchor = struct
-  type t = anchor
-
-  let to_string = enum_name (fun x -> Api_j.string_of_anchor x)
-  let of_string = enum_of_name (fun s -> Api_j.anchor_of_string s)
-  let pp ppf x = Format.pp_print_string ppf (to_string x)
-end
-
 (* Something the web UI does from the keyboard. *)
 module Key_action = struct
   type t = key_action
@@ -151,6 +143,17 @@ module Line_range = struct
   type t = { first : int; last : int }
 
   let pp ppf r = Format.fprintf ppf "%d-%d" r.first r.last
+end
+
+(* A hunk of a diff by the lines it covers on each side, as git's [@@] header
+   gives them: a side with no lines ([count] 0) starts after line [start]. *)
+module Hunk_span = struct
+  type t = {
+    old_start : int;
+    old_count : int;
+    new_start : int;
+    new_count : int;
+  }
 end
 
 (* What [Core.comment] needs to start a thread. *)
