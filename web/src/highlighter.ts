@@ -1,4 +1,4 @@
-import { Parser, type Language, type Node, type Query, type Range, type Tree } from "web-tree-sitter";
+import { Parser, Query, type Language, type Node, type Range, type Tree } from "web-tree-sitter";
 import { byLanguageName, type Grammar, type PatternPrecedence } from "./filetype.ts";
 import type { Highlights } from "./highlight.ts";
 import { clipRange, clipSpan, toHighlights, withoutChildren, type Extent, type Span } from "./layers.ts";
@@ -15,6 +15,31 @@ export type Loaded = {
   injections: Query | undefined;
   patternPrecedence: PatternPrecedence;
 };
+
+/** A pattern of a query disabled for a predicate in it that web-tree-sitter
+    doesn't evaluate. web-tree-sitter evaluates eq?, match? and any-of? (with
+    their not- and any- forms) and keeps is?, is-not? and set! as properties;
+    any other predicate, such as Neovim's lua-match?, it leaves for the caller,
+    and the pattern matches as if it held. Disabled, the pattern never
+    matches: its highlights are lost rather than drawn wrong. */
+export type Disabled = { pattern: number; predicate: string };
+
+/** A query, with the patterns disabled in it. */
+export type Compiled = { query: Query; disabled: Disabled[] };
+
+/** Compiles a highlights or injections query, disabling each pattern with a
+    predicate web-tree-sitter doesn't evaluate. */
+export function compile(language: Language, source: string): Compiled {
+  const query = new Query(language, source);
+  const disabled: Disabled[] = [];
+  for (let pattern = 0; pattern < query.patternCount(); pattern++) {
+    const predicates = query.predicatesForPattern(pattern);
+    if (predicates.length === 0) continue;
+    query.disablePattern(pattern);
+    for (const p of predicates) disabled.push({ pattern, predicate: p.operator });
+  }
+  return { query, disabled };
+}
 
 /** Loads a grammar named by an injection, once for each. */
 export type Load = (g: Grammar) => Promise<Loaded>;
@@ -74,12 +99,17 @@ function injections(query: Query, tree: Tree, text: string, extent: Extent): Inj
   return [...separate, ...joined];
 }
 
+/** Whether a capture only serves a predicate, as a name starting with an
+    underscore says by the query language's convention: it is never drawn. */
+const isHelper = (name: string): boolean => name.startsWith("_");
+
 type Context = { text: string; parser: Parser; load: Load; spans: Span[] };
 
 /** Adds a layer's captures, then those of the languages injected into it. A
     language no grammar has stays as its parent layer draws it. */
 async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: number): Promise<void> {
-  for (const c of l.highlights.captures(tree.rootNode))
+  for (const c of l.highlights.captures(tree.rootNode)) {
+    if (isHelper(c.name)) continue;
     cx.spans.push(
       ...clipSpan(
         { start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, pattern: c.patternIndex,
@@ -88,6 +118,7 @@ async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: 
         extent,
       ),
     );
+  }
   if (!l.injections || depth + 1 >= maxDepth) return;
   for (const inj of injections(l.injections, tree, cx.text, extent)) {
     const g = byLanguageName(inj.language);

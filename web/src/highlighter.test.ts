@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Language, Parser, Query } from "web-tree-sitter";
 import { byLanguageName, type Grammar } from "./filetype.ts";
 import type { Highlights } from "./highlight.ts";
-import { highlightText, type Loaded } from "./highlighter.ts";
+import { compile, highlightText, type Loaded } from "./highlighter.ts";
 import lock from "./grammars.lock.json" with { type: "json" };
 
 /* Highlights with the real grammars, from nix build .#grammars: the dev shell
@@ -17,11 +17,17 @@ const grammars = dir;
 
 const ready = Parser.init();
 
-async function load(g: Grammar): Promise<Loaded> {
+async function languageOf(g: Grammar): Promise<Language> {
   await ready;
-  const language = await Language.load(readFileSync(join(grammars, g.wasm)));
-  const read = (path: string) => new Query(language, readFileSync(join(grammars, path), "utf8"));
-  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections), patternPrecedence: g.patternPrecedence };
+  return Language.load(readFileSync(join(grammars, g.wasm)));
+}
+
+const read = (path: string): string => readFileSync(join(grammars, path), "utf8");
+
+async function load(g: Grammar): Promise<Loaded> {
+  const language = await languageOf(g);
+  const query = (path: string) => compile(language, read(path)).query;
+  return { language, highlights: query(g.highlights), injections: g.injections && query(g.injections), patternPrecedence: g.patternPrecedence };
 }
 
 const grammar = (name: string): Grammar => {
@@ -37,8 +43,53 @@ function draw(text: string, h: Highlights): string[][] {
     .map((line, i) => (h.lines[i] ?? []).map(([s, e, id]) => `${h.names[id]}:${line.slice(s, e)}`));
 }
 
-test("every grammar's queries compile", async () => {
-  for (const name of Object.keys(lock)) await load(grammar(name));
+/* The patterns disabled in each grammar's queries, by language and query
+   file, as "pattern <index> (line <n>): #<predicate>". A grammar update that
+   disables another fails here, so the lost highlights are seen. */
+const disabledPatterns: Record<string, string[]> = {
+  "cmake highlights": ["pattern 0 (line 1): #lua-match?", "pattern 30 (line 218): #lua-match?"],
+  "javascript injections": ["pattern 3 (line 27): #offset!"],
+  "tsx injections": ["pattern 3 (line 27): #offset!"],
+  "typescript injections": ["pattern 3 (line 27): #offset!"],
+  "zig highlights": [
+    "pattern 3 (line 15): #lua-match?",
+    "pattern 6 (line 35): #lua-match?",
+    "pattern 46 (line 290): #lua-match?",
+  ],
+};
+
+test("every grammar's queries compile, with the patterns whose predicates aren't evaluated disabled", async () => {
+  const found: Record<string, string[]> = {};
+  for (const name of Object.keys(lock)) {
+    const g = grammar(name);
+    const language = await languageOf(g);
+    const files: [kind: string, path: string | undefined][] = [
+      ["highlights", g.highlights],
+      ["injections", g.injections],
+    ];
+    for (const [kind, path] of files) {
+      if (path === undefined) continue;
+      const source = read(path);
+      const { query, disabled } = compile(language, source);
+      const line = (pattern: number) => Buffer.from(source).subarray(0, query.startIndexForPattern(pattern)).toString().split("\n").length;
+      if (disabled.length > 0)
+        found[`${name} ${kind}`] = disabled.map((d) => `pattern ${d.pattern} (line ${line(d.pattern)}): #${d.predicate}`);
+    }
+  }
+  assert.deepEqual(found, disabledPatterns);
+});
+
+test("a pattern with a predicate web-tree-sitter doesn't evaluate never matches", async () => {
+  const js = await load(grammar("javascript"));
+  const { query, disabled } = compile(
+    js.language,
+    `((identifier) @function (#eq? @function "f"))
+      ((identifier) @constant (#lua-match? @constant "^%u+$"))`,
+  );
+  assert.deepEqual(disabled, [{ pattern: 1, predicate: "lua-match?" }]);
+  const text = "f(A);\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), async () => ({ ...js, highlights: query, injections: undefined })));
+  assert.deepEqual(lines[0], ["function:f"]);
 });
 
 test("a markdown fence is highlighted in its language, and the text around it as markdown", async () => {
@@ -156,6 +207,19 @@ test("haskell is highlighted with nvim-treesitter's queries", async () => {
   assert.deepEqual(lines[1], ["function:f", "variable.parameter:x", "variable.parameter:y", "operator:=", "function.call:g", "variable:x"]);
 });
 
+test("a capture whose name starts with an underscore is never drawn, and its predicates still hold", async () => {
+  const js = await load(grammar("javascript"));
+  const highlights = new Query(
+    js.language,
+    `((identifier) @function (#eq? @function "f"))
+      ((identifier) @_name @variable (#eq? @_name "g"))
+      (identifier) @_any`,
+  );
+  const text = "f(g, h);\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), async () => ({ ...js, highlights, injections: undefined, patternPrecedence: "last" })));
+  assert.deepEqual(lines[0], ["function:f", "variable:g"]);
+});
+
 /* A characteristic line of each language, and runs it must have. Each language's
    line has a declaration or a call whose name gets its own capture, not variable,
    only under the language's pattern precedence. */
@@ -163,7 +227,7 @@ const characteristic: [language: string, text: string, runs: string[]][] = [
   ["c", "int main(void) { return foo(MAX_X, NULL); }", ["function:main", "function:foo", "constant:MAX_X"]],
   ["c-sharp", 'class A { void M() { Foo("hi"); } }', ["keyword:class", "type:A", "function:M", "function:Foo"]],
   ["clojure", '(defn greet [n] (str "hi " n))', ['string:"hi "']],
-  ["cmake", "set(FOO 1) add_executable(app main.c)", ["variable:FOO", "function.builtin:add_executable"]],
+  ["cmake", "set(FOO 1) add_executable(app main.c)", ["function.builtin:set", "variable:FOO", "function.builtin:add_executable"]],
   ["cpp", "template <typename T> int main() { return MAX_X; }", ["keyword:typename", "function:main", "constant:MAX_X"]],
   ["css", "a:hover { --x: 1; }", ["attribute:hover", "property:--x"]],
   ["dart", 'void main() { print("hi"); }', ["keyword:void", "function:main", "function:print"]],

@@ -1,8 +1,8 @@
-import { Language, Parser, Query } from "web-tree-sitter";
+import { Language, Parser } from "web-tree-sitter";
 import runtimeUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
 import type { Grammar, LanguageName } from "./filetype";
 import { grammarUrl, type Request, type Response, type Url } from "./highlight";
-import { highlightText, type Loaded } from "./highlighter";
+import { compile, highlightText, type Loaded } from "./highlighter";
 
 /** Texts longer than this, in UTF-16 units, aren't highlighted. */
 const maxLength = 1_000_000;
@@ -26,8 +26,8 @@ async function load(g: Grammar): Promise<Loaded> {
   ]);
   return {
     language,
-    highlights: new Query(language, highlights),
-    injections: injections === undefined ? undefined : new Query(language, injections),
+    highlights: compile(language, highlights).query,
+    injections: injections === undefined ? undefined : compile(language, injections).query,
     patternPrecedence: g.patternPrecedence,
   };
 }
