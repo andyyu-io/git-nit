@@ -2106,8 +2106,32 @@ kbd {
 
 .reply-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.reply-hint {
+  margin-right: auto;
+  font-size: 12px;
+  visibility: hidden;
+}
+
+.thread-footer:focus-within .reply-hint {
+  visibility: visible;
+}
+
+.comment-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.comment-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .comment-pending {

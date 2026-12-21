@@ -164,6 +164,10 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
         const entry = await client.addDraftEntry(id, request);
         setDraft((d) => d && { ...d, entries: [...d.entries, entry] });
       },
+      edit: async (entry, body) => {
+        const edited = await client.editDraftEntry(id, entry, { body });
+        setDraft((d) => d && { ...d, entries: d.entries.map((e) => (e.id === entry ? edited : e)) });
+      },
       discard: async (entry) => {
         setDraft(await client.discardDraftEntry(id, entry));
       },

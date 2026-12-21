@@ -82,6 +82,9 @@ export const draft = (id: A.ReviewId) => call("GET", draftPath(id), A.readDraft)
 export const addDraftEntry = (id: A.ReviewId, request: A.DraftRequest) =>
   call("POST", `${draftPath(id)}/entries`, A.readDraftEntry, A.writeDraftRequest(request));
 
+export const editDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId, patch: A.DraftEntryPatch) =>
+  call("PATCH", `${draftPath(id)}/entries/${entry}`, A.readDraftEntry, A.writeDraftEntryPatch(patch));
+
 export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
   call("DELETE", `${draftPath(id)}/entries/${entry}`, A.readDraft);
 
