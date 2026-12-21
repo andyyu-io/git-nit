@@ -83,3 +83,13 @@ export const events = (after: A.EventSeq, limit?: number) =>
     `/api/events?after=${after}${limit === undefined ? "" : `&limit=${limit}`}`,
     A.readEventPage,
   );
+
+const draftPath = (id: A.ReviewId) => `/api/reviews/${id}/draft`;
+
+export const draft = (id: A.ReviewId) => call("GET", draftPath(id), A.readDraft);
+
+export const addDraftEntry = (id: A.ReviewId, request: A.DraftRequest) =>
+  call("POST", `${draftPath(id)}/entries`, A.readDraftEntry, A.writeDraftRequest(request));
+
+export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
+  call("DELETE", `${draftPath(id)}/entries/${entry}`, A.readDraft);

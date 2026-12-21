@@ -1677,3 +1677,108 @@ kbd {
 .inline-thread-head + .comment {
   border-top: none;
 }
+
+/* Starting threads */
+
+.line .marker {
+  position: relative;
+}
+
+.add-comment {
+  all: unset;
+  position: absolute;
+  top: 2px;
+  left: -8px;
+  z-index: 1;
+  display: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.add-comment .icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+.line:hover > .marker > .add-comment,
+.half:hover > .marker > .add-comment {
+  display: grid;
+}
+
+.line.line-picked,
+.line.line-picked .no,
+.half.line-picked,
+.half.line-picked .no {
+  background: color-mix(in srgb, var(--target-line) 35%, transparent);
+}
+
+.button-primary {
+  border-color: transparent;
+  background: var(--open);
+  color: #fff;
+}
+
+.button-primary:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--open) 85%, #fff);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button-small {
+  align-self: flex-start;
+  padding: 1px 8px;
+}
+
+.pill-pending {
+  color: var(--addressed);
+}
+
+.composer-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.composer-text {
+  min-height: 72px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+
+.composer-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-actions .muted {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.composer-error {
+  padding: 0 8px 8px;
+  color: var(--closed);
+  font-size: 12px;
+}
