@@ -27,7 +27,7 @@ let expect_mismatch f =
 
 let request who dir =
   as_ who dir (fun env ->
-      (Core.request env ~title:"Change a" ~body:"" ~base:"main").id)
+      (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id)
 
 let comment_and_submit who dir rid =
   as_ who dir (fun env ->
