@@ -19,6 +19,7 @@ import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
 import { Comments, ThreadFooter, type Drafting } from "./threads";
+import { SubmitReview } from "./submit";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
@@ -55,13 +56,19 @@ export function ReviewPage(props: ParentProps) {
     const e = lastEvent();
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };
   };
-  const [review] = createResource(changed, ({ id }) => client.review(id));
+  const [review, { refetch }] = createResource(changed, ({ id }) => client.review(id));
   return (
     <main class="page">
       <Show when={review.error}>
         <p class="error">{String(review.error)}</p>
       </Show>
-      <Show when={review.latest}>{(r) => <Loaded review={r}>{props.children}</Loaded>}</Show>
+      <Show when={review.latest}>
+        {(r) => (
+          <Loaded review={r} refresh={() => void refetch()}>
+            {props.children}
+          </Loaded>
+        )}
+      </Show>
     </main>
   );
 }
@@ -81,7 +88,7 @@ function diffOf(range: () => string | undefined): Shown {
   return { diff, files };
 }
 
-function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
+function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () => void }>) {
   const params = useParams();
   const range = createMemo(() => links.rangeParam(links.revisionRange(latestRevision(props.review()))));
   const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
@@ -111,6 +118,12 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
       discard: async (entry) => {
         setDraft(await client.discardDraftEntry(id, entry));
       },
+      submit: async (request) => {
+        const submitted = await client.submit(id, request);
+        setDraft((d) => d && { ...d, entries: [] });
+        props.refresh();
+        return submitted;
+      },
     };
   });
   const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest, draft, drafting };
@@ -123,7 +136,7 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
 }
 
 function Header() {
-  const { review, commits, files } = useReview();
+  const { review, commits, files, drafting } = useReview();
   const r = review;
   const base = () => links.review(r().id);
   const navigate = useNavigate();
@@ -159,6 +172,7 @@ function Header() {
         </Link>
         <span class="tabs-end">
           <Show when={totals()}>{(t) => <DiffStat additions={t().a} deletions={t().d} />}</Show>
+          <Show when={drafting()}>{(d) => <SubmitReview drafting={d()} verdicts={r().verdicts} />}</Show>
         </span>
       </nav>
     </header>

@@ -57,6 +57,7 @@ Threads in the diff:
 - Threads are drawn under the line they end on, on the review's diff at the latest revision. A thread whose lines changed since (outdated) is only on the Conversation tab, as on GitHub.
 - New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
 - Replies and state changes are drafted from the thread, in the diff and on the Conversation tab. A thread carries `moves`, the states the viewer may move it to (by role and state, none once the review is closed), so the page offers only those without repeating the rules.
+- "Submit review" in the tab bar publishes the draft as one batch, with an optional note and a verdict. A review's detail carries `verdicts`, the ones the viewer may use (approve and request changes for reviewers, none once closed), for the same reason. Changes that conflicted at submit are listed in the panel.
 - Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
 
 Where it should be better:

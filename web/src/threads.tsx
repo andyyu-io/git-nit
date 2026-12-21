@@ -69,6 +69,8 @@ export type Drafting = {
   entries: readonly A.DraftEntry[];
   add: (request: A.DraftRequest) => Promise<void>;
   discard: (entry: A.DraftEntryId) => Promise<void>;
+  /** Publishes the draft as one batch. */
+  submit: (request: A.BatchRequest) => Promise<A.Submitted>;
 };
 
 /** The new threads of a draft that were drafted on the latest revision. */
@@ -228,10 +230,10 @@ function PendingEntry(props: { entry: A.DraftEntry; discard: (entry: A.DraftEntr
   );
 }
 
-const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
+export const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 
 /** Runs an action from a button: one at a time, keeping its error to show. */
-function useAction() {
+export function useAction() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const run = async (f: () => Promise<void>) => {
