@@ -7,7 +7,10 @@ import {
   expand,
   filePath,
   gaps,
+  endingAt,
   items,
+  lineNo,
+  pathOn,
   split,
   splitLines,
   statusLabel,
@@ -25,17 +28,19 @@ import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIco
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
+import { InlineThread } from "./threads";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
 
-/** One row of the diff as it is drawn: every row has a fixed height, so the
-    virtualizer never measures. */
+/** One row of the diff as it is drawn. Every row but a thread has a fixed
+    height; a thread's is measured once it is drawn. */
 type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "tail"; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "line"; line: Line; file: number; path: string }
   | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number; path: string }
+  | { kind: "thread"; thread: A.Thread; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -50,6 +55,8 @@ function rowHeight(row: Row): number {
     case "line":
     case "pair":
       return 24;
+    case "thread":
+      return 56 + 72 * row.thread.comments.length;
     case "note":
       return 40;
     case "end":
@@ -66,6 +73,7 @@ function rowFile(row: Row): number | undefined {
     case "tail":
     case "line":
     case "pair":
+    case "thread":
       return row.file;
     case "note":
     case "end":
@@ -101,6 +109,41 @@ function splitRow(item: SplitItem, file: number, path: string): Row {
   }
 }
 
+function threadRows(threads: readonly A.Thread[], file: number): Row[] {
+  return threads.map((thread) => ({ kind: "thread", thread, file }));
+}
+
+/** The side's threads among those ending at a line. */
+const onSide = (threads: readonly A.Thread[], side: A.Side["kind"]) => threads.filter((t) => t.side.kind === side);
+
+/** Rows with each thread drawn after the line it ends on. */
+function withThreads(rows: Row[], threads: readonly A.Thread[]): Row[] {
+  if (threads.length === 0) return rows;
+  return rows.flatMap((r) => [r, ...threadsAfter(r, threads)]);
+}
+
+function threadsAfter(r: Row, threads: readonly A.Thread[]): Row[] {
+  switch (r.kind) {
+    case "line":
+      return threadRows(endingAt(r.line, threads), r.file);
+    case "pair":
+      return threadRows(
+        [
+          ...(r.pair.old ? endingAt(r.pair.old, onSide(threads, "Old")) : []),
+          ...(r.pair.new_ ? endingAt(r.pair.new_, onSide(threads, "New")) : []),
+        ],
+        r.file,
+      );
+    case "file":
+    case "hunk":
+    case "tail":
+    case "thread":
+    case "note":
+    case "end":
+      return [];
+  }
+}
+
 function itemRow(item: Item, file: number, path: string): Row {
   switch (item.kind) {
     case "hunk":
@@ -113,8 +156,8 @@ function itemRow(item: Item, file: number, path: string): Row {
 }
 
 /** What's known of a file beyond its diff: its new side's lines, once
-    fetched, and which of its gaps are expanded. */
-type Context = { lines?: readonly string[]; expansion: Expansion };
+    fetched, which of its gaps are expanded, and the threads on it. */
+type Context = { lines?: readonly string[]; expansion: Expansion; threads: readonly A.Thread[] };
 
 function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
   const its = items(p.hunks, context.lines, context.expansion);
@@ -134,7 +177,7 @@ function contentRows(p: ParsedFile, index: number, context: Context, mode: DiffM
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
       if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
-      return textRows(p, index, context, mode);
+      return withThreads(textRows(p, index, context, mode), context.threads);
   }
 }
 
@@ -154,10 +197,10 @@ function noLinesNote(f: A.FileDiff): string {
   }
 }
 
-type Layout = { rows: Row[]; fileRows: number[]; fileTops: number[] };
+type Layout = { rows: Row[]; fileRows: number[] };
 
 /** The rows of the diff, with collapsed files drawn as their header alone;
-    and where each file's header is, by row and by offset. */
+    and which row each file's header is. */
 function layout(
   files: ParsedFile[],
   collapsed: ReadonlySet<number>,
@@ -165,21 +208,14 @@ function layout(
 ): Layout {
   const rows: Row[] = [];
   const fileRows: number[] = [];
-  const fileTops: number[] = [];
-  let top = 0;
-  const push = (r: Row) => {
-    rows.push(r);
-    top += rowHeight(r);
-  };
   files.forEach((parsed, index) => {
     const isCollapsed = collapsed.has(index);
     fileRows.push(rows.length);
-    fileTops.push(top);
-    push({ kind: "file", parsed, index, collapsed: isCollapsed });
-    if (!isCollapsed) content(parsed, index).forEach(push);
-    push({ kind: "end", collapsed: isCollapsed });
+    rows.push({ kind: "file", parsed, index, collapsed: isCollapsed });
+    if (!isCollapsed) rows.push(...content(parsed, index));
+    rows.push({ kind: "end", collapsed: isCollapsed });
   });
-  return { rows, fileRows, fileTops };
+  return { rows, fileRows };
 }
 
 /** The file, or the line of one, that the URL's fragment names. */
@@ -197,6 +233,7 @@ function isTarget(row: Row, t: Target | undefined): boolean {
     case "file":
     case "hunk":
     case "tail":
+    case "thread":
     case "note":
     case "end":
       return false;
@@ -213,28 +250,18 @@ function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, 
   return t?.line?.side.kind === side.kind && isTargetLine(l, file, t);
 }
 
-/** A line's number on one side of the diff; undefined when it isn't on that side. */
-function lineNo(l: Line, side: LineRef["side"]): number | undefined {
-  switch (l.type) {
-    case "normal":
-      return side.kind === "Old" ? l.old : l.new_;
-    case "add":
-      return side.kind === "New" ? l.new_ : undefined;
-    case "del":
-      return side.kind === "Old" ? l.old : undefined;
-  }
-}
-
 export function Files() {
-  const { shown } = useReview();
+  const { review, shown, shownLatest } = useReview();
   const diff = () => shown().diff;
   const files = () => shown().files();
+  /** Threads are drawn on the latest revision's diff, where their lines are. */
+  const threads = () => (shownLatest() ? review().threads.filter((t) => t.anchor.kind === "Current") : []);
   return (
     <>
       <Show when={diff().error}>
         <p class="error">{String(diff().error)}</p>
       </Show>
-      <Show when={files()}>{(fs) => <DiffView files={fs()} />}</Show>
+      <Show when={files()}>{(fs) => <DiffView files={fs()} threads={threads()} />}</Show>
     </>
   );
 }
@@ -279,7 +306,7 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
   );
 }
 
-export function DiffView(props: { files: ParsedFile[] }) {
+export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Thread[] }) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
   const [filter, setFilter] = createSignal("");
   const [active, setActive] = createSignal(0);
@@ -291,14 +318,27 @@ export function DiffView(props: { files: ParsedFile[] }) {
   const [search] = useSearchParams();
   const mode = () => diffMode(search.diff);
   const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
+  const threadsOn = createMemo(
+    () =>
+      new Map(
+        props.files.map((p) => [p, props.threads.filter((t) => t.path === pathOn(p.file, t.side))] as const),
+      ),
+  );
   const content = (p: ParsedFile, index: number): Row[] => {
     const blob = contextBlob(p);
     const context: Context = {
       lines: blob === undefined ? undefined : lines().get(blob),
       expansion: expanded().get(p) ?? noExpansion,
+      threads: threadsOn().get(p) ?? [],
     };
     const b = built.get(p);
-    if (b && b.mode === mode() && b.context.lines === context.lines && b.context.expansion === context.expansion)
+    if (
+      b &&
+      b.mode === mode() &&
+      b.context.lines === context.lines &&
+      b.context.expansion === context.expansion &&
+      sameThreads(b.context.threads, context.threads)
+    )
       return b.rows;
     const rows = contentRows(p, index, context, mode());
     built.set(p, { context, mode: mode(), rows });
@@ -354,14 +394,22 @@ export function DiffView(props: { files: ParsedFile[] }) {
       return view().rows.length;
     },
     estimateSize: (i) => rowHeight(view().rows[i]!),
+    /** A new function for each layout, so the virtualizer lays the rows out
+        again but keeps the threads' measured heights. */
+    get getItemKey() {
+      const rows = view().rows;
+      return (i: number) => rowKey(rows[i]!, i);
+    },
     get scrollMargin() {
       return margin();
     },
     overscan: 30,
   });
+  /** Where a row starts, below the top of the diff, as laid out so far. */
+  const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
   const track = () => {
     const at = window.scrollY - margin() + 120;
-    const tops = view().fileTops;
+    const tops = view().fileRows.map(rowTop);
     let lo = 0;
     let hi = tops.length - 1;
     while (lo < hi) {
@@ -376,7 +424,6 @@ export function DiffView(props: { files: ParsedFile[] }) {
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
   });
-  createEffect(on(view, () => virtualizer.measure(), { defer: true }));
   createEffect(() => {
     for (const item of virtualizer.getVirtualItems()) {
       const row = view().rows[item.index];
@@ -406,19 +453,17 @@ export function DiffView(props: { files: ParsedFile[] }) {
   );
   const reveal = (t: Target) => {
     if (t.line && collapsed().has(t.file)) toggle(t.file);
-    const { rows, fileRows, fileTops } = view();
+    const { rows, fileRows } = view();
     const first = fileRows[t.file]!;
     let row = first;
-    let top = fileTops[t.file]!;
     for (let i = first; t.line && i < rows.length && rows[i]!.kind !== "end"; i++) {
       if (isTarget(rows[i]!, t)) {
         row = i;
         break;
       }
-      top += rowHeight(rows[i]!);
     }
     if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
-    const y = margin() + top;
+    const y = margin() + rowTop(row);
     const inView = y >= window.scrollY && y + rowHeight(rows[row]!) <= window.scrollY + window.innerHeight;
     if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
   };
@@ -429,14 +474,7 @@ export function DiffView(props: { files: ParsedFile[] }) {
   );
   let filterInput!: HTMLInputElement;
   const position = () => window.scrollY - margin();
-  const rowTops = createMemo(() => {
-    let top = 0;
-    return view().rows.map((r) => {
-      const at = top;
-      top += rowHeight(r);
-      return at;
-    });
-  });
+  const rowTops = () => view().rows.map((_, i) => rowTop(i));
   const hunkRows = createMemo(() => view().rows.flatMap((r, i) => (r.kind === "hunk" ? [i] : [])));
   const scrollToRow = (row: number | undefined) => {
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
@@ -517,25 +555,84 @@ export function DiffView(props: { files: ParsedFile[] }) {
           <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
             <For each={virtualizer.getVirtualItems()}>
               {(item) => (
-                <div
-                  class="row"
-                  style={{
-                    transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                    height: `${item.size}px`,
-                  }}
-                >
-                  <Show when={view().rows[item.index]} keyed>
-                    {(row) => (
-                      <RowView row={row} toggle={toggle} expand={expandGap} colours={colours()} target={target()} />
-                    )}
-                  </Show>
-                </div>
+                <Show when={view().rows[item.index]} keyed>
+                  {(row) => (
+                    <div
+                      class="row"
+                      data-index={item.index}
+                      ref={(el) => row.kind === "thread" && virtualizer.measureElement(el)}
+                      style={{
+                        transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                        height: row.kind === "thread" ? undefined : `${item.size}px`,
+                      }}
+                    >
+                      <RowView
+                        row={row}
+                        toggle={toggle}
+                        expand={expandGap}
+                        colours={colours()}
+                        target={target()}
+                        mode={mode()}
+                      />
+                    </div>
+                  )}
+                </Show>
               )}
             </For>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** The virtualizer's key for a row: a thread keeps its measured height by its
+    own key wherever it moves; other rows are never measured. */
+function rowKey(row: Row, index: number): string | number {
+  switch (row.kind) {
+    case "thread":
+      return `thread ${row.thread.n}`;
+    case "file":
+    case "hunk":
+    case "tail":
+    case "line":
+    case "pair":
+    case "note":
+    case "end":
+      return index;
+  }
+}
+
+/** Whether two lists hold the same thread objects, so the rows drawn from
+    one fit the other. */
+function sameThreads(a: readonly A.Thread[], b: readonly A.Thread[]): boolean {
+  return a.length === b.length && a.every((t, i) => t === b[i]);
+}
+
+/** A thread under its lines: across the row when unified, in its side's half when split. */
+function ThreadRow(props: { thread: A.Thread; mode: DiffMode }) {
+  return (
+    <Switch>
+      <Match when={props.mode === "unified"}>
+        <div class="thread-row">
+          <InlineThread thread={props.thread} />
+        </div>
+      </Match>
+      <Match when={props.mode === "split"}>
+        <div class="thread-row thread-row-split">
+          <div class="thread-half">
+            <Show when={props.thread.side.kind === "Old"}>
+              <InlineThread thread={props.thread} />
+            </Show>
+          </div>
+          <div class="thread-half">
+            <Show when={props.thread.side.kind === "New"}>
+              <InlineThread thread={props.thread} />
+            </Show>
+          </div>
+        </div>
+      </Match>
+    </Switch>
   );
 }
 
@@ -568,6 +665,7 @@ function RowView(props: {
   expand: ExpandGap;
   colours: ReadonlyMap<number, FileColours>;
   target: Target | undefined;
+  mode: DiffMode;
 }) {
   return (
     <Switch>
@@ -612,6 +710,9 @@ function RowView(props: {
             }}
           />
         )}
+      </Match>
+      <Match when={props.row.kind === "thread" && props.row}>
+        {(r) => <ThreadRow thread={r().thread} mode={props.mode} />}
       </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>

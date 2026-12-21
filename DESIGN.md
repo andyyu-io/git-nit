@@ -52,6 +52,12 @@ What carries over from GitHub:
 - **Pending review**: comments are drafts until you submit with Comment, Request changes or Approve.
 - **Threads**: reply, resolve, reopen; marked outdated when the lines they quote changed in a later revision.
 
+Threads in the diff:
+
+- Threads are drawn under the line they end on, on the review's diff at the latest revision. A thread whose lines changed since (outdated) is only on the Conversation tab, as on GitHub.
+- New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
+- Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
+
 Where it should be better:
 
 - **Fast.** Everything is local: no page loads between tabs or files, the whole diff is served at once and rendered as you scroll, syntax highlighting is done once per revision and cached. Switching files or revisions should feel instant.

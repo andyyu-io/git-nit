@@ -123,6 +123,36 @@ function parseFile(file: A.FileDiff): ParsedFile {
   }
 }
 
+/** A line's number on one side of the diff; undefined when it isn't on that side. */
+export function lineNo(l: Line, side: A.Side): number | undefined {
+  switch (l.type) {
+    case "normal":
+      return side.kind === "Old" ? l.old : l.new_;
+    case "add":
+      return side.kind === "New" ? l.new_ : undefined;
+    case "del":
+      return side.kind === "Old" ? l.old : undefined;
+  }
+}
+
+/** Where a thread sits: lines on one side of a file. */
+export type Lines = { side: A.Side; line_end: number };
+
+/** The threads drawn after a line: those whose last line it is, on their side. */
+export function endingAt<T extends Lines>(l: Line, threads: readonly T[]): T[] {
+  return threads.filter((t) => lineNo(l, t.side) === t.line_end);
+}
+
+/** The file's path on one side, if it has that side. */
+export function pathOn(f: A.FileDiff, side: A.Side): string | undefined {
+  switch (side.kind) {
+    case "Old":
+      return f.old?.path;
+    case "New":
+      return f.new_?.path;
+  }
+}
+
 export const parse = (d: A.Diff): ParsedFile[] => d.files.map(parseFile);
 
 export function filePath(f: A.FileDiff): string {

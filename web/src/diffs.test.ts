@@ -3,15 +3,18 @@ import assert from "node:assert/strict";
 import { createTwoFilesPatch } from "diff";
 import type * as A from "./api";
 import {
+  endingAt,
   expand,
   gaps,
   items,
   parse,
+  pathOn,
   split,
   splitLines,
   type Expansion,
   type Hunk,
   type Item,
+  type Line,
   type SplitItem,
 } from "./diffs.ts";
 
@@ -194,4 +197,38 @@ test("each deleted line is diffed by word with the added line it pairs with", ()
   const [h] = hunks("x\nlet a = 1;\nlet b = 2;\ny\n", "x\nlet a = 10;\nlet b = 20;\ny\n");
   const changed = h!.lines.map((l) => (l.type === "normal" ? undefined : l.segments?.filter((s) => s.changed).map((s) => s.text)));
   assert.deepEqual(changed, [undefined, ["1"], ["2"], ["10"], ["20"], undefined]);
+});
+
+const old_: A.Side = { kind: "Old" };
+const new_: A.Side = { kind: "New" };
+
+test("a thread is drawn after the line it ends on, on its side", () => {
+  const threads = [
+    { n: 1, side: new_, line_end: 5 },
+    { n: 2, side: old_, line_end: 5 },
+    { n: 3, side: old_, line_end: 4 },
+  ];
+  const normal: Line = { type: "normal", old: 4, new_: 5, text: "" };
+  assert.deepEqual(
+    endingAt(normal, threads).map((t) => t.n),
+    [1, 3],
+  );
+});
+
+test("a thread on one side is not drawn after a line only on the other", () => {
+  const threads = [{ side: old_, line_end: 5 }];
+  assert.deepEqual(endingAt({ type: "add", new_: 5, text: "" }, threads), []);
+  assert.deepEqual(endingAt({ type: "del", old: 5, text: "" }, threads), threads);
+});
+
+test("a renamed file has its old path on the old side", () => {
+  const f: A.FileDiff = {
+    status: { kind: "Renamed" },
+    old: version("a.ml"),
+    new_: version("b.ml"),
+    changes: { kind: "Binary" },
+  };
+  assert.equal(pathOn(f, old_), "a.ml");
+  assert.equal(pathOn(f, new_), "b.ml");
+  assert.equal(pathOn({ ...f, status: { kind: "Added" }, old: undefined }, old_), undefined);
 });
