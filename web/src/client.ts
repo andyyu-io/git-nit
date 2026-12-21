@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function failure(response: Response): Promise<ApiError> {
   const e = (await response.json()) as { error: string; message: string };
@@ -104,3 +104,12 @@ export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
 
 export const submit = (id: A.ReviewId, request: A.BatchRequest) =>
   call("POST", `/api/reviews/${id}/batches`, A.readSubmitted, A.writeBatchRequest(request));
+
+const viewedPath = (id: A.ReviewId, path?: string) =>
+  `/api/reviews/${id}/viewed${path === undefined ? "" : `/${path.split("/").map(encodeURIComponent).join("/")}`}`;
+
+export const viewed = (id: A.ReviewId) => call("GET", viewedPath(id), A.readViewedFiles);
+
+export const markViewed = (id: A.ReviewId, path: string) => call("PUT", viewedPath(id, path), A.readViewedFiles);
+
+export const unmarkViewed = (id: A.ReviewId, path: string) => call("DELETE", viewedPath(id, path), A.readViewedFiles);

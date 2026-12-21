@@ -1517,6 +1517,32 @@ p.body {
 .file-header-end {
   margin-left: auto;
   padding-left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.viewed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+}
+
+.viewed input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.viewed-on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 
 .file-end {

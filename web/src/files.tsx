@@ -49,7 +49,7 @@ import {
 } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
-import { useReview } from "./review-page";
+import { useReview, type Viewing } from "./review-page";
 import {
   Composer,
   currentLines,
@@ -245,6 +245,11 @@ type Commenting = {
     diff can start threads, and the draft, change while it is shown. */
 const CommentingContext = createContext<() => Commenting | undefined>(() => undefined);
 
+/** Ticking files viewed, by their place in the diff; absent where the diff doesn't offer it. */
+type FileViewing = { viewed: (file: number) => boolean; set: (file: number, viewed: boolean) => void };
+
+const ViewingContext = createContext<() => FileViewing | undefined>(() => undefined);
+
 /** Whether a line, or the half of it on one side, is among the lines picked. */
 function isPicked(span: Span | undefined, file: number, l: Line, side?: A.Side): boolean {
   if (!span || span.file !== file || (side && side.kind !== span.side.kind)) return false;
@@ -397,7 +402,7 @@ function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, 
 }
 
 export function Files() {
-  const { review, shown, shownLatest, drafting } = useReview();
+  const { review, shown, shownLatest, drafting, viewing } = useReview();
   const diff = () => shown().diff;
   const files = () => shown().files();
   /** Threads are drawn on the latest revision's diff, where their lines are. */
@@ -407,7 +412,14 @@ export function Files() {
       <Show when={diff().error}>
         <p class="error">{String(diff().error)}</p>
       </Show>
-      <Show when={files()}>{(fs) => <DiffView files={fs()} threads={threads()} drafting={shownLatest() ? drafting() : undefined} />}</Show>
+      <Show when={files()}>{(fs) => (
+          <DiffView
+            files={fs()}
+            threads={threads()}
+            drafting={shownLatest() ? drafting() : undefined}
+            viewing={shownLatest() ? viewing() : undefined}
+          />
+        )}</Show>
     </>
   );
 }
@@ -452,7 +464,12 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
   );
 }
 
-export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Thread[]; drafting?: Drafting }) {
+export function DiffView(props: {
+  files: ParsedFile[];
+  threads: readonly A.Thread[];
+  drafting?: Drafting;
+  viewing?: Viewing;
+}) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
   const [filter, setFilter] = createSignal("");
   const [active, setActive] = createSignal(0);
@@ -709,6 +726,42 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
       if (!next.delete(index)) next.add(index);
       return next;
     });
+  const setCollapsedOne = (index: number, shut: boolean) =>
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (shut) next.add(index);
+      else next.delete(index);
+      return next;
+    });
+  const fileViewing = createMemo((): FileViewing | undefined => {
+    const v = props.viewing;
+    const path = (index: number) => filePath(props.files[index]!.file);
+    return (
+      v && {
+        viewed: (index) => v.viewed.has(path(index)),
+        set: (index, viewed) => {
+          setCollapsedOne(index, viewed);
+          v.set(path(index), viewed).catch((err: unknown) => {
+            console.error("couldn't mark the file", path(index), err);
+            setCollapsedOne(index, !viewed);
+          });
+        },
+      }
+    );
+  });
+  const viewedCount = () => {
+    const v = fileViewing();
+    return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
+  };
+  /** Viewed files start collapsed, once for each diff shown. */
+  const collapsedViewed = new WeakSet<ParsedFile[]>();
+  createEffect(() => {
+    const v = fileViewing();
+    const fs = props.files;
+    if (!v || collapsedViewed.has(fs)) return;
+    collapsedViewed.add(fs);
+    setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
+  });
   const allCollapsed = () => collapsed().size === props.files.length;
   const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
@@ -781,6 +834,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
   );
   return (
     <CommentingContext.Provider value={commenting}>
+    <ViewingContext.Provider value={fileViewing}>
     <div class="files">
       <nav class="file-tree">
         <input
@@ -811,6 +865,11 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
             <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
           </span>
           <span class="diff-toolbar-end">
+            <Show when={fileViewing()}>
+              <span class="viewed-count">
+                <b>{viewedCount()}</b> / {props.files.length} files viewed
+              </span>
+            </Show>
             <ModeSwitch mode={mode()} />
             <button class="button" onClick={toggleAll}>
               {allCollapsed() ? "Expand all" : "Collapse all"}
@@ -860,6 +919,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
         </div>
       </div>
     </div>
+    </ViewingContext.Provider>
     </CommentingContext.Provider>
   );
 }
@@ -1076,7 +1136,14 @@ function RowView(props: {
   return (
     <Switch>
       <Match when={props.row.kind === "file" && props.row}>
-        {(r) => <FileHeader parsed={r().parsed} collapsed={r().collapsed} toggle={() => props.toggle(r().index)} />}
+        {(r) => (
+          <FileHeader
+            parsed={r().parsed}
+            index={r().index}
+            collapsed={r().collapsed}
+            toggle={() => props.toggle(r().index)}
+          />
+        )}
       </Match>
       <Match when={props.row.kind === "hunk" && props.row}>
         {(r) => (
@@ -1212,8 +1279,9 @@ function ModeSwitch(props: { mode: DiffMode }) {
   );
 }
 
-function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () => void }) {
+function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boolean; toggle: () => void }) {
   const f = () => props.parsed.file;
+  const viewing = useContext(ViewingContext);
   const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
   return (
     <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
@@ -1235,6 +1303,18 @@ function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () 
       </code>
       <span class="file-header-end">
         <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
+        <Show when={viewing()}>
+          {(v) => (
+            <label class={v().viewed(props.index) ? "viewed viewed-on" : "viewed"}>
+              <input
+                type="checkbox"
+                checked={v().viewed(props.index)}
+                onChange={(e) => v().set(props.index, e.currentTarget.checked)}
+              />
+              Viewed
+            </label>
+          )}
+        </Show>
       </span>
     </div>
   );
