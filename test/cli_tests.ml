@@ -319,6 +319,77 @@ let a_browser_that_fails_is_a_warning () =
               Str_contains.contains (read s.stderr) "couldn't open the browser");
           Alcotest.(check bool) "serving" true (still_running s.pid)))
 
+let port_of url =
+  match Uri.port (Uri.of_string url) with
+  | Some p -> p
+  | None -> Alcotest.failf "no port in %s" url
+
+let stored_port dir = git_out dir [ "config"; "--local"; "nit.port" ]
+
+(* A socket listening on a free port of 127.0.0.1, closed after [f]. *)
+let with_listener f =
+  let socket = Unix.socket PF_INET SOCK_STREAM 0 in
+  Fun.protect
+    ~finally:(fun () -> Unix.close socket)
+    (fun () ->
+      Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
+      Unix.listen socket 1;
+      match Unix.getsockname socket with
+      | ADDR_INET (_, port) -> f port
+      | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket")
+
+let free_port () = with_listener Fun.id
+
+let serve_quietly args dir f =
+  with_serve ~browser:recording_browser ("--no-open" :: args) dir f
+
+let serve_stores_the_port_it_picks () =
+  with_repo (fun dir ->
+      serve_quietly [] dir (fun s ->
+          Alcotest.check string "nit.port"
+            (string_of_int (port_of s.url))
+            (stored_port dir)))
+
+let serve_reuses_the_stored_port () =
+  with_repo (fun dir ->
+      let port = free_port () in
+      sh dir (Format.asprintf "git config --local nit.port %d" port);
+      serve_quietly [] dir (fun s ->
+          Alcotest.check int "port" port (port_of s.url)))
+
+let the_port_flag_wins () =
+  with_repo (fun dir ->
+      let stored = free_port () in
+      let given = free_port () in
+      sh dir (Format.asprintf "git config --local nit.port %d" stored);
+      serve_quietly
+        [ "--port"; string_of_int given ]
+        dir
+        (fun s ->
+          Alcotest.check int "port" given (port_of s.url);
+          Alcotest.check string "nit.port unchanged" (string_of_int stored)
+            (stored_port dir)))
+
+let a_stored_port_in_use_fails () =
+  with_repo (fun dir ->
+      with_listener (fun port ->
+          sh dir (Format.asprintf "git config --local nit.port %d" port);
+          let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+          Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
+          Alcotest.check string "port" (string_of_int port) (field "port" f)))
+
+let a_stored_port_that_is_not_a_port_fails () =
+  with_repo (fun dir ->
+      sh dir "git config --local nit.port 70000";
+      let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+      Alcotest.check string "error" {|"invalid_port"|} (field "error" f);
+      Alcotest.check string "value" {|"70000"|} (field "value" f))
+
+let a_port_flag_that_is_not_a_port_fails () =
+  with_repo (fun dir ->
+      let r = cli ~as_:"you" dir [ "serve"; "--no-open"; "--port"; "0" ] in
+      Alcotest.check int "usage error" 124 r.code)
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -348,4 +419,12 @@ let tests =
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;
     case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;
+    case "serve stores the port it picks" serve_stores_the_port_it_picks;
+    case "serve reuses the stored port" serve_reuses_the_stored_port;
+    case "--port wins over the stored port" the_port_flag_wins;
+    case "a stored port in use fails" a_stored_port_in_use_fails;
+    case "a stored port that is not a port fails"
+      a_stored_port_that_is_not_a_port_fails;
+    case "a --port that is not a port fails"
+      a_port_flag_that_is_not_a_port_fails;
   ]

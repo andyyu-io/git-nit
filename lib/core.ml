@@ -155,6 +155,17 @@ let branch env name : branch_detail =
 
 let keymap env = Keys.keymap (Git.config_section env.repo Key_action.section)
 
+let stored_port env =
+  match Git.config_value env.repo Port.setting with
+  | None -> None
+  | Some value -> (
+      match Port.of_string value with
+      | Some port -> Some port
+      | None -> Error.fail (Invalid_port value))
+
+let store_port env port =
+  Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port)
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

@@ -284,12 +284,35 @@ let open_browser proc ~out url =
         m "couldn't open the browser: %a" Fmt.exn e
           ~tags:Logs.Tag.(empty |> add url_tag url))
 
+(* A socket on the port given, else the one git config stores, else a free
+   one, which it then stores. *)
+let listen ~sw net env given =
+  match (given, Core.stored_port env) with
+  | Some port, _ | None, Some port -> Server.listen ~sw net (Some port)
+  | None, None ->
+      let socket = Server.listen ~sw net None in
+      Core.store_port env (Server.port socket);
+      socket
+
 let serve =
   let port =
+    let port_conv =
+      Arg.conv' ~docv:"PORT"
+        ( (fun s ->
+            match Port.of_string s with
+            | Some p -> Ok p
+            | None ->
+                Error (Format.asprintf "%S isn't a port from 1 to 65535" s)),
+          Port.pp )
+    in
     Arg.(
-      value & opt int 0
+      value
+      & opt (some port_conv) None
       & info [ "port" ] ~docv:"PORT"
-          ~doc:"The port on 127.0.0.1 to listen on; any free one if 0.")
+          ~doc:
+            "The port on 127.0.0.1 to listen on, rather than git config's \
+             nit.port. With neither, any free port, which is then set as \
+             nit.port in the repository's config for next time.")
   in
   let no_open =
     Arg.(
@@ -307,9 +330,7 @@ let serve =
                       let keymap = Core.keymap env in
                       Eio.Switch.run (fun sw ->
                           let socket =
-                            Eio.Net.listen ~sw ~backlog:128 ~reuse_addr:true
-                              (Eio.Stdenv.net stdenv)
-                              (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
+                            listen ~sw (Eio.Stdenv.net stdenv) env port
                           in
                           let url = Server.url socket in
                           out Api_j.string_of_serving { url };
