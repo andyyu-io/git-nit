@@ -101,19 +101,17 @@ val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
 
 (** {1 Viewed files}
 
-    Each person marks files of a review's diff at its latest revision as viewed.
-    A mark keeps the file's old and new blobs as the diff had them, and the file
-    counts as viewed only while the latest revision's diff still has those
-    blobs: a revision that changes the file clears it, and one that changes it
-    back restores it. *)
+    Each person marks files of a review's diff as viewed. A mark keeps the
+    file's path and the old and new blobs of the diff they saw, as the caller
+    gives them; whoever shows a diff counts a file as viewed while it has those
+    blobs. Nothing checks them against the review's diff. *)
 
 val viewed : env -> Review_id.t -> viewed_files
-(** The files of the latest revision's diff the actor has viewed. *)
+(** The files the actor has marked viewed in the review. *)
 
-val mark_viewed : env -> Review_id.t -> string -> viewed_files
-(** Mark a file of the latest revision's diff viewed, by the path that names it
-    there (the new one, or the old one if it was deleted); the files viewed now.
-*)
+val mark_viewed : env -> Review_id.t -> viewed_file -> viewed_files
+(** Mark a file viewed with the blobs it was seen with, replacing any earlier
+    mark of its path; the files viewed now. *)
 
 val unmark_viewed : env -> Review_id.t -> string -> viewed_files
 (** Take back the actor's mark on a path, if they made one; the files viewed

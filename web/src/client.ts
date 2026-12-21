@@ -110,6 +110,7 @@ const viewedPath = (id: A.ReviewId, path?: string) =>
 
 export const viewed = (id: A.ReviewId) => call("GET", viewedPath(id), A.readViewedFiles);
 
-export const markViewed = (id: A.ReviewId, path: string) => call("PUT", viewedPath(id, path), A.readViewedFiles);
+export const markViewed = (id: A.ReviewId, path: string, request: A.ViewedRequest) =>
+  call("PUT", viewedPath(id, path), A.readViewedFiles, A.writeViewedRequest(request));
 
 export const unmarkViewed = (id: A.ReviewId, path: string) => call("DELETE", viewedPath(id, path), A.readViewedFiles);

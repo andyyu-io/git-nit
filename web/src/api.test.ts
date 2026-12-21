@@ -84,8 +84,13 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.ok(kinds.includes("Batch"), kinds.join());
     A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
     A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
-    const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), { method: "PUT" });
-    assert.deepEqual(A.readViewedFiles(await viewed.json()).paths, ["a.txt"]);
+    const blob = execFileSync("git", ["rev-parse", "HEAD:a.txt"], { cwd: dir, encoding: "utf8" }).trim();
+    const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(A.writeViewedRequest({ new_blob: blob })),
+    });
+    assert.deepEqual(A.readViewedFiles(await viewed.json()).files, [{ path: "a.txt", old_blob: undefined, new_blob: blob }]);
 
     execFileSync("git", ["branch", "other", "main"], { cwd: dir });
     const requested = A.readReview(

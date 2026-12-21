@@ -33,9 +33,6 @@ type t =
   | Invalid_line_range of Line_range.t
   | Lines_out_of_range of string * Line_range.t * int
   | Path_not_in_revision of string * Oid.t
-  | File_not_in_diff of Review_id.t * Revision_no.t * string
-      (** A path that isn't among the files the review's diff changes at its
-          latest revision. *)
   | Detached_head
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
@@ -91,7 +88,6 @@ let kind = function
   | Invalid_line_range _ -> "invalid_line_range"
   | Lines_out_of_range _ -> "lines_out_of_range"
   | Path_not_in_revision _ -> "path_not_in_revision"
-  | File_not_in_diff _ -> "file_not_in_diff"
   | Detached_head -> "detached_head"
   | Branch_not_found _ -> "branch_not_found"
   | No_merge_base _ -> "no_merge_base"
@@ -190,9 +186,6 @@ let message = function
         Line_range.pp l p len
   | Path_not_in_revision (p, oid) ->
       Format.asprintf "%s doesn't exist in %a" p Oid.pp_short oid
-  | File_not_in_diff (r, n, p) ->
-      Format.asprintf "review %a doesn't change %s at revision %a" Review_id.pp
-        r p Revision_no.pp n
   | Detached_head -> "HEAD is detached; check out the branch to review"
   | Branch_not_found b -> Format.asprintf "no branch %s" b
   | No_merge_base (base, head) ->
@@ -278,8 +271,6 @@ let fields = function
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
-  | File_not_in_diff (r, n, p) ->
-      [ review r; ("revision", `Int (Revision_no.to_int n)); text "path" p ]
   | Detached_head | No_author | Agent_needs_name -> []
   | Author_kind_mismatch { author; acted_as; claimed } ->
       [

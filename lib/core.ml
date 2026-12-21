@@ -602,49 +602,40 @@ let submit env rid verdict ~body =
 
 (* Viewed files *)
 
-let latest_diff env rid =
-  let latest = latest_revision env rid in
-  (latest, Git.diff env.repo ~from:latest.base ~to_:latest.head)
+let viewed_file (r : Store.Viewed_files.row) : viewed_file =
+  { path = r.path; old_blob = r.old_blob; new_blob = r.new_blob }
 
-let viewed_in env rid (latest : revision) (files : file_diff list) :
-    viewed_files =
+let viewed_in env rid : viewed_files =
   {
     review = rid;
-    revision = latest.n;
-    paths =
-      Rules.viewed
+    files =
+      List.map viewed_file
         (Store.read env.store (fun tx ->
-             Store.Viewed_files.all tx rid ~viewer:env.actor.name))
-        files;
+             Store.Viewed_files.all tx rid ~viewer:env.actor.name));
   }
 
 let viewed env rid =
-  ignore (synced_review env rid);
-  let latest, diff = latest_diff env rid in
-  viewed_in env rid latest diff.files
+  ignore (find_review env rid);
+  viewed_in env rid
 
-let mark_viewed env rid path =
-  ignore (synced_review env rid);
-  let latest, diff = latest_diff env rid in
-  let file =
-    match
-      List.find_opt (fun f -> String.equal (Rules.file_path f) path) diff.files
-    with
-    | Some f -> f
-    | None -> Error.fail (File_not_in_diff (rid, latest.n, path))
-  in
+let mark_viewed env rid (f : viewed_file) =
+  ignore (find_review env rid);
   let viewed_at = Time.now () in
   act env (fun tx ->
       Store.Viewed_files.set tx rid ~viewer:env.actor.name
-        (Rules.mark file ~viewed_at));
-  viewed_in env rid latest diff.files
+        {
+          path = f.path;
+          old_blob = f.old_blob;
+          new_blob = f.new_blob;
+          viewed_at;
+        });
+  viewed_in env rid
 
 let unmark_viewed env rid path =
-  ignore (synced_review env rid);
-  let latest, diff = latest_diff env rid in
+  ignore (find_review env rid);
   act env (fun tx ->
       Store.Viewed_files.delete tx rid ~viewer:env.actor.name path);
-  viewed_in env rid latest diff.files
+  viewed_in env rid
 
 (* Events *)
 

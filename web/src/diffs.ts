@@ -161,6 +161,16 @@ export function filePath(f: A.FileDiff): string {
   return v.path;
 }
 
+/** The blobs a file has in a diff, as ticking it viewed records them. */
+export const fileBlobs = (f: A.FileDiff): A.ViewedRequest => ({ old_blob: f.old?.blob, new_blob: f.new_?.blob });
+
+/** Whether a file of a diff is viewed: ticked, by its path, with the blobs it has in this diff. */
+export function isViewed(viewed: ReadonlyMap<string, A.ViewedFile>, f: A.FileDiff): boolean {
+  const v = viewed.get(filePath(f));
+  const b = fileBlobs(f);
+  return v !== undefined && v.old_blob === b.old_blob && v.new_blob === b.new_blob;
+}
+
 export function statusLabel(s: A.FileStatus): string {
   switch (s.kind) {
     case "Added":

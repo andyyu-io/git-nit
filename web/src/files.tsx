@@ -743,15 +743,16 @@ export function DiffView(props: {
     });
   const fileViewing = createMemo((): FileViewing | undefined => {
     const v = props.viewing;
-    const path = (index: number) => filePath(props.files[index]!.file);
+    const file = (index: number) => props.files[index]!.file;
+    const path = (index: number) => filePath(file(index));
     return (
       v && {
-        viewed: (index) => ticking().get(path(index)) ?? v.viewed.has(path(index)),
+        viewed: (index) => ticking().get(path(index)) ?? v.viewed(file(index)),
         set: (index, viewed) => {
           const p = path(index);
           setTicking((t) => new Map(t).set(p, viewed));
           setCollapsedOne(index, viewed);
-          v.set(p, viewed)
+          v.set(file(index), viewed)
             .catch((err: unknown) => {
               console.error("couldn't mark the file", p, err);
               setCollapsedOne(index, !viewed);

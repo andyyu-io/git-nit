@@ -561,16 +561,29 @@ let viewed_files () =
       sh s.dir
         "mkdir -p 'my dir' && echo x > 'my dir/c d.txt' && git add -A && git \
          commit -q -m c";
-      let paths body = (Api_j.viewed_files_of_string body).paths in
+      let blob = git_out s.dir [ "rev-parse"; "HEAD:my dir/c d.txt" ] in
+      let files body =
+        List.map
+          (fun (f : viewed_file) ->
+            Format.asprintf "%s %a" f.path
+              Fmt.(option ~none:(any "-") Blob_id.pp)
+              f.new_blob)
+          (Api_j.viewed_files_of_string body).files
+      in
+      let file = "/api/reviews/1/viewed/my%20dir/c%20d.txt" in
       Alcotest.check strings "none yet" []
-        (paths (get s "/api/reviews/1/viewed"));
-      Alcotest.check strings "marked" [ "my dir/c d.txt" ]
-        (paths (ok (s.call `PUT "/api/reviews/1/viewed/my%20dir/c%20d.txt")));
-      Alcotest.check strings "read back" [ "my dir/c d.txt" ]
-        (paths (get s "/api/reviews/1/viewed"));
-      Alcotest.check strings "unmarked" []
-        (paths (ok (s.call `DELETE "/api/reviews/1/viewed/my%20dir/c%20d.txt")));
-      fails 422 "file_not_in_diff" (s.call `PUT "/api/reviews/1/viewed/b.txt");
+        (files (get s "/api/reviews/1/viewed"));
+      let marked = [ Format.asprintf "my dir/c d.txt %s" blob ] in
+      Alcotest.check strings "marked" marked
+        (files
+           (ok
+              (s.call
+                 ~body:(Format.asprintf {|{"new_blob": "%s"}|} blob)
+                 `PUT file)));
+      Alcotest.check strings "read back" marked
+        (files (get s "/api/reviews/1/viewed"));
+      Alcotest.check strings "unmarked" [] (files (ok (s.call `DELETE file)));
+      fails 400 "invalid_body" (s.call ~body:"nope" `PUT file);
       fails 404 "review_not_found" (s.call `GET "/api/reviews/9/viewed"))
 
 let tests =

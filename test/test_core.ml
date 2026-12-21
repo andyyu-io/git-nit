@@ -707,87 +707,94 @@ let a_closed_review_offers_no_transitions () =
 
 (* Viewed files *)
 
-let viewed who dir rid = as_ who dir (fun env -> (Core.viewed env rid).paths)
+let blob dir spec = Blob_id.of_string (git_out dir [ "rev-parse"; spec ])
 
-let mark who dir rid path =
-  ignore (as_ who dir (fun env -> Core.mark_viewed env rid path))
+let shown_file (f : viewed_file) =
+  let side = function Some b -> Blob_id.to_string b | None -> "-" in
+  Format.asprintf "%s %s %s" f.path (side f.old_blob) (side f.new_blob)
 
-let a_marked_file_is_viewed () =
+let shown_viewed (v : viewed_files) = List.map shown_file v.files
+
+let viewed who dir rid =
+  as_ who dir (fun env -> shown_viewed (Core.viewed env rid))
+
+let a_txt dir : viewed_file =
+  {
+    path = "a.txt";
+    old_blob = Some (blob dir "main:a.txt");
+    new_blob = Some (blob dir "feature:a.txt");
+  }
+
+let mark who dir rid f =
+  as_ who dir (fun env -> shown_viewed (Core.mark_viewed env rid f))
+
+let a_mark_keeps_the_blobs_given () =
   with_repo (fun dir ->
       let rid = request dir in
+      let a = shown_file (a_txt dir) in
       Alcotest.check strings "before" [] (viewed you dir rid);
-      Alcotest.check strings "marking answers" [ "a.txt" ]
-        (as_ you dir (fun env -> (Core.mark_viewed env rid "a.txt").paths));
-      Alcotest.check strings "after" [ "a.txt" ] (viewed you dir rid))
+      Alcotest.check strings "marking answers" [ a ]
+        (mark you dir rid (a_txt dir));
+      Alcotest.check strings "after" [ a ] (viewed you dir rid))
 
 let marks_are_each_viewers_own () =
   with_repo (fun dir ->
       let rid = request dir in
-      mark you dir rid "a.txt";
+      ignore (mark you dir rid (a_txt dir));
       Alcotest.check strings "someone else" [] (viewed carol dir rid);
       Alcotest.check strings "the author" [] (viewed agent dir rid))
 
 let unmarking_a_file () =
   with_repo (fun dir ->
       let rid = request dir in
-      mark you dir rid "a.txt";
-      Alcotest.check strings "unmarking answers" []
-        (as_ you dir (fun env -> (Core.unmark_viewed env rid "a.txt").paths));
+      ignore (mark you dir rid (a_txt dir));
+      let unmark () =
+        as_ you dir (fun env ->
+            shown_viewed (Core.unmark_viewed env rid "a.txt"))
+      in
+      Alcotest.check strings "unmarking answers" [] (unmark ());
       Alcotest.check strings "after" [] (viewed you dir rid);
-      Alcotest.check strings "unmarking again" []
-        (as_ you dir (fun env -> (Core.unmark_viewed env rid "a.txt").paths)))
+      Alcotest.check strings "unmarking again" [] (unmark ()))
 
-let a_change_to_the_file_clears_its_mark () =
+let marking_again_replaces_the_blobs () =
   with_repo (fun dir ->
-      write dir "c.txt" "sea\n";
-      sh dir "git add c.txt && git commit -q -m 'add c'";
       let rid = request dir in
-      mark you dir rid "a.txt";
-      mark you dir rid "c.txt";
-      write dir "a.txt" "one\ntwo changed again\nthree\nfour\n";
-      sh dir "git commit -q -am 'change a again'";
-      Alcotest.check strings "changed file cleared" [ "c.txt" ]
+      ignore (mark you dir rid (a_txt dir));
+      let again =
+        { (a_txt dir) with old_blob = Some (blob dir "main:b.txt") }
+      in
+      Alcotest.check strings "replaced"
+        [ shown_file again ]
+        (mark you dir rid again))
+
+let a_side_the_diff_lacks_is_kept_absent () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      let deleted : viewed_file =
+        {
+          path = "b.txt";
+          old_blob = Some (blob dir "main:b.txt");
+          new_blob = None;
+        }
+      in
+      let added : viewed_file =
+        {
+          path = "c.txt";
+          old_blob = None;
+          new_blob = Some (blob dir "main:a.txt");
+        }
+      in
+      ignore (mark you dir rid deleted);
+      ignore (mark you dir rid added);
+      Alcotest.check strings "both"
+        [ shown_file deleted; shown_file added ]
         (viewed you dir rid))
-
-let a_revert_restores_the_mark () =
-  with_repo (fun dir ->
-      let rid = request dir in
-      mark you dir rid "a.txt";
-      write dir "a.txt" "one\ntwo changed again\nthree\nfour\n";
-      sh dir "git commit -q -am 'change a again'";
-      Alcotest.check strings "changed" [] (viewed you dir rid);
-      sh dir "git revert --no-edit HEAD";
-      Alcotest.check strings "reverted" [ "a.txt" ] (viewed you dir rid))
-
-let marking_again_takes_the_new_blobs () =
-  with_repo (fun dir ->
-      let rid = request dir in
-      mark you dir rid "a.txt";
-      write dir "a.txt" "one\ntwo changed again\nthree\nfour\n";
-      sh dir "git commit -q -am 'change a again'";
-      mark you dir rid "a.txt";
-      Alcotest.check strings "viewed again" [ "a.txt" ] (viewed you dir rid);
-      sh dir "git revert --no-edit HEAD";
-      Alcotest.check strings "the old blobs no longer count" []
-        (viewed you dir rid))
-
-let a_deleted_file_is_marked_by_its_old_path () =
-  with_repo (fun dir ->
-      sh dir "git rm -q b.txt && git commit -q -m 'drop b'";
-      let rid = request dir in
-      mark you dir rid "b.txt";
-      Alcotest.check strings "viewed" [ "b.txt" ] (viewed you dir rid))
-
-let marking_a_file_the_diff_lacks_fails () =
-  with_repo (fun dir ->
-      let rid = request dir in
-      expect_error "file_not_in_diff" (fun () -> mark you dir rid "b.txt");
-      expect_error "file_not_in_diff" (fun () -> mark you dir rid "nope.txt"))
 
 let marking_in_an_unknown_review_fails () =
   with_repo (fun dir ->
       let missing = Review_id.of_int 9 in
-      expect_error "review_not_found" (fun () -> mark you dir missing "a.txt");
+      expect_error "review_not_found" (fun () ->
+          mark you dir missing (a_txt dir));
       expect_error "review_not_found" (fun () -> viewed you dir missing);
       expect_error "review_not_found" (fun () ->
           as_ you dir (fun env -> Core.unmark_viewed env missing "a.txt")))
@@ -833,18 +840,13 @@ let () =
         ] );
       ( "viewed files",
         [
-          case "a marked file is viewed" a_marked_file_is_viewed;
+          case "a mark keeps the blobs given" a_mark_keeps_the_blobs_given;
           case "marks are each viewer's own" marks_are_each_viewers_own;
           case "unmarking a file" unmarking_a_file;
-          case "a change to the file clears its mark"
-            a_change_to_the_file_clears_its_mark;
-          case "a revert restores the mark" a_revert_restores_the_mark;
-          case "marking again takes the new blobs"
-            marking_again_takes_the_new_blobs;
-          case "a deleted file is marked by its old path"
-            a_deleted_file_is_marked_by_its_old_path;
-          case "marking a file the diff lacks fails"
-            marking_a_file_the_diff_lacks_fails;
+          case "marking again replaces the blobs"
+            marking_again_replaces_the_blobs;
+          case "a side the diff lacks is kept absent"
+            a_side_the_diff_lacks_is_kept_absent;
           case "marking in an unknown review fails"
             marking_in_an_unknown_review_fails;
         ] );

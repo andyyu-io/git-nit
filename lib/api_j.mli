@@ -1,25 +1,38 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
-(**
-  A revision within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type revision_no = Api_t.revision_no
+(** A git blob id, in full: a file's contents. *)
+type blob_id = Api_t.blob_id
+
+type viewed_request = Api_t.viewed_request = {
+  old_blob: blob_id option
+    (** The file before; absent for a file the diff added. *);
+  new_blob: blob_id option
+    (** The file after; absent for a file the diff deleted. *)
+}
+
+type viewed_file = Api_t.viewed_file = {
+  path: string
+    (**
+      The path that names the file in the diff: the new one, or the old one
+      if it was deleted.
+    *);
+  old_blob: blob_id option
+    (** The file before; absent for a file the diff added. *);
+  new_blob: blob_id option
+    (** The file after; absent for a file the diff deleted. *)
+}
 
 (** A review, unique in the repository; numbered from 1. *)
 type review_id = Api_t.review_id
 
 type viewed_files = Api_t.viewed_files = {
   review: review_id (** The review. *);
-  revision: revision_no
-    (** The latest revision, whose diff the files are in. *);
-  paths: string list
+  files: viewed_file list
     (**
-      The files of that diff you have viewed, each by the path that names it
-      (the new one, or the old one if it was deleted), in the diff's order. A
-      file counts as viewed while its old and new blobs are the ones it had
-      when you marked it.
+      The files you have viewed, the earliest ticked first. A file of a diff
+      counts as viewed while its old and new blobs are the ones recorded
+      here.
     *)
 }
 
@@ -45,6 +58,12 @@ type thread_start = Api_t.thread_start = {
 
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Api_t.thread_no
+
+(**
+  A revision within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type revision_no = Api_t.revision_no
 
 type current_lines = Api_t.current_lines = {
   path: string
@@ -343,9 +362,6 @@ type keymap = Api_t.keymap = {
 
 type file_mode = Api_t.file_mode
 
-(** A git blob id, in full: a file's contents. *)
-type blob_id = Api_t.blob_id
-
 type file_version = Api_t.file_version = {
   path: string (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
@@ -472,25 +488,65 @@ type batch_request = Api_t.batch_request = {
   body: string option (** A note on the review as a whole. *)
 }
 
-val write_revision_no :
-  Buffer.t -> revision_no -> unit
-  (** Output a JSON value of type {!type:revision_no}. *)
+val write_blob_id :
+  Buffer.t -> blob_id -> unit
+  (** Output a JSON value of type {!type:blob_id}. *)
 
-val string_of_revision_no :
-  ?len:int -> revision_no -> string
-  (** Serialize a value of type {!type:revision_no}
+val string_of_blob_id :
+  ?len:int -> blob_id -> string
+  (** Serialize a value of type {!type:blob_id}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_revision_no :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_no
-  (** Input JSON data of type {!type:revision_no}. *)
+val read_blob_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> blob_id
+  (** Input JSON data of type {!type:blob_id}. *)
 
-val revision_no_of_string :
-  string -> revision_no
-  (** Deserialize JSON data of type {!type:revision_no}. *)
+val blob_id_of_string :
+  string -> blob_id
+  (** Deserialize JSON data of type {!type:blob_id}. *)
+
+val write_viewed_request :
+  Buffer.t -> viewed_request -> unit
+  (** Output a JSON value of type {!type:viewed_request}. *)
+
+val string_of_viewed_request :
+  ?len:int -> viewed_request -> string
+  (** Serialize a value of type {!type:viewed_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_viewed_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> viewed_request
+  (** Input JSON data of type {!type:viewed_request}. *)
+
+val viewed_request_of_string :
+  string -> viewed_request
+  (** Deserialize JSON data of type {!type:viewed_request}. *)
+
+val write_viewed_file :
+  Buffer.t -> viewed_file -> unit
+  (** Output a JSON value of type {!type:viewed_file}. *)
+
+val string_of_viewed_file :
+  ?len:int -> viewed_file -> string
+  (** Serialize a value of type {!type:viewed_file}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_viewed_file :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> viewed_file
+  (** Input JSON data of type {!type:viewed_file}. *)
+
+val viewed_file_of_string :
+  string -> viewed_file
+  (** Deserialize JSON data of type {!type:viewed_file}. *)
 
 val write_review_id :
   Buffer.t -> review_id -> unit
@@ -651,6 +707,26 @@ val read_thread_no :
 val thread_no_of_string :
   string -> thread_no
   (** Deserialize JSON data of type {!type:thread_no}. *)
+
+val write_revision_no :
+  Buffer.t -> revision_no -> unit
+  (** Output a JSON value of type {!type:revision_no}. *)
+
+val string_of_revision_no :
+  ?len:int -> revision_no -> string
+  (** Serialize a value of type {!type:revision_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_revision_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_no
+  (** Input JSON data of type {!type:revision_no}. *)
+
+val revision_no_of_string :
+  string -> revision_no
+  (** Deserialize JSON data of type {!type:revision_no}. *)
 
 val write_current_lines :
   Buffer.t -> current_lines -> unit
@@ -1431,26 +1507,6 @@ val read_file_mode :
 val file_mode_of_string :
   string -> file_mode
   (** Deserialize JSON data of type {!type:file_mode}. *)
-
-val write_blob_id :
-  Buffer.t -> blob_id -> unit
-  (** Output a JSON value of type {!type:blob_id}. *)
-
-val string_of_blob_id :
-  ?len:int -> blob_id -> string
-  (** Serialize a value of type {!type:blob_id}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_blob_id :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> blob_id
-  (** Input JSON data of type {!type:blob_id}. *)
-
-val blob_id_of_string :
-  string -> blob_id
-  (** Deserialize JSON data of type {!type:blob_id}. *)
 
 val write_file_version :
   Buffer.t -> file_version -> unit

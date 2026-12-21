@@ -234,7 +234,7 @@ let status : Error.t -> Http.Status.t = function
   | Nothing_to_submit _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_revision _
-  | File_not_in_diff _ | Review_state_not_settable _ ->
+  | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
@@ -326,6 +326,11 @@ let patch_review env rid body =
   | `Closed -> Core.close env rid
   | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
 
+let mark_viewed env rid path body =
+  let r = parse Api_j.viewed_request_of_string body in
+  Core.mark_viewed env rid
+    { path; old_blob = r.old_blob; new_blob = r.new_blob }
+
 let create_batch env rid body =
   let r = parse Api_j.batch_request_of_string body in
   Core.submit env rid r.verdict ~body:r.body
@@ -360,7 +365,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Blob b -> Core.blob t.env b
   | Keymap -> t.keymap
   | Viewed rid -> Core.viewed t.env rid
-  | Mark_viewed (rid, path) -> Core.mark_viewed t.env rid path
+  | Mark_viewed (rid, path) -> mark_viewed t.env rid path body
   | Unmark_viewed (rid, path) -> Core.unmark_viewed t.env rid path
 
 let fresh write x = json `OK (write x)

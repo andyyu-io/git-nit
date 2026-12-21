@@ -100,37 +100,3 @@ let valid_thread_transitions ~(review : Store.Reviews.row) actor ~from =
           | Allowed -> true
           | Already_there | Not_allowed -> false)
         Thread_state.all
-
-let file_path (f : file_diff) =
-  match (f.new_, f.old) with
-  | Some v, _ | None, Some v -> v.path
-  | None, None -> failwith "a file of a diff has an old or a new side"
-
-let blob (v : file_version option) =
-  Option.map (fun (v : file_version) -> v.blob) v
-
-let mark (f : file_diff) ~viewed_at : Store.Viewed_files.row =
-  {
-    path = file_path f;
-    old_blob = blob f.old;
-    new_blob = blob f.new_;
-    viewed_at;
-  }
-
-let same_blob a b = Option.equal Blob_id.equal a b
-
-let viewed (marks : Store.Viewed_files.row list) files =
-  List.filter_map
-    (fun (f : file_diff) ->
-      let path = file_path f in
-      match
-        List.find_opt
-          (fun (m : Store.Viewed_files.row) -> String.equal m.path path)
-          marks
-      with
-      | Some m
-        when same_blob m.old_blob (blob f.old)
-             && same_blob m.new_blob (blob f.new_) ->
-          Some path
-      | Some _ | None -> None)
-    files

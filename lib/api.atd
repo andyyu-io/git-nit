@@ -399,11 +399,23 @@ type diff = {
   files <doc text="Each file that differs, in git's order: by path, the new path for a rename."> : file_diff list;
 }
 
-(* The files a person has viewed in a review's diff. *)
+(* A file a person has viewed, with the blobs it had in the diff they saw. *)
+type viewed_file = {
+  path <doc text="The path that names the file in the diff: the new one, or the old one if it was deleted."> : string;
+  ?old_blob <doc text="The file before; absent for a file the diff added."> : blob_id option;
+  ?new_blob <doc text="The file after; absent for a file the diff deleted."> : blob_id option;
+}
+
+(* The files a person has viewed in a review. *)
 type viewed_files = {
   review <doc text="The review."> : review_id;
-  revision <doc text="The latest revision, whose diff the files are in."> : revision_no;
-  paths <doc text="The files of that diff you have viewed, each by the path that names it (the new one, or the old one if it was deleted), in the diff's order. A file counts as viewed while its old and new blobs are the ones it had when you marked it."> : string list;
+  files <doc text="The files you have viewed, the earliest ticked first. A file of a diff counts as viewed while its old and new blobs are the ones recorded here."> : viewed_file list;
+}
+
+(* What the web API takes to tick a file viewed: the blobs the file has in the diff shown. *)
+type viewed_request = {
+  ?old_blob <doc text="The file before; absent for a file the diff added."> : blob_id option;
+  ?new_blob <doc text="The file after; absent for a file the diff deleted."> : blob_id option;
 }
 
 (* What the web API takes to draft a thread. *)
