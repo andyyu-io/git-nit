@@ -1,6 +1,6 @@
 import type * as A from "./api";
 import { blobText } from "./blobs";
-import { byPath, byShebang, type Grammar, type GrammarPath } from "./filetype";
+import { byLanguageName, byPath, byShebang, type Grammar, type GrammarPath } from "./filetype";
 
 declare const brand: unique symbol;
 
@@ -105,6 +105,16 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
     cache.set(v.blob, h);
   }
   return h;
+}
+
+/** The highlights of a text in a language as people name it, such as a
+    code fence's info string (ocaml, ts, sh), with the languages injected into
+    it; undefined when no grammar has that name or highlighting failed. Not
+    cached, since the text isn't a blob: for code in a comment, or a comment
+    being written. */
+export function highlightCode(text: string, language: string): Promise<Highlights | undefined> {
+  const g = byLanguageName(language);
+  return g ? request(g, text) : Promise.resolve(undefined);
 }
 
 /** The classes a capture is drawn with: function.builtin is drawn as
