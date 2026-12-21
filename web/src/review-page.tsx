@@ -33,7 +33,7 @@ import {
   type Compared,
 } from "./revisions";
 import { retry } from "./retry";
-import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
+import { Comments, Quoted, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
@@ -145,7 +145,11 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
     const m = moved();
     return m && { from: m.from, to: m.to, touched: () => owns.latest };
   };
-  const [draft, { mutate: setDraft }] = createResource(() => props.review().id, client.draft);
+  /** Read again on a new revision, which moves the lines of drafted threads. */
+  const drafted = createMemo(() => ({ id: props.review().id, latest: props.review().latest_revision }), undefined, {
+    equals: (a, b) => a?.id === b?.id && a?.latest === b?.latest,
+  });
+  const [draft, { mutate: setDraft }] = createResource(drafted, ({ id }) => client.draft(id));
   const drafting = createMemo((): Drafting | undefined => {
     const r = props.review();
     const id = r.id;
@@ -158,7 +162,6 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
     }
     return {
       review: id,
-      latest: r.latest_revision,
       entries: draft.latest?.entries ?? [],
       add: async (request) => {
         const entry = await client.addDraftEntry(id, request);
@@ -251,7 +254,7 @@ function Header() {
         </Link>
         <span class="tabs-end">
           <Show when={totals()}>{(t) => <DiffStat additions={t().a} deletions={t().d} />}</Show>
-          <Show when={drafting()}>{(d) => <SubmitReview drafting={d()} verdicts={r().verdicts} />}</Show>
+          <Show when={drafting()}>{(d) => <SubmitReview drafting={d()} files={files()} verdicts={r().verdicts} />}</Show>
         </span>
       </nav>
     </header>
@@ -540,7 +543,6 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
 function ThreadView(props: { thread: A.Thread }) {
   const { review, drafting } = useReview();
   const t = props.thread;
-  const quoted = () => t.quoted.replace(/\n$/, "").split("\n");
   const href = () =>
     links.files(review().id, ownRange(revision(review(), t.revision))) +
     links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
@@ -560,16 +562,7 @@ function ThreadView(props: { thread: A.Thread }) {
           <ThreadStatePill state={t.state} />
         </span>
       </div>
-      <div class="quoted">
-        <For each={quoted()}>
-          {(l, i) => (
-            <div class="quoted-line">
-              <span class="no">{t.line_start + i()}</span>
-              <span class="text">{l}</span>
-            </div>
-          )}
-        </For>
-      </div>
+      <Quoted quoted={t.quoted} from={t.line_start} />
       <Comments comments={t.comments} />
       <ThreadFooter thread={t} drafting={drafting()} />
     </div>

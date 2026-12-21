@@ -614,7 +614,10 @@ export function DiffView(props: {
       const at = currentLines(t);
       return at !== undefined && on(at.path, t.side);
     });
-    const pending = drafted().filter((d) => on(d.start.path, d.start.side));
+    const pending = drafted().filter((d) => {
+      const at = currentLines(d.start);
+      return at !== undefined && on(at.path, d.start.side);
+    });
     const c = composerRows();
     const composer = c && c.file === index ? [c] : [];
     const from = [...threads, ...pending, ...composer];
@@ -625,7 +628,12 @@ export function DiffView(props: {
         const at = currentLines(thread);
         return at ? [{ side: thread.side, line_end: at.line_end, row: { kind: "thread", thread, file: index } }] : [];
       }),
-      ...pending.map((d): Note => ({ ...d.start, row: { kind: "pending", pending: d, file: index } })),
+      ...pending.flatMap((d): Note[] => {
+        const at = currentLines(d.start);
+        return at
+          ? [{ side: d.start.side, line_end: at.line_end, row: { kind: "pending", pending: d, file: index } }]
+          : [];
+      }),
       ...composer.map((row): Note => ({ side: row.span.side, line_end: row.span.last, row })),
     ];
     noted.set(p, { from, notes });

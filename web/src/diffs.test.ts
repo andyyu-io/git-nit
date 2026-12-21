@@ -7,6 +7,7 @@ import {
   expand,
   fileBlobs,
   gaps,
+  inHunks,
   isViewed,
   items,
   parse,
@@ -221,6 +222,22 @@ test("a thread on one side is not drawn after a line only on the other", () => {
   const threads = [{ side: old_, line_end: 5 }];
   assert.deepEqual(endingAt({ type: "add", new_: 5, text: "" }, threads), []);
   assert.deepEqual(endingAt({ type: "del", old: 5, text: "" }, threads), threads);
+});
+
+test("a line is in a hunk by its path and number on its side, and not in a gap", () => {
+  const file: A.FileDiff = {
+    status: { kind: "Renamed" },
+    old: version("a.ml"),
+    new_: version("b.ml"),
+    changes: { kind: "Text", value: "@@ -10,3 +10,4 @@\n ten\n+added\n eleven\n twelve\n" },
+  };
+  const files = parse({ from_: "0", to_: "1", files: [file] });
+  assert.equal(inHunks(files, "b.ml", new_, 13), true);
+  assert.equal(inHunks(files, "a.ml", old_, 13), false);
+  assert.equal(inHunks(files, "a.ml", old_, 12), true);
+  assert.equal(inHunks(files, "a.ml", new_, 11), false);
+  assert.equal(inHunks(files, "b.ml", new_, 9), false);
+  assert.equal(inHunks(files, "c.ml", new_, 11), false);
 });
 
 test("a renamed file has its old path on the old side", () => {
