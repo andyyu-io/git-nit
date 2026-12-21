@@ -49,6 +49,11 @@ type revision_no = Ids.Revision_no.t
 (** A review, unique in the repository; numbered from 1. *)
 type review_id = Ids.Review_id.t
 
+type line_span = {
+  line_start: int (** The first line. *);
+  line_end: int (** The last line. *)
+}
+
 (** A comment, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
 
@@ -82,12 +87,16 @@ type comment = {
 }
 
 type anchor = [
-    `Current
-      (** The file is unchanged on this side since the thread's revision. *)
+    `Current of line_span
+      (**
+        The thread's lines are unchanged in the latest revision, on its side;
+        these are where they are there, moved by any lines added or removed
+        above them.
+      *)
   | `Outdated
       (**
-        The file changed on this side since the thread's revision, so the
-        quoted lines may have moved or gone.
+        A change since the thread's revision touched its lines, or that
+        revision's commit is no longer in the repository.
       *)
 ]
 

@@ -1,7 +1,6 @@
 (** The git operations git-nit needs, run through the [git] command. *)
 
 open Types
-module String_set : Set.S with type elt = string
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 
@@ -63,5 +62,6 @@ val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines
     of context. *)
 
-val changed_paths : repo -> Oid.t -> Oid.t -> String_set.t
-(** Paths that differ between two commits. *)
+val diff_hunks : repo -> from:Oid.t -> to_:Oid.t -> string -> Hunk_span.t list
+(** The hunks of one file's diff between two commits, without context lines, in
+    order. Renames aren't followed: a renamed file's diff deletes it. *)

@@ -64,8 +64,13 @@ export type Verdict =
 | { kind: 'Approve' /* JSON: "approve" */ }
 | { kind: 'Request_changes' /* JSON: "request_changes" */ }
 
+export type LineSpan = {
+  line_start: number /*int*/;
+  line_end: number /*int*/;
+}
+
 export type Anchor =
-| { kind: 'Current' /* JSON: "current" */ }
+| { kind: 'Current' /* JSON: "current" */; value: LineSpan }
 | { kind: 'Outdated' /* JSON: "outdated" */ }
 
 export type Revision = {
@@ -600,24 +605,48 @@ export function readVerdict(x: any, context: any = x): Verdict {
   }
 }
 
+export function writeLineSpan(x: LineSpan, context: any = x): any {
+  return {
+    'line_start': _atd_write_required_field('LineSpan', 'line_start', _atd_write_int, x.line_start, x),
+    'line_end': _atd_write_required_field('LineSpan', 'line_end', _atd_write_int, x.line_end, x),
+  };
+}
+
+export function readLineSpan(x: any, context: any = x): LineSpan {
+  return {
+    line_start: _atd_read_required_field('LineSpan', 'line_start', _atd_read_int, x['line_start'], x),
+    line_end: _atd_read_required_field('LineSpan', 'line_end', _atd_read_int, x['line_end'], x),
+  };
+}
+
 export function writeAnchor(x: Anchor, context: any = x): any {
   switch (x.kind) {
     case 'Current':
-      return 'current'
+      return { 'current': writeLineSpan(x.value, x) }
     case 'Outdated':
       return 'outdated'
   }
 }
 
 export function readAnchor(x: any, context: any = x): Anchor {
-  switch (x) {
-    case 'current':
-      return { kind: 'Current' }
-    case 'outdated':
-      return { kind: 'Outdated' }
-    default:
-      _atd_bad_json('Anchor', x, context)
-      throw new Error('impossible')
+  if (typeof x === 'string') {
+    switch (x) {
+      case 'outdated':
+        return { kind: 'Outdated' }
+      default:
+        _atd_bad_json('Anchor', x, context)
+        throw new Error('impossible')
+    }
+  }
+  else {
+    const key = Object.keys(x)[0];
+    switch (key) {
+      case 'current':
+        return { kind: 'Current', value: readLineSpan(x['current'], x) }
+      default:
+        _atd_bad_json('Anchor', x, context)
+        throw new Error('impossible')
+    }
   }
 }
 
