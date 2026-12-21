@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
+import { continueList, linkOnPaste, wrap, type Edit, type Selected } from "./editing";
 import { captureClass, highlightCode, type Highlights, type Run } from "./highlight";
 
 /** The parts of a line its runs cut it into, with the classes of each part's capture. */
@@ -33,6 +34,29 @@ function drawn(text: string, h: Highlights | undefined): Node[] {
   });
   out.push(document.createTextNode("\u{200b}"));
   return out;
+}
+
+/** The edit a key makes, if it's one of the box's own: Cmd or Ctrl and B or
+    I make the selection strong or emphasized, and Enter continues a list. */
+function keyEdit(e: KeyboardEvent, s: Selected): Edit | undefined {
+  const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+  const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+  if (command && e.key.toLowerCase() === "b") return wrap(s, "**");
+  if (command && e.key.toLowerCase() === "i") return wrap(s, "_");
+  if (plain && e.key === "Enter") return continueList(s);
+  return undefined;
+}
+
+/** Makes an edit as typing would, through execCommand, so that undo undoes
+    it; where execCommand can't, by setting the text, which undo then skips. */
+function apply(area: HTMLTextAreaElement, e: Edit): void {
+  area.setSelectionRange(e.from, e.to);
+  const done = e.insert === "" ? document.execCommand("delete") : document.execCommand("insertText", false, e.insert);
+  if (!done) {
+    area.setRangeText(e.insert, e.from, e.to);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  area.setSelectionRange(e.select.start, e.select.end);
 }
 
 /** A box to write markdown in: a textarea, which keeps the text, the caret and
@@ -70,6 +94,7 @@ export function MarkdownEditor(props: {
     back.scrollTop = area.scrollTop;
   };
   createEffect(on(nodes, follow));
+  const selected = (): Selected => ({ text: area.value, start: area.selectionStart, end: area.selectionEnd });
   return (
     <div class="editor">
       <pre ref={back} class="editor-text editor-back" aria-hidden="true">
@@ -87,10 +112,22 @@ export function MarkdownEditor(props: {
         onInput={(e) => props.onInput(e.currentTarget.value)}
         onScroll={follow}
         onKeyDown={(e) => {
+          if (e.isComposing) return;
           if (props.submit && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             props.submit();
+            return;
           }
+          const edit = keyEdit(e, selected());
+          if (!edit) return;
+          e.preventDefault();
+          apply(area, edit);
+        }}
+        onPaste={(e) => {
+          const edit = linkOnPaste(selected(), e.clipboardData?.getData("text/plain") ?? "");
+          if (!edit) return;
+          e.preventDefault();
+          apply(area, edit);
         }}
       />
     </div>
