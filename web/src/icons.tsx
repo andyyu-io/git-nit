@@ -1,4 +1,5 @@
 import type { JSX } from "solid-js";
+import type * as A from "./api";
 
 function Svg(props: { class?: string; size?: number; children: JSX.Element }) {
   return (
@@ -85,6 +86,35 @@ export const FileIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <path d="M4 1.75h5L12.25 5v9.25H4z" />
     <path d="M9 1.75V5h3.25" />
+  </Svg>
+);
+
+function statusMark(status: A.FileStatus): JSX.Element {
+  switch (status.kind) {
+    case "Added":
+      return <path d="M8 7.5v4M6 9.5h4" />;
+    case "Deleted":
+      return <path d="M6 9.5h4" />;
+    case "Renamed":
+    case "Copied":
+      return <path d="M5.75 9.5h4.5M8.75 8l1.5 1.5-1.5 1.5" />;
+    case "Modified":
+    case "Type_changed":
+      return <circle cx="8" cy="9.5" r="1.25" fill="currentColor" />;
+  }
+}
+
+/** A file, marked with how it changed. */
+export const FileStatusIcon = (p: { status: A.FileStatus }) => (
+  <Svg class={`file-status-icon status-${p.status.kind.toLowerCase()}`}>
+    <path d="M3.25 1.75h6l3.5 3.5v9h-9.5z" />
+    {statusMark(p.status)}
+  </Svg>
+);
+
+export const FolderIcon =(p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="M1.75 3.25h4.5l1.5 1.5h6.5v8H1.75z" />
   </Svg>
 );
 

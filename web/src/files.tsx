@@ -21,10 +21,11 @@ import {
   type SplitItem,
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
-import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "./icons";
+import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIcon, FolderIcon } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
+import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
 
 /** One row of the diff as it is drawn: every row has a fixed height, so the
@@ -48,7 +49,7 @@ function rowHeight(row: Row): number {
       return 28;
     case "line":
     case "pair":
-      return 20;
+      return 24;
     case "note":
       return 40;
     case "end":
@@ -238,9 +239,44 @@ export function Files() {
   );
 }
 
-function splitPath(path: string): { dir: string; name: string } {
-  const i = path.lastIndexOf("/");
-  return i < 0 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+type TreeLeaf = { p: ParsedFile; index: number };
+
+const indent = (depth: number) => ({ "padding-left": `${8 + depth * 16}px` });
+
+function TreeDir(props: {
+  row: Extract<TreeRow<TreeLeaf>, { kind: "dir" }>;
+  collapsed: boolean;
+  toggle: (path: string) => void;
+}) {
+  return (
+    <button
+      class={props.collapsed ? "tree-item tree-folder-row tree-closed" : "tree-item tree-folder-row"}
+      style={indent(props.row.depth)}
+      onClick={() => props.toggle(props.row.path)}
+      title={props.row.path}
+    >
+      <ChevronIcon class="tree-chevron" />
+      <FolderIcon class="tree-folder" />
+      <span class="tree-name">{props.row.name}</span>
+    </button>
+  );
+}
+
+function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; active: boolean }) {
+  const file = () => props.row.leaf.p.file;
+  return (
+    <a
+      class={`tree-item ${props.active ? "tree-active" : ""}`}
+      style={indent(props.row.depth)}
+      href={anchor({ path: filePath(file()) })}
+      bool:noscroll={true}
+      title={filePath(file())}
+    >
+      <span class="tree-chevron-space" />
+      <FileStatusIcon status={file().status} />
+      <span class="tree-name">{props.row.name}</span>
+    </a>
+  );
 }
 
 export function DiffView(props: { files: ParsedFile[] }) {
@@ -421,6 +457,19 @@ export function DiffView(props: { files: ParsedFile[] }) {
     props.files
       .map((p, index) => ({ p, index }))
       .filter(({ p }) => filePath(p.file).toLowerCase().includes(filter().toLowerCase()));
+  const [closedDirs, setClosedDirs] = createSignal<ReadonlySet<string>>(new Set());
+  const toggleDir = (path: string) =>
+    setClosedDirs((s) => {
+      const next = new Set(s);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const tree = createMemo(() =>
+    treeRows(
+      shown().map((leaf) => ({ path: filePath(leaf.p.file), leaf })),
+      closedDirs(),
+    ),
+  );
   return (
     <div class="files">
       <nav class="file-tree">
@@ -432,26 +481,17 @@ export function DiffView(props: { files: ParsedFile[] }) {
           onInput={(e) => setFilter(e.currentTarget.value)}
         />
         <div class="tree-items">
-          <For each={shown()}>
-            {({ p, index }) => {
-              const path = splitPath(filePath(p.file));
-              return (
-                <a
-                  class={`tree-item ${active() === index ? "tree-active" : ""}`}
-                  href={anchor({ path: filePath(p.file) })}
-                  bool:noscroll={true}
-                  title={filePath(p.file)}
-                >
-                  <span class={`status-letter status-${p.file.status.kind.toLowerCase()}`}>
-                    {statusLabel(p.file.status).slice(0, 1)}
-                  </span>
-                  <span class="tree-path">
-                    <span class="tree-name">{path.name}</span>
-                    <span class="tree-dir">{path.dir}</span>
-                  </span>
-                </a>
-              );
-            }}
+          <For each={tree()}>
+            {(row) => (
+              <Switch>
+                <Match when={row.kind === "dir" && row}>
+                  {(d) => <TreeDir row={d()} collapsed={closedDirs().has(d().path)} toggle={toggleDir} />}
+                </Match>
+                <Match when={row.kind === "file" && row}>
+                  {(f) => <TreeFile row={f()} active={active() === f().leaf.index} />}
+                </Match>
+              </Switch>
+            )}
           </For>
         </div>
       </nav>

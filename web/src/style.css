@@ -209,8 +209,6 @@ button {
 /* Page */
 
 .page {
-  max-width: 1280px;
-  margin: 0 auto;
   padding: 24px 32px 64px;
 }
 
@@ -1140,7 +1138,7 @@ p.body {
 
 .files {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -1180,11 +1178,32 @@ p.body {
   all: unset;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: 6px;
+  padding: 5px 8px;
   border-radius: 6px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.tree-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+
+.tree-chevron-space {
+  flex: none;
+  width: 16px;
+}
+
+.tree-closed .tree-chevron {
+  transform: rotate(-90deg);
+}
+
+.tree-folder {
+  flex: none;
+  color: var(--muted);
 }
 
 .tree-item,
@@ -1205,34 +1224,23 @@ p.body {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-.tree-path {
+.tree-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.tree-name {
-  font-weight: 500;
-}
-
-.tree-dir {
-  margin-left: 6px;
-  font-size: 12px;
+.file-status-icon {
+  flex: none;
   color: var(--muted);
 }
 
-.status-letter {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--addressed);
+.file-status-icon.status-added {
+  color: var(--open);
+}
+
+.file-status-icon.status-deleted {
+  color: var(--closed);
 }
 
 .status-chip {
@@ -1244,19 +1252,6 @@ p.body {
   line-height: 18px;
   color: var(--addressed);
   background: color-mix(in srgb, var(--addressed) 14%, transparent);
-}
-
-.status-letter.status-added {
-  background: var(--open);
-}
-
-.status-letter.status-deleted {
-  background: var(--closed);
-}
-
-.status-letter.status-renamed,
-.status-letter.status-copied {
-  background: var(--accent);
 }
 
 .status-chip.status-added {
@@ -1400,8 +1395,8 @@ p.body {
 
 .line {
   display: flex;
-  height: 20px;
-  line-height: 20px;
+  height: 24px;
+  line-height: 24px;
   font-family: var(--mono);
   font-size: 12px;
   border-left: 1px solid var(--border);
