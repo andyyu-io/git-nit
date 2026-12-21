@@ -11,6 +11,8 @@
     "@solidjs/router": "^0.15.4",
     "@tanstack/solid-virtual": "^3.14.4",
     "diff": "^8.0.4",
+    "micromark": "^4.0.3",
+    "micromark-extension-gfm": "^3.0.0",
     "parse-diff": "^0.14.0",
     "solid-js": "^1.9.21",
     "web-tree-sitter": "^0.27.3"

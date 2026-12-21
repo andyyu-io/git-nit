@@ -15,6 +15,7 @@ import { parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, CommitIcon } from "./icons";
 import { eventReview, lastEvent } from "./live";
+import { Markdown } from "./markdown";
 import { Avatar, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** The review a page shows, and the code of its latest revision, shared by its tabs. */
@@ -150,7 +151,11 @@ export function Conversation() {
       <div class="timeline">
         <TimelineCard author={r().author} head={<>opened this review</>} at={r().revisions[0]?.seen_at}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
-            <div class="body">{r().body}</div>
+            {(body) => (
+              <div class="body">
+                <Markdown source={body()} />
+              </div>
+            )}
           </Show>
         </TimelineCard>
         <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
@@ -228,7 +233,11 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       at={b.submitted_at}
     >
       <Show when={b.body}>
-        <div class="body">{b.body}</div>
+        {(body) => (
+          <div class="body">
+            <Markdown source={body()} />
+          </div>
+        )}
       </Show>
       <For each={props.started}>{(t) => <ThreadView thread={t} />}</For>
     </TimelineCard>
@@ -273,7 +282,9 @@ function ThreadView(props: { thread: A.Thread }) {
                   {ago(c.created_at)}
                 </span>
               </div>
-              <div class="body">{c.body}</div>
+              <div class="body">
+                <Markdown source={c.body} />
+              </div>
               <Show when={c.suggestion}>
                 {(s) => (
                   <div class="suggestion">
