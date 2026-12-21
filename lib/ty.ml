@@ -36,7 +36,7 @@ let batch_no = id Batch_no.of_int Batch_no.to_int
 let comment_id = id Comment_id.of_int Comment_id.to_int
 let draft_entry_id = id Draft_entry_id.of_int Draft_entry_id.to_int
 let event_seq = id Event_seq.of_int Event_seq.to_int
-let author = text_as Author.of_string Author.to_string
+let author_name = text_as Author.of_string Author.to_string
 let oid = text_as Oid.of_string Oid.to_string
 
 let time =

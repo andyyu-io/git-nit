@@ -18,12 +18,26 @@ type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type blob_id <doc text="A git blob id, in full: a file's contents."> =
   string wrap <ocaml module="Ids.Blob_id">
-type author <doc text="A person or agent, by the name they act under."> =
+type author_name <doc text="The name a person or agent acts under."> =
   string wrap <ocaml module="Ids.Author">
 type event_seq <doc text="A position in the repository's event log: events are numbered from 1, so 0 is before the first.">=
   int wrap <ocaml module="Ids.Event_seq">
 type time <doc text="A moment, as RFC 3339 in UTC."> =
   string wrap <ocaml module="Ids.Time">
+
+(* Whether an author is a person or an agent. A name is one or the other: it
+   keeps the kind it first acted as. *)
+type author_kind = [
+  | Person <json name="person"> <doc text="A person, at the web page or the CLI.">
+  | Agent <json name="agent">
+      <doc text="A program acting on its own, such as a coding agent. It says so with --agent or GIT_NIT_AGENT=1.">
+]
+
+(* Someone who acts on reviews. *)
+type author = {
+  name <doc text="The name they act under."> : author_name;
+  kind <doc text="Whether they are a person or an agent."> : author_kind;
+}
 
 (* Which side of the review's diff a thread's lines are on. *)
 type side = [

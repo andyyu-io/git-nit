@@ -19,6 +19,12 @@ val with_env :
   'a
 (** Run as [actor] with the repository containing [dir] and its database. *)
 
+val actor : env -> author
+(** Who the operations act as. Each operation that records something the actor
+    does (requesting, drafting, submitting, closing) records the kind they act
+    as the first time their name acts, and fails with
+    {!Error.Author_kind_mismatch} if the name acted as the other kind before. *)
+
 (** {1 Reviews} *)
 
 val request :

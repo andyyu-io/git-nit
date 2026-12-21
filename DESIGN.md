@@ -12,6 +12,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone.
 - Identity: a name is enough. An agent names itself (`--as` or `GIT_NIT_AUTHOR`); otherwise it's `user.name` from git config.
+- Whether an author is a person or an agent is a stored fact, never guessed from the name: an agent says so with `--agent`, or `GIT_NIT_AGENT=1` set once in its environment, and the page marks it as GitHub marks a bot. The kind belongs to the name, not to each action: the `authors` table records the kind a name first acts as, and a name that later acts as the other kind fails with `author_kind_mismatch`, so one name never shows both ways. Only actions that record something (request, draft, submit, close) check; reads don't. Names from before kinds existed are people. The JSON gives every author as `{name, kind}`.
 - Submitting never fails because someone else acted first. A drafted state change the thread can no longer make, because someone else moved it, comes back as a conflicting change naming who it conflicted with. A change to the state the thread is already in counts as applied. Either way its comment is still posted.
 
 ## The loop
@@ -158,4 +159,4 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Open questions
 
-None right now.
+- Agent kinds (chosen so they're easy to change): the kind is per name, and acting as the other kind is an error rather than changing the name's kind or recording a kind per action. There is no command yet to change a name's kind. Names in the database before the migration are taken to be people.

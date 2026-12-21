@@ -10,7 +10,7 @@ function hue(name: string): number {
 }
 
 /** A person or agent, drawn as their initial on a colour of their own. */
-export function Avatar(props: { name: A.Author; size?: number }) {
+export function Avatar(props: { name: string; size?: number }) {
   const size = () => props.size ?? 32;
   return (
     <span

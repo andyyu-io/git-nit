@@ -7,7 +7,9 @@ let you = Author.of_string "you"
 
 let as_ actor dir f =
   Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named actor) f)
+      Core.with_env stdenv ~last_migration:Frozen ~dir
+        ~actor:{ name = Named actor; kind = `Person }
+        f)
 
 let request dir =
   as_ agent dir (fun env ->
@@ -67,7 +69,7 @@ let conflicts (s : submitted) =
   List.map
     (fun (c : conflicting_change) ->
       Format.asprintf "%a/%a/%a" Thread_state.pp c.wanted Thread_state.pp
-        c.found Author.pp c.conflicted_with)
+        c.found Author.pp c.conflicted_with.name)
     s.conflicts
 
 (* Reviews *)
@@ -596,6 +598,7 @@ let () =
             a_change_still_valid_after_another_applies;
         ] );
       ("json", [ case "json shape" json_shape ]);
+      ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);
       ("server", Server_tests.tests);
       ("diffs", Diff_tests.tests);

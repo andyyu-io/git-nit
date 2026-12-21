@@ -39,11 +39,25 @@ let identity =
           ~env:(Cmd.Env.info "GIT_NIT_AUTHOR")
           ~doc:"Act as $(docv), rather than as user.name from git config.")
   in
+  let agent =
+    Arg.(
+      value & flag
+      & info [ "agent" ]
+          ~env:(Cmd.Env.info "GIT_NIT_AGENT")
+          ~doc:
+            "Act as an agent rather than a person. A name keeps the kind it \
+             first acted as.")
+  in
   Term.(
-    const (function
-      | Some name -> Identity.Named (Author.of_string name)
-      | None -> Git_user)
-    $ named)
+    const (fun named agent : Identity.t ->
+        {
+          name =
+            (match named with
+            | Some name -> Named (Author.of_string name)
+            | None -> Git_user);
+          kind = (if agent then `Agent else `Person);
+        })
+    $ named $ agent)
 
 let pos_int n docv = Arg.(required & pos n (some int) None & info [] ~docv)
 let review = Term.(const Review_id.of_int $ pos_int 0 "REVIEW")

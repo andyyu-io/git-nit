@@ -65,7 +65,7 @@ function ReviewRow(props: { review: A.ReviewSummary }) {
           {r().title}
         </Link>
         <div class="meta">
-          #{r().id} by {r().author} · <code class="branch">{r().branch}</code> into{" "}
+          #{r().id} by {r().author.name} · <code class="branch">{r().branch}</code> into{" "}
           <code class="branch">{r().base}</code> · revision {r().latest_revision}
         </div>
       </div>

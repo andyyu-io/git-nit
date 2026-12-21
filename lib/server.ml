@@ -147,7 +147,9 @@ let status : Error.t -> Http.Status.t = function
   | Review_closed _ | Open_review_exists _ | Invalid_thread_transition _
   | Commit_not_found _ | Blob_not_found _ ->
       `Not_found
-  | Detached_head | Branch_not_found _ | No_merge_base _ -> `Conflict
+  | Detached_head | Branch_not_found _ | No_merge_base _
+  | Author_kind_mismatch _ ->
+      `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
   | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity

@@ -3,7 +3,7 @@ open Types
 type role = As_author | As_reviewer
 
 let role_of ~(review : Store.Reviews.row) actor =
-  if Author.equal review.author actor then As_author else As_reviewer
+  if Author.equal review.author.name actor then As_author else As_reviewer
 
 let require_role role action ~review actor =
   match (role, role_of ~review actor) with

@@ -36,8 +36,15 @@ type review_id = Api_t.review_id
 (** A comment, unique in the repository. *)
 type comment_id = Api_t.comment_id
 
-(** A person or agent, by the name they act under. *)
-type author = Api_t.author
+(** The name a person or agent acts under. *)
+type author_name = Api_t.author_name
+
+type author_kind = Api_t.author_kind
+
+type author = Api_t.author = {
+  name: author_name (** The name they act under. *);
+  kind: author_kind (** Whether they are a person or an agent. *)
+}
 
 type comment = Api_t.comment = {
   id: comment_id (** The comment's id. *);
@@ -514,6 +521,46 @@ val read_comment_id :
 val comment_id_of_string :
   string -> comment_id
   (** Deserialize JSON data of type {!type:comment_id}. *)
+
+val write_author_name :
+  Buffer.t -> author_name -> unit
+  (** Output a JSON value of type {!type:author_name}. *)
+
+val string_of_author_name :
+  ?len:int -> author_name -> string
+  (** Serialize a value of type {!type:author_name}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_author_name :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> author_name
+  (** Input JSON data of type {!type:author_name}. *)
+
+val author_name_of_string :
+  string -> author_name
+  (** Deserialize JSON data of type {!type:author_name}. *)
+
+val write_author_kind :
+  Buffer.t -> author_kind -> unit
+  (** Output a JSON value of type {!type:author_kind}. *)
+
+val string_of_author_kind :
+  ?len:int -> author_kind -> string
+  (** Serialize a value of type {!type:author_kind}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_author_kind :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> author_kind
+  (** Input JSON data of type {!type:author_kind}. *)
+
+val author_kind_of_string :
+  string -> author_kind
+  (** Deserialize JSON data of type {!type:author_kind}. *)
 
 val write_author :
   Buffer.t -> author -> unit
