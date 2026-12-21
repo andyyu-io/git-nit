@@ -4,6 +4,14 @@
  (libraries git_nit cmdliner eio_main yojson atdgen-runtime logs logs.fmt))
 
 (rule
+ (target built_from.ml)
+ (deps (universe))
+ (action
+  (with-stdout-to
+   %{target}
+   (run sh %{dep:built_from.sh}))))
+
+(rule
  (targets
   (dir man1))
  (deps main.exe)
