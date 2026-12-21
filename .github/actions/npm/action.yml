@@ -1,0 +1,14 @@
+name: npm ci
+description: The web UI's dependencies, from an npm cache kept per lock file. After ./.github/actions/setup.
+runs:
+  using: composite
+  steps:
+    # No restore-keys: an older cache restored and saved again under a new key keeps
+    # every package it ever had
+    - uses: actions/cache@v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+    - run: nix develop -c npm ci
+      working-directory: web
+      shell: bash
