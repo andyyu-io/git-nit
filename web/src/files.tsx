@@ -22,6 +22,7 @@ import {
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
 import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "./icons";
+import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
 import { DiffStat } from "./ui";
@@ -390,6 +391,32 @@ export function DiffView(props: { files: ParsedFile[] }) {
       if (t) requestAnimationFrame(() => reveal(t));
     }),
   );
+  let filterInput!: HTMLInputElement;
+  const position = () => window.scrollY - margin();
+  const rowTops = createMemo(() => {
+    let top = 0;
+    return view().rows.map((r) => {
+      const at = top;
+      top += rowHeight(r);
+      return at;
+    });
+  });
+  const hunkRows = createMemo(() => view().rows.flatMap((r, i) => (r.kind === "hunk" ? [i] : [])));
+  const scrollToRow = (row: number | undefined) => {
+    if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
+  };
+  const toggleCurrent = () => {
+    toggle(active());
+    scrollToRow(view().fileRows[active()]);
+  };
+  useActions({
+    Next_file: () => scrollToRow(after(view().fileRows, rowTops(), position())),
+    Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
+    Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
+    Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
+    Toggle_file: toggleCurrent,
+    Filter_files: () => filterInput.focus(),
+  });
   const shown = () =>
     props.files
       .map((p, index) => ({ p, index }))
@@ -398,6 +425,7 @@ export function DiffView(props: { files: ParsedFile[] }) {
     <div class="files">
       <nav class="file-tree">
         <input
+          ref={filterInput}
           class="filter"
           placeholder="Filter files…"
           value={filter()}
@@ -469,6 +497,16 @@ export function DiffView(props: { files: ParsedFile[] }) {
       </div>
     </div>
   );
+}
+
+/** The first of the rows that starts below a position, by the rows' offsets. */
+function after(rows: number[], tops: number[], at: number): number | undefined {
+  return rows.find((r) => tops[r]! > at + 1);
+}
+
+/** The last of the rows that starts above a position, by the rows' offsets. */
+function before(rows: number[], tops: number[], at: number): number | undefined {
+  return rows.filter((r) => tops[r]! < at - 1).pop();
 }
 
 /** The highlights of a file's two sides, where its language has a grammar. */
