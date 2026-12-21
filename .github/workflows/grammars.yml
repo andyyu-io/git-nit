@@ -13,12 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Read only: what's pushed is chosen (.github/cache-push.sh)
-      - uses: DeterminateSystems/determinate-nix-action@v3
-        with:
-          extra-conf: |
-            extra-substituters = https://nix-cache.andyyu.io
-            extra-trusted-public-keys = nix-cache.andyyu.io-1:+SGDInebCOChTtOfCeGffBw3qjb73Sq/FSDIj4K+CbU=
+      - uses: ./.github/actions/setup
 
       - name: Check the lock
         run: nix build .#checks.x86_64-linux.grammars-lock
