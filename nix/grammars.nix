@@ -11,7 +11,9 @@
 # The output holds <lang>/<version>/parser-<hash>.wasm and highlights-<hash>.scm (a
 # language's queries joined in the order listed; <hash> is the start of the file's SHA-256,
 # so a rebuild that changes the bytes gets a new name), and grammars.lock.json, which maps
-# each language to those paths and the rules above. CI uploads the files to R2
+# each language to those paths and the rules above. A language whose repository has a
+# locals query (locals: its scopes, definitions and references, which the UI resolves
+# names with) also gets locals-<hash>.scm. CI uploads the files to R2
 # (nix run .#publish-grammars); web/src/grammars.lock.json is a copy of the lock, which
 # the grammars-lock check keeps in step.
 { pkgs }:
@@ -395,6 +397,7 @@ let
         "highlights-jsx.scm"
         "highlights-params.scm"
       ];
+      locals = [ (query r.javascript "locals.scm") ];
       extensions = [
         "js"
         "mjs"
@@ -427,6 +430,7 @@ let
       name = "lua";
       grammar = fromRelease r.lua "tree-sitter-lua.wasm";
       highlights = [ (query r.lua "highlights.scm") ];
+      locals = [ (query r.lua "locals.scm") ];
       extensions = [ "lua" ];
       interpreters = [
         "lua"
@@ -460,6 +464,7 @@ let
       name = "ocaml";
       grammar = fromRelease r.ocaml "tree-sitter-ocaml.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
+      locals = [ (query r.ocaml "locals.scm") ];
       extensions = [ "ml" ];
       interpreters = [ "ocaml" ];
     }
@@ -496,6 +501,7 @@ let
       name = "ruby";
       grammar = fromRelease r.ruby "tree-sitter-ruby.wasm";
       highlights = [ (query r.ruby "highlights.scm") ];
+      locals = [ (query r.ruby "locals.scm") ];
       extensions = [ "rb" ];
       names = [ "(Gem|Rake)file" ];
       interpreters = [ "ruby" ];
@@ -538,6 +544,10 @@ let
         (query r.javascript_0_23 "highlights-jsx.scm")
         (query r.javascript_0_23 "highlights.scm")
       ];
+      locals = [
+        (query r.typescript "locals.scm")
+        (query r.javascript_0_23 "locals.scm")
+      ];
       extensions = [ "tsx" ];
     }
     {
@@ -546,6 +556,10 @@ let
       highlights = [
         (query r.typescript "highlights.scm")
         (query r.javascript_0_23 "highlights.scm")
+      ];
+      locals = [
+        (query r.typescript "locals.scm")
+        (query r.javascript_0_23 "locals.scm")
       ];
       extensions = [
         "ts"
@@ -586,6 +600,7 @@ let
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
       };
+      locals = l.locals or [ ];
     in
     ''
       mkdir -p "$out/${dir}"
@@ -594,9 +609,16 @@ let
       scm="${dir}/highlights-$(sha256sum highlights.scm | cut -c1-16).scm"
       cp ${l.grammar.wasm} "$out/$wasm"
       mv highlights.scm "$out/$scm"
+      locals='{}'
+      ${lib.optionalString (locals != [ ]) ''
+        cat ${lib.escapeShellArgs locals} > locals.scm
+        path="${dir}/locals-$(sha256sum locals.scm | cut -c1-16).scm"
+        mv locals.scm "$out/$path"
+        locals=$(jq -n --arg path "$path" '{locals: $path}')
+      ''}
       jq --arg name ${l.name} --arg wasm "$wasm" --arg scm "$scm" \
-        --argjson rules ${lib.escapeShellArg rules} \
-        '.[$name] = $rules + {wasm: $wasm, highlights: $scm}' lock.json > next.json
+        --argjson rules ${lib.escapeShellArg rules} --argjson locals "$locals" \
+        '.[$name] = $rules + {wasm: $wasm, highlights: $scm} + $locals' lock.json > next.json
       mv next.json lock.json
     '';
 in

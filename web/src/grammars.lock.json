@@ -149,6 +149,7 @@
       "nodejs",
       "bun"
     ],
+    "locals": "javascript/v0.25.0/locals-c1dd2cfa1400d397.scm",
     "names": [],
     "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
@@ -182,6 +183,7 @@
       "lua",
       "luajit"
     ],
+    "locals": "lua/v0.5.0/locals-0a72d6880e9d8d6e.scm",
     "names": [],
     "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm"
   },
@@ -225,6 +227,7 @@
     "interpreters": [
       "ocaml"
     ],
+    "locals": "ocaml/v0.26.0/locals-594e282fa69c85a5.scm",
     "names": [],
     "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
@@ -277,6 +280,7 @@
     "interpreters": [
       "ruby"
     ],
+    "locals": "ruby/v0.23.1/locals-f00178e94b9c2ea6.scm",
     "names": [
       "(Gem|Rake)file"
     ],
@@ -330,6 +334,7 @@
     ],
     "highlights": "tsx/v0.23.2/highlights-5c3c53b84522fe7d.scm",
     "interpreters": [],
+    "locals": "tsx/v0.23.2/locals-f3ecd52e20f15cae.scm",
     "names": [],
     "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
@@ -344,6 +349,7 @@
       "deno",
       "ts-node"
     ],
+    "locals": "typescript/v0.23.2/locals-f3ecd52e20f15cae.scm",
     "names": [],
     "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
