@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js";
 import type * as A from "./api";
-import { ApprovedIcon, ClosedIcon, OpenIcon } from "./icons";
+import { ApprovedIcon, ClosedIcon, OpenIcon, RobotIcon } from "./icons";
 import { reviewState, threadState } from "./format";
 
 function hue(name: string): number {
@@ -9,22 +9,57 @@ function hue(name: string): number {
   return h;
 }
 
-/** A person or agent, drawn as their initial on a colour of their own. */
-export function Avatar(props: { name: A.Author; size?: number }) {
-  const size = () => props.size ?? 32;
+const avatarStyle = (name: string, size: number) => ({
+  width: `${size}px`,
+  height: `${size}px`,
+  "font-size": `${Math.round(size * 0.45)}px`,
+  "--avatar-hue": String(hue(name)),
+});
+
+/** A name drawn as its initial on a colour of its own: a person, or a commit's git author. */
+export function Avatar(props: { name: string; size?: number }) {
   return (
-    <span
-      class="avatar"
-      title={props.name}
-      style={{
-        width: `${size()}px`,
-        height: `${size()}px`,
-        "font-size": `${Math.round(size() * 0.45)}px`,
-        "--avatar-hue": String(hue(props.name)),
-      }}
-    >
+    <span class="avatar" title={props.name} style={avatarStyle(props.name, props.size ?? 32)}>
       {props.name.slice(0, 1).toUpperCase()}
     </span>
+  );
+}
+
+/** An agent, drawn as a robot on a rounded square, as GitHub draws apps. */
+function AgentAvatar(props: { name: string; size?: number }) {
+  const size = () => props.size ?? 32;
+  return (
+    <span class="avatar avatar-agent" title={`${props.name} (agent)`} style={avatarStyle(props.name, size())}>
+      <RobotIcon size={Math.round(size() * 0.6)} />
+    </span>
+  );
+}
+
+/** A git-nit author's avatar, by their kind. */
+export function AuthorAvatar(props: { author: A.Author; size?: number }) {
+  switch (props.author.kind.kind) {
+    case "Person":
+      return <Avatar name={props.author.name} size={props.size} />;
+    case "Agent":
+      return <AgentAvatar name={props.author.name} size={props.size} />;
+  }
+}
+
+/** A git-nit author's name, with an "agent" label for an agent, as GitHub labels bots. */
+export function AuthorName(props: { author: A.Author }) {
+  const label = () => {
+    switch (props.author.kind.kind) {
+      case "Person":
+        return undefined;
+      case "Agent":
+        return <span class="agent-label">agent</span>;
+    }
+  };
+  return (
+    <>
+      {props.author.name}
+      {label()}
+    </>
   );
 }
 

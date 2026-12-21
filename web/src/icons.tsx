@@ -40,6 +40,16 @@ export const ClosedIcon = (p: { class?: string }) => (
   </Svg>
 );
 
+export const RobotIcon = (p: { class?: string; size?: number }) => (
+  <Svg class={p.class} size={p.size}>
+    <rect x="3" y="5" width="10" height="8" rx="2" />
+    <path d="M8 5V3M1.5 8.5v2M14.5 8.5v2" />
+    <circle cx="8" cy="2.25" r="0.75" fill="currentColor" />
+    <circle cx="6" cy="9" r="1" fill="currentColor" stroke="none" />
+    <circle cx="10" cy="9" r="1" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 export const CommitIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <circle cx="8" cy="8" r="2.5" />

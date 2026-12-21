@@ -2,8 +2,8 @@ open Git_nit
 open Types
 open Fixtures
 
-let agent = Author.of_string "agent"
-let you = Author.of_string "you"
+let agent : author = { name = Author.of_string "agent"; kind = `Agent }
+let you : author = { name = Author.of_string "you"; kind = `Person }
 
 type fetched = {
   status : int;
@@ -21,7 +21,7 @@ type server = {
     string ->
     int * string;
       (** Status and body of a request to a path. *)
-  as_ : 'a. Author.t -> (Core.env -> 'a) -> 'a;
+  as_ : 'a. author -> (Core.env -> 'a) -> 'a;
       (** Act through Core, as another process would. *)
   host : string;  (** What [Host] should say. *)
   dir : string;  (** The repository. *)
@@ -30,18 +30,20 @@ type server = {
           s. *)
 }
 
-(* A server acting as [you] on a repository with one review by [agent]. *)
-let with_server f =
+(* A server acting as [serving], [you] unless given, on a repository with one
+   review by [agent]. *)
+let with_server ?(serving = you) f =
   with_repo (fun dir ->
       Eio_main.run (fun stdenv ->
-          let as_ who g =
-            Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who)
+          let as_ (who : author) g =
+            Core.with_env stdenv ~last_migration:Frozen ~dir
+              ~actor:{ name = Named who.name; kind = who.kind }
               g
           in
           ignore
             (as_ agent (fun env ->
                  Core.request env ~title:"Change a" ~body:"" ~base:"main" ()));
-          as_ you (fun env ->
+          as_ serving (fun env ->
               Eio.Switch.run (fun sw ->
                   let net = Eio.Stdenv.net stdenv in
                   let socket =
@@ -339,6 +341,37 @@ let a_range_needs_both_ends () =
            (Format.asprintf "/api/commits?from=%s&to=%s" (String.make 40 'b')
               (rev s "main"))))
 
+let me_is_who_the_server_acts_as () =
+  with_server (fun s ->
+      Alcotest.check string "a person" {|{"name":"you","kind":"person"}|}
+        (get s "/api/me"));
+  with_server
+    ~serving:{ name = Author.of_string "bot"; kind = `Agent }
+    (fun s ->
+      Alcotest.check string "an agent" {|{"name":"bot","kind":"agent"}|}
+        (get s "/api/me"))
+
+let authors_carry_their_kind () =
+  with_published_thread (fun s ->
+      let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
+      Alcotest.check string "review author" "agent"
+        (Author_kind.to_string detail.author.kind);
+      Alcotest.check string "batch author" "person"
+        (Author_kind.to_string (List.hd detail.batches).author.kind);
+      let j = json_object (get s "/api/reviews/1/threads/1") in
+      Alcotest.check string "thread starter" {|{"name":"you","kind":"person"}|}
+        (field "created_by" j))
+
+let acting_as_another_kind_conflicts () =
+  with_server
+    ~serving:{ name = Author.of_string "agent"; kind = `Person }
+    (fun s ->
+      fails 409 "author_kind_mismatch"
+        (s.call
+           ~body:
+             {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|}
+           `POST "/api/reviews/1/draft/entries"))
+
 let blobs_are_raw () =
   with_server (fun s ->
       let r = s.fetch (Format.asprintf "/api/blobs/%s" (rev s "main:b.txt")) in
@@ -374,4 +407,7 @@ let tests =
     case "diffs and commits by id" diffs_and_commits_by_id;
     case "a range needs both ends" a_range_needs_both_ends;
     case "blobs are raw" blobs_are_raw;
+    case "me is who the server acts as" me_is_who_the_server_acts_as;
+    case "authors carry their kind" authors_carry_their_kind;
+    case "acting as another kind conflicts" acting_as_another_kind_conflicts;
   ]

@@ -137,4 +137,25 @@ DROP TABLE revisions;
 DROP TABLE reviews;
 |};
     };
+    {
+      version = 2;
+      name = "authors";
+      up =
+        {|
+CREATE TABLE authors (
+  name TEXT PRIMARY KEY,
+  kind TEXT NOT NULL) STRICT, WITHOUT ROWID;
+INSERT INTO authors (name, kind)
+  SELECT DISTINCT author, 'person' FROM (
+    SELECT author FROM reviews
+    UNION SELECT author FROM batches
+    UNION SELECT created_by FROM threads
+    UNION SELECT author FROM comments
+    UNION SELECT author FROM state_changes
+    UNION SELECT author FROM draft_entries);
+|};
+      down = {|
+DROP TABLE authors;
+|};
+    };
   ]

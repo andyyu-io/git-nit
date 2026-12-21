@@ -52,8 +52,22 @@ type review_id = Ids.Review_id.t
 (** A comment, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
 
-(** A person or agent, by the name they act under. *)
-type author = Ids.Author.t
+(** The name a person or agent acts under. *)
+type author_name = Ids.Author.t
+
+type author_kind = [
+    `Person (** A person, at the web page or the CLI. *)
+  | `Agent
+      (**
+        A program acting on its own, such as a coding agent. It says so with
+        --agent or GIT_NIT_AGENT=1.
+      *)
+]
+
+type author = {
+  name: author_name (** The name they act under. *);
+  kind: author_kind (** Whether they are a person or an agent. *)
+}
 
 type comment = {
   id: comment_id (** The comment's id. *);

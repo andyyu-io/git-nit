@@ -51,6 +51,14 @@ module Verdict = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
+module Author_kind = struct
+  type t = author_kind
+
+  let to_string = enum_name (fun x -> Api_j.string_of_author_kind x)
+  let of_string = enum_of_name (fun s -> Api_j.author_kind_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
 module Anchor = struct
   type t = anchor
 
@@ -79,7 +87,9 @@ end
 
 (* Who an operation acts as. *)
 module Identity = struct
-  type t =
+  type name =
     | Named of Author.t
     | Git_user  (** [user.name] from the repository's git config. *)
+
+  type t = { name : name; kind : Author_kind.t }
 end

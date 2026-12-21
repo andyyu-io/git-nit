@@ -30,6 +30,11 @@ type t =
   | Git_failed of string list * string
   | Schema_mismatch of Migrator.problem list
   | No_author  (** No name given, and no [user.name] in git config. *)
+  | Author_kind_mismatch of {
+      author : Author.t;
+      acted_as : Author_kind.t;  (** The kind the name first acted as. *)
+      claimed : Author_kind.t;  (** The kind it claims now. *)
+    }  (** A name acting as a person and as an agent. *)
   | No_route of string * string  (** A method and path the web API lacks. *)
   | Host_not_allowed of string option
       (** A web request's [Host] header, if it had one, that isn't the server's
@@ -69,6 +74,7 @@ let kind = function
   | Git_failed _ -> "git_failed"
   | Schema_mismatch _ -> "schema_mismatch"
   | No_author -> "no_author"
+  | Author_kind_mismatch _ -> "author_kind_mismatch"
   | No_route _ -> "no_route"
   | Host_not_allowed _ -> "host_not_allowed"
   | Origin_not_allowed _ -> "origin_not_allowed"
@@ -94,6 +100,10 @@ let action_text = function
   | Approve -> "approve"
   | Request_changes -> "request changes"
   | Close_review -> "close the review"
+
+let pp_kind ppf : Author_kind.t -> unit = function
+  | `Person -> Format.pp_print_string ppf "a person"
+  | `Agent -> Format.pp_print_string ppf "an agent"
 
 (* The [message] field of a failure, for people. *)
 let message = function
@@ -140,6 +150,10 @@ let message = function
   | No_author ->
       "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
        user.name"
+  | Author_kind_mismatch { author; acted_as; claimed } ->
+      Format.asprintf
+        "%a has acted as %a and can't act as %a too: act under another name"
+        Author.pp author pp_kind acted_as pp_kind claimed
   | No_route (meth, path) -> Format.asprintf "no route for %s %s" meth path
   | Host_not_allowed (Some host) ->
       Format.asprintf "requests for host %s aren't served here" host
@@ -184,6 +198,12 @@ let fields = function
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author -> []
+  | Author_kind_mismatch { author; acted_as; claimed } ->
+      [
+        text "author" (Author.to_string author);
+        text "acted_as" (Author_kind.to_string acted_as);
+        text "claimed" (Author_kind.to_string claimed);
+      ]
   | No_route (meth, path) -> [ text "method" meth; text "path" path ]
   | Host_not_allowed host ->
       [ ("host", match host with Some h -> `String h | None -> `Null) ]

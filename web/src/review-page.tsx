@@ -16,7 +16,7 @@ import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, CommitIcon } from "./icons";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
-import { Avatar, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
+import { AuthorAvatar, AuthorName, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** The review a page shows, and the code of its latest revision, shared by its tabs. */
 type ReviewData = {
@@ -93,7 +93,7 @@ function Header() {
       <div class="review-meta">
         <ReviewStateBadge state={r().state} />
         <span>
-          <b>{r().author}</b> wants to merge into <code class="branch">{r().base}</code> from{" "}
+          <b><AuthorName author={r().author} /></b> wants to merge into <code class="branch">{r().base}</code> from{" "}
           <code class="branch">{r().branch}</code>
         </span>
       </div>
@@ -168,10 +168,10 @@ export function Conversation() {
 function TimelineCard(props: ParentProps<{ author: A.Author; head: any; at?: A.Time; class?: string }>) {
   return (
     <div class="timeline-card">
-      <Avatar name={props.author} size={40} />
+      <AuthorAvatar author={props.author} size={40} />
       <section class={`card ${props.class ?? ""}`}>
         <div class="card-head">
-          <b>{props.author}</b> {props.head}
+          <b><AuthorName author={props.author} /></b> {props.head}
           <Show when={props.at}>
             {(at) => (
               <span class="muted" title={fullTime(at())}>
@@ -205,7 +205,7 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
         <CommitIcon />
       </span>
       <span>
-        <b>{props.author}</b> {v.n === 1 ? "started" : "pushed"} revision {v.n}{" "}
+        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} revision {v.n}{" "}
         <code class="oid">{shortOid(v.head)}</code>
         <span class="muted"> on </span>
         <code class="oid">{shortOid(v.base)}</code>
@@ -274,10 +274,12 @@ function ThreadView(props: { thread: A.Thread }) {
       <For each={t.comments}>
         {(c) => (
           <div class="comment">
-            <Avatar name={c.author} size={24} />
+            <AuthorAvatar author={c.author} size={24} />
             <div class="comment-main">
               <div>
-                <b>{c.author}</b>{" "}
+                <b>
+                  <AuthorName author={c.author} />
+                </b>{" "}
                 <span class="muted" title={fullTime(c.created_at)}>
                   {ago(c.created_at)}
                 </span>

@@ -37,6 +37,8 @@ const list =
   (json: unknown): T[] =>
     (json as unknown[]).map(read);
 
+export const me = () => call("GET", "/api/me", A.readAuthor);
+
 export const reviews = (state?: A.ReviewState) =>
   call(
     "GET",

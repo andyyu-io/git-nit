@@ -39,12 +39,19 @@ type plan = { sql : string; steps : string list }
 val query_plans : t -> plan list
 (** How SQLite would run each of the store's statements. *)
 
+module Authors : sig
+  val kind : tx -> Author.t -> Author_kind.t option
+  (** The kind a name acts as, if it has acted. *)
+
+  val insert : tx -> author -> unit
+end
+
 module Reviews : sig
   type row = {
     id : Review_id.t;
     title : string;
     body : string;
-    author : Author.t;
+    author : author;
     branch : string;
     base : string;
     state : Review_state.t;
@@ -86,7 +93,7 @@ module Threads : sig
     first : int;
     last : int;
     quoted : string;
-    created_by : Author.t;
+    created_by : author;
     created_at : Time.t;  (** When it was published. *)
   }
 
@@ -103,7 +110,7 @@ module Comments : sig
   type row = {
     id : Comment_id.t;
     thread : Thread_no.t;
-    author : Author.t;
+    author : author;
     body : string;
     suggestion : string option;
     batch : Batch_no.t;
@@ -128,7 +135,7 @@ end
 module State_changes : sig
   type row = {
     thread : Thread_no.t;
-    author : Author.t;
+    author : author;
     state : Thread_state.t;
     revision : Revision_no.t;
     batch : Batch_no.t;
@@ -158,7 +165,7 @@ end
 module Batches : sig
   type row = {
     n : Batch_no.t;
-    author : Author.t;
+    author : author;
     verdict : Verdict.t;
     body : string option;
     revision : Revision_no.t;

@@ -3,17 +3,21 @@ open Types
 type env = {
   repo : Git.repo;
   store : Store.t;
-  actor : Author.t;
+  actor : author;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
 }
 
-let actor_of repo (identity : Identity.t) =
-  match identity with
+let name_of repo : Identity.name -> Author.t = function
   | Named author -> author
   | Git_user -> (
       match Git.user_name repo with
       | Some name -> Author.of_string name
       | None -> Error.fail No_author)
+
+let actor_of repo (identity : Identity.t) : author =
+  { name = name_of repo identity.name; kind = identity.kind }
+
+let actor env = env.actor
 
 let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
@@ -28,6 +32,22 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   Fun.protect
     ~finally:(fun () -> Store.close store)
     (fun () -> f { repo; store; actor; clock = Eio.Stdenv.clock stdenv })
+
+(* Record the kind the actor acts as the first time their name acts; fail if
+   it acted as the other kind before. *)
+let claim_kind tx (actor : author) =
+  match (Store.Authors.kind tx actor.name, actor.kind) with
+  | None, _ -> Store.Authors.insert tx actor
+  | Some `Person, `Person | Some `Agent, `Agent -> ()
+  | Some ((`Person | `Agent) as acted_as), claimed ->
+      Error.fail
+        (Author_kind_mismatch { author = actor.name; acted_as; claimed })
+
+(* A write that records something the actor did. *)
+let act env f =
+  Store.write env.store (fun tx ->
+      claim_kind tx env.actor;
+      f tx)
 
 let require_commit env oid =
   if not (Git.commit_exists env.repo oid) then Error.fail (Commit_not_found oid)
@@ -83,7 +103,7 @@ let sync_revisions env (review : Store.Reviews.row) =
                 in
                 Store.Revisions.insert tx review.id next;
                 Store.Events.insert tx review.id (Revision_published next.n)
-                  ~author:review.author ~occurred_at:seen_at;
+                  ~author:review.author.name ~occurred_at:seen_at;
                 true
               end))
 
@@ -181,20 +201,20 @@ let request env ?head ~title ~body ~base () =
   let fork = Git.merge_base env.repo ~base head in
   let now = Time.now () in
   let rid =
-    Store.write env.store (fun tx ->
+    act env (fun tx ->
         Option.iter
           (fun existing -> Error.fail (Open_review_exists (branch, existing)))
           (Store.Reviews.live_on_branch tx branch);
         let rid =
-          Store.Reviews.insert tx ~title ~body ~author:env.actor ~branch ~base
-            ~created_at:now
+          Store.Reviews.insert tx ~title ~body ~author:env.actor.name ~branch
+            ~base ~created_at:now
         in
         let first : revision =
           { n = Revision_no.of_int 1; base = fork; head; seen_at = now }
         in
         Store.Revisions.insert tx rid first;
         Store.Events.insert tx rid (Revision_published first.n)
-          ~author:env.actor ~occurred_at:now;
+          ~author:env.actor.name ~occurred_at:now;
         rid)
   in
   review_view env rid
@@ -232,17 +252,22 @@ let threads env rid state =
 let close env rid =
   let review = synced_review env rid in
   Rules.require_live review;
-  Rules.require_role As_author Close_review ~review env.actor;
+  Rules.require_role As_author Close_review ~review env.actor.name;
   let occurred_at = Time.now () in
-  Store.write env.store (fun tx ->
+  act env (fun tx ->
       Store.Reviews.set_state tx rid `Closed;
-      Store.Events.insert tx rid Review_closed ~author:env.actor ~occurred_at);
+      Store.Events.insert tx rid Review_closed ~author:env.actor.name
+        ~occurred_at);
   review_view env rid
 
 (* Drafts *)
 
-let draft_in tx rid author : draft =
-  { review = rid; author; entries = Store.Drafts.list tx rid ~author }
+let draft_in tx rid (author : author) : draft =
+  {
+    review = rid;
+    author;
+    entries = Store.Drafts.list tx rid ~author:author.name;
+  }
 
 let draft env rid =
   ignore (find_review env rid);
@@ -259,15 +284,15 @@ let add_entry env rid ?(check = fun _ -> ()) action =
   Rules.require_live review;
   let latest = latest_revision env rid in
   let drafted_at = Time.now () in
-  Store.write env.store (fun tx ->
+  act env (fun tx ->
       check tx;
       let id =
-        Store.Drafts.insert tx rid ~author:env.actor ~revision:latest.n
+        Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
           ~drafted_at action
       in
       List.find
         (fun (e : draft_entry) -> Draft_entry_id.equal e.id id)
-        (Store.Drafts.list tx rid ~author:env.actor))
+        (Store.Drafts.list tx rid ~author:env.actor.name))
 
 let quoted_lines env rid (nt : New_thread.t) =
   let oid = side_oid nt.side (latest_revision env rid) in
@@ -310,18 +335,18 @@ let set_state env rid tn (to_ : Thread_state.t) ~body =
   Rules.require_role
     (Rules.transition_role to_)
     (Rules.transition_action to_)
-    ~review env.actor;
+    ~review env.actor.name;
   add_entry env rid
     ~check:(fun tx ->
       require_thread tx rid tn;
-      let from = drafted_state tx rid tn ~author:env.actor in
+      let from = drafted_state tx rid tn ~author:env.actor.name in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
 
 let discard env rid id =
   ignore (find_review env rid);
   Store.write env.store (fun tx ->
-      if not (Store.Drafts.delete tx rid ~author:env.actor id) then
+      if not (Store.Drafts.delete tx rid ~author:env.actor.name id) then
         Error.fail (Draft_entry_not_found (rid, id));
       draft_in tx rid env.actor)
 
@@ -330,14 +355,14 @@ let discard env rid id =
 type applying = {
   tx : Store.tx;
   rid : Review_id.t;
-  author : Author.t;
+  author : author;
   bn : Batch_no.t;
   submitted_at : Time.t;
       (** When the batch was submitted: what everything in it is dated. *)
 }
 
 let post a tn ~body ~suggestion =
-  Store.Comments.insert a.tx a.rid tn ~author:a.author ~body ~suggestion
+  Store.Comments.insert a.tx a.rid tn ~author:a.author.name ~body ~suggestion
     ~batch:a.bn ~created_at:a.submitted_at
 
 let apply_start_thread a (e : draft_entry) (s : thread_start) =
@@ -379,7 +404,7 @@ let apply_set_state a (e : draft_entry) (c : state_change) :
   let conflict =
     match Rules.transition ~from:found ~to_:c.state with
     | Allowed ->
-        Store.State_changes.insert a.tx a.rid c.thread ~author:a.author
+        Store.State_changes.insert a.tx a.rid c.thread ~author:a.author.name
           ~state:c.state ~revision:e.revision ~batch:a.bn
           ~changed_at:a.submitted_at;
         None
@@ -403,13 +428,13 @@ let submit env rid verdict ~body =
   let review = synced_review env rid in
   Rules.require_live review;
   Option.iter
-    (fun action -> Rules.require_role As_reviewer action ~review env.actor)
+    (fun action -> Rules.require_role As_reviewer action ~review env.actor.name)
     (Rules.verdict_action verdict);
   let latest = latest_revision env rid in
   let submitted_at = Time.now () in
   let bn, conflicts =
-    Store.write env.store (fun tx ->
-        let entries = Store.Drafts.list tx rid ~author:env.actor in
+    act env (fun tx ->
+        let entries = Store.Drafts.list tx rid ~author:env.actor.name in
         Rules.require_submittable rid ~entries:(List.length entries) ~body
           verdict;
         let bn = Store.Batches.next_no tx rid in
@@ -424,11 +449,11 @@ let submit env rid verdict ~body =
           };
         let a = { tx; rid; author = env.actor; bn; submitted_at } in
         let conflicts = List.filter_map (apply_entry a) entries in
-        Store.Drafts.clear tx rid ~author:env.actor;
+        Store.Drafts.clear tx rid ~author:env.actor.name;
         Option.iter
           (Store.Reviews.set_state tx rid)
           (Rules.verdict_state verdict);
-        Store.Events.insert tx rid (Batch_published bn) ~author:env.actor
+        Store.Events.insert tx rid (Batch_published bn) ~author:env.actor.name
           ~occurred_at:submitted_at;
         (bn, conflicts))
   in
@@ -498,8 +523,8 @@ let pending_events env rid =
   ignore (synced_review env rid);
   let rows, last, s =
     Store.read env.store (fun tx ->
-        let from = Store.Cursors.get tx rid env.actor in
-        ( Store.Events.after tx rid ~viewer:env.actor from,
+        let from = Store.Cursors.get tx rid env.actor.name in
+        ( Store.Events.after tx rid ~viewer:env.actor.name from,
           Store.Events.last_seq tx rid,
           snapshot_in tx rid ))
   in
@@ -508,7 +533,7 @@ let pending_events env rid =
       (event_view rid s.revisions (thread_views env rid s) (batch_views s))
       rows
   in
-  Store.write env.store (fun tx -> Store.Cursors.set tx rid env.actor last);
+  Store.write env.store (fun tx -> Store.Cursors.set tx rid env.actor.name last);
   events
 
 type watch_mode = Follow | Once

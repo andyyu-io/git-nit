@@ -4,7 +4,7 @@ import type * as A from "./api";
 import * as client from "./client";
 import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
-import { ReviewStateIcon } from "./ui";
+import { AuthorName, ReviewStateIcon } from "./ui";
 
 const count = (rs: A.ReviewSummary[], kind: A.ReviewState["kind"]) => rs.filter((r) => r.state.kind === kind).length;
 
@@ -65,7 +65,7 @@ function ReviewRow(props: { review: A.ReviewSummary }) {
           {r().title}
         </Link>
         <div class="meta">
-          #{r().id} by {r().author} · <code class="branch">{r().branch}</code> into{" "}
+          #{r().id} by <AuthorName author={r().author} /> · <code class="branch">{r().branch}</code> into{" "}
           <code class="branch">{r().base}</code> · revision {r().latest_revision}
         </div>
       </div>

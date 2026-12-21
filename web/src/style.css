@@ -174,6 +174,14 @@ button {
   background: var(--closed);
 }
 
+.me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* Page */
 
 .page {
@@ -289,6 +297,23 @@ button {
     color: hsl(var(--avatar-hue) 70% 85%);
     background: hsl(var(--avatar-hue) 35% 28%);
   }
+}
+
+.avatar-agent {
+  border-radius: 25%;
+}
+
+.agent-label {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 2em;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted);
+  vertical-align: text-bottom;
 }
 
 .badge {

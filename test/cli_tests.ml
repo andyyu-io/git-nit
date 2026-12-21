@@ -7,19 +7,23 @@ let exe = Filename.concat (Sys.getcwd ()) "../bin/main.exe"
 type result = { code : int; out : string }
 
 (* Run the CLI in [dir], as [as_] if given, else with no name in the
-   environment. *)
-let cli ?as_ dir args =
+   environment, and with [env]'s variables. *)
+let cli ?as_ ?(env = []) dir args =
   let file = Filename.temp_file "git-nit-cli" ".out" in
-  let name =
-    match as_ with
-    | Some a -> Format.asprintf "GIT_NIT_AUTHOR=%s" (Filename.quote a)
-    | None -> ""
+  let vars =
+    (match as_ with Some a -> [ ("GIT_NIT_AUTHOR", a) ] | None -> []) @ env
+  in
+  let assignments =
+    String.concat " "
+      (List.map
+         (fun (k, v) -> Format.asprintf "%s=%s" k (Filename.quote v))
+         vars)
   in
   let command =
     Format.asprintf
-      "cd %s && env -u GIT_NIT_AUTHOR GIT_CONFIG_GLOBAL=/dev/null \
-       GIT_CONFIG_NOSYSTEM=1 %s %s %s > %s 2>&1"
-      (Filename.quote dir) name (Filename.quote exe)
+      "cd %s && env -u GIT_NIT_AUTHOR -u GIT_NIT_AGENT \
+       GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 %s %s %s > %s 2>&1"
+      (Filename.quote dir) assignments (Filename.quote exe)
       (String.concat " " (List.map Filename.quote args))
       (Filename.quote file)
   in
@@ -28,15 +32,15 @@ let cli ?as_ dir args =
   Sys.remove file;
   { code; out }
 
-let ok ?as_ dir args =
-  let r = cli ?as_ dir args in
+let ok ?as_ ?env dir args =
+  let r = cli ?as_ ?env dir args in
   if r.code <> 0 then
     Alcotest.failf "git-nit %s exited %d: %s" (String.concat " " args) r.code
       r.out;
   r.out
 
-let failure ?as_ dir args =
-  let r = cli ?as_ dir args in
+let failure ?as_ ?env dir args =
+  let r = cli ?as_ ?env dir args in
   Alcotest.(check int) "exit code" 1 r.code;
   match Yojson.Safe.from_string r.out with
   | `Assoc fields -> fields
@@ -127,12 +131,52 @@ let the_name_comes_from_git_config () =
   with_repo (fun dir ->
       sh dir "git config user.name Dana";
       let review = Api_j.review_of_string (ok dir [ "request"; "Change a" ]) in
-      Alcotest.check string "author" "Dana" (Author.to_string review.author))
+      Alcotest.check string "author" "Dana"
+        (Author.to_string review.author.name))
 
 let no_name_fails () =
   with_repo (fun dir ->
       let f = failure dir [ "list" ] in
       Alcotest.check string "error" {|"no_author"|} (field "error" f))
+
+let kind_of_requester ?env args dir =
+  let review = Api_j.review_of_string (ok ~as_:"claude" ?env dir args) in
+  Author_kind.to_string review.author.kind
+
+let agent_says_so () =
+  with_repo (fun dir ->
+      Alcotest.check string "--agent" "agent"
+        (kind_of_requester [ "request"; "Change a"; "--agent" ] dir))
+
+let the_environment_says_agent () =
+  with_repo (fun dir ->
+      Alcotest.check string "GIT_NIT_AGENT=1" "agent"
+        (kind_of_requester
+           ~env:[ ("GIT_NIT_AGENT", "1") ]
+           [ "request"; "Change a" ] dir))
+
+let a_person_by_default () =
+  with_repo (fun dir ->
+      Alcotest.check string "no flag" "person"
+        (kind_of_requester [ "request"; "Change a" ] dir))
+
+let a_name_keeps_its_kind () =
+  with_repo (fun dir ->
+      let rid = request ~as_:"claude" dir in
+      let f =
+        failure ~as_:"claude" dir
+          [ "comment"; rid; "a.txt"; "2"; "-m"; "x"; "--agent" ]
+      in
+      Alcotest.check string "error" {|"author_kind_mismatch"|} (field "error" f);
+      Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
+      Alcotest.check string "claimed" {|"agent"|} (field "claimed" f))
+
+let a_bad_agent_variable_fails () =
+  with_repo (fun dir ->
+      let r =
+        cli ~as_:"claude" ~env:[ ("GIT_NIT_AGENT", "maybe") ] dir [ "list" ]
+      in
+      Alcotest.check int "usage error" 124 r.code)
 
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
@@ -144,4 +188,9 @@ let tests =
     case "an unknown review names it" an_unknown_review_names_it;
     case "the name comes from git config" the_name_comes_from_git_config;
     case "no name fails" no_name_fails;
+    case "--agent says so" agent_says_so;
+    case "the environment says agent" the_environment_says_agent;
+    case "a person by default" a_person_by_default;
+    case "a name keeps its kind" a_name_keeps_its_kind;
+    case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
   ]

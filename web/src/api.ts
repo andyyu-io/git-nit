@@ -30,11 +30,20 @@ export type Oid = string
 
 export type BlobId = string
 
-export type Author = string
+export type AuthorName = string
 
 export type EventSeq = number /*int*/
 
 export type Time = string
+
+export type AuthorKind =
+| { kind: 'Person' /* JSON: "person" */ }
+| { kind: 'Agent' /* JSON: "agent" */ }
+
+export type Author = {
+  name: AuthorName;
+  kind: AuthorKind;
+}
 
 export type Side =
 | { kind: 'Old' /* JSON: "old" */ }
@@ -364,11 +373,11 @@ export function readBlobId(x: any, context: any = x): BlobId {
   return _atd_read_string(x, context);
 }
 
-export function writeAuthor(x: Author, context: any = x): any {
+export function writeAuthorName(x: AuthorName, context: any = x): any {
   return _atd_write_string(x, context);
 }
 
-export function readAuthor(x: any, context: any = x): Author {
+export function readAuthorName(x: any, context: any = x): AuthorName {
   return _atd_read_string(x, context);
 }
 
@@ -386,6 +395,41 @@ export function writeTime(x: Time, context: any = x): any {
 
 export function readTime(x: any, context: any = x): Time {
   return _atd_read_string(x, context);
+}
+
+export function writeAuthorKind(x: AuthorKind, context: any = x): any {
+  switch (x.kind) {
+    case 'Person':
+      return 'person'
+    case 'Agent':
+      return 'agent'
+  }
+}
+
+export function readAuthorKind(x: any, context: any = x): AuthorKind {
+  switch (x) {
+    case 'person':
+      return { kind: 'Person' }
+    case 'agent':
+      return { kind: 'Agent' }
+    default:
+      _atd_bad_json('AuthorKind', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeAuthor(x: Author, context: any = x): any {
+  return {
+    'name': _atd_write_required_field('Author', 'name', writeAuthorName, x.name, x),
+    'kind': _atd_write_required_field('Author', 'kind', writeAuthorKind, x.kind, x),
+  };
+}
+
+export function readAuthor(x: any, context: any = x): Author {
+  return {
+    name: _atd_read_required_field('Author', 'name', readAuthorName, x['name'], x),
+    kind: _atd_read_required_field('Author', 'kind', readAuthorKind, x['kind'], x),
+  };
 }
 
 export function writeSide(x: Side, context: any = x): any {
