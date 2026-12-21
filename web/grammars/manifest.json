@@ -1,0 +1,346 @@
+{
+  "languages": [
+    {
+      "name": "ocaml",
+      "extensions": [
+        "ml"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-ocaml",
+        "tag": "v0.26.0",
+        "asset": "tree-sitter-ocaml.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-ocaml",
+          "tag": "v0.26.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "ocaml_interface",
+      "extensions": [
+        "mli"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-ocaml",
+        "tag": "v0.26.0",
+        "asset": "tree-sitter-ocaml_interface.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-ocaml",
+          "tag": "v0.26.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "typescript",
+      "extensions": [
+        "ts",
+        "mts",
+        "cts"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-typescript",
+        "tag": "v0.23.2",
+        "asset": "tree-sitter-typescript.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-typescript",
+          "tag": "v0.23.2",
+          "path": "queries/highlights.scm"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.23.1",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "tsx",
+      "extensions": [
+        "tsx"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-typescript",
+        "tag": "v0.23.2",
+        "asset": "tree-sitter-tsx.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-typescript",
+          "tag": "v0.23.2",
+          "path": "queries/highlights.scm"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.23.1",
+          "path": "queries/highlights-jsx.scm"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.23.1",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "javascript",
+      "extensions": [
+        "js",
+        "mjs",
+        "cjs",
+        "jsx"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-javascript",
+        "tag": "v0.25.0",
+        "asset": "tree-sitter-javascript.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.25.0",
+          "path": "queries/highlights.scm"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.25.0",
+          "path": "queries/highlights-jsx.scm"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-javascript",
+          "tag": "v0.25.0",
+          "path": "queries/highlights-params.scm"
+        }
+      ]
+    },
+    {
+      "name": "python",
+      "extensions": [
+        "py",
+        "pyi"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-python",
+        "tag": "v0.25.0",
+        "asset": "tree-sitter-python.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-python",
+          "tag": "v0.25.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "rust",
+      "extensions": [
+        "rs"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-rust",
+        "tag": "v0.24.2",
+        "asset": "tree-sitter-rust.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-rust",
+          "tag": "v0.24.2",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "go",
+      "extensions": [
+        "go"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-go",
+        "tag": "v0.25.0",
+        "asset": "tree-sitter-go.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-go",
+          "tag": "v0.25.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "json",
+      "extensions": [
+        "json"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-json",
+        "tag": "v0.24.8",
+        "asset": "tree-sitter-json.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-json",
+          "tag": "v0.24.8",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "bash",
+      "extensions": [
+        "sh",
+        "bash"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-bash",
+        "tag": "v0.25.1",
+        "asset": "tree-sitter-bash.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-bash",
+          "tag": "v0.25.1",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "css",
+      "extensions": [
+        "css"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-css",
+        "tag": "v0.25.0",
+        "asset": "tree-sitter-css.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-css",
+          "tag": "v0.25.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "html",
+      "extensions": [
+        "html",
+        "htm"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-html",
+        "tag": "v0.23.2",
+        "asset": "tree-sitter-html.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-html",
+          "tag": "v0.23.2",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "c",
+      "extensions": [
+        "c",
+        "h"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-c",
+        "tag": "v0.24.2",
+        "asset": "tree-sitter-c.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-c",
+          "tag": "v0.24.2",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "toml",
+      "extensions": [
+        "toml"
+      ],
+      "wasm": {
+        "repo": "tree-sitter-grammars/tree-sitter-toml",
+        "tag": "v0.7.0",
+        "asset": "tree-sitter-toml.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-toml",
+          "tag": "v0.7.0",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "yaml",
+      "extensions": [
+        "yml",
+        "yaml"
+      ],
+      "wasm": {
+        "repo": "tree-sitter-grammars/tree-sitter-yaml",
+        "tag": "v0.7.2",
+        "asset": "tree-sitter-yaml.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-yaml",
+          "tag": "v0.7.2",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "haskell",
+      "extensions": [
+        "hs"
+      ],
+      "wasm": {
+        "repo": "tree-sitter/tree-sitter-haskell",
+        "tag": "v0.24.1",
+        "asset": "tree-sitter-haskell.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter/tree-sitter-haskell",
+          "tag": "v0.24.1",
+          "path": "queries/highlights.scm"
+        }
+      ]
+    },
+    {
+      "name": "markdown",
+      "extensions": [
+        "md",
+        "markdown"
+      ],
+      "wasm": {
+        "repo": "tree-sitter-grammars/tree-sitter-markdown",
+        "tag": "v0.5.4",
+        "asset": "tree-sitter-markdown.wasm"
+      },
+      "highlights": [
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-markdown",
+          "tag": "v0.5.4",
+          "path": "tree-sitter-markdown/queries/highlights.scm"
+        }
+      ]
+    }
+  ]
+}

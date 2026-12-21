@@ -1,7 +1,8 @@
-import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import type * as A from "./api";
 import { filePath, statusLabel, type Line, type ParsedFile, type Segment } from "./diffs";
+import { captureClass, highlights, type Highlights } from "./highlight";
 import { ChevronIcon } from "./icons";
 import { useReview } from "./review-page";
 import { DiffStat } from "./ui";
@@ -11,7 +12,7 @@ import { DiffStat } from "./ui";
 type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string }
-  | { kind: "line"; line: Line }
+  | { kind: "line"; line: Line; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -30,7 +31,7 @@ function rowHeight(row: Row): number {
   }
 }
 
-function contentRows(p: ParsedFile): Row[] {
+function contentRows(p: ParsedFile, index: number): Row[] {
   const f = p.file;
   switch (f.changes.kind) {
     case "Binary":
@@ -39,7 +40,7 @@ function contentRows(p: ParsedFile): Row[] {
       if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
       return p.hunks.flatMap((h): Row[] => [
         { kind: "hunk", header: h.header },
-        ...h.lines.map((line): Row => ({ kind: "line", line })),
+        ...h.lines.map((line): Row => ({ kind: "line", line, file: index })),
       ]);
   }
 }
@@ -78,7 +79,7 @@ function layout(files: ParsedFile[], collapsed: ReadonlySet<number>): Layout {
     fileRows.push(rows.length);
     fileTops.push(top);
     push({ kind: "file", parsed, index, collapsed: isCollapsed });
-    if (!isCollapsed) contentRows(parsed).forEach(push);
+    if (!isCollapsed) contentRows(parsed, index).forEach(push);
     push({ kind: "end", collapsed: isCollapsed });
   });
   return { rows, fileRows, fileTops };
@@ -106,6 +107,16 @@ function DiffView(props: { files: ParsedFile[] }) {
   const [filter, setFilter] = createSignal("");
   const [active, setActive] = createSignal(0);
   const view = createMemo(() => layout(props.files, collapsed()));
+  const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
+  const asked = new Set<number>();
+  const colour = (index: number) => {
+    if (asked.has(index)) return;
+    asked.add(index);
+    const f = props.files[index]!.file;
+    void Promise.all([f.old && highlights(f.old), f.new_ && highlights(f.new_)]).then(([old, new_]) => {
+      if (old || new_) setColours((m) => new Map(m).set(index, { old, new_ }));
+    });
+  };
   let list!: HTMLDivElement;
   const [margin, setMargin] = createSignal(0);
   const virtualizer = createWindowVirtualizer({
@@ -134,6 +145,12 @@ function DiffView(props: { files: ParsedFile[] }) {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
+  });
+  createEffect(() => {
+    for (const item of virtualizer.getVirtualItems()) {
+      const row = view().rows[item.index];
+      if (row?.kind === "file") colour(row.index);
+    }
   });
   const toggle = (index: number) =>
     setCollapsed((c) => {
@@ -209,7 +226,7 @@ function DiffView(props: { files: ParsedFile[] }) {
                     height: `${item.size}px`,
                   }}
                 >
-                  <RowView row={view().rows[item.index]!} toggle={toggle} />
+                  <RowView row={view().rows[item.index]!} toggle={toggle} colours={colours()} />
                 </div>
               )}
             </For>
@@ -220,7 +237,10 @@ function DiffView(props: { files: ParsedFile[] }) {
   );
 }
 
-function RowView(props: { row: Row; toggle: (i: number) => void }) {
+/** The highlights of a file's two sides, where its language has a grammar. */
+type FileColours = { old?: Highlights; new_?: Highlights };
+
+function RowView(props: { row: Row; toggle: (i: number) => void; colours: ReadonlyMap<number, FileColours> }) {
   return (
     <Switch>
       <Match when={props.row.kind === "file" && props.row}>
@@ -234,7 +254,9 @@ function RowView(props: { row: Row; toggle: (i: number) => void }) {
           </div>
         )}
       </Match>
-      <Match when={props.row.kind === "line" && props.row}>{(r) => <LineView line={r().line} />}</Match>
+      <Match when={props.row.kind === "line" && props.row}>
+        {(r) => <LineView line={r().line} colours={props.colours.get(r().file)} />}
+      </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>
         {(r) => <div class={r().collapsed ? "file-end" : "file-end file-end-cap"} />}
@@ -269,17 +291,54 @@ function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () 
   );
 }
 
-function Text(props: { text: string; segments?: Segment[] }) {
+type Run = [start: number, end: number, name: number];
+
+type Piece = { text: string; class?: string; changed: boolean };
+
+/** Cuts a line where either its syntax runs or its changed words begin or end. */
+function pieces(text: string, runs: Run[] | undefined, names: string[], segments: Segment[] | undefined): Piece[] {
+  const cuts = new Set<number>([0, text.length]);
+  for (const [s, e] of runs ?? []) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
+  const changed: [number, number][] = [];
+  let at = 0;
+  for (const s of segments ?? []) {
+    if (s.changed) changed.push([at, at + s.text.length]);
+    at += s.text.length;
+    cuts.add(at);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: Piece[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const s = points[i]!;
+    const e = points[i + 1]!;
+    if (s === e) continue;
+    const run = runs?.find(([rs, re]) => rs <= s && e <= re);
+    out.push({
+      text: text.slice(s, e),
+      class: run && captureClass(names[run[2]]!),
+      changed: changed.some(([cs, ce]) => cs <= s && e <= ce),
+    });
+  }
+  return out;
+}
+
+function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
+  const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
   return (
     <span class="text">
-      <Show when={props.segments} fallback={props.text}>
-        {(segs) => <For each={segs()}>{(s) => (s.changed ? <mark>{s.text}</mark> : s.text)}</For>}
+      <Show when={runs() || props.segments} fallback={props.text}>
+        <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
+          {(p) => {
+            const inner = p.class ? <span class={p.class}>{p.text}</span> : p.text;
+            return p.changed ? <mark>{inner}</mark> : inner;
+          }}
+        </For>
       </Show>
     </span>
   );
 }
 
-function LineView(props: { line: Line }) {
+function LineView(props: { line: Line; colours?: FileColours }) {
   const l = props.line;
   switch (l.type) {
     case "normal":
@@ -288,7 +347,7 @@ function LineView(props: { line: Line }) {
           <span class="no">{l.old}</span>
           <span class="no">{l.new_}</span>
           <span class="marker" />
-          <Text text={l.text} />
+          <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "add":
@@ -297,7 +356,7 @@ function LineView(props: { line: Line }) {
           <span class="no" />
           <span class="no">{l.new_}</span>
           <span class="marker">+</span>
-          <Text text={l.text} segments={l.segments} />
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "del":
@@ -306,7 +365,7 @@ function LineView(props: { line: Line }) {
           <span class="no">{l.old}</span>
           <span class="no" />
           <span class="marker">−</span>
-          <Text text={l.text} segments={l.segments} />
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
         </div>
       );
   }

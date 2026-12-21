@@ -20,5 +20,14 @@ export default defineConfig({
         },
       }
     : {},
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    // web-tree-sitter's Emscripten glue calls eval on purpose
+    rolldownOptions: {
+      onwarn: (warning, warn) => {
+        if (warning.code !== "EVAL") warn(warning);
+      },
+    },
+  },
+  worker: { format: "es" },
 });

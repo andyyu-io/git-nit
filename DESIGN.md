@@ -59,6 +59,9 @@ Where it should be better:
 - **Addressed threads** (see Model) show the author's claim next to the part of the revision diff that answers it, with resolve and reopen in one key.
 - **Big diffs don't give up.** No "load diff" placeholders or hidden files.
 
+- Todo: make as much as possible a link, so every button goes somewhere: a file, a line, a thread, a commit, a revision or a comparison has a URL, and the page's state (a collapsed file, a filter) is in the URL where it makes sense.
+- Within a line, the words that changed are marked: each run of deleted lines is paired line by line with the run of added lines after it, and the pair is diffed by word (jsdiff). A pair with little text in common reads as a rewrite and isn't marked.
+
 ### Web API
 
 `git nit serve` listens on 127.0.0.1 (`--port`, or any free port) and prints `{"url": ...}`. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request).
@@ -134,8 +137,9 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 - Highlight the whole old and new file, then lay the tokens over the diff lines; a hunk on its own can start inside a comment or string.
 - The backend only serves file contents by blob hash. Highlights are cached by blob hash, since a blob never changes.
-- Grammars are `.wasm` files with their `highlights.scm` queries, taken from Helix or nvim-treesitter, embedded in the binary. Start with Rust, Haskell, TypeScript, Markdown and TOML.
-- Colours come from VS Code themes, by mapping capture names (`@function`, `@type`) to TextMate scopes.
+- Grammars are the `.wasm` files each grammar's repository publishes in its GitHub releases, with the `highlights.scm` queries from the same tag, pinned in `web/grammars/manifest.json`. They aren't embedded in the binary: they're served from R2 at `https://git-nit.andyyu.io/grammars/`, each file named by its SHA-256, so it can be cached forever. `web/src/grammars.lock.json` (committed) maps each language to its files, so the page loads a grammar only when a diff has a file in that language. Without the network, diffs show without highlighting. The bucket and its domain are Terraform in `~/.dotfiles/terraform/git-nit`.
+- Starting languages: OCaml, TypeScript/TSX, JavaScript, Python, Rust, Go, JSON, Markdown, Bash, CSS, HTML, C, TOML, YAML and Haskell. Nix has no prebuilt `.wasm` release, so it waits until we build grammars ourselves.
+- Colours are GitHub's, by the first part of the capture name (`@function`, `@type`). VS Code themes, by mapping capture names to TextMate scopes, can come later.
 - Files with no grammar are shown as plain text.
 - Later, the syntax tree can also give: the enclosing function as a hunk header, comments anchored to a function rather than lines, and diffs that ignore reformatting.
 
