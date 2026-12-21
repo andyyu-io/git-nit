@@ -7,15 +7,19 @@ type env = {
   clock : float Eio.Time.clock_ty Eio.Resource.t;
 }
 
-let name_of repo : Identity.name -> Author.t = function
-  | Named author -> author
-  | Git_user -> (
-      match Git.user_name repo with
-      | Some name -> Author.of_string name
-      | None -> Error.fail No_author)
+let git_user repo =
+  match Git.user_name repo with
+  | Some name -> Author.of_string name
+  | None -> Error.fail No_author
+
+(* An agent names itself: [user.name] is the person's. *)
+let name_of repo : Identity.t -> Author.t = function
+  | { name = Named author; kind = `Person | `Agent } -> author
+  | { name = Git_user; kind = `Person } -> git_user repo
+  | { name = Git_user; kind = `Agent } -> Error.fail Agent_needs_name
 
 let actor_of repo (identity : Identity.t) : author =
-  { name = name_of repo identity.name; kind = identity.kind }
+  { name = name_of repo identity; kind = identity.kind }
 
 let actor env = env.actor
 

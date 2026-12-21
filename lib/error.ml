@@ -40,6 +40,9 @@ type t =
   | Git_failed of string list * string
   | Schema_mismatch of Migrator.problem list
   | No_author  (** No name given, and no [user.name] in git config. *)
+  | Agent_needs_name
+      (** An agent with no name of its own: [user.name] in git config is the
+          person's, not the agent's. *)
   | Author_kind_mismatch of {
       author : Author.t;
       acted_as : Author_kind.t;  (** The kind the name first acted as. *)
@@ -89,6 +92,7 @@ let kind = function
   | Git_failed _ -> "git_failed"
   | Schema_mismatch _ -> "schema_mismatch"
   | No_author -> "no_author"
+  | Agent_needs_name -> "agent_needs_name"
   | Author_kind_mismatch _ -> "author_kind_mismatch"
   | No_route _ -> "no_route"
   | Host_not_allowed _ -> "host_not_allowed"
@@ -193,6 +197,9 @@ let message = function
   | No_author ->
       "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
        user.name"
+  | Agent_needs_name ->
+      "an agent needs a name of its own: pass --as or set GIT_NIT_AUTHOR, \
+       rather than acting as user.name from git config"
   | Author_kind_mismatch { author; acted_as; claimed } ->
       Format.asprintf
         "%a has acted as %a and can't act as %a too: act under another name"
@@ -253,7 +260,7 @@ let fields = function
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
-  | Detached_head | No_author -> []
+  | Detached_head | No_author | Agent_needs_name -> []
   | Author_kind_mismatch { author; acted_as; claimed } ->
       [
         text "author" (Author.to_string author);

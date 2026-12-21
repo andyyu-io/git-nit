@@ -139,6 +139,26 @@ let no_name_fails () =
       let f = failure dir [ "list" ] in
       Alcotest.check string "error" {|"no_author"|} (field "error" f))
 
+let an_agent_needs_a_name ?env args () =
+  with_repo (fun dir ->
+      sh dir "git config user.name Dana";
+      let f = failure ?env dir args in
+      Alcotest.check string "error" {|"agent_needs_name"|} (field "error" f))
+
+let an_agent_named_by_the_environment () =
+  with_repo (fun dir ->
+      sh dir "git config user.name Dana";
+      let review =
+        Api_j.review_of_string
+          (ok
+             ~env:[ ("GIT_NIT_AUTHOR", "claude"); ("GIT_NIT_AGENT", "1") ]
+             dir [ "request"; "Change a" ])
+      in
+      Alcotest.check string "author" "claude"
+        (Author.to_string review.author.name);
+      Alcotest.check string "kind" "agent"
+        (Author_kind.to_string review.author.kind))
+
 let kind_of_requester ?env args dir =
   let review = Api_j.review_of_string (ok ~as_:"claude" ?env dir args) in
   Author_kind.to_string review.author.kind
@@ -196,6 +216,15 @@ let tests =
     case "an unknown review names it" an_unknown_review_names_it;
     case "the name comes from git config" the_name_comes_from_git_config;
     case "no name fails" no_name_fails;
+    case "--agent needs a name"
+      (an_agent_needs_a_name [ "request"; "Change a"; "--agent" ]);
+    case "GIT_NIT_AGENT needs a name"
+      (an_agent_needs_a_name
+         ~env:[ ("GIT_NIT_AGENT", "1") ]
+         [ "request"; "Change a" ]);
+    case "a read as an agent needs a name"
+      (an_agent_needs_a_name [ "list"; "--agent" ]);
+    case "an agent named by the environment" an_agent_named_by_the_environment;
     case "--agent says so" agent_says_so;
     case "the environment says agent" the_environment_says_agent;
     case "a person by default" a_person_by_default;
