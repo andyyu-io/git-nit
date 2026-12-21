@@ -103,6 +103,9 @@ val diff : env -> from:Oid.t -> to_:Oid.t -> diff
 val blob : env -> Blob_id.t -> string
 (** A file's contents. *)
 
+val commit : env -> Oid.t -> commit
+(** One commit. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

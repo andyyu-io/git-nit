@@ -29,6 +29,9 @@ val file_lines : repo -> Oid.t -> string -> string list option
 
 val commit_exists : repo -> Oid.t -> bool
 
+val commit : repo -> Oid.t -> commit option
+(** A commit, or [None] if the repository has no such commit. *)
+
 val blob : repo -> Blob_id.t -> string option
 (** A blob's contents, or [None] if the repository has no such blob. *)
 

@@ -86,6 +86,7 @@ POST   /api/reviews/:id/batches               BatchRequest -> Submitted  // subm
 GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
 GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first
+GET    /api/commits/:oid                      Commit
 GET    /api/diff?from=&to=                    Diff
 GET    /api/blobs/:blob                       the file's bytes
 ```

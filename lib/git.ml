@@ -156,19 +156,29 @@ let rec parse_commits = function
   | [] | [ _ ] -> []
   | _ :: _ :: _ -> failwith "Git.commits: a record with fewer than six fields"
 
-let commits repo ~from ~to_ =
+let log repo args =
   parse_commits
     (String.split_on_char '\000'
        (ok repo.proc repo.root
-          [
-            "log";
-            "--no-color";
-            "--no-show-signature";
-            "--reverse";
-            Format.asprintf "--format=%s" commit_format;
-            Format.asprintf "%a..%a" Oid.pp from Oid.pp to_;
-            "--";
-          ]))
+          ([
+             "log";
+             "--no-color";
+             "--no-show-signature";
+             Format.asprintf "--format=%s" commit_format;
+           ]
+          @ args @ [ "--" ])))
+
+let commits repo ~from ~to_ =
+  log repo [ "--reverse"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
+
+let commit repo oid =
+  if commit_exists repo oid then
+    match log repo [ "-1"; Oid.to_string oid ] with
+    | [ c ] -> Some c
+    | cs ->
+        Format.kasprintf failwith "Git.commit: %d commits for %a"
+          (List.length cs) Oid.pp oid
+  else None
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are

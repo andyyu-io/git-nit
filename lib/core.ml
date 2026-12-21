@@ -67,6 +67,11 @@ let blob env id =
   | Some contents -> contents
   | None -> Error.fail (Blob_not_found id)
 
+let commit env oid =
+  match Git.commit env.repo oid with
+  | Some c -> c
+  | None -> Error.fail (Commit_not_found oid)
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r
