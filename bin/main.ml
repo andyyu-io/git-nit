@@ -244,6 +244,14 @@ let resolve =
 let reopen =
   state_command "reopen" "Draft reopening a thread. Reviewer only." `Open
 
+let edit =
+  cmd "edit" "Replace the text of an entry in your draft."
+    Term.(
+      const (fun who rid e body ->
+          run who (fun env ->
+              out Api_j.string_of_draft_entry (Core.edit env rid e ~body)))
+      $ identity $ review $ entry $ required_body)
+
 let discard =
   cmd "discard" "Remove an entry from your draft."
     Term.(
@@ -404,6 +412,7 @@ let () =
             addressed;
             resolve;
             reopen;
+            edit;
             discard;
             submit;
             close;

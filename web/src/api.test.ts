@@ -47,6 +47,13 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     for (const request of requests) {
       const written = A.readDraftEntry(await post(drafts, A.writeDraftRequest(request)));
       assert.equal(written.action.kind, request.kind);
+      const edited = await fetch(new URL(`${drafts}/${written.id}`, server.url), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(A.writeDraftEntryPatch({ body: "edited" })),
+      });
+      assert.equal(edited.status, 200, await edited.clone().text());
+      assert.equal(A.readDraftEntry(await edited.json()).action.value.body, "edited");
     }
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 

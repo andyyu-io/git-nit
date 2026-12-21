@@ -307,6 +307,61 @@ let replying_to_a_drafted_thread_fails () =
               Core.reply env rid (Thread_no.of_int 1) ~body:"hm"
                 ~suggestion:None)))
 
+let editing_replaces_the_text_of_an_entry () =
+  with_thread (fun dir rid tn ->
+      as_ you dir (fun env ->
+          let edit (e : draft_entry) body =
+            let edited = Core.edit env rid e.id ~body in
+            Alcotest.(check bool)
+              "the same entry" true
+              (Draft_entry_id.equal e.id edited.id)
+          in
+          edit (Core.reply env rid tn ~body:"teh" ~suggestion:None) "the";
+          edit (Core.set_state env rid tn `Resolved ~body:None) "done";
+          edit (Core.comment env rid (new_thread (lines 1 1))) "why not?");
+      ignore (submit you dir rid);
+      as_ agent dir (fun env ->
+          Alcotest.(check (list strings))
+            "comments"
+            [ [ "why?"; "the"; "done" ]; [ "why not?" ] ]
+            (List.map
+               (fun (t : thread) ->
+                 List.map (fun (c : comment) -> c.body) t.comments)
+               (Core.threads env rid None)));
+      Alcotest.check string "the change is still made" "resolved"
+        (state_of you dir rid tn))
+
+let edit_entry who dir rid id =
+  as_ who dir (fun env -> Core.edit env rid id ~body:"x")
+
+let editing_someone_elses_entry_fails () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      let e =
+        as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+      in
+      expect_error "draft_entry_not_found" (fun () ->
+          edit_entry agent dir rid e.id))
+
+let editing_a_submitted_entry_fails () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      let e =
+        as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+      in
+      ignore (submit you dir rid);
+      expect_error "draft_entry_not_found" (fun () ->
+          edit_entry you dir rid e.id))
+
+let editing_on_a_closed_review_fails () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      let e =
+        as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+      in
+      as_ agent dir (fun env -> ignore (Core.close env rid));
+      expect_error "review_closed" (fun () -> edit_entry you dir rid e.id))
+
 let comments_follow_publish_order () =
   with_thread (fun dir rid tn ->
       as_ you dir (fun env ->
@@ -1025,6 +1080,13 @@ let () =
             replying_to_an_unknown_thread_fails;
           case "replying to a drafted thread fails"
             replying_to_a_drafted_thread_fails;
+          case "editing replaces the text of an entry"
+            editing_replaces_the_text_of_an_entry;
+          case "editing someone else's entry fails"
+            editing_someone_elses_entry_fails;
+          case "editing a submitted entry fails" editing_a_submitted_entry_fails;
+          case "editing on a closed review fails"
+            editing_on_a_closed_review_fails;
         ] );
       ( "viewed files",
         [

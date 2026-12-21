@@ -404,10 +404,18 @@ type event_page = Api_t.event_page = {
 
 type draft_request = Api_t.draft_request
 
+type draft_entry_patch = Api_t.draft_entry_patch = {
+  body: string
+    (**
+      The entry's new text, as markdown, in place of the old. A state change
+      without a comment gets one.
+    *)
+}
+
 type draft_action = Api_t.draft_action
 
 type draft_entry = Api_t.draft_entry = {
-  id: draft_entry_id (** The entry's id, for discarding it. *);
+  id: draft_entry_id (** The entry's id, for editing or discarding it. *);
   revision: revision_no
     (**
       The latest revision when it was drafted. A new thread is anchored to
@@ -1692,6 +1700,26 @@ val read_draft_request :
 val draft_request_of_string :
   string -> draft_request
   (** Deserialize JSON data of type {!type:draft_request}. *)
+
+val write_draft_entry_patch :
+  Buffer.t -> draft_entry_patch -> unit
+  (** Output a JSON value of type {!type:draft_entry_patch}. *)
+
+val string_of_draft_entry_patch :
+  ?len:int -> draft_entry_patch -> string
+  (** Serialize a value of type {!type:draft_entry_patch}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_draft_entry_patch :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft_entry_patch
+  (** Input JSON data of type {!type:draft_entry_patch}. *)
+
+val draft_entry_patch_of_string :
+  string -> draft_entry_patch
+  (** Deserialize JSON data of type {!type:draft_entry_patch}. *)
 
 val write_draft_action :
   Buffer.t -> draft_action -> unit

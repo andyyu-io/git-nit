@@ -196,6 +196,10 @@ module Drafts : sig
   val list : tx -> Review_id.t -> author:Author.t -> draft_entry list
   (** In the order they were drafted. *)
 
+  val set_body :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> string -> bool
+  (** Replace an entry's text; whether the author had that entry. *)
+
   val delete : tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> bool
   (** Whether the author had that entry. *)
 

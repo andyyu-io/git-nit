@@ -643,6 +643,15 @@ module Drafts = struct
 
   let list db rid ~author = Db.collect db list_sql (rid, author)
 
+  let set_body_sql =
+    Db.Sql.v
+      Ty.(t4 string draft_entry_id review_id author_name -->. unit)
+      "UPDATE draft_entries SET body = ? WHERE id = ? AND review = ? AND \
+       author = ?"
+
+  let set_body db rid ~author id body =
+    Db.affected db set_body_sql (body, id, rid, author) > 0
+
   let delete_sql =
     Db.Sql.v
       Ty.(t3 draft_entry_id review_id author_name -->. unit)

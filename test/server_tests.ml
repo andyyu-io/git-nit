@@ -156,6 +156,28 @@ let drafting_and_submitting () =
       let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
       Alcotest.check int "one thread" 1 (List.length detail.threads))
 
+let editing_a_draft_entry () =
+  with_server (fun s ->
+      let entry =
+        Api_j.draft_entry_of_string
+          (post s "/api/reviews/1/draft/entries"
+             {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "wyh?"}}|})
+      in
+      let path =
+        Format.asprintf "/api/reviews/1/draft/entries/%a" Draft_entry_id.pp
+          entry.id
+      in
+      let edited =
+        Api_j.draft_entry_of_string
+          (ok (s.call ~body:{|{"body": "why?"}|} `PATCH path))
+      in
+      (match edited.action with
+      | `Start_thread t -> Alcotest.check string "body" "why?" t.body
+      | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread");
+      fails 400 "invalid_body" (s.call ~body:"{}" `PATCH path);
+      fails 404 "draft_entry_not_found"
+        (s.call ~body:{|{"body": "x"}|} `PATCH "/api/reviews/1/draft/entries/99"))
+
 let events_include_your_own () =
   with_server (fun s ->
       ignore
@@ -645,6 +667,7 @@ let tests =
     case "viewed files" viewed_files;
     case "reviews are listed" reviews_are_listed;
     case "drafting and submitting" drafting_and_submitting;
+    case "editing a draft entry" editing_a_draft_entry;
     case "events include your own" events_include_your_own;
     case "events from other processes" events_from_other_processes;
     case "events come in pages" events_come_in_pages;

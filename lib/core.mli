@@ -89,6 +89,10 @@ val set_state :
 val thread : env -> Review_id.t -> Thread_no.t -> thread
 (** One thread, as the actor sees it. *)
 
+val edit : env -> Review_id.t -> Draft_entry_id.t -> body:string -> draft_entry
+(** Replace the text of one entry in the actor's draft; the old text isn't kept.
+    What is submitted can't be edited. *)
+
 val discard : env -> Review_id.t -> Draft_entry_id.t -> draft
 (** Remove one entry from the actor's draft; the draft left. *)
 
