@@ -1,9 +1,24 @@
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import type * as A from "./api";
-import { filePath, statusLabel, type Line, type ParsedFile, type Segment } from "./diffs";
+import { blobText } from "./blobs";
+import {
+  expand,
+  filePath,
+  gaps,
+  items,
+  splitLines,
+  statusLabel,
+  type Expand,
+  type Expansion,
+  type GapIndex,
+  type Item,
+  type Line,
+  type ParsedFile,
+  type Segment,
+} from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
-import { ChevronIcon } from "./icons";
+import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "./icons";
 import { useReview } from "./review-page";
 import { DiffStat } from "./ui";
 
@@ -11,7 +26,8 @@ import { DiffStat } from "./ui";
     virtualizer never measures. */
 type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
-  | { kind: "hunk"; header: string }
+  | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
+  | { kind: "tail"; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "line"; line: Line; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
@@ -21,6 +37,8 @@ function rowHeight(row: Row): number {
     case "file":
       return 42;
     case "hunk":
+      return row.expand.length > 1 ? 40 : 28;
+    case "tail":
       return 28;
     case "line":
       return 20;
@@ -31,17 +49,44 @@ function rowHeight(row: Row): number {
   }
 }
 
-function contentRows(p: ParsedFile, index: number): Row[] {
+/** The file a row belongs to, by index, if it is one file's. */
+function rowFile(row: Row): number | undefined {
+  switch (row.kind) {
+    case "file":
+      return row.index;
+    case "hunk":
+    case "tail":
+    case "line":
+      return row.file;
+    case "note":
+    case "end":
+      return undefined;
+  }
+}
+
+function itemRow(item: Item, file: number): Row {
+  switch (item.kind) {
+    case "hunk":
+      return { ...item, file };
+    case "tail":
+      return { ...item, file };
+    case "line":
+      return { kind: "line", line: item.line, file };
+  }
+}
+
+/** What's known of a file beyond its diff: its new side's lines, once
+    fetched, and which of its gaps are expanded. */
+type Context = { lines?: readonly string[]; expansion: Expansion };
+
+function contentRows(p: ParsedFile, index: number, context: Context): Row[] {
   const f = p.file;
   switch (f.changes.kind) {
     case "Binary":
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
       if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
-      return p.hunks.flatMap((h): Row[] => [
-        { kind: "hunk", header: h.header },
-        ...h.lines.map((line): Row => ({ kind: "line", line, file: index })),
-      ]);
+      return items(p.hunks, context.lines, context.expansion).map((item) => itemRow(item, index));
   }
 }
 
@@ -65,7 +110,11 @@ type Layout = { rows: Row[]; fileRows: number[]; fileTops: number[] };
 
 /** The rows of the diff, with collapsed files drawn as their header alone;
     and where each file's header is, by row and by offset. */
-function layout(files: ParsedFile[], collapsed: ReadonlySet<number>): Layout {
+function layout(
+  files: ParsedFile[],
+  collapsed: ReadonlySet<number>,
+  content: (p: ParsedFile, index: number) => Row[],
+): Layout {
   const rows: Row[] = [];
   const fileRows: number[] = [];
   const fileTops: number[] = [];
@@ -79,7 +128,7 @@ function layout(files: ParsedFile[], collapsed: ReadonlySet<number>): Layout {
     fileRows.push(rows.length);
     fileTops.push(top);
     push({ kind: "file", parsed, index, collapsed: isCollapsed });
-    if (!isCollapsed) contentRows(parsed, index).forEach(push);
+    if (!isCollapsed) content(parsed, index).forEach(push);
     push({ kind: "end", collapsed: isCollapsed });
   });
   return { rows, fileRows, fileTops };
@@ -106,7 +155,57 @@ function DiffView(props: { files: ParsedFile[] }) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
   const [filter, setFilter] = createSignal("");
   const [active, setActive] = createSignal(0);
-  const view = createMemo(() => layout(props.files, collapsed()));
+  const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
+  const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
+  const noExpansion: Expansion = new Map();
+  /** Each file's rows, kept until what they're made from changes, so
+      expanding one file doesn't rebuild the others. */
+  const built = new WeakMap<ParsedFile, { context: Context; rows: Row[] }>();
+  const content = (p: ParsedFile, index: number): Row[] => {
+    const blob = contextBlob(p);
+    const context: Context = {
+      lines: blob === undefined ? undefined : lines().get(blob),
+      expansion: expanded().get(p) ?? noExpansion,
+    };
+    const b = built.get(p);
+    if (b && b.context.lines === context.lines && b.context.expansion === context.expansion) return b.rows;
+    const rows = contentRows(p, index, context);
+    built.set(p, { context, rows });
+    return rows;
+  };
+  const view = createMemo(() => layout(props.files, collapsed(), content));
+  const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
+  /** The lines of the file's new side, fetched once; undefined when it has
+      no gaps to expand or its text can't be fetched. */
+  const linesOf = (p: ParsedFile): Promise<readonly string[] | undefined> => {
+    const blob = contextBlob(p);
+    if (!blob) return Promise.resolve(undefined);
+    let l = loading.get(blob);
+    if (!l) {
+      l = blobText(blob).then(
+        (text) => {
+          const ls = splitLines(text);
+          setLines((m) => new Map(m).set(blob, ls));
+          return ls;
+        },
+        (err: unknown) => {
+          console.warn("no text to expand", blob, err);
+          loading.delete(blob);
+          return undefined;
+        },
+      );
+      loading.set(blob, l);
+    }
+    return l;
+  };
+  const expandGap = async (index: number, gap: GapIndex, how: Expand) => {
+    const p = props.files[index]!;
+    const ls = await linesOf(p);
+    if (!ls) return;
+    const g = gaps(p.hunks, ls)[gap];
+    if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
+    setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
+  };
   const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
   const asked = new Set<number>();
   const colour = (index: number) => {
@@ -146,10 +245,14 @@ function DiffView(props: { files: ParsedFile[] }) {
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
   });
+  createEffect(on(view, () => virtualizer.measure(), { defer: true }));
   createEffect(() => {
     for (const item of virtualizer.getVirtualItems()) {
       const row = view().rows[item.index];
-      if (row?.kind === "file") colour(row.index);
+      const index = row && rowFile(row);
+      if (index === undefined) continue;
+      colour(index);
+      void linesOf(props.files[index]!);
     }
   });
   const toggle = (index: number) =>
@@ -227,7 +330,7 @@ function DiffView(props: { files: ParsedFile[] }) {
                   }}
                 >
                   <Show when={view().rows[item.index]} keyed>
-                    {(row) => <RowView row={row} toggle={toggle} colours={colours()} />}
+                    {(row) => <RowView row={row} toggle={toggle} expand={expandGap} colours={colours()} />}
                   </Show>
                 </div>
               )}
@@ -239,4 +342,193 @@ function DiffView(props: { files: ParsedFile[] }) {
   );
 }
 
-... (+131 lines) [see remaining: rtk proxy git show HEAD:web/src/files.tsx | tail -n +240]
+/** The highlights of a file's two sides, where its language has a grammar. */
+type FileColours = { old?: Highlights; new_?: Highlights };
+
+/** The blob whose lines fill a file's gaps: its new side, where it has an old
+    side too and so can have unchanged lines the diff leaves out. */
+function contextBlob(p: ParsedFile): A.BlobId | undefined {
+  const f = p.file;
+  if (f.changes.kind === "Binary" || p.hunks.length === 0 || !f.old || !f.new_) return undefined;
+  return f.new_.blob;
+}
+
+type ExpandGap = (file: number, gap: GapIndex, how: Expand) => void;
+
+function RowView(props: {
+  row: Row;
+  toggle: (i: number) => void;
+  expand: ExpandGap;
+  colours: ReadonlyMap<number, FileColours>;
+}) {
+  return (
+    <Switch>
+      <Match when={props.row.kind === "file" && props.row}>
+        {(r) => <FileHeader parsed={r().parsed} collapsed={r().collapsed} toggle={() => props.toggle(r().index)} />}
+      </Match>
+      <Match when={props.row.kind === "hunk" && props.row}>
+        {(r) => (
+          <div class="line hunk">
+            <ExpandButtons expand={r().expand} onExpand={(how) => props.expand(r().file, r().gap, how)} />
+            <span class="text">{r().header}</span>
+          </div>
+        )}
+      </Match>
+      <Match when={props.row.kind === "tail" && props.row}>
+        {(r) => (
+          <div class="line hunk">
+            <ExpandButtons expand={r().expand} onExpand={(how) => props.expand(r().file, r().gap, how)} />
+            <span class="text" />
+          </div>
+        )}
+      </Match>
+      <Match when={props.row.kind === "line" && props.row}>
+        {(r) => <LineView line={r().line} colours={props.colours.get(r().file)} />}
+      </Match>
+      <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
+      <Match when={props.row.kind === "end" && props.row}>
+        {(r) => <div class={r().collapsed ? "file-end" : "file-end file-end-cap"} />}
+      </Match>
+    </Switch>
+  );
+}
+
+function expandTitle(how: Expand): string {
+  switch (how) {
+    case "up":
+      return "Expand up";
+    case "down":
+      return "Expand down";
+    case "all":
+      return "Expand all";
+  }
+}
+
+function ExpandIcon(props: { how: Expand }) {
+  switch (props.how) {
+    case "up":
+      return <ExpandUpIcon />;
+    case "down":
+      return <ExpandDownIcon />;
+    case "all":
+      return <ExpandAllIcon />;
+  }
+}
+
+function ExpandButtons(props: { expand: Expand[]; onExpand: (how: Expand) => void }) {
+  return (
+    <span class="hunk-gutter">
+      <For each={props.expand}>
+        {(how) => (
+          <button class="expand" title={expandTitle(how)} onClick={() => props.onExpand(how)}>
+            <ExpandIcon how={how} />
+          </button>
+        )}
+      </For>
+    </span>
+  );
+}
+
+function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () => void }) {
+  const f = () => props.parsed.file;
+  const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
+  return (
+    <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
+      <button
+        class={props.collapsed ? "collapse collapse-closed" : "collapse"}
+        onClick={() => props.toggle()}
+        title={props.collapsed ? "Expand" : "Collapse"}
+      >
+        <ChevronIcon />
+      </button>
+      <span class={`status-chip status-${f().status.kind.toLowerCase()}`}>{statusLabel(f().status)}</span>
+      <code class="file-path">
+        <Show when={renamed()}>
+          <span class="muted">{f().old?.path} → </span>
+        </Show>
+        {filePath(f())}
+      </code>
+      <span class="file-header-end">
+        <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
+      </span>
+    </div>
+  );
+}
+
+type Piece = { text: string; class?: string; changed: boolean };
+
+/** Cuts a line where either its syntax runs or its changed words begin or end. */
+function pieces(text: string, runs: Run[] | undefined, names: string[], segments: Segment[] | undefined): Piece[] {
+  const cuts = new Set<number>([0, text.length]);
+  for (const [s, e] of runs ?? []) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
+  const changed: [number, number][] = [];
+  let at = 0;
+  for (const s of segments ?? []) {
+    if (s.changed) changed.push([at, at + s.text.length]);
+    at += s.text.length;
+    cuts.add(at);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: Piece[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const s = points[i]!;
+    const e = points[i + 1]!;
+    if (s === e) continue;
+    const run = runs?.find(([rs, re]) => rs <= s && e <= re);
+    out.push({
+      text: text.slice(s, e),
+      class: run && captureClass(names[run[2]]!),
+      changed: changed.some(([cs, ce]) => cs <= s && e <= ce),
+    });
+  }
+  return out;
+}
+
+function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
+  const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
+  return (
+    <span class="text">
+      <Show when={runs() || props.segments} fallback={props.text}>
+        <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
+          {(p) => {
+            const inner = p.class ? <span class={p.class}>{p.text}</span> : p.text;
+            return p.changed ? <mark>{inner}</mark> : inner;
+          }}
+        </For>
+      </Show>
+    </span>
+  );
+}
+
+function LineView(props: { line: Line; colours?: FileColours }) {
+  const l = props.line;
+  switch (l.type) {
+    case "normal":
+      return (
+        <div class="line">
+          <span class="no">{l.old}</span>
+          <span class="no">{l.new_}</span>
+          <span class="marker" />
+          <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
+        </div>
+      );
+    case "add":
+      return (
+        <div class="line added">
+          <span class="no" />
+          <span class="no">{l.new_}</span>
+          <span class="marker">+</span>
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+        </div>
+      );
+    case "del":
+      return (
+        <div class="line deleted">
+          <span class="no">{l.old}</span>
+          <span class="no" />
+          <span class="marker">−</span>
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+        </div>
+      );
+  }
+}

@@ -19,6 +19,24 @@ function Svg(props: { class?: string; size?: number; children: JSX.Element }) {
   );
 }
 
+export const ExpandUpIcon = () => (
+  <Svg>
+    <path d="M8 11V4.5M5 7.25 8 4.25l3 3M3.5 13.25h9" />
+  </Svg>
+);
+
+export const ExpandDownIcon = () => (
+  <Svg>
+    <path d="M8 5v6.5M5 8.75l3 3 3-3M3.5 2.75h9" />
+  </Svg>
+);
+
+export const ExpandAllIcon = () => (
+  <Svg>
+    <path d="M8 1.75v4.5M5.5 3.75 8 1.25l2.5 2.5M8 14.25v-4.5M5.5 12.25 8 14.75l2.5-2.5M3.5 8h9" />
+  </Svg>
+);
+
 export const OpenIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <circle cx="8" cy="8" r="6.25" />
