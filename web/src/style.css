@@ -1192,6 +1192,11 @@ p.body {
   transition: transform 0.12s;
 }
 
+.tree-chevron-space {
+  flex: none;
+  width: 16px;
+}
+
 .tree-closed .tree-chevron {
   transform: rotate(-90deg);
 }

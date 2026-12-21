@@ -272,6 +272,7 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
       bool:noscroll={true}
       title={filePath(file())}
     >
+      <span class="tree-chevron-space" />
       <FileStatusIcon status={file().status} />
       <span class="tree-name">{props.row.name}</span>
     </a>
