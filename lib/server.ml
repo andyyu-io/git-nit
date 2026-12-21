@@ -4,6 +4,7 @@ type t = {
   env : Core.env;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
+  keymap : keymap;  (** Read from git config when the server started. *)
   mutable synced_at : float option;
       (** When branches were last checked for new revisions. *)
 }
@@ -100,6 +101,7 @@ type _ request =
   | Show_branch : string -> branch_detail request
   | Diff : diff request
   | Blob : Blob_id.t -> string request
+  | Keymap : keymap request
 
 type any_request = Any : _ request -> any_request
 
@@ -145,6 +147,7 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "diff" ] -> Some (Any Diff)
   | `GET, [ "api"; "blobs"; b ] ->
       Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
+  | `GET, [ "api"; "keymap" ] -> Some (Any Keymap)
   | _ -> None
 
 let status : Error.t -> Http.Status.t = function
@@ -162,7 +165,9 @@ let status : Error.t -> Http.Status.t = function
   | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
-  | Git_failed _ | Schema_mismatch _ | No_author -> `Internal_server_error
+  | Git_failed _ | Schema_mismatch _ | No_author | Unknown_key_action _
+  | Invalid_key _ | Key_bound_twice _ ->
+      `Internal_server_error
 
 (* Requests and their answers *)
 
@@ -268,6 +273,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       let from, to_ = range uri in
       Core.diff t.env ~from ~to_
   | Blob b -> Core.blob t.env b
+  | Keymap -> t.keymap
 
 let fresh write x = json `OK (write x)
 
@@ -293,6 +299,7 @@ let encode : type a. a request -> a -> response = function
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
   | Blob _ -> lasting Binary
+  | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
 
 (* Who may call *)
 
@@ -346,7 +353,7 @@ let read_body request body =
   | `Yes -> Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024 * 1024)
   | `No | `Unknown -> ""
 
-let run env ~clock ?stop socket =
+let run env ~clock ~keymap ?stop socket =
   let p = port socket in
   let t =
     {
@@ -355,6 +362,7 @@ let run env ~clock ?stop socket =
       hosts =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];
       synced_at = None;
+      keymap;
     }
   in
   let callback _conn request body =

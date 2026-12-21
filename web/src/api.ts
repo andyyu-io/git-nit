@@ -330,6 +330,55 @@ export type Serving = {
   url: string;
 }
 
+export type KeyAction =
+| { kind: 'Next_file' /* JSON: "next-file" */ }
+| { kind: 'Previous_file' /* JSON: "previous-file" */ }
+| { kind: 'Next_hunk' /* JSON: "next-hunk" */ }
+| { kind: 'Previous_hunk' /* JSON: "previous-hunk" */ }
+| { kind: 'Toggle_file' /* JSON: "toggle-file" */ }
+| { kind: 'Filter_files' /* JSON: "filter-files" */ }
+| { kind: 'Conversation_tab' /* JSON: "conversation-tab" */ }
+| { kind: 'Commits_tab' /* JSON: "commits-tab" */ }
+| { kind: 'Files_tab' /* JSON: "files-tab" */ }
+| { kind: 'Help' /* JSON: "help" */ }
+
+export type NamedKey =
+| { kind: 'Enter' /* JSON: "enter" */ }
+| { kind: 'Escape' /* JSON: "escape" */ }
+| { kind: 'Tab' /* JSON: "tab" */ }
+| { kind: 'Space' /* JSON: "space" */ }
+| { kind: 'Backspace' /* JSON: "backspace" */ }
+| { kind: 'Delete' /* JSON: "delete" */ }
+| { kind: 'Up' /* JSON: "up" */ }
+| { kind: 'Down' /* JSON: "down" */ }
+| { kind: 'Left' /* JSON: "left" */ }
+| { kind: 'Right' /* JSON: "right" */ }
+| { kind: 'Home' /* JSON: "home" */ }
+| { kind: 'End' /* JSON: "end" */ }
+| { kind: 'Page_up' /* JSON: "pageup" */ }
+| { kind: 'Page_down' /* JSON: "pagedown" */ }
+
+export type KeyName =
+| { kind: 'Char' /* JSON: "char" */; value: string }
+| { kind: 'Named' /* JSON: "named" */; value: NamedKey }
+
+export type Key = {
+  name: KeyName;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+  meta: boolean;
+}
+
+export type KeyBinding = {
+  action: KeyAction;
+  key: Key;
+}
+
+export type Keymap = {
+  bindings: KeyBinding[];
+}
+
 export function writeReviewId(x: ReviewId, context: any = x): any {
   return _atd_write_int(x, context);
 }
@@ -1320,6 +1369,196 @@ export function writeServing(x: Serving, context: any = x): any {
 export function readServing(x: any, context: any = x): Serving {
   return {
     url: _atd_read_required_field('Serving', 'url', _atd_read_string, x['url'], x),
+  };
+}
+
+export function writeKeyAction(x: KeyAction, context: any = x): any {
+  switch (x.kind) {
+    case 'Next_file':
+      return 'next-file'
+    case 'Previous_file':
+      return 'previous-file'
+    case 'Next_hunk':
+      return 'next-hunk'
+    case 'Previous_hunk':
+      return 'previous-hunk'
+    case 'Toggle_file':
+      return 'toggle-file'
+    case 'Filter_files':
+      return 'filter-files'
+    case 'Conversation_tab':
+      return 'conversation-tab'
+    case 'Commits_tab':
+      return 'commits-tab'
+    case 'Files_tab':
+      return 'files-tab'
+    case 'Help':
+      return 'help'
+  }
+}
+
+export function readKeyAction(x: any, context: any = x): KeyAction {
+  switch (x) {
+    case 'next-file':
+      return { kind: 'Next_file' }
+    case 'previous-file':
+      return { kind: 'Previous_file' }
+    case 'next-hunk':
+      return { kind: 'Next_hunk' }
+    case 'previous-hunk':
+      return { kind: 'Previous_hunk' }
+    case 'toggle-file':
+      return { kind: 'Toggle_file' }
+    case 'filter-files':
+      return { kind: 'Filter_files' }
+    case 'conversation-tab':
+      return { kind: 'Conversation_tab' }
+    case 'commits-tab':
+      return { kind: 'Commits_tab' }
+    case 'files-tab':
+      return { kind: 'Files_tab' }
+    case 'help':
+      return { kind: 'Help' }
+    default:
+      _atd_bad_json('KeyAction', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeNamedKey(x: NamedKey, context: any = x): any {
+  switch (x.kind) {
+    case 'Enter':
+      return 'enter'
+    case 'Escape':
+      return 'escape'
+    case 'Tab':
+      return 'tab'
+    case 'Space':
+      return 'space'
+    case 'Backspace':
+      return 'backspace'
+    case 'Delete':
+      return 'delete'
+    case 'Up':
+      return 'up'
+    case 'Down':
+      return 'down'
+    case 'Left':
+      return 'left'
+    case 'Right':
+      return 'right'
+    case 'Home':
+      return 'home'
+    case 'End':
+      return 'end'
+    case 'Page_up':
+      return 'pageup'
+    case 'Page_down':
+      return 'pagedown'
+  }
+}
+
+export function readNamedKey(x: any, context: any = x): NamedKey {
+  switch (x) {
+    case 'enter':
+      return { kind: 'Enter' }
+    case 'escape':
+      return { kind: 'Escape' }
+    case 'tab':
+      return { kind: 'Tab' }
+    case 'space':
+      return { kind: 'Space' }
+    case 'backspace':
+      return { kind: 'Backspace' }
+    case 'delete':
+      return { kind: 'Delete' }
+    case 'up':
+      return { kind: 'Up' }
+    case 'down':
+      return { kind: 'Down' }
+    case 'left':
+      return { kind: 'Left' }
+    case 'right':
+      return { kind: 'Right' }
+    case 'home':
+      return { kind: 'Home' }
+    case 'end':
+      return { kind: 'End' }
+    case 'pageup':
+      return { kind: 'Page_up' }
+    case 'pagedown':
+      return { kind: 'Page_down' }
+    default:
+      _atd_bad_json('NamedKey', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeKeyName(x: KeyName, context: any = x): any {
+  switch (x.kind) {
+    case 'Char':
+      return ['char', _atd_write_string(x.value, x)]
+    case 'Named':
+      return ['named', writeNamedKey(x.value, x)]
+  }
+}
+
+export function readKeyName(x: any, context: any = x): KeyName {
+  _atd_check_json_tuple(2, x, context)
+  switch (x[0]) {
+    case 'char':
+      return { kind: 'Char', value: _atd_read_string(x[1], x) }
+    case 'named':
+      return { kind: 'Named', value: readNamedKey(x[1], x) }
+    default:
+      _atd_bad_json('KeyName', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeKey(x: Key, context: any = x): any {
+  return {
+    'name': _atd_write_required_field('Key', 'name', writeKeyName, x.name, x),
+    'ctrl': _atd_write_required_field('Key', 'ctrl', _atd_write_bool, x.ctrl, x),
+    'alt': _atd_write_required_field('Key', 'alt', _atd_write_bool, x.alt, x),
+    'shift': _atd_write_required_field('Key', 'shift', _atd_write_bool, x.shift, x),
+    'meta': _atd_write_required_field('Key', 'meta', _atd_write_bool, x.meta, x),
+  };
+}
+
+export function readKey(x: any, context: any = x): Key {
+  return {
+    name: _atd_read_required_field('Key', 'name', readKeyName, x['name'], x),
+    ctrl: _atd_read_required_field('Key', 'ctrl', _atd_read_bool, x['ctrl'], x),
+    alt: _atd_read_required_field('Key', 'alt', _atd_read_bool, x['alt'], x),
+    shift: _atd_read_required_field('Key', 'shift', _atd_read_bool, x['shift'], x),
+    meta: _atd_read_required_field('Key', 'meta', _atd_read_bool, x['meta'], x),
+  };
+}
+
+export function writeKeyBinding(x: KeyBinding, context: any = x): any {
+  return {
+    'action': _atd_write_required_field('KeyBinding', 'action', writeKeyAction, x.action, x),
+    'key': _atd_write_required_field('KeyBinding', 'key', writeKey, x.key, x),
+  };
+}
+
+export function readKeyBinding(x: any, context: any = x): KeyBinding {
+  return {
+    action: _atd_read_required_field('KeyBinding', 'action', readKeyAction, x['action'], x),
+    key: _atd_read_required_field('KeyBinding', 'key', readKey, x['key'], x),
+  };
+}
+
+export function writeKeymap(x: Keymap, context: any = x): any {
+  return {
+    'bindings': _atd_write_required_field('Keymap', 'bindings', _atd_write_array(writeKeyBinding), x.bindings, x),
+  };
+}
+
+export function readKeymap(x: any, context: any = x): Keymap {
+  return {
+    bindings: _atd_read_required_field('Keymap', 'bindings', _atd_read_array(readKeyBinding), x['bindings'], x),
   };
 }
 

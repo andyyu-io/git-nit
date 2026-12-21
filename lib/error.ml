@@ -11,6 +11,16 @@ type action =
   | Request_changes
   | Close_review
 
+(* What is wrong with the key a git config setting binds. *)
+type key_problem =
+  | No_key  (** The setting has no value. *)
+  | Unknown_modifier of string  (** What stands before a [+]. *)
+  | Unknown_key of string
+      (** What follows the modifiers: neither one character nor a key's name. *)
+  | Shift_with_character of string
+      (** Shift with a character key, which says itself whether it needs shift:
+          [J] rather than [shift+j]. *)
+
 type t =
   | Review_not_found of Review_id.t
   | Thread_not_found of Review_id.t * Thread_no.t
@@ -49,6 +59,11 @@ type t =
       (** A state a review can't be patched to: only a verdict approves. *)
   | Commit_not_found of Oid.t
   | Blob_not_found of Blob_id.t
+  | Unknown_key_action of string
+      (** A variable in git config's [nit.keys] section that names no action. *)
+  | Invalid_key of Key_action.t * key_problem
+  | Key_bound_twice of Key.t * Key_action.t * Key_action.t
+      (** Two actions given the same key, in the order the help lists them. *)
 
 exception Error of t
 
@@ -84,6 +99,9 @@ let kind = function
   | Review_state_not_settable _ -> "review_state_not_settable"
   | Commit_not_found _ -> "commit_not_found"
   | Blob_not_found _ -> "blob_not_found"
+  | Unknown_key_action _ -> "unknown_key_action"
+  | Invalid_key _ -> "invalid_key"
+  | Key_bound_twice _ -> "key_bound_twice"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -104,6 +122,31 @@ let action_text = function
 let pp_kind ppf : Author_kind.t -> unit = function
   | `Person -> Format.pp_print_string ppf "a person"
   | `Agent -> Format.pp_print_string ppf "an agent"
+
+let problem_code = function
+  | No_key -> "no_key"
+  | Unknown_modifier _ -> "unknown_modifier"
+  | Unknown_key _ -> "unknown_key"
+  | Shift_with_character _ -> "shift_with_character"
+
+let pp_list pp =
+  Format.pp_print_list
+    ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
+    pp
+
+let problem_message = function
+  | No_key -> "no key is given"
+  | Unknown_modifier m ->
+      Format.asprintf "%S isn't a modifier; they are ctrl, alt, shift and meta"
+        m
+  | Unknown_key k ->
+      Format.asprintf "%S is neither one character nor the name of a key (%a)" k
+        (pp_list Named_key.pp) Named_key.all
+  | Shift_with_character c ->
+      Format.asprintf
+        "shift+%s: write the character shift types instead, such as J for \
+         shift+j or ? for shift+/"
+        c
 
 (* The [message] field of a failure, for people. *)
 let message = function
@@ -172,6 +215,19 @@ let message = function
         Review_state.pp state
   | Commit_not_found oid -> Format.asprintf "no commit %a" Oid.pp oid
   | Blob_not_found blob -> Format.asprintf "no blob %a" Blob_id.pp blob
+  | Unknown_key_action name ->
+      Format.asprintf
+        "git config sets %s.%s, but no action is named %s; the actions are %a"
+        Key_action.section name name (pp_list Key_action.pp) Key_action.all
+  | Invalid_key (action, problem) ->
+      Format.asprintf "git config's %a doesn't name a key: %s"
+        Key_action.pp_setting action (problem_message problem)
+  | Key_bound_twice (key, first, second) ->
+      Format.asprintf
+        "%a and %a both have the key %a; give one of them another with git \
+         config %a or %a"
+        Key_action.pp first Key_action.pp second Key.pp key
+        Key_action.pp_setting first Key_action.pp_setting second
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -224,6 +280,23 @@ let fields = function
       [ ("problems", `List (List.map Migrator.json problems)) ]
   | Commit_not_found oid -> [ text "commit" (Oid.to_string oid) ]
   | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]
+  | Unknown_key_action name ->
+      [ text "setting" (Format.asprintf "%s.%s" Key_action.section name) ]
+  | Invalid_key (action, problem) ->
+      [
+        text "action" (Key_action.to_string action);
+        text "problem" (problem_code problem);
+      ]
+  | Key_bound_twice (key, first, second) ->
+      [
+        text "key" (Format.asprintf "%a" Key.pp key);
+        ( "actions",
+          `List
+            [
+              `String (Key_action.to_string first);
+              `String (Key_action.to_string second);
+            ] );
+      ]
 
 (* A failure as JSON: its code, its facts and its message. *)
 let json e : Yojson.Safe.t =

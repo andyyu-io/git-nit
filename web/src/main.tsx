@@ -10,11 +10,13 @@ import { BranchesPage, BranchPage } from "./branches";
 import * as links from "./links";
 import * as live from "./live";
 import { load as loadMe, me } from "./me";
+import * as keymap from "./keymap";
+import { KeyHelp } from "./help";
 import { AuthorAvatar, AuthorName } from "./ui";
 import "./style.css";
 import "./theme.css";
 
-await Promise.all([live.start(), loadMe()]);
+await Promise.all([live.start(), loadMe(), keymap.start()]);
 
 function Shell(props: ParentProps) {
   return (
@@ -41,6 +43,7 @@ function Shell(props: ParentProps) {
         </span>
       </header>
       {props.children}
+      <KeyHelp />
     </>
   );
 }

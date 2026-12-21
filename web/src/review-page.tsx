@@ -8,12 +8,13 @@ import {
   type ParentProps,
   type Resource,
 } from "solid-js";
-import { A as Link, useParams } from "@solidjs/router";
+import { A as Link, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
 import { parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, CommitIcon } from "./icons";
+import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
@@ -93,6 +94,12 @@ function Header() {
   const { review, commits, files } = useReview();
   const r = review;
   const base = () => links.review(r().id);
+  const navigate = useNavigate();
+  useActions({
+    Conversation_tab: () => navigate(base()),
+    Commits_tab: () => navigate(`${base()}/commits`),
+    Files_tab: () => navigate(`${base()}/files`),
+  });
   const totals = () => {
     const fs = files();
     return fs && fs.reduce((t, f) => ({ a: t.a + f.additions, d: t.d + f.deletions }), { a: 0, d: 0 });

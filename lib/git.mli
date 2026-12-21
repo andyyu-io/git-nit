@@ -15,6 +15,16 @@ val common_dir : repo -> string
 val user_name : repo -> string option
 (** [user.name] from git config, if it is set. *)
 
+type config_entry = {
+  name : string;  (** The variable's name within its section. *)
+  value : string option;  (** [None] for a variable set with no [=]. *)
+}
+
+val config_section : repo -> string -> config_entry list
+(** The variables set in a section of git config, such as [nit.keys], from every
+    file git reads for the repository, in the order it reads them: a later one
+    overrides an earlier. *)
+
 val current_branch : repo -> string
 (** The branch checked out in the repo's working tree. *)
 

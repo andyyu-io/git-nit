@@ -266,6 +266,11 @@ type new_thread_request = {
     (** Replacement text for the lines, if the comment proposes one. *)
 }
 
+type named_key = [
+    `Enter | `Escape | `Tab | `Space | `Backspace | `Delete | `Up | `Down
+  | `Left | `Right | `Home | `End | `Page_up | `Page_down
+]
+
 (**
   A position in the repository's event log: events are numbered from 1, so 0
   is before the first.
@@ -289,6 +294,55 @@ type event = [
 type logged_event = {
   seq: event_seq (** Its position in the log. *);
   event: event (** What happened. *)
+}
+
+type key_name = [
+    `Char of string
+      (**
+        The one character the key types, as the keyboard layout gives it with
+        shift: J is shift and j, ? is shift and /.
+      *)
+  | `Named of named_key (** A key that types no character. *)
+]
+
+type key_action = [
+    `Next_file (** Scroll to the next file of the diff. *)
+  | `Previous_file (** Scroll to the previous file of the diff. *)
+  | `Next_hunk (** Scroll to the next hunk of the diff. *)
+  | `Previous_hunk (** Scroll to the previous hunk of the diff. *)
+  | `Toggle_file
+      (** Collapse the file at the top of the screen, or expand it. *)
+  | `Filter_files (** Move the cursor to the file filter. *)
+  | `Conversation_tab (** Show the review's Conversation tab. *)
+  | `Commits_tab (** Show the review's Commits tab. *)
+  | `Files_tab (** Show the review's Files changed tab. *)
+  | `Help (** Show or hide the list of keys. *)
+]
+
+type key = {
+  name: key_name (** The key pressed. *);
+  ctrl: bool (** Whether control is held. *);
+  alt: bool (** Whether alt (option) is held. *);
+  shift: bool
+    (**
+      Whether shift is held. Only for named keys: a character says itself
+      whether it needs shift.
+    *);
+  meta: bool (** Whether meta (command, the Windows key) is held. *)
+}
+
+type key_binding = {
+  action: key_action (** What the key does. *);
+  key: key
+    (** The key that does it: the default, or the one git config sets. *)
+}
+
+type keymap = {
+  bindings: key_binding list
+    (**
+      One binding for every action, in the order the help lists them; no two
+      share a key.
+    *)
 }
 
 type file_mode = [

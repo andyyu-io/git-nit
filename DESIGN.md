@@ -60,6 +60,20 @@ Where it should be better:
 - **Addressed threads** (see Model) show the author's claim next to the part of the revision diff that answers it, with resolve and reopen in one key.
 - **Big diffs don't give up.** No "load diff" placeholders or hidden files.
 
+### Keys
+
+Every key the page answers to is an action with a stable name (`next-file`, `toggle-file`, `help`; the list is `key_action` in `lib/api.atd`) and a default key. The user's call, proposed in the keyboard-shortcuts PR: they're rebound in git config, so a binding can be global or for one repository, with no config file of git-nit's own:
+
+```ini
+[nit "keys"]
+    next-file = ctrl+down
+    help = H
+```
+
+- A key is one character as typed (`j`, `J`, `?`) or a key's name (`enter`, `escape`, `pageup`, ...), after any of `ctrl+`, `alt+`, `shift+` and `meta+`. Shift goes only with a named key: a character says itself whether it needs shift, so `J` rather than `shift+j`. No sequences of keys (`g c`) for now.
+- `git nit serve` reads `git config --get-regexp '^nit\.keys\.'` once at startup, where a repository's setting overrides a global one as usual, and serves every action's key at `/api/keymap`. A setting that names no action, a value that names no key, or two actions on one key is an error, and `serve` refuses to start with it (exit 1 and the error's JSON) rather than warn and ignore it. To change keys, restart `serve`.
+- The page dispatches from one place (`web/src/keymap.ts`). Keys typed in an input or textarea go to it; Escape leaves it. Each part of the page handles the actions that make sense while it's shown, and `?` lists them all.
+
 - Todo: make as much as possible a link, so every button goes somewhere: a file, a line, a thread, a commit, a revision or a comparison has a URL, and the page's state (a collapsed file, a filter) is in the URL where it makes sense.
 - Expanding context works as on GitHub: each hunk's header has controls for the unchanged lines above it, and a row below the last hunk for the rest of the file; each click shows 20 more lines down from the hunk above or up from the hunk below, or the whole gap when no more than 20 are left. A gap shown whole loses its header. The lines come from the new side's blob, fetched once by the page for both this and highlighting. Which gaps are open isn't kept: it's lost on reload or a new revision, and isn't in the URL.
 - The Files tab draws the diff unified (the default) or split, old side beside new, switched in its toolbar and kept in the URL as `?diff=split`. In the split view an unchanged line is on both sides and each run of deleted lines is beside the run of added lines after it, paired as for marking words; a side is blank where its run is shorter. The choice isn't remembered beyond the URL.
@@ -93,6 +107,7 @@ GET    /api/branches                          Branch[]                   // newe
 GET    /api/branches/:name                    BranchDetail               // the name may hold slashes
 GET    /api/diff?from=&to=                    Diff
 GET    /api/blobs/:blob                       the file's bytes
+GET    /api/keymap                            Keymap                     // read from git config at startup
 ```
 
 - Resources, not verbs: a thread's state isn't patched, because a change is a draft entry until its batch is submitted, so drafting one is adding an entry and submitting is creating a batch. The CLI keeps its verbs (`resolve`, `submit`); both go through one `Core.set_state`, and any state change can carry a comment.

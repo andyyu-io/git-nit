@@ -120,6 +120,12 @@ val branches : env -> branch list
 val branch : env -> string -> branch_detail
 (** A local branch, by name, with its commits that aren't on its base. *)
 
+(** {1 The web UI} *)
+
+val keymap : env -> keymap
+(** The web UI's keys, as git config sets them for the repository over the
+    defaults. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

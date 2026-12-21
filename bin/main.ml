@@ -275,6 +275,7 @@ let serve =
           guard (fun () ->
               Eio_main.run (fun stdenv ->
                   with_env stdenv who (fun env ->
+                      let keymap = Core.keymap env in
                       Eio.Switch.run (fun sw ->
                           let socket =
                             Eio.Net.listen ~sw ~backlog:128 ~reuse_addr:true
@@ -283,7 +284,8 @@ let serve =
                           in
                           out Api_j.string_of_serving
                             { url = Server.url socket };
-                          Server.run env ~clock:(Eio.Stdenv.clock stdenv) socket)))))
+                          Server.run env ~clock:(Eio.Stdenv.clock stdenv)
+                            ~keymap socket)))))
       $ identity $ port)
 
 let () =

@@ -67,6 +67,85 @@ module Anchor = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
+(* Something the web UI does from the keyboard. *)
+module Key_action = struct
+  type t = key_action
+
+  let all : t list =
+    [
+      `Next_file;
+      `Previous_file;
+      `Next_hunk;
+      `Previous_hunk;
+      `Toggle_file;
+      `Filter_files;
+      `Conversation_tab;
+      `Commits_tab;
+      `Files_tab;
+      `Help;
+    ]
+
+  let to_string = enum_name (fun x -> Api_j.string_of_key_action x)
+  let of_string = enum_of_name (fun s -> Api_j.key_action_of_string s)
+  let equal (a : t) (b : t) = a = b
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+
+  (* The git config section whose variables bind keys to actions. *)
+  let section = "nit.keys"
+
+  (* The git config variable that binds the action's key. *)
+  let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
+end
+
+module Named_key = struct
+  type t = named_key
+
+  let all : t list =
+    [
+      `Enter;
+      `Escape;
+      `Tab;
+      `Space;
+      `Backspace;
+      `Delete;
+      `Up;
+      `Down;
+      `Left;
+      `Right;
+      `Home;
+      `End;
+      `Page_up;
+      `Page_down;
+    ]
+
+  let to_string = enum_name (fun x -> Api_j.string_of_named_key x)
+  let of_string = enum_of_name (fun s -> Api_j.named_key_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+(* A key with its modifiers, written as git config takes it: ctrl+k, ?. *)
+module Key = struct
+  type t = key
+
+  let equal (a : t) (b : t) =
+    (match (a.name, b.name) with
+      | `Char x, `Char y -> String.equal x y
+      | `Named x, `Named y -> x = y
+      | `Char _, `Named _ | `Named _, `Char _ -> false)
+    && Bool.equal a.ctrl b.ctrl && Bool.equal a.alt b.alt
+    && Bool.equal a.shift b.shift && Bool.equal a.meta b.meta
+
+  let pp ppf (k : t) =
+    let modifier held name = if held then Format.fprintf ppf "%s+" name in
+    modifier k.ctrl "ctrl";
+    modifier k.alt "alt";
+    modifier k.shift "shift";
+    modifier k.meta "meta";
+    match k.name with
+    | `Char c -> Format.pp_print_string ppf c
+    | `Named n -> Named_key.pp ppf n
+end
+
 (* Lines [first] to [last], 1-based and inclusive. *)
 module Line_range = struct
   type t = { first : int; last : int }
