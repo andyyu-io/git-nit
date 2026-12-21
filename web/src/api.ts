@@ -312,10 +312,20 @@ export type Diff = {
   files: FileDiff[];
 }
 
+export type ViewedFile = {
+  path: string;
+  old_blob?: BlobId;
+  new_blob?: BlobId;
+}
+
 export type ViewedFiles = {
   review: ReviewId;
-  revision: RevisionNo;
-  paths: string[];
+  files: ViewedFile[];
+}
+
+export type ViewedRequest = {
+  old_blob?: BlobId;
+  new_blob?: BlobId;
 }
 
 export type NewThreadRequest = {
@@ -363,6 +373,7 @@ export type KeyAction =
 | { kind: 'Next_hunk' /* JSON: "next-hunk" */ }
 | { kind: 'Previous_hunk' /* JSON: "previous-hunk" */ }
 | { kind: 'Toggle_file' /* JSON: "toggle-file" */ }
+| { kind: 'Toggle_viewed' /* JSON: "toggle-viewed" */ }
 | { kind: 'Filter_files' /* JSON: "filter-files" */ }
 | { kind: 'Conversation_tab' /* JSON: "conversation-tab" */ }
 | { kind: 'Commits_tab' /* JSON: "commits-tab" */ }
@@ -1345,19 +1356,47 @@ export function readDiff(x: any, context: any = x): Diff {
   };
 }
 
+export function writeViewedFile(x: ViewedFile, context: any = x): any {
+  return {
+    'path': _atd_write_required_field('ViewedFile', 'path', _atd_write_string, x.path, x),
+    'old_blob': _atd_write_optional_field(writeBlobId, x.old_blob, x),
+    'new_blob': _atd_write_optional_field(writeBlobId, x.new_blob, x),
+  };
+}
+
+export function readViewedFile(x: any, context: any = x): ViewedFile {
+  return {
+    path: _atd_read_required_field('ViewedFile', 'path', _atd_read_string, x['path'], x),
+    old_blob: _atd_read_optional_field(readBlobId, x['old_blob'], x),
+    new_blob: _atd_read_optional_field(readBlobId, x['new_blob'], x),
+  };
+}
+
 export function writeViewedFiles(x: ViewedFiles, context: any = x): any {
   return {
     'review': _atd_write_required_field('ViewedFiles', 'review', writeReviewId, x.review, x),
-    'revision': _atd_write_required_field('ViewedFiles', 'revision', writeRevisionNo, x.revision, x),
-    'paths': _atd_write_required_field('ViewedFiles', 'paths', _atd_write_array(_atd_write_string), x.paths, x),
+    'files': _atd_write_required_field('ViewedFiles', 'files', _atd_write_array(writeViewedFile), x.files, x),
   };
 }
 
 export function readViewedFiles(x: any, context: any = x): ViewedFiles {
   return {
     review: _atd_read_required_field('ViewedFiles', 'review', readReviewId, x['review'], x),
-    revision: _atd_read_required_field('ViewedFiles', 'revision', readRevisionNo, x['revision'], x),
-    paths: _atd_read_required_field('ViewedFiles', 'paths', _atd_read_array(_atd_read_string), x['paths'], x),
+    files: _atd_read_required_field('ViewedFiles', 'files', _atd_read_array(readViewedFile), x['files'], x),
+  };
+}
+
+export function writeViewedRequest(x: ViewedRequest, context: any = x): any {
+  return {
+    'old_blob': _atd_write_optional_field(writeBlobId, x.old_blob, x),
+    'new_blob': _atd_write_optional_field(writeBlobId, x.new_blob, x),
+  };
+}
+
+export function readViewedRequest(x: any, context: any = x): ViewedRequest {
+  return {
+    old_blob: _atd_read_optional_field(readBlobId, x['old_blob'], x),
+    new_blob: _atd_read_optional_field(readBlobId, x['new_blob'], x),
   };
 }
 
@@ -1491,6 +1530,8 @@ export function writeKeyAction(x: KeyAction, context: any = x): any {
       return 'previous-hunk'
     case 'Toggle_file':
       return 'toggle-file'
+    case 'Toggle_viewed':
+      return 'toggle-viewed'
     case 'Filter_files':
       return 'filter-files'
     case 'Conversation_tab':
@@ -1516,6 +1557,8 @@ export function readKeyAction(x: any, context: any = x): KeyAction {
       return { kind: 'Previous_hunk' }
     case 'toggle-file':
       return { kind: 'Toggle_file' }
+    case 'toggle-viewed':
+      return { kind: 'Toggle_viewed' }
     case 'filter-files':
       return { kind: 'Filter_files' }
     case 'conversation-tab':

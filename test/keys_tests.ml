@@ -47,6 +47,7 @@ let every_action_has_its_default () =
           "next-hunk=n";
           "previous-hunk=p";
           "toggle-file=x";
+          "toggle-viewed=v";
           "filter-files=t";
           "conversation-tab=1";
           "commits-tab=2";

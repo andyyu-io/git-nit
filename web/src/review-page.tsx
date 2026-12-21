@@ -11,13 +11,14 @@ import {
 import { A as Link, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
-import { parse, type ParsedFile } from "./diffs";
+import { fileBlobs, filePath, isViewed, parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, ClosedIcon, CommitIcon } from "./icons";
 import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
+import { retry } from "./retry";
 import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
@@ -44,10 +45,13 @@ type ReviewData = {
   viewing: () => Viewing | undefined;
 };
 
-/** Which files of a diff you have viewed, as the server decides, and how to tick or untick one. */
+/** How long to wait before ticking or unticking a file again after the request fails, in ms. */
+const viewedRetryDelays = [250, 500];
+
+/** Which files of a diff you have viewed, and how to tick or untick one. */
 export type Viewing = {
-  viewed: ReadonlySet<string>;
-  set: (path: string, viewed: boolean) => Promise<void>;
+  viewed: (file: A.FileDiff) => boolean;
+  set: (file: A.FileDiff, viewed: boolean) => Promise<void>;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -135,16 +139,19 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
       },
     };
   });
-  const viewedKey = () => `${props.review().id} ${props.review().latest_revision}`;
-  const [viewed, { mutate: setViewed }] = createResource(viewedKey, () => client.viewed(props.review().id));
+  const [viewed, { mutate: setViewed }] = createResource(() => props.review().id, (id) => client.viewed(id));
   const viewing = createMemo((): Viewing | undefined => {
     const v = viewed.latest;
     const r = props.review();
-    if (!v || v.review !== r.id || v.revision !== r.latest_revision) return undefined;
+    if (!v || v.review !== r.id) return undefined;
+    const byPath = new Map(v.files.map((f) => [f.path, f]));
     return {
-      viewed: new Set(v.paths),
-      set: async (path, on) => {
-        setViewed(await (on ? client.markViewed(r.id, path) : client.unmarkViewed(r.id, path)));
+      viewed: (file) => isViewed(byPath, file),
+      set: async (file, on) => {
+        const path = filePath(file);
+        const request = () =>
+          on ? client.markViewed(r.id, path, fileBlobs(file)) : client.unmarkViewed(r.id, path);
+        setViewed(await retry(request, viewedRetryDelays));
       },
     };
   });

@@ -733,18 +733,31 @@ export function DiffView(props: {
       else next.delete(index);
       return next;
     });
+  /** Files ticked or unticked whose request hasn't finished, by path: they show as asked until it does. */
+  const [ticking, setTicking] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const settle = (path: string) =>
+    setTicking((t) => {
+      const next = new Map(t);
+      next.delete(path);
+      return next;
+    });
   const fileViewing = createMemo((): FileViewing | undefined => {
     const v = props.viewing;
-    const path = (index: number) => filePath(props.files[index]!.file);
+    const file = (index: number) => props.files[index]!.file;
+    const path = (index: number) => filePath(file(index));
     return (
       v && {
-        viewed: (index) => v.viewed.has(path(index)),
+        viewed: (index) => ticking().get(path(index)) ?? v.viewed(file(index)),
         set: (index, viewed) => {
+          const p = path(index);
+          setTicking((t) => new Map(t).set(p, viewed));
           setCollapsedOne(index, viewed);
-          v.set(path(index), viewed).catch((err: unknown) => {
-            console.error("couldn't mark the file", path(index), err);
-            setCollapsedOne(index, !viewed);
-          });
+          v.set(file(index), viewed)
+            .catch((err: unknown) => {
+              console.error("couldn't mark the file", p, err);
+              setCollapsedOne(index, !viewed);
+            })
+            .finally(() => settle(p));
         },
       }
     );
@@ -803,16 +816,27 @@ export function DiffView(props: {
   const scrollToRow = (row: number | undefined) => {
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
   };
-  const toggleCurrent = () => {
-    toggle(active());
-    scrollToRow(view().fileRows[active()]);
+  /** Acts on the file at the top of the screen, and keeps its header there. */
+  const atCurrent = (act: (index: number) => void) => {
+    const index = active();
+    act(index);
+    scrollToRow(view().fileRows[index]);
   };
+  const toggleViewed = (index: number) => {
+    const v = fileViewing();
+    if (!v) throw new Error("toggle-viewed on a diff that doesn't offer ticking files viewed");
+    v.set(index, !v.viewed(index));
+  };
+  const offersViewing = createMemo(() => fileViewing() !== undefined);
+  createEffect(() => {
+    if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
+  });
   useActions({
     Next_file: () => scrollToRow(after(view().fileRows, rowTops(), position())),
     Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
     Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
-    Toggle_file: toggleCurrent,
+    Toggle_file: () => atCurrent(toggle),
     Filter_files: () => filterInput.focus(),
   });
   const shown = () =>

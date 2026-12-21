@@ -6,6 +6,7 @@ import {
   endingAt,
   expand,
   gaps,
+  isViewed,
   items,
   parse,
   pathOn,
@@ -231,4 +232,23 @@ test("a renamed file has its old path on the old side", () => {
   assert.equal(pathOn(f, old_), "a.ml");
   assert.equal(pathOn(f, new_), "b.ml");
   assert.equal(pathOn({ ...f, status: { kind: "Added" }, old: undefined }, old_), undefined);
+});
+
+test("a file is viewed while it has the blobs it was ticked with", () => {
+  const blob = (path: string, b: A.BlobId): A.FileVersion => ({ ...version(path), blob: b });
+  const f: A.FileDiff = {
+    status: { kind: "Modified" },
+    old: blob("a.ml", "1"),
+    new_: blob("a.ml", "2"),
+    changes: { kind: "Binary" },
+  };
+  const ticked = (v: A.ViewedFile) => new Map([[v.path, v]]);
+  assert.equal(isViewed(new Map(), f), false);
+  assert.equal(isViewed(ticked({ path: "a.ml", old_blob: "1", new_blob: "2" }), f), true);
+  assert.equal(isViewed(ticked({ path: "a.ml", old_blob: "1", new_blob: "3" }), f), false);
+  assert.equal(isViewed(ticked({ path: "a.ml", old_blob: "0", new_blob: "2" }), f), false);
+  assert.equal(isViewed(ticked({ path: "b.ml", old_blob: "1", new_blob: "2" }), f), false);
+  const deleted: A.FileDiff = { ...f, status: { kind: "Deleted" }, new_: undefined };
+  assert.equal(isViewed(ticked({ path: "a.ml", old_blob: "1" }), deleted), true);
+  assert.equal(isViewed(ticked({ path: "a.ml", old_blob: "1", new_blob: "2" }), deleted), false);
 });

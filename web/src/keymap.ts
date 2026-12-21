@@ -11,6 +11,7 @@ export const actionText: Record<Action, string> = {
   Next_hunk: "Next hunk",
   Previous_hunk: "Previous hunk",
   Toggle_file: "Collapse or expand the current file",
+  Toggle_viewed: "Mark the current file viewed, or not",
   Filter_files: "Filter files",
   Conversation_tab: "Conversation tab",
   Commits_tab: "Commits tab",
