@@ -226,7 +226,9 @@ function DiffView(props: { files: ParsedFile[] }) {
                     height: `${item.size}px`,
                   }}
                 >
-                  <RowView row={view().rows[item.index]!} toggle={toggle} colours={colours()} />
+                  <Show when={view().rows[item.index]} keyed>
+                    {(row) => <RowView row={row} toggle={toggle} colours={colours()} />}
+                  </Show>
                 </div>
               )}
             </For>
@@ -237,134 +239,4 @@ function DiffView(props: { files: ParsedFile[] }) {
   );
 }
 
-/** The highlights of a file's two sides, where its language has a grammar. */
-type FileColours = { old?: Highlights; new_?: Highlights };
-
-function RowView(props: { row: Row; toggle: (i: number) => void; colours: ReadonlyMap<number, FileColours> }) {
-  return (
-    <Switch>
-      <Match when={props.row.kind === "file" && props.row}>
-        {(r) => <FileHeader parsed={r().parsed} collapsed={r().collapsed} toggle={() => props.toggle(r().index)} />}
-      </Match>
-      <Match when={props.row.kind === "hunk" && props.row}>
-        {(r) => (
-          <div class="line hunk">
-            <span class="hunk-gutter" />
-            <span class="text">{r().header}</span>
-          </div>
-        )}
-      </Match>
-      <Match when={props.row.kind === "line" && props.row}>
-        {(r) => <LineView line={r().line} colours={props.colours.get(r().file)} />}
-      </Match>
-      <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
-      <Match when={props.row.kind === "end" && props.row}>
-        {(r) => <div class={r().collapsed ? "file-end" : "file-end file-end-cap"} />}
-      </Match>
-    </Switch>
-  );
-}
-
-function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () => void }) {
-  const f = () => props.parsed.file;
-  const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
-  return (
-    <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
-      <button
-        class={props.collapsed ? "collapse collapse-closed" : "collapse"}
-        onClick={() => props.toggle()}
-        title={props.collapsed ? "Expand" : "Collapse"}
-      >
-        <ChevronIcon />
-      </button>
-      <span class={`status-chip status-${f().status.kind.toLowerCase()}`}>{statusLabel(f().status)}</span>
-      <code class="file-path">
-        <Show when={renamed()}>
-          <span class="muted">{f().old?.path} → </span>
-        </Show>
-        {filePath(f())}
-      </code>
-      <span class="file-header-end">
-        <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
-      </span>
-    </div>
-  );
-}
-
-type Piece = { text: string; class?: string; changed: boolean };
-
-/** Cuts a line where either its syntax runs or its changed words begin or end. */
-function pieces(text: string, runs: Run[] | undefined, names: string[], segments: Segment[] | undefined): Piece[] {
-  const cuts = new Set<number>([0, text.length]);
-  for (const [s, e] of runs ?? []) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
-  const changed: [number, number][] = [];
-  let at = 0;
-  for (const s of segments ?? []) {
-    if (s.changed) changed.push([at, at + s.text.length]);
-    at += s.text.length;
-    cuts.add(at);
-  }
-  const points = [...cuts].sort((a, b) => a - b);
-  const out: Piece[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const s = points[i]!;
-    const e = points[i + 1]!;
-    if (s === e) continue;
-    const run = runs?.find(([rs, re]) => rs <= s && e <= re);
-    out.push({
-      text: text.slice(s, e),
-      class: run && captureClass(names[run[2]]!),
-      changed: changed.some(([cs, ce]) => cs <= s && e <= ce),
-    });
-  }
-  return out;
-}
-
-function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
-  const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
-  return (
-    <span class="text">
-      <Show when={runs() || props.segments} fallback={props.text}>
-        <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
-          {(p) => {
-            const inner = p.class ? <span class={p.class}>{p.text}</span> : p.text;
-            return p.changed ? <mark>{inner}</mark> : inner;
-          }}
-        </For>
-      </Show>
-    </span>
-  );
-}
-
-function LineView(props: { line: Line; colours?: FileColours }) {
-  const l = props.line;
-  switch (l.type) {
-    case "normal":
-      return (
-        <div class="line">
-          <span class="no">{l.old}</span>
-          <span class="no">{l.new_}</span>
-          <span class="marker" />
-          <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
-        </div>
-      );
-    case "add":
-      return (
-        <div class="line added">
-          <span class="no" />
-          <span class="no">{l.new_}</span>
-          <span class="marker">+</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
-        </div>
-      );
-    case "del":
-      return (
-        <div class="line deleted">
-          <span class="no">{l.old}</span>
-          <span class="no" />
-          <span class="marker">−</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
-        </div>
-      );
-  }
-}
+... (+131 lines) [see remaining: rtk proxy git show HEAD:web/src/files.tsx | tail -n +240]
