@@ -109,6 +109,11 @@ type thread = {
   anchor: anchor
     (** Whether the quoted lines still match the latest revision. *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
+  moves: thread_state list
+    (**
+      The states the viewer may move the thread to with a drafted change: by
+      its role and the thread's state, none once the review is closed.
+    *);
   addressed_in: revision_no option
     (** When addressed: the revision the author says deals with it. *);
   comments: comment list

@@ -205,6 +205,7 @@ let side_oid (side : Side.t) (rev : revision) =
 
 (* Everything published on a review, read at one moment. *)
 type snapshot = {
+  review : Store.Reviews.row;
   revisions : revision list;
   threads : Store.Threads.row list;
   comments : Store.Comments.row list;
@@ -214,6 +215,10 @@ type snapshot = {
 
 let snapshot_in tx rid =
   {
+    review =
+      (match Store.Reviews.find tx rid with
+      | Some r -> r
+      | None -> Error.fail (Review_not_found rid));
     revisions = Store.Revisions.all tx rid;
     threads = Store.Threads.all tx rid;
     comments = Store.Comments.all tx rid;
@@ -244,7 +249,9 @@ let changed_since env (s : snapshot) =
         Git.changed_paths env.repo (side_oid side from) (side_oid side latest)
       ))
 
-let thread_views env rid (s : snapshot) =
+let thread_views env (s : snapshot) =
+  let rid = s.review.id in
+  let moves from = Rules.moves ~review:s.review env.actor.name ~from in
   let changed = changed_since env s in
   List.map
     (fun (t : Store.Threads.row) ->
@@ -253,7 +260,7 @@ let thread_views env rid (s : snapshot) =
         | Some paths when Git.String_set.mem t.path paths -> `Outdated
         | Some _ | None -> `Current
       in
-      Views.thread ~review:rid ~anchor
+      Views.thread ~review:rid ~anchor ~moves
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
            s.comments)
@@ -272,7 +279,7 @@ let batch_views (s : snapshot) =
 let review_view env rid =
   let row = find_review env rid in
   let s = snapshot env rid in
-  Views.review row s.revisions (thread_views env rid s)
+  Views.review row s.revisions (thread_views env s)
 
 (* Reviews *)
 
@@ -311,27 +318,27 @@ let list env state =
     (fun (row : Store.Reviews.row) ->
       ignore (sync_revisions env row);
       let s = snapshot env row.id in
-      Views.summary row s.revisions (thread_views env row.id s))
+      Views.summary row s.revisions (thread_views env s))
     (Store.read env.store (fun tx -> Store.Reviews.list tx state))
 
 let show env rid =
   let row = synced_review env rid in
   let s = snapshot env rid in
-  Views.detail row s.revisions (thread_views env rid s) (batch_views s)
+  Views.detail row s.revisions (thread_views env s) (batch_views s)
 
 let thread env rid tn =
   ignore (synced_review env rid);
   match
     List.find_opt
       (fun (t : thread) -> Thread_no.equal t.n tn)
-      (thread_views env rid (snapshot env rid))
+      (thread_views env (snapshot env rid))
   with
   | Some t -> t
   | None -> Error.fail (Thread_not_found (rid, tn))
 
 let threads env rid state =
   ignore (synced_review env rid);
-  let all = thread_views env rid (snapshot env rid) in
+  let all = thread_views env (snapshot env rid) in
   match state with
   | None -> all
   | Some st -> List.filter (fun (t : thread) -> t.state = st) all
@@ -573,7 +580,7 @@ let event_view rid revisions threads batches (e : Store.Events.row) : event =
 (* Turns a review's event rows into what callers see, from one snapshot. *)
 let event_viewer env rid =
   let s = snapshot env rid in
-  event_view rid s.revisions (thread_views env rid s) (batch_views s)
+  event_view rid s.revisions (thread_views env s) (batch_views s)
 
 let events_since env after ~limit =
   if limit < 1 then
@@ -617,7 +624,7 @@ let pending_events env rid =
   in
   let events =
     List.map
-      (event_view rid s.revisions (thread_views env rid s) (batch_views s))
+      (event_view rid s.revisions (thread_views env s) (batch_views s))
       rows
   in
   Store.write env.store (fun tx -> Store.Cursors.set tx rid env.actor.name last);

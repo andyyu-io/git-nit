@@ -122,6 +122,7 @@ export type Thread = {
   created_at: Time;
   anchor: Anchor;
   state: ThreadState;
+  moves: ThreadState[];
   addressed_in?: RevisionNo;
   comments: Comment[];
 }
@@ -731,6 +732,7 @@ export function writeThread(x: Thread, context: any = x): any {
     'created_at': _atd_write_required_field('Thread', 'created_at', writeTime, x.created_at, x),
     'anchor': _atd_write_required_field('Thread', 'anchor', writeAnchor, x.anchor, x),
     'state': _atd_write_required_field('Thread', 'state', writeThreadState, x.state, x),
+    'moves': _atd_write_required_field('Thread', 'moves', _atd_write_array(writeThreadState), x.moves, x),
     'addressed_in': _atd_write_optional_field(writeRevisionNo, x.addressed_in, x),
     'comments': _atd_write_required_field('Thread', 'comments', _atd_write_array(writeComment), x.comments, x),
   };
@@ -750,6 +752,7 @@ export function readThread(x: any, context: any = x): Thread {
     created_at: _atd_read_required_field('Thread', 'created_at', readTime, x['created_at'], x),
     anchor: _atd_read_required_field('Thread', 'anchor', readAnchor, x['anchor'], x),
     state: _atd_read_required_field('Thread', 'state', readThreadState, x['state'], x),
+    moves: _atd_read_required_field('Thread', 'moves', _atd_read_array(readThreadState), x['moves'], x),
     addressed_in: _atd_read_optional_field(readRevisionNo, x['addressed_in'], x),
     comments: _atd_read_required_field('Thread', 'comments', _atd_read_array(readComment), x['comments'], x),
   };

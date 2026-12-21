@@ -157,6 +157,8 @@ type thread = {
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
     : thread_state;
+  moves <doc text="The states the viewer may move the thread to with a drafted change: by its role and the thread's state, none once the review is closed.">
+    : thread_state list;
   ?addressed_in <doc text="When addressed: the revision the author says deals with it.">
     : revision_no option;
   comments <doc text="The comments the viewer can see, oldest first.">
