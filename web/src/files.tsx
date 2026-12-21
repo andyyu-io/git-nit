@@ -803,16 +803,27 @@ export function DiffView(props: {
   const scrollToRow = (row: number | undefined) => {
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
   };
-  const toggleCurrent = () => {
-    toggle(active());
-    scrollToRow(view().fileRows[active()]);
+  /** Acts on the file at the top of the screen, and keeps its header there. */
+  const atCurrent = (act: (index: number) => void) => {
+    const index = active();
+    act(index);
+    scrollToRow(view().fileRows[index]);
   };
+  const toggleViewed = (index: number) => {
+    const v = fileViewing();
+    if (!v) throw new Error("toggle-viewed on a diff that doesn't offer ticking files viewed");
+    v.set(index, !v.viewed(index));
+  };
+  const offersViewing = createMemo(() => fileViewing() !== undefined);
+  createEffect(() => {
+    if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
+  });
   useActions({
     Next_file: () => scrollToRow(after(view().fileRows, rowTops(), position())),
     Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
     Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
-    Toggle_file: toggleCurrent,
+    Toggle_file: () => atCurrent(toggle),
     Filter_files: () => filterInput.focus(),
   });
   const shown = () =>

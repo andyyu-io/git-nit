@@ -70,6 +70,7 @@ module Key_action = struct
       `Next_hunk;
       `Previous_hunk;
       `Toggle_file;
+      `Toggle_viewed;
       `Filter_files;
       `Conversation_tab;
       `Commits_tab;

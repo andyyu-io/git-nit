@@ -9,6 +9,7 @@ let default : Key_action.t -> key = function
   | `Next_hunk -> char "n"
   | `Previous_hunk -> char "p"
   | `Toggle_file -> char "x"
+  | `Toggle_viewed -> char "v"
   | `Filter_files -> char "t"
   | `Conversation_tab -> char "1"
   | `Commits_tab -> char "2"

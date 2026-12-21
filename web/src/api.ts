@@ -363,6 +363,7 @@ export type KeyAction =
 | { kind: 'Next_hunk' /* JSON: "next-hunk" */ }
 | { kind: 'Previous_hunk' /* JSON: "previous-hunk" */ }
 | { kind: 'Toggle_file' /* JSON: "toggle-file" */ }
+| { kind: 'Toggle_viewed' /* JSON: "toggle-viewed" */ }
 | { kind: 'Filter_files' /* JSON: "filter-files" */ }
 | { kind: 'Conversation_tab' /* JSON: "conversation-tab" */ }
 | { kind: 'Commits_tab' /* JSON: "commits-tab" */ }
@@ -1491,6 +1492,8 @@ export function writeKeyAction(x: KeyAction, context: any = x): any {
       return 'previous-hunk'
     case 'Toggle_file':
       return 'toggle-file'
+    case 'Toggle_viewed':
+      return 'toggle-viewed'
     case 'Filter_files':
       return 'filter-files'
     case 'Conversation_tab':
@@ -1516,6 +1519,8 @@ export function readKeyAction(x: any, context: any = x): KeyAction {
       return { kind: 'Previous_hunk' }
     case 'toggle-file':
       return { kind: 'Toggle_file' }
+    case 'toggle-viewed':
+      return { kind: 'Toggle_viewed' }
     case 'filter-files':
       return { kind: 'Filter_files' }
     case 'conversation-tab':

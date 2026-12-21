@@ -462,6 +462,7 @@ type key_action = [
   | Next_hunk <json name="next-hunk"> <doc text="Scroll to the next hunk of the diff.">
   | Previous_hunk <json name="previous-hunk"> <doc text="Scroll to the previous hunk of the diff.">
   | Toggle_file <json name="toggle-file"> <doc text="Collapse the file at the top of the screen, or expand it.">
+  | Toggle_viewed <json name="toggle-viewed"> <doc text="Tick the file at the top of the screen viewed, or untick it, where the diff offers it.">
   | Filter_files <json name="filter-files"> <doc text="Move the cursor to the file filter.">
   | Conversation_tab <json name="conversation-tab"> <doc text="Show the review's Conversation tab.">
   | Commits_tab <json name="commits-tab"> <doc text="Show the review's Commits tab.">

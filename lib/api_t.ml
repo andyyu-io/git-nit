@@ -376,6 +376,11 @@ type key_action = [
   | `Previous_hunk (** Scroll to the previous hunk of the diff. *)
   | `Toggle_file
       (** Collapse the file at the top of the screen, or expand it. *)
+  | `Toggle_viewed
+      (**
+        Tick the file at the top of the screen viewed, or untick it, where
+        the diff offers it.
+      *)
   | `Filter_files (** Move the cursor to the file filter. *)
   | `Conversation_tab (** Show the review's Conversation tab. *)
   | `Commits_tab (** Show the review's Commits tab. *)
