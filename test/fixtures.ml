@@ -4,9 +4,9 @@
 let sh dir cmd =
   let full =
     Format.asprintf
-      "cd %s && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+      "cd %s && export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
        GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t \
-       GIT_COMMITTER_EMAIL=t@t %s > /dev/null 2>&1"
+       GIT_COMMITTER_EMAIL=t@t && (%s) > /dev/null 2>&1"
       (Filename.quote dir) cmd
   in
   if Sys.command full <> 0 then Alcotest.failf "setup failed: %s" cmd
