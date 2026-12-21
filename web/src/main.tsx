@@ -6,10 +6,12 @@ import { Conversation, ReviewPage } from "./review-page";
 import { Commits } from "./commits";
 import { Files } from "./files";
 import * as live from "./live";
+import { load as loadMe, me } from "./me";
+import { AuthorAvatar, AuthorName } from "./ui";
 import "./style.css";
 import "./theme.css";
 
-await live.start();
+await Promise.all([live.start(), loadMe()]);
 
 function Shell(props: ParentProps) {
   return (
@@ -21,6 +23,10 @@ function Shell(props: ParentProps) {
         </Link>
         <span class={`live ${live.connected() ? "live-on" : "live-off"}`}>
           {live.connected() ? "Live" : "Disconnected"}
+        </span>
+        <span class="me" title="Who you act as">
+          <AuthorAvatar author={me()} size={24} />
+          <AuthorName author={me()} />
         </span>
       </header>
       {props.children}
