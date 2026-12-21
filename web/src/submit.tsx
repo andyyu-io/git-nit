@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import type * as A from "./api";
+import { MarkdownEditor } from "./editor";
 import { threadState } from "./format";
 import { useAction, type Drafting } from "./threads";
 
@@ -67,17 +68,12 @@ export function SubmitReview(props: { drafting: Drafting; verdicts: A.Verdict[] 
       <Show when={open()}>
         <div class="submit-panel">
           <div class="submit-title">Finish your review</div>
-          <textarea
+          <MarkdownEditor
             class="composer-text"
             placeholder="Leave a comment on the review as a whole"
             value={body()}
-            onInput={(e) => setBody(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                submit();
-              }
-            }}
+            onInput={setBody}
+            submit={submit}
           />
           <For each={props.verdicts}>
             {(v) => (

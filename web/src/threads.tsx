@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import type * as A from "./api";
+import { MarkdownEditor } from "./editor";
 import { ApiError } from "./failure";
 import { ago, fullTime } from "./format";
 import { Markdown } from "./markdown";
@@ -154,18 +155,13 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
           <>
             <For each={mine()}>{(e) => <PendingEntry entry={e} discard={d().discard} />}</For>
             <div class="thread-footer">
-              <textarea
+              <MarkdownEditor
                 class="reply-text"
                 classList={{ "reply-text-open": text() !== "" }}
                 placeholder="Reply…"
                 value={text()}
-                onInput={(e) => setText(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    reply();
-                  }
-                }}
+                onInput={setText}
+                submit={reply}
               />
               <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
               <div class="reply-actions">
@@ -321,18 +317,13 @@ export function Composer(props: {
         <span class="muted">{props.label}</span>
       </div>
       <div class="composer-main">
-        <textarea
-          ref={area}
+        <MarkdownEditor
+          ref={(el) => (area = el)}
           class="composer-text"
           placeholder="Leave a comment"
           value={props.text}
-          onInput={(e) => props.setText(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
+          onInput={(t) => props.setText(t)}
+          submit={submit}
         />
         <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
         <div class="composer-actions">
