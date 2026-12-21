@@ -1,6 +1,7 @@
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import { byPath, type GrammarPath } from "./filetype";
+import type { Locals } from "./locals";
 
 declare const brand: unique symbol;
 
@@ -21,21 +22,25 @@ export type Run = [start: number, end: number, capture: number];
 /** A file's captures as runs on each line (0-based). */
 export type Highlights = { names: CaptureName[]; lines: Run[][] };
 
+/** What a file's syntax tree gives: its highlights, and its names resolved
+    where its language has a locals query. */
+export type Syntax = { highlights: Highlights; locals: Locals | undefined };
+
 export type RequestId = number;
 
-/** Highlight a file's text; the worker finds its language from its path and
+/** Read a file's text; the worker finds its language from its path and
     its #! line. */
 export type Request = { id: RequestId; path: string; text: string };
 
 export type Response =
-  | { id: RequestId; kind: "done"; highlights: Highlights }
+  | { id: RequestId; kind: "done"; syntax: Syntax }
   | { id: RequestId; kind: "plain"; reason: "no-grammar" | "too-long" }
   | { id: RequestId; kind: "failed"; error: string };
 
 let worker: Worker | undefined;
 let nextId: RequestId = 0;
-const pending = new Map<RequestId, (h: Highlights | undefined) => void>();
-const cache = new Map<A.BlobId, Promise<Highlights | undefined>>();
+const pending = new Map<RequestId, (s: Syntax | undefined) => void>();
+const cache = new Map<A.BlobId, Promise<Syntax | undefined>>();
 
 function start(): Worker {
   const w = new Worker(new URL("./highlight-worker.ts", import.meta.url), { type: "module" });
@@ -45,7 +50,7 @@ function start(): Worker {
     pending.delete(r.id);
     switch (r.kind) {
       case "done":
-        return resolve?.(r.highlights);
+        return resolve?.(r.syntax);
       case "plain":
         return resolve?.(undefined);
       case "failed":
@@ -56,10 +61,10 @@ function start(): Worker {
   return w;
 }
 
-/** The highlights of a file version, or undefined when it has no grammar or
-    highlighting failed. Cached by blob, which never changes. A path that
+/** The syntax of a file version, or undefined when it has no grammar or
+    reading it failed. Cached by blob, which never changes. A path that
     can't have a grammar never reaches the worker. */
-export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
+export function syntax(v: A.FileVersion): Promise<Syntax | undefined> {
   if (byPath(v.path).kind === "none") return Promise.resolve(undefined);
   let h = cache.get(v.blob);
   if (!h) {
@@ -68,7 +73,7 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
         worker ??= start();
         const w = worker;
         const id = nextId++;
-        return new Promise<Highlights | undefined>((resolve) => {
+        return new Promise<Syntax | undefined>((resolve) => {
           pending.set(id, resolve);
           const req: Request = { id, path: v.path, text };
           w.postMessage(req);

@@ -4,6 +4,8 @@ import { createTwoFilesPatch } from "diff";
 import type * as A from "./api";
 import {
   expand,
+  expandTo,
+  gapAt,
   gaps,
   items,
   parse,
@@ -194,4 +196,40 @@ test("each deleted line is diffed by word with the added line it pairs with", ()
   const [h] = hunks("x\nlet a = 1;\nlet b = 2;\ny\n", "x\nlet a = 10;\nlet b = 20;\ny\n");
   const changed = h!.lines.map((l) => (l.type === "normal" ? undefined : l.segments?.filter((s) => s.changed).map((s) => s.text)));
   assert.deepEqual(changed, [undefined, ["1"], ["2"], ["10"], ["20"], undefined]);
+});
+
+test("a line is found in the gap that holds it, on either side", () => {
+  const before = numbered(100);
+  const after = [...before.slice(0, 29), "new", ...before.slice(29)];
+  const hs = hunks(text(before), text(after));
+  const gs = gaps(hs, after);
+  assert.deepEqual(gapAt(gs, { kind: "New" }, 5), { index: 0, offset: 4 });
+  assert.deepEqual(gapAt(gs, { kind: "Old" }, 60), { index: 1, offset: 60 - gs[1]!.old });
+  assert.deepEqual(gapAt(gs, { kind: "New" }, 61), { index: 1, offset: 61 - gs[1]!.new_ });
+  assert.equal(gapAt(gs, { kind: "New" }, 30), undefined);
+});
+
+test("revealing a gap's line shows it from the nearer end, with lines past it", () => {
+  const g = { old: 1, new_: 1, size: 50 };
+  const none: Expansion = new Map();
+  assert.deepEqual(expandTo(none, 1, g, 4).get(1), { top: 8, bottom: 0 });
+  assert.deepEqual(expandTo(none, 1, g, 45).get(1), { top: 0, bottom: 8 });
+  assert.deepEqual(expandTo(none, 1, g, 49).get(1), { top: 0, bottom: 4 });
+  assert.deepEqual(expandTo(none, 1, g, 0).get(1), { top: 4, bottom: 0 });
+});
+
+test("revealing a line next to what's shown never shows more than the gap", () => {
+  const g = { old: 1, new_: 1, size: 10 };
+  const e: Expansion = new Map([[0, { top: 0, bottom: 4 }]]);
+  assert.deepEqual(expandTo(e, 0, g, 1).get(0), { top: 5, bottom: 4 });
+  assert.deepEqual(expandTo(e, 0, g, 2).get(0), { top: 6, bottom: 4 });
+  assert.deepEqual(expandTo(e, 0, g, 4).get(0), { top: 0, bottom: 9 });
+  assert.deepEqual(expandTo(e, 0, g, 3).get(0), { top: 0, bottom: 10 });
+});
+
+test("revealing a line that is shown changes nothing", () => {
+  const g = { old: 1, new_: 1, size: 50 };
+  const e: Expansion = new Map([[0, { top: 10, bottom: 5 }]]);
+  assert.equal(expandTo(e, 0, g, 9), e);
+  assert.equal(expandTo(e, 0, g, 45), e);
 });

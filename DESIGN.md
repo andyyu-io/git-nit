@@ -173,6 +173,17 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 - Files with no grammar are shown as plain text.
 - Later, the syntax tree can also give: the enclosing function as a hunk header, comments anchored to a function rather than lines, and diffs that ignore reformatting.
 
+## Navigation
+
+Hover and go to definition in the diff, approximated from the syntax tree; a language server is too heavy to run here. Stack graphs aren't an option: github/stack-graphs is archived (last push 2025-09-09).
+
+- First draft: names that resolve within their own file, from the grammar's `locals.scm` (`@local.scope`, `@local.definition`, `@local.reference`), resolved in the worker in the same parse as the highlights (`web/src/locals.ts`) and cached with them by blob. Each side of a file resolves against its own blob.
+- A reference resolves to the definition of its name in the innermost scope that has one, the last that ends before it; failing one before it in any scope, the first after it. A scope with `local.scope-inherits` false (a Ruby method) doesn't look outside itself.
+- Resting on a name marks every use of it on screen and, on a reference, shows a card with the line it's defined on. Clicking a reference goes to that line as a link to it does (`#path:R12`), so back returns.
+- A link to a line that is in a gap of the diff shows it, with three lines past it, from the nearer end of the gap. This holds for any link to a line, not only a definition's.
+- Only languages whose repository ships a usable `locals.scm` have this: JavaScript, TypeScript, TSX, OCaml, Ruby, Lua. What a query doesn't mark isn't resolved: JavaScript's marks variables and parameters but not function or import names, OCaml's doesn't see a `let` from the lines after it. Haskell's marks whole declarations rather than names, so it isn't used. Go, Rust, Python, C and Java ship none.
+- Todo: names in other files, by `tags.scm`. The plan discussed: `git grep -lw <name> <rev>` in the backend for candidate files, parsed in the worker to keep the definitions; a peek under the line and a page for a file at a revision to show them.
+
 ## Prior art
 
 - **git-appraise** (Google, archived 2023). Reviews and comments are JSON lines in git notes on commits (`refs/notes/devtools/*`); identity is git config. Taken: no setup beyond git config. Left: notes on commits, which lose track of comments when a branch is rebased; no web UI you can write in (git-appraise-web is read-only).

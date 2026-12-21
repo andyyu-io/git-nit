@@ -1637,3 +1637,43 @@ kbd {
   margin: 12px 0 0;
   font-size: 12px;
 }
+
+.sym-reference {
+  cursor: pointer;
+}
+
+.sym-reference:hover {
+  text-decoration: underline;
+}
+
+.sym-lit {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 2px;
+}
+
+.hover-card {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  max-width: min(720px, 90vw);
+  padding: 8px 12px;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.12);
+  font-size: 12px;
+}
+
+.hover-card-where {
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.hover-card-code {
+  display: block;
+  overflow: hidden;
+  font-family: var(--mono);
+  white-space: pre;
+}

@@ -1,11 +1,26 @@
-import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
-import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
+import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import {
   expand,
+  expandTo,
   filePath,
+  gapAt,
   gaps,
   items,
   split,
@@ -20,10 +35,11 @@ import {
   type Segment,
   type SplitItem,
 } from "./diffs";
-import { captureClass, highlights, type Highlights, type Run } from "./highlight";
+import { captureClass, syntax, type Run, type Syntax } from "./highlight";
 import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIcon, FolderIcon } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
+import { role, type Def, type DefId, type Role, type Use } from "./locals";
 import { useReview } from "./review-page";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
@@ -337,13 +353,26 @@ export function DiffView(props: { files: ParsedFile[] }) {
     if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
     setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
   };
+  /** Shows the line a target names, if it's in a gap of its file. */
+  const uncover = async (t: Target) => {
+    if (!t.line) return;
+    const p = props.files[t.file]!;
+    const ls = await linesOf(p);
+    if (!ls) return;
+    const gs = gaps(p.hunks, ls);
+    const at = gapAt(gs, t.line.side, t.line.line);
+    if (!at) return;
+    const e = expanded().get(p) ?? noExpansion;
+    const next = expandTo(e, at.index, gs[at.index]!, at.offset);
+    if (next !== e) setExpanded((m) => new Map(m).set(p, next));
+  };
   const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
   const asked = new Set<number>();
   const colour = (index: number) => {
     if (asked.has(index)) return;
     asked.add(index);
     const f = props.files[index]!.file;
-    void Promise.all([f.old && highlights(f.old), f.new_ && highlights(f.new_)]).then(([old, new_]) => {
+    void Promise.all([f.old && syntax(f.old), f.new_ && syntax(f.new_)]).then(([old, new_]) => {
       if (old || new_) setColours((m) => new Map(m).set(index, { old, new_ }));
     });
   };
@@ -370,6 +399,7 @@ export function DiffView(props: { files: ParsedFile[] }) {
       else hi = mid - 1;
     }
     setActive(lo);
+    if (hover()) leave();
   };
   onMount(() => {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
@@ -422,11 +452,67 @@ export function DiffView(props: { files: ParsedFile[] }) {
     const inView = y >= window.scrollY && y + rowHeight(rows[row]!) <= window.scrollY + window.innerHeight;
     if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
   };
+  const show = (t: Target) => void uncover(t).then(() => requestAnimationFrame(() => reveal(t)));
   createEffect(
     on(target, (t) => {
-      if (t) requestAnimationFrame(() => reveal(t));
+      if (t) show(t);
     }),
   );
+  const navigate = useNavigate();
+  const [hover, setHover] = createSignal<SymbolRef>();
+  const [card, setCard] = createSignal<Card>();
+  let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  const sideSyntax = (s: SymbolRef): Syntax | undefined => onSide(colours().get(s.file), s.side);
+  const definition = (s: SymbolRef): Def => {
+    const d = sideSyntax(s)?.locals?.defs[s.def];
+    if (!d) throw new Error(`definition ${s.def} isn't in file ${s.file}`);
+    return d;
+  };
+  const leave = () => {
+    clearTimeout(cardTimer);
+    setHover(undefined);
+    setCard(undefined);
+  };
+  const showCard = async (s: SymbolRef, rect: DOMRect) => {
+    const d = definition(s);
+    const f = props.files[s.file]!.file;
+    const version = onSide({ old: f.old, new_: f.new_ }, s.side);
+    if (!version) throw new Error(`${filePath(f)} has no ${s.side.kind} side`);
+    const text = splitLines(await blobText(version.blob))[d.line];
+    if (text === undefined) throw new Error(`${version.path} has no line ${d.line + 1}`);
+    if (hover() === s) setCard({ symbol: s, rect, line: d.line + 1, text });
+  };
+  const enter = (s: SymbolRef, r: Role, el: HTMLElement) => {
+    leave();
+    setHover(s);
+    switch (r) {
+      case "definition":
+        return;
+      case "reference":
+        cardTimer = setTimeout(() => void showCard(s, el.getBoundingClientRect()), hoverDelay);
+    }
+  };
+  const goToDefinition = (s: SymbolRef) => {
+    if (!window.getSelection()?.isCollapsed) return;
+    const t: Target = { file: s.file, line: { side: s.side, line: definition(s).line + 1 } };
+    const hash = anchor({ path: filePath(props.files[s.file]!.file), line: t.line });
+    leave();
+    if (location.hash === hash) return show(t);
+    navigate(`${location.pathname}${location.search}${hash}`, { scroll: false });
+  };
+  const symbols: Symbols = {
+    lit: (s) => sameSymbol(hover(), s),
+    enter,
+    leave,
+    click: (s, r) => {
+      switch (r) {
+        case "definition":
+          return;
+        case "reference":
+          return goToDefinition(s);
+      }
+    },
+  };
   let filterInput!: HTMLInputElement;
   const position = () => window.scrollY - margin();
   const rowTops = createMemo(() => {
@@ -471,7 +557,9 @@ export function DiffView(props: { files: ParsedFile[] }) {
     ),
   );
   return (
+    <SymbolsContext.Provider value={symbols}>
     <div class="files">
+      <Show when={card()}>{(c) => <HoverCard card={c()} syntax={sideSyntax(c().symbol)} />}</Show>
       <nav class="file-tree">
         <input
           ref={filterInput}
@@ -536,6 +624,59 @@ export function DiffView(props: { files: ParsedFile[] }) {
         </div>
       </div>
     </div>
+    </SymbolsContext.Provider>
+  );
+}
+
+/** How long the pointer rests on a name before its definition is shown, in ms. */
+const hoverDelay = 300;
+
+/** A name in the diff by what it refers to: a definition of one side of a file. */
+type SymbolRef = { file: number; side: A.Side; def: DefId };
+
+const sameSymbol = (a: SymbolRef | undefined, b: SymbolRef) =>
+  a !== undefined && a.file === b.file && a.side.kind === b.side.kind && a.def === b.def;
+
+/** What the names in the diff do: whether one is lit, as every use of the
+    name under the pointer is, and what entering, leaving and clicking one does. */
+type Symbols = {
+  lit: (s: SymbolRef) => boolean;
+  enter: (s: SymbolRef, r: Role, el: HTMLElement) => void;
+  leave: () => void;
+  click: (s: SymbolRef, r: Role) => void;
+};
+
+const SymbolsContext = createContext<Symbols>();
+
+/** The line a name is defined on, shown by the name at rect. */
+type Card = { symbol: SymbolRef; rect: DOMRect; line: number; text: string };
+
+function onSide<T>(sides: { old?: T; new_?: T } | undefined, side: A.Side): T | undefined {
+  switch (side.kind) {
+    case "Old":
+      return sides?.old;
+    case "New":
+      return sides?.new_;
+  }
+}
+
+/** Below the name, or above it when there's no room below. */
+function HoverCard(props: { card: Card; syntax: Syntax | undefined }) {
+  const height = 56;
+  const top = () => {
+    const r = props.card.rect;
+    return r.bottom + 4 + height > window.innerHeight ? r.top - 4 - height : r.bottom + 4;
+  };
+  const indent = () => /^ */.exec(props.card.text)![0].length;
+  return (
+    <div class="hover-card" style={{ left: `${props.card.rect.left}px`, top: `${top()}px`, height: `${height}px` }}>
+      <div class="hover-card-where">Defined on line {props.card.line}</div>
+      <code class="hover-card-code">
+        <span style={{ "margin-left": `-${indent()}ch` }}>
+          <Text text={props.card.text} syntax={props.syntax} line={props.card.line} />
+        </span>
+      </code>
+    </div>
   );
 }
 
@@ -549,8 +690,8 @@ function before(rows: number[], tops: number[], at: number): number | undefined 
   return rows.filter((r) => tops[r]! < at - 1).pop();
 }
 
-/** The highlights of a file's two sides, where its language has a grammar. */
-type FileColours = { old?: Highlights; new_?: Highlights };
+/** The syntax of a file's two sides, where its language has a grammar. */
+type FileColours = { old?: Syntax; new_?: Syntax };
 
 /** The blob whose lines fill a file's gaps: its new side, where it has an old
     side too and so can have unchanged lines the diff leaves out. */
@@ -594,6 +735,7 @@ function RowView(props: {
         {(r) => (
           <LineView
             line={r().line}
+            file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
             target={isTarget(r(), props.target)}
@@ -604,6 +746,7 @@ function RowView(props: {
         {(r) => (
           <PairView
             pair={r().pair}
+            file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
             target={{
@@ -713,12 +856,19 @@ function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () 
   );
 }
 
-type Piece = { text: string; class?: string; changed: boolean };
+type Piece = { text: string; class?: string; changed: boolean; use?: Use };
 
-/** Cuts a line where either its syntax runs or its changed words begin or end. */
-function pieces(text: string, runs: Run[] | undefined, names: string[], segments: Segment[] | undefined): Piece[] {
+/** Cuts a line where its syntax runs, its changed words or its resolved names
+    begin or end. */
+function pieces(
+  text: string,
+  runs: Run[] | undefined,
+  names: string[],
+  segments: Segment[] | undefined,
+  uses: Use[] | undefined,
+): Piece[] {
   const cuts = new Set<number>([0, text.length]);
-  for (const [s, e] of runs ?? []) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
+  for (const [s, e] of [...(runs ?? []), ...(uses ?? [])]) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
   const changed: [number, number][] = [];
   let at = 0;
   for (const s of segments ?? []) {
@@ -737,19 +887,56 @@ function pieces(text: string, runs: Run[] | undefined, names: string[], segments
       text: text.slice(s, e),
       class: run && captureClass(names[run[2]]!),
       changed: changed.some(([cs, ce]) => cs <= s && e <= ce),
+      use: uses?.find(([us, ue]) => us <= s && e <= ue),
     });
   }
   return out;
 }
 
-function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
-  const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
+/** Where a line's text is in the diff: the names of a line that says so can
+    be hovered and followed. */
+type TextAt = { file: number; side: A.Side };
+
+/** A resolved name in a line. */
+function SymbolView(props: { text: string; class?: string; symbol: SymbolRef; role: Role }) {
+  const symbols = useContext(SymbolsContext);
+  if (!symbols) throw new Error("a name outside a diff");
+  return (
+    <span
+      class={`sym sym-${props.role} ${props.class ?? ""}${symbols.lit(props.symbol) ? " sym-lit" : ""}`}
+      onMouseEnter={(e) => symbols.enter(props.symbol, props.role, e.currentTarget)}
+      onMouseLeave={() => symbols.leave()}
+      onClick={() => symbols.click(props.symbol, props.role)}
+    >
+      {props.text}
+    </span>
+  );
+}
+
+function Text(props: { text: string; segments?: Segment[]; syntax?: Syntax; line?: number; at?: TextAt }) {
+  const index = () => (props.line === undefined ? undefined : props.line - 1);
+  const runs = () => (index() === undefined ? undefined : props.syntax?.highlights.lines[index()!]);
+  const locals = () => (props.at ? props.syntax?.locals : undefined);
+  const uses = () => (index() === undefined ? undefined : locals()?.lines[index()!]);
+  const symbol = (p: Piece) => {
+    const at = props.at;
+    const l = locals();
+    if (!p.use || !at || !l) return undefined;
+    return { ref: { ...at, def: p.use[2] }, role: role(l, index()!, p.use) };
+  };
   return (
     <span class="text">
-      <Show when={runs() || props.segments} fallback={props.text}>
-        <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
+      <Show when={runs() || props.segments || uses()?.length} fallback={props.text}>
+        <For each={pieces(props.text, runs(), props.syntax?.highlights.names ?? [], props.segments, uses())}>
           {(p) => {
-            const inner = p.class ? <span class={p.class}>{p.text}</span> : p.text;
+            const s = symbol(p);
+            const inner = s ? (
+              <SymbolView text={p.text} class={p.class} symbol={s.ref} role={s.role} />
+            ) : p.class ? (
+              <span class={p.class}>{p.text}</span>
+            ) : (
+              p.text
+            );
             return p.changed ? <mark>{inner}</mark> : inner;
           }}
         </For>
@@ -770,7 +957,7 @@ function LineNo(props: { path: string; side: LineRef["side"]; line: number }) {
 const oldSide: LineRef["side"] = { kind: "Old" };
 const newSide: LineRef["side"] = { kind: "New" };
 
-function LineView(props: { line: Line; path: string; colours?: FileColours; target: boolean }) {
+function LineView(props: { line: Line; file: number; path: string; colours?: FileColours; target: boolean }) {
   const l = props.line;
   const cls = (c: string) => (props.target ? `${c} line-target` : c);
   switch (l.type) {
@@ -780,7 +967,7 @@ function LineView(props: { line: Line; path: string; colours?: FileColours; targ
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker" />
-          <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
+          <Text text={l.text} syntax={props.colours?.new_} line={l.new_} at={{ file: props.file, side: newSide }} />
         </div>
       );
     case "add":
@@ -789,7 +976,7 @@ function LineView(props: { line: Line; path: string; colours?: FileColours; targ
           <span class="no" />
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+          <Text text={l.text} segments={l.segments} syntax={props.colours?.new_} line={l.new_} at={{ file: props.file, side: newSide }} />
         </div>
       );
     case "del":
@@ -798,13 +985,13 @@ function LineView(props: { line: Line; path: string; colours?: FileColours; targ
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="no" />
           <span class="marker">−</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+          <Text text={l.text} segments={l.segments} syntax={props.colours?.old} line={l.old} at={{ file: props.file, side: oldSide }} />
         </div>
       );
   }
 }
 
-type HalfProps = { side: "old" | "new"; path: string; colours?: FileColours; target: boolean };
+type HalfProps = { side: "old" | "new"; file: number; path: string; colours?: FileColours; target: boolean };
 
 function Half(props: HalfProps & { line?: Line }) {
   return (
@@ -819,13 +1006,12 @@ function HalfLine(props: HalfProps & { line: Line }) {
   const cls = (c: string) => (props.target ? `${c} line-target` : c);
   switch (l.type) {
     case "normal": {
-      const [no, side, highlights] =
-        props.side === "old" ? [l.old, oldSide, props.colours?.old] : [l.new_, newSide, props.colours?.new_];
+      const [no, side] = props.side === "old" ? [l.old, oldSide] : [l.new_, newSide];
       return (
         <span class={cls("half")}>
           <LineNo path={props.path} side={side} line={no} />
           <span class="marker" />
-          <Text text={l.text} highlights={highlights} line={no} />
+          <Text text={l.text} syntax={onSide(props.colours, side)} line={no} at={{ file: props.file, side }} />
         </span>
       );
     }
@@ -834,7 +1020,7 @@ function HalfLine(props: HalfProps & { line: Line }) {
         <span class={cls("half added")}>
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+          <Text text={l.text} segments={l.segments} syntax={props.colours?.new_} line={l.new_} at={{ file: props.file, side: newSide }} />
         </span>
       );
     case "del":
@@ -842,7 +1028,7 @@ function HalfLine(props: HalfProps & { line: Line }) {
         <span class={cls("half deleted")}>
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="marker">−</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+          <Text text={l.text} segments={l.segments} syntax={props.colours?.old} line={l.old} at={{ file: props.file, side: oldSide }} />
         </span>
       );
   }
@@ -850,14 +1036,29 @@ function HalfLine(props: HalfProps & { line: Line }) {
 
 function PairView(props: {
   pair: Extract<SplitItem, { kind: "pair" }>;
+  file: number;
   path: string;
   colours?: FileColours;
   target: { old: boolean; new_: boolean };
 }) {
   return (
     <div class="line split-line">
-      <Half line={props.pair.old} side="old" path={props.path} colours={props.colours} target={props.target.old} />
-      <Half line={props.pair.new_} side="new" path={props.path} colours={props.colours} target={props.target.new_} />
+      <Half
+        line={props.pair.old}
+        side="old"
+        file={props.file}
+        path={props.path}
+        colours={props.colours}
+        target={props.target.old}
+      />
+      <Half
+        line={props.pair.new_}
+        side="new"
+        file={props.file}
+        path={props.path}
+        colours={props.colours}
+        target={props.target.new_}
+      />
     </div>
   );
 }

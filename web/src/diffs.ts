@@ -212,6 +212,38 @@ export function expand(e: Expansion, i: GapIndex, g: Gap, how: Expand): Expansio
   return new Map(e).set(i, next);
 }
 
+/** Lines shown around a line that is revealed in a gap. */
+const revealContext = 3;
+
+/** The gap a line of one side is in, and how far into it. */
+export function gapAt(gs: Gap[], side: A.Side, line: number): { index: GapIndex; offset: number } | undefined {
+  const start = (g: Gap) => {
+    switch (side.kind) {
+      case "Old":
+        return g.old;
+      case "New":
+        return g.new_;
+    }
+  };
+  const index = gs.findIndex((g) => start(g) <= line && line < start(g) + g.size);
+  return index < 0 ? undefined : { index, offset: line - start(gs[index]!) };
+}
+
+/** Shows a gap's line, by its offset into the gap, with a few lines past it:
+    from the gap's top or its bottom, whichever shows less. The same expansion
+    when the line is already shown. */
+export function expandTo(e: Expansion, i: GapIndex, g: Gap, offset: number): Expansion {
+  const s = shownOf(e, i);
+  if (offset < s.top || offset >= g.size - s.bottom) return e;
+  const fromTop = offset + 1 - s.top;
+  const fromBottom = g.size - s.bottom - offset;
+  const next: Shown =
+    fromTop <= fromBottom
+      ? { top: Math.min(offset + 1 + revealContext, g.size - s.bottom), bottom: s.bottom }
+      : { top: s.top, bottom: Math.min(g.size - offset + revealContext, g.size - s.top) };
+  return new Map(e).set(i, next);
+}
+
 /** The ways a gap can be expanded: none once it's all shown; one step that
     shows the rest when that's no more than a step; otherwise up from the
     hunk below it and down from the hunk above it, where there are those. */
