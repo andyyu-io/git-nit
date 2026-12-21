@@ -259,6 +259,14 @@ type review = Api_t.review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
+type repository = Api_t.repository = {
+  common_dir: string
+    (**
+      The repository's git common dir, as an absolute path: the same from
+      each of its worktrees.
+    *)
+}
+
 type reply = Api_t.reply = {
   thread: thread_no (** The thread replied to. *);
   body: string (** The text, as markdown. *);
@@ -1123,6 +1131,26 @@ val read_review :
 val review_of_string :
   string -> review
   (** Deserialize JSON data of type {!type:review}. *)
+
+val write_repository :
+  Buffer.t -> repository -> unit
+  (** Output a JSON value of type {!type:repository}. *)
+
+val string_of_repository :
+  ?len:int -> repository -> string
+  (** Serialize a value of type {!type:repository}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_repository :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> repository
+  (** Input JSON data of type {!type:repository}. *)
+
+val repository_of_string :
+  string -> repository
+  (** Deserialize JSON data of type {!type:repository}. *)
 
 val write_reply :
   Buffer.t -> reply -> unit

@@ -163,6 +163,8 @@ let stored_port env =
       | Some port -> Some port
       | None -> Error.fail (Invalid_port value))
 
+let repository env : repository = { common_dir = Git.common_dir env.repo }
+
 let store_port env port =
   Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port)
 

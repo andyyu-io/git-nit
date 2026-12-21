@@ -212,6 +212,14 @@ let roles_are_enforced () =
         (s.call ~body:{|{"set_state": {"thread": 1, "state": "addressed"}}|}
            `POST "/api/reviews/1/draft/entries"))
 
+let the_repository_is_named () =
+  with_server (fun s ->
+      let r = Api_j.repository_of_string (get s "/api/repository") in
+      Alcotest.check string "common dir"
+        (git_out s.dir
+           [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ])
+        r.common_dir)
+
 let other_hosts_are_refused () =
   with_server (fun s ->
       fails 403 "host_not_allowed"
@@ -576,6 +584,7 @@ let tests =
     case "events come in pages" events_come_in_pages;
     case "errors have a status" errors_have_a_status;
     case "roles are enforced" roles_are_enforced;
+    case "the repository is named" the_repository_is_named;
     case "other hosts are refused" other_hosts_are_refused;
     case "other origins are refused" other_origins_are_refused;
     case "a thread by number" a_thread_by_number;

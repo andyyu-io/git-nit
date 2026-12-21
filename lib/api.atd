@@ -448,6 +448,12 @@ type serving = {
   url <doc text="Where the web UI is."> : string;
 }
 
+(* The repository a server serves, which a second [serve] on its port asks for
+   to tell whether it can show that server rather than start another. *)
+type repository = {
+  common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : string;
+}
+
 (* Something the web UI does from the keyboard. Its name is the one git config
    binds a key to, as nit.keys.<name>. *)
 type key_action = [

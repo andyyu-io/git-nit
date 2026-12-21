@@ -109,6 +109,7 @@ Every key the page answers to is an action with a stable name (`next-file`, `tog
 
 ```
 GET    /api/me                                Author                     // who the server acts as
+GET    /api/repository                        Repository                 // its git common dir
 GET    /api/authors                           Author[]                   // every name that has acted, by name
 GET    /api/reviews?state=                    ReviewSummary[]
 POST   /api/reviews                           ReviewRequest -> Review    // request a review of a branch

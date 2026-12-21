@@ -353,6 +353,10 @@ export type Serving = {
   url: string;
 }
 
+export type Repository = {
+  common_dir: string;
+}
+
 export type KeyAction =
 | { kind: 'Next_file' /* JSON: "next-file" */ }
 | { kind: 'Previous_file' /* JSON: "previous-file" */ }
@@ -1460,6 +1464,18 @@ export function writeServing(x: Serving, context: any = x): any {
 export function readServing(x: any, context: any = x): Serving {
   return {
     url: _atd_read_required_field('Serving', 'url', _atd_read_string, x['url'], x),
+  };
+}
+
+export function writeRepository(x: Repository, context: any = x): any {
+  return {
+    'common_dir': _atd_write_required_field('Repository', 'common_dir', _atd_write_string, x.common_dir, x),
+  };
+}
+
+export function readRepository(x: any, context: any = x): Repository {
+  return {
+    common_dir: _atd_read_required_field('Repository', 'common_dir', _atd_read_string, x['common_dir'], x),
   };
 }
 
