@@ -37,7 +37,9 @@ let identity =
       & opt (some string) None
       & info [ "as" ] ~docv:"NAME"
           ~env:(Cmd.Env.info "GIT_NIT_AUTHOR")
-          ~doc:"Act as $(docv), rather than as user.name from git config.")
+          ~doc:
+            "Act as $(docv), rather than as user.name from git config. An \
+             agent must give its name.")
   in
   let agent =
     Arg.(
@@ -45,8 +47,9 @@ let identity =
       & info [ "agent" ]
           ~env:(Cmd.Env.info "GIT_NIT_AGENT")
           ~doc:
-            "Act as an agent rather than a person. A name keeps the kind it \
-             first acted as.")
+            "Act as an agent rather than a person. Needs --as or \
+             GIT_NIT_AUTHOR: an agent can't act as user.name from git config. \
+             A name keeps the kind it first acted as.")
   in
   Term.(
     const (fun named agent : Identity.t ->
