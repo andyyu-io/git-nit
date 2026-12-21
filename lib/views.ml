@@ -9,8 +9,8 @@ let comment (c : Store.Comments.row) : comment =
     created_at = c.created_at;
   }
 
-let thread ~review ~anchor ~moves comments states (t : Store.Threads.row) :
-    thread =
+let thread ~review ~anchor ~valid_transitions comments states
+    (t : Store.Threads.row) : thread =
   let latest : Store.State_changes.row option =
     List.nth_opt (List.rev states) 0
   in
@@ -28,7 +28,7 @@ let thread ~review ~anchor ~moves comments states (t : Store.Threads.row) :
     created_at = t.created_at;
     anchor;
     state;
-    moves = moves state;
+    valid_transitions = valid_transitions state;
     addressed_in =
       (match latest with
       | Some ({ state = `Addressed; _ } as s) -> Some s.revision
@@ -95,8 +95,8 @@ let review (row : Store.Reviews.row) revisions threads : review =
     revisions;
   }
 
-let detail ~verdicts ~moves (row : Store.Reviews.row) revisions threads batches
-    : review_detail =
+let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
+    threads batches : review_detail =
   {
     id = row.id;
     title = row.title;
@@ -112,5 +112,5 @@ let detail ~verdicts ~moves (row : Store.Reviews.row) revisions threads batches
     batches;
     threads;
     verdicts;
-    moves;
+    valid_transitions;
   }

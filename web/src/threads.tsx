@@ -170,7 +170,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
               <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
               <div class="reply-actions">
                 <Show when={!changing()}>
-                  <For each={props.thread.moves}>
+                  <For each={props.thread.valid_transitions}>
                     {(state) => (
                       <button
                         class="button"

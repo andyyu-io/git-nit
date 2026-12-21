@@ -21,8 +21,8 @@ val transition : from:Thread_state.t -> to_:Thread_state.t -> transition
 val require_transition :
   Thread_no.t -> from:Thread_state.t -> to_:Thread_state.t -> unit
 (** Open becomes addressed; open or addressed becomes resolved; addressed or
-    resolved becomes open again. A move to the state a thread is already in
-    fails too. *)
+    resolved becomes open again. A transition to the state a thread is already
+    in fails too. *)
 
 val transition_action : Thread_state.t -> Error.action
 (** The action that moves a thread into a state. *)
@@ -30,7 +30,7 @@ val transition_action : Thread_state.t -> Error.action
 val transition_role : Thread_state.t -> role
 (** Who may move a thread into a state. *)
 
-val moves :
+val valid_thread_transitions :
   review:Store.Reviews.row ->
   Author.t ->
   from:Thread_state.t ->
@@ -38,7 +38,7 @@ val moves :
 (** The states someone may move a thread in [from] to: by its transitions and
     their role, and none once the review is closed. *)
 
-val review_moves : Store.Reviews.row -> Review_state.t list
+val valid_review_transitions : Store.Reviews.row -> Review_state.t list
 (** The states anyone may set the review to: closed while it is open or
     approved, for its author and reviewers alike, as on GitHub. *)
 

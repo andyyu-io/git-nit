@@ -629,23 +629,23 @@ let json_shape () =
                 (Api_j.event_of_string (Api_j.string_of_event e) = e)
           | es -> Alcotest.failf "expected one event, got %d" (List.length es)))
 
-let moves_of who dir rid tn =
+let transitions_of who dir rid tn =
   as_ who dir (fun env ->
-      List.map Thread_state.to_string (Core.thread env rid tn).moves)
+      List.map Thread_state.to_string (Core.thread env rid tn).valid_transitions)
 
-let a_thread_offers_each_role_its_moves () =
+let a_thread_offers_each_role_its_transitions () =
   with_thread (fun dir rid tn ->
       Alcotest.check strings "author on open" [ "addressed" ]
-        (moves_of agent dir rid tn);
+        (transitions_of agent dir rid tn);
       Alcotest.check strings "reviewer on open" [ "resolved" ]
-        (moves_of you dir rid tn);
+        (transitions_of you dir rid tn);
       as_ agent dir (fun env ->
           ignore (Core.set_state env rid tn `Addressed ~body:None));
       ignore (submit agent dir rid);
       Alcotest.check strings "author on addressed" []
-        (moves_of agent dir rid tn);
+        (transitions_of agent dir rid tn);
       Alcotest.check strings "reviewer on addressed" [ "open"; "resolved" ]
-        (moves_of you dir rid tn))
+        (transitions_of you dir rid tn))
 
 let verdicts_of who dir rid =
   as_ who dir (fun env ->
@@ -660,29 +660,31 @@ let each_role_has_its_verdicts () =
       as_ agent dir (fun env -> ignore (Core.close env rid));
       Alcotest.check strings "closed" [] (verdicts_of you dir rid))
 
-let review_moves_of who dir rid =
+let review_transitions_of who dir rid =
   as_ who dir (fun env ->
-      List.map Review_state.to_string (Core.show env rid).moves)
+      List.map Review_state.to_string (Core.show env rid).valid_transitions)
 
 let both_roles_may_close_until_it_is_closed () =
   with_repo (fun dir ->
       let rid = request dir in
       Alcotest.check strings "author" [ "closed" ]
-        (review_moves_of agent dir rid);
+        (review_transitions_of agent dir rid);
       Alcotest.check strings "reviewer" [ "closed" ]
-        (review_moves_of you dir rid);
+        (review_transitions_of you dir rid);
       ignore (submit ~verdict:`Approve you dir rid);
       Alcotest.check strings "approved" [ "closed" ]
-        (review_moves_of you dir rid);
+        (review_transitions_of you dir rid);
       ignore (as_ you dir (fun env -> Core.close env rid));
-      Alcotest.check strings "closed, author" [] (review_moves_of agent dir rid);
-      Alcotest.check strings "closed, reviewer" [] (review_moves_of you dir rid))
+      Alcotest.check strings "closed, author" []
+        (review_transitions_of agent dir rid);
+      Alcotest.check strings "closed, reviewer" []
+        (review_transitions_of you dir rid))
 
-let a_closed_review_offers_no_moves () =
+let a_closed_review_offers_no_transitions () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env -> ignore (Core.close env rid));
-      Alcotest.check strings "reviewer" [] (moves_of you dir rid tn);
-      Alcotest.check strings "author" [] (moves_of agent dir rid tn))
+      Alcotest.check strings "reviewer" [] (transitions_of you dir rid tn);
+      Alcotest.check strings "author" [] (transitions_of agent dir rid tn))
 
 (* Viewed files *)
 
@@ -881,11 +883,12 @@ let () =
             a_change_still_valid_after_another_applies;
         ] );
       ("json", [ case "json shape" json_shape ]);
-      ( "moves",
+      ( "valid transitions",
         [
-          case "a thread offers each role its moves"
-            a_thread_offers_each_role_its_moves;
-          case "a closed review offers no moves" a_closed_review_offers_no_moves;
+          case "a thread offers each role its transitions"
+            a_thread_offers_each_role_its_transitions;
+          case "a closed review offers no transitions"
+            a_closed_review_offers_no_transitions;
           case "each role has its verdicts" each_role_has_its_verdicts;
           case "both roles may close until it is closed"
             both_roles_may_close_until_it_is_closed;

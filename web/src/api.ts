@@ -128,7 +128,7 @@ export type Thread = {
   created_at: Time;
   anchor: Anchor;
   state: ThreadState;
-  moves: ThreadState[];
+  valid_transitions: ThreadState[];
   addressed_in?: RevisionNo;
   comments: Comment[];
 }
@@ -211,7 +211,7 @@ export type ReviewDetail = {
   batches: Batch[];
   threads: Thread[];
   verdicts: Verdict[];
-  moves: ReviewState[];
+  valid_transitions: ReviewState[];
 }
 
 export type RevisionEvent = {
@@ -780,7 +780,7 @@ export function writeThread(x: Thread, context: any = x): any {
     'created_at': _atd_write_required_field('Thread', 'created_at', writeTime, x.created_at, x),
     'anchor': _atd_write_required_field('Thread', 'anchor', writeAnchor, x.anchor, x),
     'state': _atd_write_required_field('Thread', 'state', writeThreadState, x.state, x),
-    'moves': _atd_write_required_field('Thread', 'moves', _atd_write_array(writeThreadState), x.moves, x),
+    'valid_transitions': _atd_write_required_field('Thread', 'valid_transitions', _atd_write_array(writeThreadState), x.valid_transitions, x),
     'addressed_in': _atd_write_optional_field(writeRevisionNo, x.addressed_in, x),
     'comments': _atd_write_required_field('Thread', 'comments', _atd_write_array(writeComment), x.comments, x),
   };
@@ -800,7 +800,7 @@ export function readThread(x: any, context: any = x): Thread {
     created_at: _atd_read_required_field('Thread', 'created_at', readTime, x['created_at'], x),
     anchor: _atd_read_required_field('Thread', 'anchor', readAnchor, x['anchor'], x),
     state: _atd_read_required_field('Thread', 'state', readThreadState, x['state'], x),
-    moves: _atd_read_required_field('Thread', 'moves', _atd_read_array(readThreadState), x['moves'], x),
+    valid_transitions: _atd_read_required_field('Thread', 'valid_transitions', _atd_read_array(readThreadState), x['valid_transitions'], x),
     addressed_in: _atd_read_optional_field(readRevisionNo, x['addressed_in'], x),
     comments: _atd_read_required_field('Thread', 'comments', _atd_read_array(readComment), x['comments'], x),
   };
@@ -996,7 +996,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
     'verdicts': _atd_write_required_field('ReviewDetail', 'verdicts', _atd_write_array(writeVerdict), x.verdicts, x),
-    'moves': _atd_write_required_field('ReviewDetail', 'moves', _atd_write_array(writeReviewState), x.moves, x),
+    'valid_transitions': _atd_write_required_field('ReviewDetail', 'valid_transitions', _atd_write_array(writeReviewState), x.valid_transitions, x),
   };
 }
 
@@ -1016,7 +1016,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
     verdicts: _atd_read_required_field('ReviewDetail', 'verdicts', _atd_read_array(readVerdict), x['verdicts'], x),
-    moves: _atd_read_required_field('ReviewDetail', 'moves', _atd_read_array(readReviewState), x['moves'], x),
+    valid_transitions: _atd_read_required_field('ReviewDetail', 'valid_transitions', _atd_read_array(readReviewState), x['valid_transitions'], x),
   };
 }
 
