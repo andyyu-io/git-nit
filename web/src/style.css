@@ -450,14 +450,17 @@ button {
   color: var(--muted);
 }
 
-.review-counts .count-open {
-  color: var(--fg);
-}
-
-.review-counts > span {
+.review-counts > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.review-counts > a:hover,
+.review-counts > a.selected {
+  color: var(--fg);
 }
 
 .review-list {

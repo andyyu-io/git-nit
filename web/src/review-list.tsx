@@ -1,14 +1,29 @@
 import { createResource, For, Show } from "solid-js";
-import { A as Link } from "@solidjs/router";
-import type * as A from "./api";
+import { A as Link, useSearchParams } from "@solidjs/router";
+import * as A from "./api";
 import * as client from "./client";
 import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
+import * as format from "./format";
 import { AuthorName, BranchLink, ReviewStateIcon } from "./ui";
 
-const count = (rs: A.ReviewSummary[], kind: A.ReviewStateKind["kind"]) => rs.filter((r) => r.state.kind === kind).length;
+const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
+
+const inState = (rs: A.ReviewSummary[], state: A.ReviewStateKind) => rs.filter((r) => r.state.kind === state.kind);
+
+/** The state the list shows, from `?state=`; open when it's absent or not a state. */
+function shownState(param: string | string[] | undefined): A.ReviewStateKind {
+  if (typeof param !== "string") return { kind: "Open" };
+  try {
+    return A.readReviewStateKind(param);
+  } catch {
+    return { kind: "Open" };
+  }
+}
 
 export function ReviewList() {
+  const [search] = useSearchParams();
+  const state = () => shownState(search.state);
   const [reviews] = createResource(
     () => ({ seq: lastEvent()?.seq }),
     () => client.reviews(),
@@ -23,15 +38,16 @@ export function ReviewList() {
         {(rs) => (
           <section class="box">
             <div class="box-head review-counts">
-              <span class="count-open">
-                <ReviewStateIcon state={{ kind: "Open" }} /> {count(rs(), "Open")} Open
-              </span>
-              <span>
-                <ReviewStateIcon state={{ kind: "Approved" }} /> {count(rs(), "Approved")} Approved
-              </span>
-              <span>
-                <ReviewStateIcon state={{ kind: "Closed" }} /> {count(rs(), "Closed")} Closed
-              </span>
+              <For each={kinds}>
+                {(k) => (
+                  <Link
+                    href={`?state=${A.writeReviewStateKind(k)}`}
+                    classList={{ selected: k.kind === state().kind }}
+                  >
+                    <ReviewStateIcon state={k} /> {inState(rs(), k).length} {format.reviewState(k)}
+                  </Link>
+                )}
+              </For>
             </div>
             <Show
               when={rs().length > 0}
@@ -45,7 +61,14 @@ export function ReviewList() {
               }
             >
               <ul class="review-list">
-                <For each={rs()}>{(r) => <ReviewRow review={r} />}</For>
+                <For
+                  each={inState(rs(), state())}
+                  fallback={
+                    <li class="muted">No {format.reviewState(state()).toLowerCase()} reviews.</li>
+                  }
+                >
+                  {(r) => <ReviewRow review={r} />}
+                </For>
               </ul>
             </Show>
           </section>
