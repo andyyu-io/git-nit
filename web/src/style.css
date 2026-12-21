@@ -1782,3 +1782,51 @@ kbd {
   color: var(--closed);
   font-size: 12px;
 }
+
+/* Replying and changing threads */
+
+.thread-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.reply-text {
+  height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: none;
+}
+
+.reply-text:focus,
+.reply-text-open {
+  height: 72px;
+  resize: vertical;
+}
+
+.reply-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.reply-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.comment-pending {
+  background: color-mix(in srgb, var(--addressed) 6%, transparent);
+}
+
+.pending-change {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
