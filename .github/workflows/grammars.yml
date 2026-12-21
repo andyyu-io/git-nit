@@ -1,11 +1,11 @@
 name: Grammars
 
 # Uploads the syntax highlighting grammars the committed lock names to R2, so the web UI
-# finds them. Files already there are skipped.
+# finds them, and pushes their build to the Nix cache. Files already in R2 are skipped.
 on:
   push:
     branches: [main]
-    paths: [nix/grammars.nix, web/src/grammars.lock.json, flake.lock]
+    paths: [nix/grammars.nix, web/src/grammars.lock.json, flake.lock, .github/workflows/grammars.yml]
 
 jobs:
   publish:
@@ -13,7 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Read only: what's pushed is chosen (.github/cache-push.sh)
       - uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          extra-conf: |
+            extra-substituters = https://nix-cache.andyyu.io
+            extra-trusted-public-keys = nix-cache.andyyu.io-1:+SGDInebCOChTtOfCeGffBw3qjb73Sq/FSDIj4K+CbU=
 
       - name: Check the lock
         run: nix build .#checks.x86_64-linux.grammars-lock
@@ -22,6 +27,11 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: git-nit
         run: nix run .#publish-grammars
+
+      - name: Cache the build
+        env:
+          NIKS3_AUTH_TOKEN: ${{ secrets.NIKS3_AUTH_TOKEN }}
+        run: .github/cache-push.sh "$(nix build --no-link --print-out-paths .#grammars)"
