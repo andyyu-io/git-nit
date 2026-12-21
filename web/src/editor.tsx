@@ -1,25 +1,15 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { continueList, linkOnPaste, wrap, type Edit, type Selected } from "./editing";
-import { captureClass, highlightCode, type Highlights, type Run } from "./highlight";
+import { highlightCode, type Highlights } from "./highlight";
+import { pieces, type Piece } from "./pieces";
 
-/** The parts of a line its runs cut it into, with the classes of each part's capture. */
-function lineNodes(line: string, runs: readonly Run[], names: readonly string[]): Node[] {
-  const out: Node[] = [];
-  let at = 0;
-  for (const [s, e, capture] of runs) {
-    const start = Math.min(s, line.length);
-    const end = Math.min(e, line.length);
-    if (start > at) out.push(document.createTextNode(line.slice(at, start)));
-    if (end > start) {
-      const span = document.createElement("span");
-      span.className = captureClass(names[capture]!);
-      span.textContent = line.slice(start, end);
-      out.push(span);
-    }
-    at = Math.max(at, end);
-  }
-  if (at < line.length) out.push(document.createTextNode(line.slice(at)));
-  return out;
+/** A piece of a line, in a span with its capture's classes if it has one. */
+function pieceNode(p: Piece): Node {
+  if (p.class === undefined) return document.createTextNode(p.text);
+  const span = document.createElement("span");
+  span.className = p.class;
+  span.textContent = p.text;
+  return span;
 }
 
 /** The text as the box draws it behind the textarea. Highlights for an older
@@ -30,7 +20,7 @@ function drawn(text: string, h: Highlights | undefined): Node[] {
   const out: Node[] = [];
   text.split("\n").forEach((line, i) => {
     if (i > 0) out.push(document.createTextNode("\n"));
-    out.push(...lineNodes(line, h?.lines[i] ?? [], h?.names ?? []));
+    out.push(...pieces(line, h?.lines[i], h?.names ?? [], undefined).map(pieceNode));
   });
   out.push(document.createTextNode("\u{200b}"));
   return out;
