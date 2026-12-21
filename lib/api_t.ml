@@ -1,6 +1,28 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
+(**
+  A revision within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type revision_no = Ids.Revision_no.t
+
+(** A review, unique in the repository; numbered from 1. *)
+type review_id = Ids.Review_id.t
+
+type viewed_files = {
+  review: review_id (** The review. *);
+  revision: revision_no
+    (** The latest revision, whose diff the files are in. *);
+  paths: string list
+    (**
+      The files of that diff you have viewed, each by the path that names it
+      (the new one, or the old one if it was deleted), in the diff's order. A
+      file counts as viewed while its old and new blobs are the ones it had
+      when you marked it.
+    *)
+}
+
 type verdict = [
     `Comment (** Nothing; the batch only publishes drafts or a note. *)
   | `Approve (** Reviewer only; marks the review approved. *)
@@ -39,15 +61,6 @@ type thread_start = {
 
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Ids.Thread_no.t
-
-(**
-  A revision within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type revision_no = Ids.Revision_no.t
-
-(** A review, unique in the repository; numbered from 1. *)
-type review_id = Ids.Review_id.t
 
 type current_lines = {
   path: string

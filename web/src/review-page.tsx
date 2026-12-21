@@ -39,6 +39,15 @@ type ReviewData = {
   draft: Resource<A.Draft>;
   /** Your draft and how to change it; absent once the review is closed. */
   drafting: () => Drafting | undefined;
+  /** The files of the latest revision's diff you have viewed, and how to tick
+      them; absent until they are read for that revision. */
+  viewing: () => Viewing | undefined;
+};
+
+/** Which files of a diff you have viewed, as the server decides, and how to tick or untick one. */
+export type Viewing = {
+  viewed: ReadonlySet<string>;
+  set: (path: string, viewed: boolean) => Promise<void>;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -126,7 +135,20 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
       },
     };
   });
-  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest, draft, drafting };
+  const viewedKey = () => `${props.review().id} ${props.review().latest_revision}`;
+  const [viewed, { mutate: setViewed }] = createResource(viewedKey, () => client.viewed(props.review().id));
+  const viewing = createMemo((): Viewing | undefined => {
+    const v = viewed.latest;
+    const r = props.review();
+    if (!v || v.review !== r.id || v.revision !== r.latest_revision) return undefined;
+    return {
+      viewed: new Set(v.paths),
+      set: async (path, on) => {
+        setViewed(await (on ? client.markViewed(r.id, path) : client.unmarkViewed(r.id, path)));
+      },
+    };
+  });
+  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest, draft, drafting, viewing };
   return (
     <ReviewContext.Provider value={data}>
       <Header />

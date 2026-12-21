@@ -226,3 +226,24 @@ module Cursors : sig
   val get : tx -> Review_id.t -> Author.t -> Event_seq.t
   val set : tx -> Review_id.t -> Author.t -> Event_seq.t -> unit
 end
+
+module Viewed_files : sig
+  type row = {
+    path : string;
+        (** The file's path in the diff: the new one, or the old one if it was
+            deleted. *)
+    old_blob : Blob_id.t option;  (** Absent for a file the diff adds. *)
+    new_blob : Blob_id.t option;  (** Absent for a file the diff deletes. *)
+    viewed_at : Time.t;
+  }
+  (** A file someone marked viewed, with its blobs as the review's diff had them
+      then. *)
+
+  val set : tx -> Review_id.t -> viewer:Author.t -> row -> unit
+  (** Mark a file viewed, replacing any earlier mark of the same path. *)
+
+  val delete : tx -> Review_id.t -> viewer:Author.t -> string -> unit
+
+  val all : tx -> Review_id.t -> viewer:Author.t -> row list
+  (** Oldest first. *)
+end

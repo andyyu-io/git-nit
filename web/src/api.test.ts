@@ -84,6 +84,8 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.ok(kinds.includes("Batch"), kinds.join());
     A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
     A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
+    const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), { method: "PUT" });
+    assert.deepEqual(A.readViewedFiles(await viewed.json()).paths, ["a.txt"]);
 
     execFileSync("git", ["branch", "other", "main"], { cwd: dir });
     const requested = A.readReview(

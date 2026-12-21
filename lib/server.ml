@@ -112,6 +112,9 @@ type _ request =
   | Diff : diff request
   | Blob : Blob_id.t -> string request
   | Keymap : keymap request
+  | Viewed : Review_id.t -> viewed_files request
+  | Mark_viewed : Review_id.t * string -> viewed_files request
+  | Unmark_viewed : Review_id.t * string -> viewed_files request
 
 type any_request = Any : _ request -> any_request
 
@@ -146,6 +149,12 @@ let route (meth : Http.Method.t) path =
       let* r = review r in
       let* e = num Draft_entry_id.of_int e in
       Some (Any (Discard (r, e)))
+  | `GET, [ "api"; "reviews"; r; "viewed" ] ->
+      on_review r (fun r -> Any (Viewed r))
+  | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
+      on_review r (fun r -> Any (Mark_viewed (r, String.concat "/" file)))
+  | `DELETE, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
+      on_review r (fun r -> Any (Unmark_viewed (r, String.concat "/" file)))
   | `POST, [ "api"; "reviews"; r; "batches" ] ->
       on_review r (fun r -> Any (Create_batch r))
   | `GET, [ "api"; "events" ] -> Some (Any Events)
@@ -174,7 +183,7 @@ let status : Error.t -> Http.Status.t = function
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _ ->
       `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
-  | Path_not_in_revision _ | Review_state_not_settable _ ->
+  | Path_not_in_revision _ | File_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
@@ -298,6 +307,9 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       Core.diff t.env ~from ~to_
   | Blob b -> Core.blob t.env b
   | Keymap -> t.keymap
+  | Viewed rid -> Core.viewed t.env rid
+  | Mark_viewed (rid, path) -> Core.mark_viewed t.env rid path
+  | Unmark_viewed (rid, path) -> Core.unmark_viewed t.env rid path
 
 let fresh write x = json `OK (write x)
 
@@ -326,6 +338,9 @@ let encode : type a. a request -> a -> response = function
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
   | Blob _ -> lasting Binary
   | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
+  | Viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
+  | Mark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
+  | Unmark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
 
 (* Who may call *)
 
@@ -358,7 +373,9 @@ let handle t (request : Http.Request.t) body =
   let uri = Uri.of_string (Http.Request.resource request) in
   let meth = Http.Request.meth request in
   let path =
-    List.filter (fun s -> s <> "") (String.split_on_char '/' (Uri.path uri))
+    List.filter_map
+      (fun s -> if s = "" then None else Some (Uri.pct_decode s))
+      (String.split_on_char '/' (Uri.path uri))
   in
   match
     require_host t headers;

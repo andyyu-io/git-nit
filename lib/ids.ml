@@ -84,6 +84,7 @@ module Blob_id : sig
   (** A full object id from a caller, or [None] if it isn't one. *)
 
   val to_string : t -> string
+  val equal : t -> t -> bool
   val pp : Format.formatter -> t -> unit
   val wrap : string -> t
   val unwrap : t -> string
@@ -93,6 +94,7 @@ end = struct
   let of_string s = s
   let of_hex s = if is_full_hex s then Some s else None
   let to_string s = s
+  let equal = String.equal
   let pp = Format.pp_print_string
   let wrap s = s
   let unwrap s = s
