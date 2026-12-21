@@ -224,6 +224,19 @@ type review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
+type review_request = {
+  title: string;
+  body: string (** The description, in markdown; empty if left out. *);
+  branch: string (** The branch to review. *);
+  base: string option
+    (** The branch it would merge into; main if left out. *);
+  author: author option
+    (**
+      Who requests it; the author the server acts as if left out. The page
+      names an agent here to request a review on its behalf.
+    *)
+}
+
 type review_patch = {
   state: review_state
     (**

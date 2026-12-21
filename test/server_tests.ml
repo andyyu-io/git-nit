@@ -430,6 +430,92 @@ let branches_by_name () =
         (Option.map List.length topic.commits);
       fails 404 "branch_not_found" (s.call `GET "/api/branches/nope"))
 
+let requesting_a_review () =
+  with_server (fun s ->
+      sh s.dir "git branch topic main";
+      let r =
+        Api_j.review_of_string
+          (post s "/api/reviews"
+             {|{"title": "Topic", "body": "Why", "branch": "topic"}|})
+      in
+      Alcotest.check string "author" {|{"name":"you","kind":"person"}|}
+        (Api_j.string_of_author r.author);
+      Alcotest.check string "branch" "topic" r.branch;
+      Alcotest.check string "base" "main" r.base;
+      Alcotest.check string "body" "Why" r.body;
+      let topic = Api_j.branch_detail_of_string (get s "/api/branches/topic") in
+      Alcotest.check
+        Alcotest.(option int)
+        "the branch has it"
+        (Some (Review_id.to_int r.id))
+        (Option.map Review_id.to_int topic.review))
+
+let requesting_for_an_agent () =
+  with_server (fun s ->
+      sh s.dir "git branch topic main";
+      let r =
+        Api_j.review_of_string
+          (post s "/api/reviews"
+             {|{"title": "Topic", "branch": "topic", "base": "feature", "author": {"name": "bot", "kind": "agent"}}|})
+      in
+      Alcotest.check string "author" {|{"name":"bot","kind":"agent"}|}
+        (Api_j.string_of_author r.author);
+      Alcotest.check string "base" "feature" r.base;
+      Alcotest.check string "me is still you" {|{"name":"you","kind":"person"}|}
+        (get s "/api/me");
+      let detail =
+        Api_j.review_detail_of_string
+          (get s (Format.asprintf "/api/reviews/%a" Review_id.pp r.id))
+      in
+      Alcotest.check
+        Alcotest.(list string)
+        "you may review it"
+        [ "comment"; "approve"; "request_changes" ]
+        (List.map Verdict.to_string detail.verdicts))
+
+let requesting_errors () =
+  with_server (fun s ->
+      sh s.dir "git branch topic main";
+      let request body = s.call ~body `POST "/api/reviews" in
+      fails 409 "open_review_exists"
+        (request {|{"title": "Again", "branch": "feature"}|});
+      fails 409 "author_kind_mismatch"
+        (request
+           {|{"title": "T", "branch": "topic", "author": {"name": "agent", "kind": "person"}}|});
+      fails 404 "branch_not_found"
+        (request {|{"title": "T", "branch": "nope"}|});
+      fails 404 "branch_not_found"
+        (request {|{"title": "T", "branch": "topic", "base": "nope"}|});
+      fails 400 "invalid_body" (request {|{"branch": "topic"}|});
+      let reviews =
+        Yojson.Safe.Util.to_list
+          (Yojson.Safe.from_string (get s "/api/reviews"))
+      in
+      Alcotest.check int "none was opened" 1 (List.length reviews))
+
+let authors_are_listed () =
+  with_server (fun s ->
+      let authors () =
+        List.map
+          (fun j ->
+            Api_j.string_of_author
+              (Api_j.author_of_string (Yojson.Safe.to_string j)))
+          (Yojson.Safe.Util.to_list
+             (Yojson.Safe.from_string (get s "/api/authors")))
+      in
+      Alcotest.check strings "before"
+        [ {|{"name":"agent","kind":"agent"}|} ]
+        (authors ());
+      sh s.dir "git branch topic main";
+      ignore
+        (post s "/api/reviews"
+           {|{"title": "Topic", "branch": "topic", "author": {"name": "bot", "kind": "agent"}}|});
+      Alcotest.check strings "after"
+        [
+          {|{"name":"agent","kind":"agent"}|}; {|{"name":"bot","kind":"agent"}|};
+        ]
+        (authors ()))
+
 let the_keymap_is_served () =
   with_server (fun s ->
       let k = Api_j.keymap_of_string (get s "/api/keymap") in
@@ -472,4 +558,8 @@ let tests =
     case "a commit by id" a_commit_by_id;
     case "branches by name" branches_by_name;
     case "the keymap is served" the_keymap_is_served;
+    case "requesting a review" requesting_a_review;
+    case "requesting for an agent" requesting_for_an_agent;
+    case "requesting errors" requesting_errors;
+    case "authors are listed" authors_are_listed;
   ]

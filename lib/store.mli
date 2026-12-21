@@ -44,6 +44,9 @@ module Authors : sig
   (** The kind a name acts as, if it has acted. *)
 
   val insert : tx -> author -> unit
+
+  val all : tx -> author list
+  (** Every name that has acted, with its kind, by name. *)
 end
 
 module Reviews : sig

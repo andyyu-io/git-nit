@@ -84,6 +84,25 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.ok(kinds.includes("Batch"), kinds.join());
     A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
     A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
+
+    execFileSync("git", ["branch", "other", "main"], { cwd: dir });
+    const requested = A.readReview(
+      await post(
+        "/api/reviews",
+        A.writeReviewRequest({
+          title: "Other",
+          body: "",
+          branch: "other",
+          author: { name: "bot", kind: { kind: "Agent" } },
+        }),
+      ),
+    );
+    assert.deepEqual(requested.author, { name: "bot", kind: { kind: "Agent" } });
+    const authors = ((await (await fetch(new URL("/api/authors", server.url))).json()) as unknown[]).map(A.readAuthor);
+    assert.deepEqual(
+      authors.map((a) => `${a.name} ${a.kind.kind}`),
+      ["bot Agent", "reviewer Person", "you Person"],
+    );
   } finally {
     server.stop();
     rmSync(dir, { recursive: true, force: true });

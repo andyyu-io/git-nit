@@ -27,6 +27,13 @@ val actor : env -> author
     as the first time their name acts, and fails with
     {!Error.Author_kind_mismatch} if the name acted as the other kind before. *)
 
+val acting_as : env -> author -> env
+(** The same repository and database, acting as another author: the web UI
+    requests a review on an agent's behalf this way. *)
+
+val authors : env -> author list
+(** Every name that has acted, with the kind it acts as, by name. *)
+
 (** {1 Reviews} *)
 
 val request :

@@ -73,6 +73,13 @@ module Authors = struct
       "INSERT INTO authors (name, kind) VALUES (?, ?)"
 
   let insert db (a : author) = Db.exec db insert_sql (a.name, a.kind)
+
+  let all_sql =
+    Db.Sql.v
+      Ty.(unit -->* author)
+      "SELECT name, kind FROM authors ORDER BY name"
+
+  let all db = Db.collect db all_sql ()
 end
 
 module Reviews = struct
