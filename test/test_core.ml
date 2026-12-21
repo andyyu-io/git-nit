@@ -541,6 +541,19 @@ let a_thread_offers_each_role_its_moves () =
       Alcotest.check strings "reviewer on addressed" [ "open"; "resolved" ]
         (moves_of you dir rid tn))
 
+let verdicts_of who dir rid =
+  as_ who dir (fun env ->
+      List.map Verdict.to_string (Core.show env rid).verdicts)
+
+let each_role_has_its_verdicts () =
+  with_thread (fun dir rid _ ->
+      Alcotest.check strings "author" [ "comment" ] (verdicts_of agent dir rid);
+      Alcotest.check strings "reviewer"
+        [ "comment"; "approve"; "request_changes" ]
+        (verdicts_of you dir rid);
+      as_ agent dir (fun env -> ignore (Core.close env rid));
+      Alcotest.check strings "closed" [] (verdicts_of you dir rid))
+
 let a_closed_review_offers_no_moves () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env -> ignore (Core.close env rid));
@@ -630,6 +643,7 @@ let () =
           case "a thread offers each role its moves"
             a_thread_offers_each_role_its_moves;
           case "a closed review offers no moves" a_closed_review_offers_no_moves;
+          case "each role has its verdicts" each_role_has_its_verdicts;
         ] );
       ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);

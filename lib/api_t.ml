@@ -233,7 +233,12 @@ type review_detail = {
   body: string (** The longer description; may be empty. *);
   revisions: revision list (** Every revision, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
-  threads: thread list (** Every thread the viewer can see, by number. *)
+  threads: thread list (** Every thread the viewer can see, by number. *);
+  verdicts: verdict list
+    (**
+      The verdicts the viewer may submit a batch with: approve and request
+      changes only for reviewers, none once the review is closed.
+    *)
 }
 
 type review = {

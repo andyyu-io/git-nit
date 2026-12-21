@@ -93,3 +93,6 @@ export const addDraftEntry = (id: A.ReviewId, request: A.DraftRequest) =>
 
 export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
   call("DELETE", `${draftPath(id)}/entries/${entry}`, A.readDraft);
+
+export const submit = (id: A.ReviewId, request: A.BatchRequest) =>
+  call("POST", `/api/reviews/${id}/batches`, A.readSubmitted, A.writeBatchRequest(request));

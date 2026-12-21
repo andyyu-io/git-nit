@@ -324,7 +324,9 @@ let list env state =
 let show env rid =
   let row = synced_review env rid in
   let s = snapshot env rid in
-  Views.detail row s.revisions (thread_views env s) (batch_views s)
+  Views.detail
+    ~verdicts:(Rules.verdicts ~review:row env.actor.name)
+    row s.revisions (thread_views env s) (batch_views s)
 
 let thread env rid tn =
   ignore (synced_review env rid);

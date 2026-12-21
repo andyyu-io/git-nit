@@ -73,6 +73,18 @@ let same_role a b =
   | As_author, As_author | As_reviewer, As_reviewer -> true
   | As_author, As_reviewer | As_reviewer, As_author -> false
 
+let verdicts ~(review : Store.Reviews.row) actor =
+  match review.state with
+  | `Closed -> []
+  | `Open | `Approved ->
+      let role = role_of ~review actor in
+      List.filter
+        (fun v ->
+          match verdict_action v with
+          | None -> true
+          | Some _ -> same_role As_reviewer role)
+        Verdict.all
+
 let moves ~(review : Store.Reviews.row) actor ~from =
   match review.state with
   | `Closed -> []
