@@ -161,11 +161,9 @@ let status : Error.t -> Http.Status.t = function
   | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
     ->
       `Forbidden
-  | Review_closed _ | Invalid_thread_transition _ | Commit_not_found _
-  | Blob_not_found _ | Branch_not_found _ ->
-      `Not_found
-  | Detached_head | No_merge_base _ | Author_kind_mismatch _
-  | Open_review_exists _ ->
+  | Commit_not_found _ | Blob_not_found _ | Branch_not_found _ -> `Not_found
+  | Review_closed _ | Invalid_thread_transition _ | Detached_head
+  | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _ ->
       `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
   | Path_not_in_revision _ | Review_state_not_settable _ ->
