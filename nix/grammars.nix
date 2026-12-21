@@ -518,6 +518,25 @@ let
       interpreters = [ "php" ];
     }
     {
+      name = "powershell";
+      aliases = [
+        "ps1"
+        "pwsh"
+        "posh"
+      ];
+      grammar = built "powershell";
+      highlights = builtHighlights "powershell";
+      extensions = [
+        "ps1"
+        "psm1"
+        "psd1"
+      ];
+      interpreters = [
+        "pwsh"
+        "powershell"
+      ];
+    }
+    {
       name = "proto";
       injections = builtInjections "proto";
       aliases = [ "protobuf" ];

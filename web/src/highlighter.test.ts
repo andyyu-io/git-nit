@@ -77,3 +77,21 @@ test("html's script element is highlighted as javascript", async () => {
   const lines = draw(text, await highlightText(text, grammar("html"), load));
   assert.ok(lines[0]!.includes("keyword:const"), String(lines[0]));
 });
+
+test("powershell is highlighted with its own queries", async () => {
+  const text = [
+    "# Greets someone",
+    "function Say-Hello {",
+    "  param([string]$Name)",
+    '  Write-Host "Hello, $($Name.ToUpper())"',
+    "}",
+    "",
+  ].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("powershell"), load));
+  assert.deepEqual(lines.slice(0, 4), [
+    ["comment:# Greets someone"],
+    ["keyword:function", "function:Say-Hello"],
+    ["keyword:param", "type:string", "variable:$Name"],
+    ['function:Write-Host', 'string:"Hello, $(', "variable:$Name", "string:.", "function:ToUpper", 'string:())"'],
+  ]);
+});
