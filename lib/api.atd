@@ -167,7 +167,7 @@ type thread = {
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
     : thread_state;
-  moves <doc text="The states the viewer may move the thread to with a drafted change: by its role and the thread's state, none once the review is closed.">
+  valid_transitions <doc text="The states the viewer may move the thread to with a drafted change: by its role and the thread's state, none once the review is closed.">
     : thread_state list;
   ?addressed_in <doc text="When addressed: the revision the author says deals with it.">
     : revision_no option;
@@ -267,7 +267,7 @@ type review_detail = {
     : thread list;
   verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
     : verdict list;
-  moves <doc text="The states the viewer may set the review to with a patch: closed while it is open or approved, for the author and reviewers alike.">
+  valid_transitions <doc text="The states the viewer may set the review to with a patch: closed while it is open or approved, for the author and reviewers alike.">
     : review_state list;
 }
 

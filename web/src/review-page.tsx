@@ -279,7 +279,7 @@ export function Conversation() {
           </Show>
         </TimelineCard>
         <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
-        <Show when={r().moves.some((m) => m.kind === "Closed")}>
+        <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
           <CloseReview review={r().id} />
         </Show>
       </div>

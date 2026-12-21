@@ -291,12 +291,14 @@ let anchors env (s : snapshot) =
 
 let thread_views env (s : snapshot) =
   let rid = s.review.id in
-  let moves from = Rules.moves ~review:s.review env.actor.name ~from in
+  let valid_transitions from =
+    Rules.valid_thread_transitions ~review:s.review env.actor.name ~from
+  in
   let anchor = anchors env s in
   List.map
     (fun (t : Store.Threads.row) ->
       let anchor = anchor t in
-      Views.thread ~review:rid ~anchor ~moves
+      Views.thread ~review:rid ~anchor ~valid_transitions
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
            s.comments)
@@ -362,8 +364,8 @@ let show env rid =
   let s = snapshot env rid in
   Views.detail
     ~verdicts:(Rules.verdicts ~review:row env.actor.name)
-    ~moves:(Rules.review_moves row) row s.revisions (thread_views env s)
-    (batch_views s)
+    ~valid_transitions:(Rules.valid_review_transitions row)
+    row s.revisions (thread_views env s) (batch_views s)
 
 let thread env rid tn =
   ignore (synced_review env rid);

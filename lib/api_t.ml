@@ -136,7 +136,7 @@ type thread = {
   anchor: anchor
     (** Whether the quoted lines still match the latest revision. *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
-  moves: thread_state list
+  valid_transitions: thread_state list
     (**
       The states the viewer may move the thread to with a drafted change: by
       its role and the thread's state, none once the review is closed.
@@ -279,7 +279,7 @@ type review_detail = {
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
     *);
-  moves: review_state list
+  valid_transitions: review_state list
     (**
       The states the viewer may set the review to with a patch: closed while
       it is open or approved, for the author and reviewers alike.

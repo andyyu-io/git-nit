@@ -261,7 +261,7 @@ let resolving_with_a_comment () =
         "comments" [ "why?"; "thanks" ]
         (List.map (fun (c : comment) -> c.body) t.comments))
 
-let a_move_to_the_same_state_conflicts () =
+let a_transition_to_the_same_state_conflicts () =
   with_published_thread (fun s ->
       fails 409 "invalid_thread_transition"
         (s.call ~body:{|{"set_state": {"thread": 1, "state": "open"}}|} `POST
@@ -574,7 +574,8 @@ let tests =
     case "other origins are refused" other_origins_are_refused;
     case "a thread by number" a_thread_by_number;
     case "resolving with a comment" resolving_with_a_comment;
-    case "a move to the same state conflicts" a_move_to_the_same_state_conflicts;
+    case "a transition to the same state conflicts"
+      a_transition_to_the_same_state_conflicts;
     case "a closed review takes no comments" a_closed_review_takes_no_comments;
     case "patching a review" patching_a_review;
     case "a POST without a length has no body"
