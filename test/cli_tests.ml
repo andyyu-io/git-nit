@@ -178,6 +178,14 @@ let a_bad_agent_variable_fails () =
       in
       Alcotest.check int "usage error" 124 r.code)
 
+let serve_refuses_bad_keys () =
+  with_repo (fun dir ->
+      Fixtures.sh dir "git config nit.keys.help hyper+h";
+      let f = failure ~as_:"you" dir [ "serve" ] in
+      Alcotest.check string "error" {|"invalid_key"|} (field "error" f);
+      Alcotest.check string "action" {|"help"|} (field "action" f);
+      Alcotest.check string "problem" {|"unknown_modifier"|} (field "problem" f))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -193,4 +201,5 @@ let tests =
     case "a person by default" a_person_by_default;
     case "a name keeps its kind" a_name_keeps_its_kind;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
+    case "serve refuses bad keys" serve_refuses_bad_keys;
   ]

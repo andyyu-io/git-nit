@@ -52,8 +52,8 @@ let with_server ?(serving = you) f =
                   in
                   let stop, stopped = Eio.Promise.create () in
                   Eio.Fiber.fork ~sw (fun () ->
-                      Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~stop
-                        socket);
+                      Server.run env ~clock:(Eio.Stdenv.clock stdenv)
+                        ~keymap:(Core.keymap env) ~stop socket);
                   let client = Cohttp_eio.Client.make ~https:None net in
                   let base = Server.url socket in
                   let request ?(headers = []) ?body meth path =
@@ -425,6 +425,18 @@ let branches_by_name () =
         (Option.map List.length topic.commits);
       fails 404 "branch_not_found" (s.call `GET "/api/branches/nope"))
 
+let the_keymap_is_served () =
+  with_server (fun s ->
+      let k = Api_j.keymap_of_string (get s "/api/keymap") in
+      Alcotest.check int "bindings"
+        (List.length Key_action.all)
+        (List.length k.bindings);
+      match k.bindings with
+      | { action = `Next_file; key = { name = `Char "j"; ctrl = false; _ } }
+        :: _ ->
+          ()
+      | _ -> Alcotest.fail "expected next-file on j first")
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -454,4 +466,5 @@ let tests =
     case "acting as another kind conflicts" acting_as_another_kind_conflicts;
     case "a commit by id" a_commit_by_id;
     case "branches by name" branches_by_name;
+    case "the keymap is served" the_keymap_is_served;
   ]

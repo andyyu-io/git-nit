@@ -9,7 +9,9 @@ val url : _ Eio.Net.listening_socket -> string
 val run :
   Core.env ->
   clock:_ Eio.Time.clock ->
+  keymap:Types.keymap ->
   ?stop:unit Eio.Promise.t ->
   _ Eio.Net.listening_socket ->
   unit
-(** Serve requests on a socket bound to localhost until [stop] resolves. *)
+(** Serve requests on a socket bound to localhost until [stop] resolves, with
+    the keys {!Core.keymap} read for the web UI. *)
