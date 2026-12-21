@@ -26,6 +26,7 @@
     "highlights": "c/v0.24.2/highlights-3378d854dda695b2.scm",
     "interpreters": [],
     "names": [],
+    "tags": "c/v0.24.2/tags-774ca67cfe23b0e0.scm",
     "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
   },
   "cmake": {
@@ -82,6 +83,7 @@
     "names": [
       "mix\\.lock"
     ],
+    "tags": "elixir/v0.3.5/tags-5456eeebf3bfcd8d.scm",
     "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm"
   },
   "go": {
@@ -91,6 +93,7 @@
     "highlights": "go/v0.25.0/highlights-81182c986547eba7.scm",
     "interpreters": [],
     "names": [],
+    "tags": "go/v0.25.0/tags-d1a9b1f678fe0278.scm",
     "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm"
   },
   "haskell": {
@@ -134,6 +137,7 @@
     "highlights": "java/v0.23.5/highlights-576c0df8df0b116c.scm",
     "interpreters": [],
     "names": [],
+    "tags": "java/v0.23.5/tags-bcb22147b8582d92.scm",
     "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm"
   },
   "javascript": {
@@ -151,6 +155,7 @@
     ],
     "locals": "javascript/v0.25.0/locals-c1dd2cfa1400d397.scm",
     "names": [],
+    "tags": "javascript/v0.25.0/tags-6ef988cce5a428a1.scm",
     "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
   "json": {
@@ -185,6 +190,7 @@
     ],
     "locals": "lua/v0.5.0/locals-0a72d6880e9d8d6e.scm",
     "names": [],
+    "tags": "lua/v0.5.0/tags-fbe7ac23484845fe.scm",
     "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm"
   },
   "make": {
@@ -229,6 +235,7 @@
     ],
     "locals": "ocaml/v0.26.0/locals-594e282fa69c85a5.scm",
     "names": [],
+    "tags": "ocaml/v0.26.0/tags-bed0a869d8e842e9.scm",
     "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
   "ocaml-interface": {
@@ -249,6 +256,7 @@
       "php"
     ],
     "names": [],
+    "tags": "php/v0.25.2/tags-4ac5e30f99f3abe5.scm",
     "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm"
   },
   "proto": {
@@ -270,6 +278,7 @@
       "python"
     ],
     "names": [],
+    "tags": "python/v0.25.0/tags-d0f3e577878167bf.scm",
     "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm"
   },
   "ruby": {
@@ -284,6 +293,7 @@
     "names": [
       "(Gem|Rake)file"
     ],
+    "tags": "ruby/v0.23.1/tags-ed1e7dc07a95b87a.scm",
     "wasm": "ruby/v0.23.1/parser-09a96427d7c72f06.wasm"
   },
   "rust": {
@@ -293,6 +303,7 @@
     "highlights": "rust/v0.24.2/highlights-0f0343107f14a769.scm",
     "interpreters": [],
     "names": [],
+    "tags": "rust/v0.24.2/tags-f22867fdebde5cb0.scm",
     "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
   },
   "scala": {
@@ -305,7 +316,9 @@
     "interpreters": [
       "scala"
     ],
+    "locals": "scala/v0.26.15/locals-809c455e32a921b4.scm",
     "names": [],
+    "tags": "scala/v0.26.15/tags-f56794ad2bc9ae5c.scm",
     "wasm": "scala/v0.26.15/parser-25c4c27e5bf60ccf.wasm"
   },
   "sql": {
@@ -336,6 +349,7 @@
     "interpreters": [],
     "locals": "tsx/v0.23.2/locals-f3ecd52e20f15cae.scm",
     "names": [],
+    "tags": "tsx/v0.23.2/tags-076c4e2ba735e588.scm",
     "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
   "typescript": {
@@ -351,6 +365,7 @@
     ],
     "locals": "typescript/v0.23.2/locals-f3ecd52e20f15cae.scm",
     "names": [],
+    "tags": "typescript/v0.23.2/tags-076c4e2ba735e588.scm",
     "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
   "yaml": {

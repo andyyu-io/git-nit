@@ -8,9 +8,15 @@ export type LanguageName = string & { readonly [brand]: "LanguageName" };
 /** Where a grammar's file is under the grammars URL, as the lock gives it. */
 export type GrammarPath = string & { readonly [brand]: "GrammarPath" };
 
-/** A language's parser and queries. Only some have a locals query, which
-    names are resolved with. */
-export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath; locals: GrammarPath | undefined };
+/** A language's parser and queries. Only some have a locals or a tags
+    query, which names are resolved with. */
+export type Grammar = {
+  name: LanguageName;
+  wasm: GrammarPath;
+  highlights: GrammarPath;
+  locals: GrammarPath | undefined;
+  tags: GrammarPath | undefined;
+};
 
 type Entry = {
   extensions: string[];
@@ -19,6 +25,7 @@ type Entry = {
   wasm: string;
   highlights: string;
   locals?: string;
+  tags?: string;
 };
 
 /** Patterns for whole file names, in the lock's order; the first match wins. */
@@ -31,6 +38,7 @@ for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
     wasm: e.wasm as GrammarPath,
     highlights: e.highlights as GrammarPath,
     locals: e.locals as GrammarPath | undefined,
+    tags: e.tags as GrammarPath | undefined,
   };
   for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);
