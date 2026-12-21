@@ -671,7 +671,7 @@ button {
   outline-offset: -1px;
 }
 
-.request-body {
+.composer-text.request-body {
   min-height: 160px;
 }
 
@@ -1993,14 +1993,63 @@ kbd {
   padding: 8px;
 }
 
-.composer-text {
-  min-height: 72px;
-  padding: 8px;
+/* A markdown box: a textarea with transparent text over a pre that draws the
+   text highlighted. Both lay their text out alike: the same font, box and
+   wrapping, and colours only, as bold or italic in one would move the caret
+   off the text. Monospace, as the text is often code. */
+
+.editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  font: 13px/20px var(--mono);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  tab-size: 8;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  scrollbar-gutter: stable;
+}
+
+.editor-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-color: transparent;
   background: var(--bg);
   color: var(--fg);
-  font: inherit;
+  pointer-events: none;
+}
+
+.editor-back span {
+  font-weight: inherit;
+  font-style: inherit;
+}
+
+.editor-input {
+  position: relative;
+  overflow-y: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+}
+
+.editor-input::placeholder {
+  color: var(--muted);
+}
+
+.composer-text {
+  min-height: 72px;
   resize: vertical;
 }
 
@@ -2038,12 +2087,6 @@ kbd {
 
 .reply-text {
   height: 32px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
   resize: none;
 }
 

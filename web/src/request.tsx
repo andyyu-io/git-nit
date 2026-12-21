@@ -2,6 +2,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
+import { MarkdownEditor } from "./editor";
 import * as links from "./links";
 import { me } from "./me";
 import { useAction } from "./threads";
@@ -100,11 +101,11 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
             value={title()}
             onInput={(e) => setTitle(e.currentTarget.value)}
           />
-          <textarea
+          <MarkdownEditor
             class="composer-text request-body"
             placeholder="Add a description, in markdown"
             value={body()}
-            onInput={(e) => setBody(e.currentTarget.value)}
+            onInput={setBody}
           />
           <fieldset class="request-author">
             <legend>Requested by</legend>
