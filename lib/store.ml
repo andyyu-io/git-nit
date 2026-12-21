@@ -490,6 +490,18 @@ module Batches = struct
 end
 
 module Drafts = struct
+  type start = { thread : New_thread.t; quoted : string }
+
+  type action =
+    [ `Start_thread of start | `Reply of reply | `Set_state of state_change ]
+
+  type row = {
+    id : Draft_entry_id.t;
+    revision : Revision_no.t;
+    drafted_at : Time.t;
+    action : action;
+  }
+
   (* The columns from kind to suggestion, which each kind of entry fills
      differently. *)
   type columns = {
@@ -548,17 +560,17 @@ module Drafts = struct
       suggestion = None;
     }
 
-  let to_columns : draft_action -> columns = function
-    | `Start_thread (s : thread_start) ->
+  let to_columns : action -> columns = function
+    | `Start_thread { thread; quoted } ->
         {
           (empty "start_thread") with
-          path = Some s.path;
-          side = Some s.side;
-          first = Some s.line_start;
-          last = Some s.line_end;
-          quoted = Some s.quoted;
-          body = Some s.body;
-          suggestion = s.suggestion;
+          path = Some thread.path;
+          side = Some thread.side;
+          first = Some thread.lines.first;
+          last = Some thread.lines.last;
+          quoted = Some quoted;
+          body = Some thread.body;
+          suggestion = thread.suggestion;
         }
     | `Reply (r : reply) ->
         {
@@ -578,26 +590,28 @@ module Drafts = struct
   let need what =
     Option.to_result ~none:(Format.asprintf "a draft entry without its %s" what)
 
-  let of_columns c : (draft_action, string) result =
+  let of_columns c : (action, string) result =
     let ( let* ) = Result.bind in
     match c.kind with
     | "start_thread" ->
         let* path = need "path" c.path in
         let* side = need "side" c.side in
-        let* line_start = need "first line" c.first in
-        let* line_end = need "last line" c.last in
+        let* first = need "first line" c.first in
+        let* last = need "last line" c.last in
         let* quoted = need "quoted lines" c.quoted in
         let* body = need "body" c.body in
         Ok
           (`Start_thread
              {
-               path;
-               side;
-               line_start;
-               line_end;
+               thread =
+                 {
+                   path;
+                   side;
+                   lines = { first; last };
+                   body;
+                   suggestion = c.suggestion;
+                 };
                quoted;
-               body;
-               suggestion = c.suggestion;
              })
     | "reply" ->
         let* thread = need "thread" c.thread in
@@ -612,14 +626,14 @@ module Drafts = struct
   let action =
     Ty.custom ~encode:(fun a -> Ok (to_columns a)) ~decode:of_columns columns
 
-  let entry =
+  let row =
     Ty.(
       product (fun id revision drafted_at action ->
-          Ok ({ id; revision; drafted_at; action } : draft_entry))
-      @@ proj draft_entry_id (fun (e : draft_entry) -> e.id)
-      @@ proj revision_no (fun (e : draft_entry) -> e.revision)
-      @@ proj time (fun (e : draft_entry) -> e.drafted_at)
-      @@ proj action (fun (e : draft_entry) -> e.action)
+          Ok { id; revision; drafted_at; action })
+      @@ proj draft_entry_id (fun r -> r.id)
+      @@ proj revision_no (fun r -> r.revision)
+      @@ proj time (fun r -> r.drafted_at)
+      @@ proj action (fun r -> r.action)
       @@ proj_end)
 
   let insert_sql =
@@ -635,7 +649,7 @@ module Drafts = struct
 
   let list_sql =
     Db.Sql.v
-      Ty.(t2 review_id author_name -->* entry)
+      Ty.(t2 review_id author_name -->* row)
       {|SELECT id, revision, drafted_at, kind, thread, path, side, first_line,
           last_line, quoted, state, body, suggestion
         FROM draft_entries WHERE review = ? AND author = ?

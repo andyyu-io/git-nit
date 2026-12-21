@@ -42,6 +42,18 @@ type thread_state = Api_t.thread_state
 
 type side = Api_t.side
 
+type current_lines = Api_t.current_lines = {
+  path: string
+    (**
+      The file they are in: the thread's own, unless the file was renamed
+      since.
+    *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *)
+}
+
+type anchor = Api_t.anchor
+
 type thread_start = Api_t.thread_start = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
@@ -50,7 +62,12 @@ type thread_start = Api_t.thread_start = {
   quoted: string (** The lines as they were when it was drafted. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
-    (** Replacement text for the lines, if the comment proposes one. *)
+    (** Replacement text for the lines, if the comment proposes one. *);
+  anchor: anchor
+    (**
+      Where the lines are in the latest revision, which may be later than the
+      one it was drafted on.
+    *)
 }
 
 (** A thread within its review; numbered from 1 in each review. *)
@@ -61,16 +78,6 @@ type thread_no = Api_t.thread_no
   requested, and each later number is a new head of the branch.
 *)
 type revision_no = Api_t.revision_no
-
-type current_lines = Api_t.current_lines = {
-  path: string
-    (**
-      The file they are in: the thread's own, unless the file was renamed
-      since.
-    *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
-}
 
 (** A comment, unique in the repository. *)
 type comment_id = Api_t.comment_id
@@ -96,8 +103,6 @@ type comment = Api_t.comment = {
   created_at: time
     (** When it was published: when the batch it came in was submitted. *)
 }
-
-type anchor = Api_t.anchor
 
 type thread = Api_t.thread = {
   review: review_id (** The review it is on. *);
@@ -708,6 +713,46 @@ val side_of_string :
   string -> side
   (** Deserialize JSON data of type {!type:side}. *)
 
+val write_current_lines :
+  Buffer.t -> current_lines -> unit
+  (** Output a JSON value of type {!type:current_lines}. *)
+
+val string_of_current_lines :
+  ?len:int -> current_lines -> string
+  (** Serialize a value of type {!type:current_lines}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_current_lines :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> current_lines
+  (** Input JSON data of type {!type:current_lines}. *)
+
+val current_lines_of_string :
+  string -> current_lines
+  (** Deserialize JSON data of type {!type:current_lines}. *)
+
+val write_anchor :
+  Buffer.t -> anchor -> unit
+  (** Output a JSON value of type {!type:anchor}. *)
+
+val string_of_anchor :
+  ?len:int -> anchor -> string
+  (** Serialize a value of type {!type:anchor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_anchor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> anchor
+  (** Input JSON data of type {!type:anchor}. *)
+
+val anchor_of_string :
+  string -> anchor
+  (** Deserialize JSON data of type {!type:anchor}. *)
+
 val write_thread_start :
   Buffer.t -> thread_start -> unit
   (** Output a JSON value of type {!type:thread_start}. *)
@@ -767,26 +812,6 @@ val read_revision_no :
 val revision_no_of_string :
   string -> revision_no
   (** Deserialize JSON data of type {!type:revision_no}. *)
-
-val write_current_lines :
-  Buffer.t -> current_lines -> unit
-  (** Output a JSON value of type {!type:current_lines}. *)
-
-val string_of_current_lines :
-  ?len:int -> current_lines -> string
-  (** Serialize a value of type {!type:current_lines}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_current_lines :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> current_lines
-  (** Input JSON data of type {!type:current_lines}. *)
-
-val current_lines_of_string :
-  string -> current_lines
-  (** Deserialize JSON data of type {!type:current_lines}. *)
 
 val write_comment_id :
   Buffer.t -> comment_id -> unit
@@ -887,26 +912,6 @@ val read_comment :
 val comment_of_string :
   string -> comment
   (** Deserialize JSON data of type {!type:comment}. *)
-
-val write_anchor :
-  Buffer.t -> anchor -> unit
-  (** Output a JSON value of type {!type:anchor}. *)
-
-val string_of_anchor :
-  ?len:int -> anchor -> string
-  (** Serialize a value of type {!type:anchor}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_anchor :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> anchor
-  (** Input JSON data of type {!type:anchor}. *)
-
-val anchor_of_string :
-  string -> anchor
-  (** Deserialize JSON data of type {!type:anchor}. *)
 
 val write_thread :
   Buffer.t -> thread -> unit

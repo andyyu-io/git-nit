@@ -36,6 +36,26 @@ let thread ~review ~anchor ~valid_transitions comments states
     comments = List.map comment comments;
   }
 
+let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
+  let action : draft_action =
+    match e.action with
+    | `Start_thread { thread = t; quoted } ->
+        `Start_thread
+          {
+            path = t.path;
+            side = t.side;
+            line_start = t.lines.first;
+            line_end = t.lines.last;
+            quoted;
+            body = t.body;
+            suggestion = t.suggestion;
+            anchor =
+              anchor ~revision:e.revision ~side:t.side ~path:t.path t.lines;
+          }
+    | (`Reply _ | `Set_state _) as action -> action
+  in
+  { id = e.id; revision = e.revision; drafted_at = e.drafted_at; action }
+
 let touched comments states (b : Batch_no.t) =
   let in_batch batch = Batch_no.equal batch b in
   List.filter_map

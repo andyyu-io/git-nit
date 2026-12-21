@@ -151,6 +151,7 @@ export type ThreadStart = {
   quoted: string;
   body: string;
   suggestion?: string;
+  anchor: Anchor;
 }
 
 export type Reply = {
@@ -909,6 +910,7 @@ export function writeThreadStart(x: ThreadStart, context: any = x): any {
     'quoted': _atd_write_required_field('ThreadStart', 'quoted', _atd_write_string, x.quoted, x),
     'body': _atd_write_required_field('ThreadStart', 'body', _atd_write_string, x.body, x),
     'suggestion': _atd_write_optional_field(_atd_write_string, x.suggestion, x),
+    'anchor': _atd_write_required_field('ThreadStart', 'anchor', writeAnchor, x.anchor, x),
   };
 }
 
@@ -921,6 +923,7 @@ export function readThreadStart(x: any, context: any = x): ThreadStart {
     quoted: _atd_read_required_field('ThreadStart', 'quoted', _atd_read_string, x['quoted'], x),
     body: _atd_read_required_field('ThreadStart', 'body', _atd_read_string, x['body'], x),
     suggestion: _atd_read_optional_field(_atd_read_string, x['suggestion'], x),
+    anchor: _atd_read_required_field('ThreadStart', 'anchor', readAnchor, x['anchor'], x),
   };
 }
 

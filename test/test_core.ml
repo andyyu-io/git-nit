@@ -439,11 +439,12 @@ let a_thread_survives_its_commits_being_pruned () =
           let t = List.hd (Core.threads env rid None) in
           Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)))
 
+let where : anchor -> string = function
+  | `Current l -> Format.asprintf "%s:%d-%d" l.path l.line_start l.line_end
+  | `Outdated -> "outdated"
+
 let current_lines who dir rid =
-  as_ who dir (fun env ->
-      match (List.hd (Core.threads env rid None)).anchor with
-      | `Current l -> Format.asprintf "%s:%d-%d" l.path l.line_start l.line_end
-      | `Outdated -> "outdated")
+  as_ who dir (fun env -> where (List.hd (Core.threads env rid None)).anchor)
 
 let a_thread_follows_its_lines_down () =
   with_thread (fun dir rid _ ->
@@ -492,6 +493,61 @@ let a_deleted_file_outdates_its_threads () =
   with_thread (fun dir rid _ ->
       sh dir "git rm -q a.txt && git commit -q -m 'delete a'";
       Alcotest.check string "outdated" "outdated" (current_lines you dir rid))
+
+(* Where each new thread [you] have drafted is, after drafting one on line 2
+   and one on line 4, running [push] and committing. *)
+let drafted_then push =
+  with_repo (fun dir ->
+      let rid = request dir in
+      as_ you dir (fun env ->
+          ignore (Core.comment env rid (new_thread (lines 2 2)));
+          ignore (Core.comment env rid (new_thread (lines 4 4))));
+      push dir;
+      sh dir "git add -A && git commit -q -m next";
+      as_ you dir (fun env ->
+          let entries = (Core.draft env rid).entries in
+          Alcotest.(check (list int))
+            "still drafted on revision 1" [ 1; 1 ]
+            (List.map
+               (fun (e : draft_entry) -> Revision_no.to_int e.revision)
+               entries);
+          List.map (fun e -> where (started e).anchor) entries))
+
+let a_drafted_thread_follows_its_lines () =
+  Alcotest.check strings "each followed on its own"
+    [ "c.txt:3-3"; "outdated" ]
+    (drafted_then (fun dir ->
+         sh dir "git mv a.txt c.txt";
+         write dir "c.txt" {|zero
+one
+two changed
+three
+four, edited
+|}))
+
+let a_deleted_file_outdates_drafted_threads () =
+  Alcotest.check strings "outdated" [ "outdated"; "outdated" ]
+    (drafted_then (fun dir -> sh dir "git rm -q a.txt"))
+
+let editing_an_entry_keeps_where_it_is () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      let e =
+        as_ you dir (fun env -> Core.comment env rid (new_thread (lines 2 2)))
+      in
+      Alcotest.check string "drafted" "a.txt:2-2" (where (started e).anchor);
+      write dir "a.txt" {|zero
+one
+two changed
+three
+four
+|};
+      sh dir "git commit -q -am 'add a line above'";
+      as_ you dir (fun env ->
+          ignore (Core.draft env rid);
+          let edited = Core.edit env rid e.id ~body:"why not?" in
+          Alcotest.check string "followed" "a.txt:3-3"
+            (where (started edited).anchor)))
 
 (* Roles and states *)
 
@@ -1122,6 +1178,12 @@ let () =
             a_thread_follows_its_file_through_a_rename;
           case "a deleted file outdates its threads"
             a_deleted_file_outdates_its_threads;
+          case "a drafted thread follows its lines"
+            a_drafted_thread_follows_its_lines;
+          case "a deleted file outdates drafted threads"
+            a_deleted_file_outdates_drafted_threads;
+          case "editing an entry keeps where it is"
+            editing_an_entry_keeps_where_it_is;
         ] );
       ( "roles and states",
         [
