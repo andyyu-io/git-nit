@@ -58,13 +58,18 @@ let discover proc dir =
            [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ]);
   }
 
-let user_name repo =
-  let args = [ "config"; "--get"; "user.name" ] in
+let config_value repo name =
+  let args = [ "config"; "--get"; name ] in
   let o = run repo.proc repo.root args in
   match o.code with
   | Some 0 -> Some (first_line o.out)
   | Some 1 -> None
   | _ -> failed args o
+
+let set_local_config repo name value =
+  ignore (ok repo.proc repo.root [ "config"; "--local"; name; value ])
+
+let user_name repo = config_value repo "user.name"
 
 type config_entry = { name : string; value : string option }
 
