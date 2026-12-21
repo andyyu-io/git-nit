@@ -82,6 +82,17 @@
   color: var(--syn-tag);
 }
 
+/* Markdown's markers (#, -, >) and links. Other punctuation (delimiters such
+   as ; and ```, brackets) keeps the text's colour, as on GitHub. */
+.hl-punctuation-special,
+.hl-text-reference {
+  color: var(--syn-constant);
+}
+
+.hl-text-literal {
+  color: var(--syn-string);
+}
+
 .hl-text-title,
 .hl-markup-heading,
 .hl-text-strong {
