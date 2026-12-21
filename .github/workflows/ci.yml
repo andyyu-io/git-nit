@@ -1,0 +1,57 @@
+name: CI
+
+# Every pull request and push to main: the same commands as before a commit (AGENTS.md),
+# each in the dev shell. On main, the dev shell is pushed to the Nix cache, so the next
+# run substitutes what nixpkgs' cache doesn't have, such as atdts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to a pull request cancels its older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: nix develop -c bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      # Kept as a profile, so its closure can be pushed to the Nix cache
+      - name: Dev shell
+        shell: bash
+        run: nix develop --profile "$RUNNER_TEMP/dev-shell" -c true
+
+      - name: Flake check
+        shell: bash
+        run: nix flake check
+
+      # No restore-keys: an older cache restored and saved again under a new key keeps
+      # every package it ever had
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+      - run: npm ci
+        working-directory: web
+
+      - run: dune build
+      - name: Format
+        run: dune build @fmt
+      - run: dune test
+
+      - name: Cache the dev shell
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          NIKS3_AUTH_TOKEN: ${{ secrets.NIKS3_AUTH_TOKEN }}
+        run: .github/cache-push.sh "$(readlink -f "$RUNNER_TEMP/dev-shell")"
