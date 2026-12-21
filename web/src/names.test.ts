@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve, role, type Captures, type Locals, type Range, type Scope } from "./locals.ts";
+import { resolve as resolveNames, role, type Captures, type Names, type Range, type Scope, type Tags } from "./names.ts";
+
+const noTags: Tags = { definitions: [], references: [] };
+const noLocals: Captures = { scopes: [], definitions: [], references: [] };
+
+/** Resolved by scope alone. */
+const resolve = (text: string, c: Captures) => resolveNames(text, c, noTags);
 
 /** The nth (from 0) place a piece of the text is. */
 function at(text: string, piece: string, nth = 0): Range {
@@ -15,7 +21,7 @@ function at(text: string, piece: string, nth = 0): Range {
 const scope = (r: Range, inherits: Scope["inherits"] = "inherits"): Scope => ({ ...r, inherits });
 
 /** Each use as line:start→the line:start of its definition, the definitions' own left out. */
-function references(l: Locals): string[] {
+function references(l: Names): string[] {
   return l.lines.flatMap((uses, line) =>
     uses
       .filter((u) => role(l, line, u) === "reference")
@@ -124,4 +130,61 @@ test("captures two patterns share count once", () => {
     references: [at(text, "a", 1), at(text, "a", 1)],
   };
   assert.deepEqual(resolve(text, c).lines, [[[4, 5, 0]], [[0, 1, 0]], []]);
+});
+
+test("a tag's reference resolves by name to a definition later in the file", () => {
+  const text = "f();\nfunction f() {}\n";
+  const tags: Tags = { definitions: [at(text, "f", 2)], references: [at(text, "f")] };
+  assert.deepEqual(references(resolveNames(text, noLocals, tags)), ["0:0→1:9"]);
+});
+
+test("a reference the scopes don't resolve is looked for among the tags", () => {
+  const text = "function f() {}\nmap(f);\n";
+  const locals: Captures = { scopes: [], definitions: [], references: [at(text, "f", 1), at(text, "map")] };
+  const tags: Tags = { definitions: [at(text, "f", 1)], references: [] };
+  assert.deepEqual(references(resolveNames(text, locals, tags)), ["1:4→0:9"]);
+});
+
+test("a definition in scope wins over a tag of the same name", () => {
+  const text = "function f() {}\n{ let f; f; }\n";
+  const locals: Captures = {
+    scopes: [scope(at(text, "{ let f; f; }"))],
+    definitions: [at(text, "f", 2)],
+    references: [at(text, "f", 3)],
+  };
+  const tags: Tags = { definitions: [at(text, "f", 1)], references: [] };
+  assert.deepEqual(references(resolveNames(text, locals, tags)), ["1:9→1:6"]);
+});
+
+test("a tag is found from outside the scope its name is defined in", () => {
+  const text = "function add() end\nadd()\n";
+  const locals: Captures = {
+    scopes: [scope(at(text, "function add() end"))],
+    definitions: [at(text, "add")],
+    references: [at(text, "add", 1)],
+  };
+  const tags: Tags = { definitions: [at(text, "add")], references: [at(text, "add", 1)] };
+  const l = resolveNames(text, locals, tags);
+  assert.equal(l.defs.length, 1);
+  assert.deepEqual(references(l), ["1:0→0:9"]);
+});
+
+test("a tag is found from inside an isolated scope", () => {
+  const text = "def foo\nend\ndef bar\n  foo\nend\n";
+  const locals: Captures = {
+    scopes: [scope(at(text, "def bar\n  foo\nend"), "isolated")],
+    definitions: [],
+    references: [at(text, "foo", 1)],
+  };
+  const tags: Tags = { definitions: [at(text, "foo"), at(text, "bar")], references: [] };
+  assert.deepEqual(references(resolveNames(text, locals, tags)), ["3:2→0:4"]);
+});
+
+test("of tags with one name, a reference takes the last before it, else the first", () => {
+  const text = "a();\nfn a(x)\nfn a(y)\na();\n";
+  const tags: Tags = {
+    definitions: [at(text, "a", 1), at(text, "a", 2)],
+    references: [at(text, "a"), at(text, "a", 3)],
+  };
+  assert.deepEqual(references(resolveNames(text, noLocals, tags)), ["0:0→1:3", "3:0→2:3"]);
 });

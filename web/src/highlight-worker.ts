@@ -11,14 +11,15 @@ import {
   type Syntax,
   type Url,
 } from "./highlight";
-import { resolve, type Captures, type Locals } from "./locals";
+import type { GrammarPath } from "./filetype";
+import { resolve, type Captures, type Names, type Range, type Tags } from "./names";
 
 /** Files longer than this, in UTF-16 units, aren't highlighted. */
 const maxLength = 1_000_000;
 
 const ready = Parser.init({ locateFile: () => runtimeUrl });
 
-type Loaded = { language: Language; highlights: Query; locals: Query | undefined };
+type Loaded = { language: Language; highlights: Query; locals: Query | undefined; tags: Query | undefined };
 const loaded = new Map<LanguageName, Promise<Loaded>>();
 
 async function fetchText(url: Url): Promise<string> {
@@ -27,31 +28,29 @@ async function fetchText(url: Url): Promise<string> {
   return r.text();
 }
 
-/** A grammar's locals query, if it has one. One that can't be fetched (the
-    grammars are published after the page that names them is built) is done
-    without, so the file is still highlighted. */
-async function localsSource(g: Grammar): Promise<string | undefined> {
-  if (g.locals === undefined) return undefined;
+/** A query a grammar may have, for resolving names. One that can't be fetched
+    (the grammars are published after the page that names them is built) is
+    done without, so the file is still highlighted. */
+async function optionalSource(g: Grammar, path: GrammarPath | undefined): Promise<string | undefined> {
+  if (path === undefined) return undefined;
   try {
-    return await fetchText(grammarUrl(g.locals));
+    return await fetchText(grammarUrl(path));
   } catch (err) {
-    console.warn("no locals query", g.name, err);
+    console.warn("a query couldn't be fetched", g.name, path, err);
     return undefined;
   }
 }
 
 async function load(g: Grammar): Promise<Loaded> {
   await ready;
-  const [language, highlights, locals] = await Promise.all([
+  const [language, highlights, locals, tags] = await Promise.all([
     Language.load(grammarUrl(g.wasm)),
     fetchText(grammarUrl(g.highlights)),
-    localsSource(g),
+    optionalSource(g, g.locals),
+    optionalSource(g, g.tags),
   ]);
-  return {
-    language,
-    highlights: new Query(language, highlights),
-    locals: locals === undefined ? undefined : new Query(language, locals),
-  };
+  const optional = (source: string | undefined) => (source === undefined ? undefined : new Query(language, source));
+  return { language, highlights: new Query(language, highlights), locals: optional(locals), tags: optional(tags) };
 }
 
 /** Each grammar is loaded once; a failed load is forgotten, to be tried again. */
@@ -111,10 +110,12 @@ function highlight(query: Query, root: Node, text: string): Highlights {
 
 /** What a locals query captures: @local.scope, @local.definition and
     @local.reference, each perhaps with a kind after it (@local.definition.var). */
+const rangeOf = (n: Node): Range => ({ start: n.startIndex, end: n.endIndex });
+
 function localCaptures(query: Query, root: Node): Captures {
   const out: Captures = { scopes: [], definitions: [], references: [] };
   for (const c of query.captures(root)) {
-    const range = { start: c.node.startIndex, end: c.node.endIndex };
+    const range = rangeOf(c.node);
     switch (c.name.split(".").slice(0, 2).join(".")) {
       case "local.scope": {
         const isolated = c.setProperties?.["local.scope-inherits"] === "false";
@@ -134,7 +135,30 @@ function localCaptures(query: Query, root: Node): Captures {
   return out;
 }
 
-const locals = (query: Query, root: Node, text: string): Locals => resolve(text, localCaptures(query, root));
+/** What a tags query matches: a @definition.function, @reference.call or the
+    like, and with it the @name it goes by. Its other captures (@doc) aren't used. */
+function tagCaptures(query: Query, root: Node): Tags {
+  const out: Tags = { definitions: [], references: [] };
+  for (const m of query.matches(root)) {
+    const name = m.captures.find((c) => c.name === "name");
+    if (!name) continue;
+    for (const c of m.captures) {
+      const kind = c.name.split(".")[0];
+      if (kind === "definition") out.definitions.push(rangeOf(name.node));
+      if (kind === "reference") out.references.push(rangeOf(name.node));
+    }
+  }
+  return out;
+}
+
+const noLocals: Captures = { scopes: [], definitions: [], references: [] };
+const noTags: Tags = { definitions: [], references: [] };
+
+/** A file's names, if its language has either query to resolve them with. */
+function names(l: Loaded, root: Node, text: string): Names | undefined {
+  if (!l.locals && !l.tags) return undefined;
+  return resolve(text, l.locals ? localCaptures(l.locals, root) : noLocals, l.tags ? tagCaptures(l.tags, root) : noTags);
+}
 
 function read(l: Loaded, text: string): Syntax {
   const parser = new Parser();
@@ -142,10 +166,7 @@ function read(l: Loaded, text: string): Syntax {
   const tree = parser.parse(text);
   if (!tree) throw new Error("the parser gave no tree");
   try {
-    return {
-      highlights: highlight(l.highlights, tree.rootNode, text),
-      locals: l.locals && locals(l.locals, tree.rootNode, text),
-    };
+    return { highlights: highlight(l.highlights, tree.rootNode, text), names: names(l, tree.rootNode, text) };
   } finally {
     tree.delete();
     parser.delete();

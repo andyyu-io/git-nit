@@ -1,7 +1,7 @@
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import { byPath, type GrammarPath } from "./filetype";
-import type { Locals } from "./locals";
+import type { Names } from "./names";
 
 declare const brand: unique symbol;
 
@@ -23,8 +23,8 @@ export type Run = [start: number, end: number, capture: number];
 export type Highlights = { names: CaptureName[]; lines: Run[][] };
 
 /** What a file's syntax tree gives: its highlights, and its names resolved
-    where its language has a locals query. */
-export type Syntax = { highlights: Highlights; locals: Locals | undefined };
+    where its language has a locals or a tags query. */
+export type Syntax = { highlights: Highlights; names: Names | undefined };
 
 export type RequestId = number;
 

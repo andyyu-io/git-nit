@@ -1,5 +1,6 @@
-/** Names resolved within one file, from a grammar's locals query: its scopes,
-    the definitions in them, and the references to those. */
+/** Names resolved within one file: from a grammar's locals query, its scopes,
+    the definitions in them and the references to those; from its tags query,
+    the definitions and references that go by name alone. */
 
 /** Part of a file's text, in UTF-16 units: [start, end). */
 export type Range = { start: number; end: number };
@@ -10,6 +11,11 @@ export type Scope = Range & { inherits: "inherits" | "isolated" };
 
 /** What a locals query captures in a file. */
 export type Captures = { scopes: Scope[]; definitions: Range[]; references: Range[] };
+
+/** What a tags query captures in a file: the names of its functions, classes,
+    methods and the like, and of the references to them. These have no scopes:
+    a reference is to a definition of its name anywhere in the file. */
+export type Tags = { definitions: Range[]; references: Range[] };
 
 /** A definition, by its index in a file's definitions. */
 export type DefId = number;
@@ -22,11 +28,11 @@ export type Def = { line: number; start: number; end: number };
 export type Use = [start: number, end: number, def: DefId];
 
 /** A file's definitions, and the uses of them on each line (0-based), in order. */
-export type Locals = { defs: Def[]; lines: Use[][] };
+export type Names = { defs: Def[]; lines: Use[][] };
 
 export type Role = "definition" | "reference";
 
-export function role(l: Locals, line: number, [start, , def]: Use): Role {
+export function role(l: Names, line: number, [start, , def]: Use): Role {
   const d = l.defs[def];
   if (!d) throw new Error(`a use of definition ${def}, which the file doesn't have`);
   return d.line === line && d.start === start ? "definition" : "reference";
@@ -76,28 +82,42 @@ function lineAt(starts: number[], offset: number): number {
   return lo;
 }
 
-/** Resolves each reference to a definition of its name: in the innermost
-    scope that has one, the last that ends before the reference. Failing one
-    before it in any scope, the first after it in the innermost scope that has
-    the name, for names used above where they're defined. A reference with no
-    definition in the file isn't a use; nor is a name that spans lines. */
-export function resolve(text: string, captures: Captures): Locals {
+/** Resolves each reference to a definition of its name. First by scope: in
+    the innermost scope that has one, the last that ends before the reference;
+    failing one before it in any scope, the first after it in the innermost
+    scope that has the name, for names used above where they're defined. Then
+    by name alone, among the tags' definitions: the last before the reference,
+    else the first after it. A reference with no definition in the file isn't
+    a use; nor is a name that spans lines. */
+export function resolve(text: string, locals: Captures, tags: Tags): Names {
   const whole: Scope = { start: 0, end: text.length, inherits: "inherits" };
-  const scopes = [whole, ...distinct(captures.scopes)].sort(byStart);
-  const definitions = distinct(captures.definitions);
-  const references = distinct(captures.references);
+  const scopes = [whole, ...distinct(locals.scopes)].sort(byStart);
+  const definitions = distinct([...locals.definitions, ...tags.definitions]);
+  const references = distinct([...locals.references, ...tags.references]);
   const name = (r: Range) => text.slice(r.start, r.end);
+  const key = (r: Range) => r.start * (text.length + 1) + r.end;
+  const scoped = new Set(locals.definitions.map(key));
+  const tagged = new Set(tags.definitions.map(key));
 
   const named: Map<string, DefId[]>[] = scopes.map(() => new Map());
+  const anywhere = new Map<string, DefId[]>();
+  const add = (table: Map<string, DefId[]>, id: DefId) => {
+    const n = name(definitions[id]!);
+    table.set(n, [...(table.get(n) ?? []), id]);
+  };
   const defAt = new Map<number, DefId>();
   enclosing(scopes, definitions).forEach((chain, id) => {
     const d = definitions[id]!;
-    const table = named[chain[chain.length - 1]!]!;
-    table.set(name(d), [...(table.get(name(d)) ?? []), id]);
+    if (scoped.has(key(d))) add(named[chain[chain.length - 1]!]!, id);
+    if (tagged.has(key(d))) add(anywhere, id);
     defAt.set(d.start, id);
   });
 
-  const lookup = (chain: number[], r: Range): DefId | undefined => {
+  const byName = (r: Range): DefId | undefined => {
+    const ids = anywhere.get(name(r)) ?? [];
+    return ids.filter((id) => definitions[id]!.end <= r.start).pop() ?? ids[0];
+  };
+  const byScope = (chain: number[], r: Range): DefId | undefined => {
     let later: DefId | undefined;
     for (let i = chain.length - 1; i >= 0; i--) {
       const ids = named[chain[i]!]!.get(name(r)) ?? [];
@@ -130,7 +150,7 @@ export function resolve(text: string, captures: Captures): Locals {
     const r = references[i]!;
     const own = defAt.get(r.start);
     if (own !== undefined && definitions[own]!.end === r.end) return;
-    const def = lookup(chain, r);
+    const def = byScope(chain, r) ?? byName(r);
     if (def !== undefined) use(r, def);
   });
   for (const l of lines) l.sort((a, b) => a[0] - b[0]);

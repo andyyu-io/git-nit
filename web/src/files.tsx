@@ -39,7 +39,7 @@ import { captureClass, syntax, type Run, type Syntax } from "./highlight";
 import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIcon, FolderIcon } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
-import { role, type Def, type DefId, type Role, type Use } from "./locals";
+import { role, type Def, type DefId, type Role, type Use } from "./names";
 import { useReview } from "./review-page";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
@@ -464,7 +464,7 @@ export function DiffView(props: { files: ParsedFile[] }) {
   let cardTimer: ReturnType<typeof setTimeout> | undefined;
   const sideSyntax = (s: SymbolRef): Syntax | undefined => onSide(colours().get(s.file), s.side);
   const definition = (s: SymbolRef): Def => {
-    const d = sideSyntax(s)?.locals?.defs[s.def];
+    const d = sideSyntax(s)?.names?.defs[s.def];
     if (!d) throw new Error(`definition ${s.def} isn't in file ${s.file}`);
     return d;
   };
@@ -916,11 +916,11 @@ function SymbolView(props: { text: string; class?: string; symbol: SymbolRef; ro
 function Text(props: { text: string; segments?: Segment[]; syntax?: Syntax; line?: number; at?: TextAt }) {
   const index = () => (props.line === undefined ? undefined : props.line - 1);
   const runs = () => (index() === undefined ? undefined : props.syntax?.highlights.lines[index()!]);
-  const locals = () => (props.at ? props.syntax?.locals : undefined);
-  const uses = () => (index() === undefined ? undefined : locals()?.lines[index()!]);
+  const names = () => (props.at ? props.syntax?.names : undefined);
+  const uses = () => (index() === undefined ? undefined : names()?.lines[index()!]);
   const symbol = (p: Piece) => {
     const at = props.at;
-    const l = locals();
+    const l = names();
     if (!p.use || !at || !l) return undefined;
     return { ref: { ...at, def: p.use[2] }, role: role(l, index()!, p.use) };
   };
