@@ -27,6 +27,44 @@
           ];
         };
         grammars = import ./nix/grammars.nix { inherit pkgs; };
+        # dune runs Vite itself, as in development, on node_modules that npmConfigHook installs
+        # in web/ from the lock, so the lock is the only hash to keep.
+        git-nit = ocamlPackages.buildDunePackage {
+          pname = "git_nit";
+          version = "0-unstable";
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./dune-project
+              ./bin
+              ./lib
+              ./test
+              ./web
+            ];
+          };
+          npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
+          npmRoot = "web";
+          nativeBuildInputs = [
+            pkgs.nodejs
+            pkgs.importNpmLock.npmConfigHook
+            atdts
+            ocamlPackages.atdgen
+            ocamlPackages.crunch
+            ocamlPackages.cmdliner
+          ];
+          buildInputs = [
+            ocamlPackages.eio_main
+            ocamlPackages.cohttp-eio
+            ocamlPackages.caqti
+            ocamlPackages.caqti-eio
+            ocamlPackages.caqti-driver-sqlite3
+            ocamlPackages.yojson
+            ocamlPackages.ptime
+            ocamlPackages.atdgen-runtime
+            ocamlPackages.cmdliner
+          ];
+          meta.mainProgram = "git-nit";
+        };
         # Uploads the grammars to R2 under grammars/, skipping files it already holds (a file's
         # name changes with its content). CI runs it with the bucket's S3 credentials in
         # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and R2_ENDPOINT and R2_BUCKET.
@@ -53,6 +91,9 @@
       in
       {
         packages.grammars = grammars;
+        packages.git-nit = git-nit;
+        packages.default = git-nit;
+        checks.git-nit = git-nit;
 
         apps.publish-grammars = {
           type = "app";
