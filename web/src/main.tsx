@@ -2,7 +2,7 @@ import { render } from "solid-js/web";
 import { A as Link, Route, Router } from "@solidjs/router";
 import type { ParentProps } from "solid-js";
 import { ReviewList } from "./review-list";
-import { Conversation, ReviewPage } from "./review-page";
+import { Conversation, RangeBanner, ReviewPage } from "./review-page";
 import { Commits } from "./commits";
 import { Files } from "./files";
 import * as live from "./live";
@@ -41,7 +41,15 @@ render(
       <Route path="/reviews/:id" component={ReviewPage}>
         <Route path="/" component={Conversation} />
         <Route path="/commits" component={Commits} />
-        <Route path="/files" component={Files} />
+        <Route
+          path="/files/:range?"
+          component={() => (
+            <>
+              <RangeBanner />
+              <Files />
+            </>
+          )}
+        />
       </Route>
     </Router>
   ),

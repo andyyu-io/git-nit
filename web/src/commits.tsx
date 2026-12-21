@@ -1,7 +1,9 @@
 import { createSignal, For, Show } from "solid-js";
 import type * as A from "./api";
 import { ago, day, fullTime, shortOid } from "./format";
+import { A as Link } from "@solidjs/router";
 import { CommitIcon, CopyIcon } from "./icons";
+import * as links from "./links";
 import { useReview } from "./review-page";
 import { Avatar } from "./ui";
 
@@ -51,7 +53,10 @@ export function Commits() {
 }
 
 function CommitRow(props: { commit: A.Commit }) {
+  const { review } = useReview();
   const c = props.commit;
+  const range = links.commitRange(c);
+  const href = () => range && links.files(review().id, range);
   const [open, setOpen] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   const copy = async () => {
@@ -63,7 +68,9 @@ function CommitRow(props: { commit: A.Commit }) {
     <li>
       <div class="commit-main">
         <div class="commit-subject">
-          {c.subject}
+          <Show when={href()} fallback={c.subject}>
+            {(h) => <Link href={h()}>{c.subject}</Link>}
+          </Show>
           <Show when={c.body}>
             <button class="ellipsis" onClick={() => setOpen(!open())} title="Show the message">
               …
@@ -79,7 +86,13 @@ function CommitRow(props: { commit: A.Commit }) {
         </div>
       </div>
       <div class="oid-group">
-        <code class="oid">{shortOid(c.oid)}</code>
+        <Show when={href()} fallback={<code class="oid">{shortOid(c.oid)}</code>}>
+          {(h) => (
+            <Link href={h()} class="oid-link" title={c.oid}>
+              <code class="oid">{shortOid(c.oid)}</code>
+            </Link>
+          )}
+        </Show>
         <button class="icon-button" onClick={copy} title={copied() ? "Copied" : "Copy the full id"}>
           <CopyIcon />
         </button>

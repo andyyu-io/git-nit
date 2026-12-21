@@ -22,6 +22,7 @@ import {
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
 import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "./icons";
+import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
 import { DiffStat } from "./ui";
 
@@ -31,8 +32,8 @@ type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "tail"; file: number; gap: GapIndex; expand: Expand[] }
-  | { kind: "line"; line: Line; file: number }
-  | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number }
+  | { kind: "line"; line: Line; file: number; path: string }
+  | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number; path: string }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -87,25 +88,25 @@ function diffMode(param: string | string[] | undefined): DiffMode {
   }
 }
 
-function splitRow(item: SplitItem, file: number): Row {
+function splitRow(item: SplitItem, file: number, path: string): Row {
   switch (item.kind) {
     case "hunk":
       return { ...item, file };
     case "tail":
       return { ...item, file };
     case "pair":
-      return { kind: "pair", pair: item, file };
+      return { kind: "pair", pair: item, file, path };
   }
 }
 
-function itemRow(item: Item, file: number): Row {
+function itemRow(item: Item, file: number, path: string): Row {
   switch (item.kind) {
     case "hunk":
       return { ...item, file };
     case "tail":
       return { ...item, file };
     case "line":
-      return { kind: "line", line: item.line, file };
+      return { kind: "line", line: item.line, file, path };
   }
 }
 
@@ -115,11 +116,12 @@ type Context = { lines?: readonly string[]; expansion: Expansion };
 
 function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
   const its = items(p.hunks, context.lines, context.expansion);
+  const path = filePath(p.file);
   switch (mode) {
     case "unified":
-      return its.map((item) => itemRow(item, index));
+      return its.map((item) => itemRow(item, index, path));
     case "split":
-      return split(its).map((item) => splitRow(item, index));
+      return split(its).map((item) => splitRow(item, index, path));
   }
 }
 
@@ -178,12 +180,57 @@ function layout(
   return { rows, fileRows, fileTops };
 }
 
+/** The file, or the line of one, that the URL's fragment names. */
+type Target = { file: number; line?: LineRef };
+
+const sameTarget = (a: Target | undefined, b: Target | undefined) =>
+  a?.file === b?.file && a?.line?.side.kind === b?.line?.side.kind && a?.line?.line === b?.line?.line;
+
+function isTarget(row: Row, t: Target | undefined): boolean {
+  switch (row.kind) {
+    case "line":
+      return isTargetLine(row.line, row.file, t);
+    case "pair":
+      return isTargetLine(row.pair.old, row.file, t) || isTargetLine(row.pair.new_, row.file, t);
+    case "file":
+    case "hunk":
+    case "tail":
+    case "note":
+    case "end":
+      return false;
+  }
+}
+
+function isTargetLine(l: Line | undefined, file: number, t: Target | undefined): boolean {
+  if (!l || !t?.line || file !== t.file) return false;
+  return lineNo(l, t.line.side) === t.line.line;
+}
+
+/** Whether one half of a split row is the target: a line on that half's side. */
+function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, t: Target | undefined): boolean {
+  return t?.line?.side.kind === side.kind && isTargetLine(l, file, t);
+}
+
+/** A line's number on one side of the diff; undefined when it isn't on that side. */
+function lineNo(l: Line, side: LineRef["side"]): number | undefined {
+  switch (l.type) {
+    case "normal":
+      return side.kind === "Old" ? l.old : l.new_;
+    case "add":
+      return side.kind === "New" ? l.new_ : undefined;
+    case "del":
+      return side.kind === "Old" ? l.old : undefined;
+  }
+}
+
 export function Files() {
-  const { diff, files } = useReview();
+  const { shown } = useReview();
+  const diff = () => shown().diff;
+  const files = () => shown().files();
   return (
     <>
-      <Show when={diff.error}>
-        <p class="error">{String(diff.error)}</p>
+      <Show when={diff().error}>
+        <p class="error">{String(diff().error)}</p>
       </Show>
       <Show when={files()}>{(fs) => <DiffView files={fs()} />}</Show>
     </>
@@ -310,10 +357,39 @@ function DiffView(props: { files: ParsedFile[] }) {
     });
   const allCollapsed = () => collapsed().size === props.files.length;
   const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
-  const goTo = (index: number) => {
-    const row = view().fileRows[index];
-    if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
+  const location = useLocation();
+  const target = createMemo(
+    (): Target | undefined => {
+      const paths = props.files.map((p) => filePath(p.file));
+      const a = parseAnchor(location.hash, new Set(paths));
+      return a && { file: paths.indexOf(a.path), line: a.line };
+    },
+    undefined,
+    { equals: sameTarget },
+  );
+  const reveal = (t: Target) => {
+    if (t.line && collapsed().has(t.file)) toggle(t.file);
+    const { rows, fileRows, fileTops } = view();
+    const first = fileRows[t.file]!;
+    let row = first;
+    let top = fileTops[t.file]!;
+    for (let i = first; t.line && i < rows.length && rows[i]!.kind !== "end"; i++) {
+      if (isTarget(rows[i]!, t)) {
+        row = i;
+        break;
+      }
+      top += rowHeight(rows[i]!);
+    }
+    if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
+    const y = margin() + top;
+    const inView = y >= window.scrollY && y + rowHeight(rows[row]!) <= window.scrollY + window.innerHeight;
+    if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
   };
+  createEffect(
+    on(target, (t) => {
+      if (t) requestAnimationFrame(() => reveal(t));
+    }),
+  );
   const shown = () =>
     props.files
       .map((p, index) => ({ p, index }))
@@ -332,9 +408,10 @@ function DiffView(props: { files: ParsedFile[] }) {
             {({ p, index }) => {
               const path = splitPath(filePath(p.file));
               return (
-                <button
+                <a
                   class={`tree-item ${active() === index ? "tree-active" : ""}`}
-                  onClick={() => goTo(index)}
+                  href={anchor({ path: filePath(p.file) })}
+                  bool:noscroll={true}
                   title={filePath(p.file)}
                 >
                   <span class={`status-letter status-${p.file.status.kind.toLowerCase()}`}>
@@ -344,7 +421,7 @@ function DiffView(props: { files: ParsedFile[] }) {
                     <span class="tree-name">{path.name}</span>
                     <span class="tree-dir">{path.dir}</span>
                   </span>
-                </button>
+                </a>
               );
             }}
           </For>
@@ -380,7 +457,9 @@ function DiffView(props: { files: ParsedFile[] }) {
                   }}
                 >
                   <Show when={view().rows[item.index]} keyed>
-                    {(row) => <RowView row={row} toggle={toggle} expand={expandGap} colours={colours()} />}
+                    {(row) => (
+                      <RowView row={row} toggle={toggle} expand={expandGap} colours={colours()} target={target()} />
+                    )}
                   </Show>
                 </div>
               )}
@@ -410,6 +489,7 @@ function RowView(props: {
   toggle: (i: number) => void;
   expand: ExpandGap;
   colours: ReadonlyMap<number, FileColours>;
+  target: Target | undefined;
 }) {
   return (
     <Switch>
@@ -433,10 +513,27 @@ function RowView(props: {
         )}
       </Match>
       <Match when={props.row.kind === "line" && props.row}>
-        {(r) => <LineView line={r().line} colours={props.colours.get(r().file)} />}
+        {(r) => (
+          <LineView
+            line={r().line}
+            path={r().path}
+            colours={props.colours.get(r().file)}
+            target={isTarget(r(), props.target)}
+          />
+        )}
       </Match>
       <Match when={props.row.kind === "pair" && props.row}>
-        {(r) => <PairView pair={r().pair} colours={props.colours.get(r().file)} />}
+        {(r) => (
+          <PairView
+            pair={r().pair}
+            path={r().path}
+            colours={props.colours.get(r().file)}
+            target={{
+              old: isTargetHalf(r().pair.old, oldSide, r().file, props.target),
+              new_: isTargetHalf(r().pair.new_, newSide, r().file, props.target),
+            }}
+          />
+        )}
       </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>
@@ -527,7 +624,9 @@ function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () 
         <Show when={renamed()}>
           <span class="muted">{f().old?.path} → </span>
         </Show>
-        {filePath(f())}
+        <a href={anchor({ path: filePath(f()) })} bool:noscroll={true}>
+          {filePath(f())}
+        </a>
       </code>
       <span class="file-header-end">
         <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
@@ -581,31 +680,44 @@ function Text(props: { text: string; segments?: Segment[]; highlights?: Highligh
   );
 }
 
-function LineView(props: { line: Line; colours?: FileColours }) {
+/** A line's number, linking to the line. */
+function LineNo(props: { path: string; side: LineRef["side"]; line: number }) {
+  return (
+    <a class="no" href={anchor({ path: props.path, line: { side: props.side, line: props.line } })} bool:noscroll={true}>
+      {props.line}
+    </a>
+  );
+}
+
+const oldSide: LineRef["side"] = { kind: "Old" };
+const newSide: LineRef["side"] = { kind: "New" };
+
+function LineView(props: { line: Line; path: string; colours?: FileColours; target: boolean }) {
   const l = props.line;
+  const cls = (c: string) => (props.target ? `${c} line-target` : c);
   switch (l.type) {
     case "normal":
       return (
-        <div class="line">
-          <span class="no">{l.old}</span>
-          <span class="no">{l.new_}</span>
+        <div class={cls("line")}>
+          <LineNo path={props.path} side={oldSide} line={l.old} />
+          <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker" />
           <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "add":
       return (
-        <div class="line added">
+        <div class={cls("line added")}>
           <span class="no" />
-          <span class="no">{l.new_}</span>
+          <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "del":
       return (
-        <div class="line deleted">
-          <span class="no">{l.old}</span>
+        <div class={cls("line deleted")}>
+          <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="no" />
           <span class="marker">−</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
@@ -614,22 +726,26 @@ function LineView(props: { line: Line; colours?: FileColours }) {
   }
 }
 
-function Half(props: { line?: Line; side: "old" | "new"; colours?: FileColours }) {
+type HalfProps = { side: "old" | "new"; path: string; colours?: FileColours; target: boolean };
+
+function Half(props: HalfProps & { line?: Line }) {
   return (
     <Show when={props.line} fallback={<span class="half half-empty" />}>
-      {(l) => <HalfLine line={l()} side={props.side} colours={props.colours} />}
+      {(l) => <HalfLine {...props} line={l()} />}
     </Show>
   );
 }
 
-function HalfLine(props: { line: Line; side: "old" | "new"; colours?: FileColours }) {
+function HalfLine(props: HalfProps & { line: Line }) {
   const l = props.line;
+  const cls = (c: string) => (props.target ? `${c} line-target` : c);
   switch (l.type) {
     case "normal": {
-      const [no, highlights] = props.side === "old" ? [l.old, props.colours?.old] : [l.new_, props.colours?.new_];
+      const [no, side, highlights] =
+        props.side === "old" ? [l.old, oldSide, props.colours?.old] : [l.new_, newSide, props.colours?.new_];
       return (
-        <span class="half">
-          <span class="no">{no}</span>
+        <span class={cls("half")}>
+          <LineNo path={props.path} side={side} line={no} />
           <span class="marker" />
           <Text text={l.text} highlights={highlights} line={no} />
         </span>
@@ -637,16 +753,16 @@ function HalfLine(props: { line: Line; side: "old" | "new"; colours?: FileColour
     }
     case "add":
       return (
-        <span class="half added">
-          <span class="no">{l.new_}</span>
+        <span class={cls("half added")}>
+          <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
         </span>
       );
     case "del":
       return (
-        <span class="half deleted">
-          <span class="no">{l.old}</span>
+        <span class={cls("half deleted")}>
+          <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="marker">−</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
         </span>
@@ -654,11 +770,16 @@ function HalfLine(props: { line: Line; side: "old" | "new"; colours?: FileColour
   }
 }
 
-function PairView(props: { pair: Extract<SplitItem, { kind: "pair" }>; colours?: FileColours }) {
+function PairView(props: {
+  pair: Extract<SplitItem, { kind: "pair" }>;
+  path: string;
+  colours?: FileColours;
+  target: { old: boolean; new_: boolean };
+}) {
   return (
     <div class="line split-line">
-      <Half line={props.pair.old} side="old" colours={props.colours} />
-      <Half line={props.pair.new_} side="new" colours={props.colours} />
+      <Half line={props.pair.old} side="old" path={props.path} colours={props.colours} target={props.target.old} />
+      <Half line={props.pair.new_} side="new" path={props.path} colours={props.colours} target={props.target.new_} />
     </div>
   );
 }
