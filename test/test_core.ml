@@ -8,7 +8,7 @@ let you = Author.of_string "you"
 let as_ actor dir f =
   Eio_main.run (fun stdenv ->
       Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:{ name = Named actor; kind = `Person }
+        ~actor:(Named { name = actor; kind = `Person })
         f)
 
 let request dir =

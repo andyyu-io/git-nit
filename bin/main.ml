@@ -23,8 +23,8 @@ let guard f =
       1
 
 let with_env stdenv identity f =
-  Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ())
-    ~actor:identity f
+  let actor = match identity with Ok i -> i | Error e -> Error.fail e in
+  Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ()) ~actor f
 
 (* Runs an operation as the caller in the working directory; the exit code. *)
 let run identity f =
@@ -52,14 +52,13 @@ let identity =
              A name keeps the kind it first acted as.")
   in
   Term.(
-    const (fun named agent : Identity.t ->
-        {
-          name =
-            (match named with
-            | Some name -> Named (Author.of_string name)
-            | None -> Git_user);
-          kind = (if agent then `Agent else `Person);
-        })
+    const (fun named agent : (Identity.t, Error.t) result ->
+        let kind : Author_kind.t = if agent then `Agent else `Person in
+        match (named, kind) with
+        | Some name, (`Person | `Agent) ->
+            Ok (Named { name = Author.of_string name; kind })
+        | None, `Person -> Ok Git_user
+        | None, `Agent -> Error Agent_needs_name)
     $ named $ agent)
 
 let pos_int n docv = Arg.(required & pos n (some int) None & info [] ~docv)

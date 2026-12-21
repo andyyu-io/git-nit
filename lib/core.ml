@@ -12,14 +12,9 @@ let git_user repo =
   | Some name -> Author.of_string name
   | None -> Error.fail No_author
 
-(* An agent names itself: [user.name] is the person's. *)
-let name_of repo : Identity.t -> Author.t = function
-  | { name = Named author; kind = `Person | `Agent } -> author
-  | { name = Git_user; kind = `Person } -> git_user repo
-  | { name = Git_user; kind = `Agent } -> Error.fail Agent_needs_name
-
-let actor_of repo (identity : Identity.t) : author =
-  { name = name_of repo identity; kind = identity.kind }
+let actor_of repo : Identity.t -> author = function
+  | Named author -> author
+  | Git_user -> { name = git_user repo; kind = `Person }
 
 let actor env = env.actor
 let acting_as env actor = { env with actor }

@@ -5,7 +5,7 @@ open Fixtures
 let as_you dir f =
   Eio_main.run (fun stdenv ->
       Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:{ name = Named (Author.of_string "you"); kind = `Person }
+        ~actor:(Named { name = Author.of_string "you"; kind = `Person })
         f)
 
 let oid dir rev = Oid.of_string (git_out dir [ "rev-parse"; rev ])
