@@ -33,6 +33,7 @@ type server = {
 (* A server acting as [serving], [you] unless given, on a repository with one
    review by [agent]. *)
 let with_server ?(serving = you) f =
+  with_global @@ fun () ->
   with_repo (fun dir ->
       Eio_main.run (fun stdenv ->
           let as_ (who : author) g =
