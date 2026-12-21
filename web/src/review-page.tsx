@@ -25,9 +25,11 @@ import {
   compared,
   label,
   latestRevision,
+  movedBase,
   ownRange,
   pushedRange,
   revision,
+  touched,
   type Compared,
 } from "./revisions";
 import { retry } from "./retry";
@@ -49,6 +51,8 @@ type ReviewData = {
   shown: () => Shown;
   /** Whether the Files tab shows the latest revision, where threads are drawn and started. */
   shownLatest: () => boolean;
+  /** When the Files tab compares two revisions whose bases differ. */
+  rebased: () => Rebased | undefined;
   /** What you have drafted on the review and not yet submitted. */
   draft: Resource<A.Draft>;
   /** Your draft and how to change it; absent once the review is closed. */
@@ -57,6 +61,10 @@ type ReviewData = {
       them; absent until they are read for that revision. */
   viewing: () => Viewing | undefined;
 };
+
+/** Two revisions compared head to head across a moved base, and the paths
+    their own diffs change, absent until read. */
+export type Rebased = { from: A.Revision; to: A.Revision; touched: () => ReadonlySet<string> | undefined };
 
 /** How long to wait before ticking or unticking a file again after the request fails, in ms. */
 const viewedRetryDelays = [250, 500];
@@ -122,6 +130,21 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
   const picked = diffOf(() => params.range);
   const shownLatest = () => params.range === undefined || params.range === range();
   const shown = () => (shownLatest() ? latest : picked);
+  const moved = createMemo(
+    () => {
+      const g = params.range === undefined ? undefined : links.parseRange(params.range);
+      return movedBase(g && compared(props.review(), g));
+    },
+    undefined,
+    { equals: (a, b) => a?.from.n === b?.from.n && a?.to.n === b?.to.n },
+  );
+  const [owns] = createResource(moved, async ({ from, to }) =>
+    touched(await Promise.all([from, to].map((v) => client.diff(v.base, v.head)))),
+  );
+  const rebased = (): Rebased | undefined => {
+    const m = moved();
+    return m && { from: m.from, to: m.to, touched: () => owns.latest };
+  };
   const [draft, { mutate: setDraft }] = createResource(() => props.review().id, client.draft);
   const drafting = createMemo((): Drafting | undefined => {
     const r = props.review();
@@ -168,7 +191,17 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
       },
     };
   });
-  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest, draft, drafting, viewing };
+  const data: ReviewData = {
+    review: props.review,
+    commits,
+    ...latest,
+    shown,
+    shownLatest,
+    rebased,
+    draft,
+    drafting,
+    viewing,
+  };
   return (
     <ReviewContext.Provider value={data}>
       <Header />

@@ -1,7 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type * as A from "./api.ts";
-import { betweenRange, choices, compared, label, lastReviewed, ownRange, pushedRange } from "./revisions.ts";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import * as A from "./api.ts";
+import {
+  betweenRange,
+  choices,
+  compared,
+  fromBase,
+  label,
+  lastReviewed,
+  movedBase,
+  ownRange,
+  pushedRange,
+  touched,
+} from "./revisions.ts";
+import { cli, git, serve, tempRepo } from "./testing.ts";
 
 const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
 const you: A.Author = { name: "you", kind: { kind: "Person" } };
@@ -95,4 +109,78 @@ test("the picker offers the latest, since your last review, and since each older
     { label: "Changes since revision 1", range: { from: "h1", to: "h3" } },
   ]);
   assert.deepEqual(choices(review([revision(1)]), you), [{ label: "Latest revision (1)" }]);
+});
+
+test("the base moved only between two revisions whose bases differ", () => {
+  const r = review(three);
+  const between = (from: string, to: string) => movedBase(compared(r, { from, to }));
+  assert.deepEqual(between("h1", "h3"), { kind: "between", from: three[0], to: three[2] });
+  assert.equal(between("h1", "h2"), undefined);
+  assert.equal(between("b2", "h3"), undefined);
+  assert.equal(movedBase(undefined), undefined);
+});
+
+const version = (path: string): A.FileVersion => ({ path, blob: `blob-${path}`, mode: { kind: "Regular" } });
+
+const file = (status: A.FileStatus["kind"], old?: string, new_?: string): A.FileDiff => ({
+  status: { kind: status } as A.FileStatus,
+  old: old === undefined ? undefined : version(old),
+  new_: new_ === undefined ? undefined : version(new_),
+  similarity: undefined,
+  changes: { kind: "Text", value: "" },
+});
+
+const diff = (...files: A.FileDiff[]): A.Diff => ({ from_: "x", to_: "y", files });
+
+test("a file came from the base when neither revision's own diff has it on either side", () => {
+  const t = touched([diff(file("Renamed", "old.txt", "new.txt")), diff(file("Deleted", "gone.txt"))]);
+  assert.deepEqual([...t].sort(), ["gone.txt", "new.txt", "old.txt"]);
+  assert.equal(fromBase(file("Modified", "base.txt", "base.txt"), t), true);
+  assert.equal(fromBase(file("Added", undefined, "added.txt"), t), true);
+  assert.equal(fromBase(file("Modified", "new.txt", "new.txt"), t), false);
+  assert.equal(fromBase(file("Renamed", "old.txt", "moved.txt"), t), false);
+  assert.equal(fromBase(file("Added", undefined, "gone.txt"), t), false);
+});
+
+test("across a rebase, the files only the base changed are told apart from the branch's", async () => {
+  const dir = tempRepo();
+  const put = (path: string, text: string) => writeFileSync(join(dir, path), text);
+  const commit = (message: string) => {
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", message);
+  };
+  put("a.txt", "a\n");
+  put("c.txt", "c\n");
+  commit("base");
+  git(dir, "switch", "-qc", "topic");
+  put("a.txt", "a on topic\n");
+  commit("a");
+  const id = A.readReview(cli(dir, "agent", "request", "Topic")).id;
+  git(dir, "switch", "-q", "main");
+  put("c.txt", "c on main\n");
+  put("d.txt", "d\n");
+  commit("main moves");
+  git(dir, "switch", "-q", "topic");
+  git(dir, "rebase", "-q", "main");
+  put("b.txt", "b\n");
+  put("c.txt", "c on main and topic\n");
+  commit("b and c");
+  const server = await serve(dir, "you");
+  try {
+    const r = A.readReviewDetail(cli(dir, "you", "show", String(id)));
+    const [first, second] = r.revisions;
+    assert.ok(first && second, "two revisions");
+    const read = async (from: A.Oid, to: A.Oid) =>
+      A.readDiff(await (await fetch(new URL(`/api/diff?from=${from}&to=${to}`, server.url))).json());
+    const moved = movedBase(compared(r, betweenRange(first, second)));
+    assert.ok(moved, "the base moved");
+    const own = touched(await Promise.all([read(first.base, first.head), read(second.base, second.head)]));
+    const between = await read(first.head, second.head);
+    const paths = (fs: A.FileDiff[]) => fs.map((f) => (f.new_ ?? f.old)!.path);
+    assert.deepEqual(paths(between.files.filter((f) => fromBase(f, own))), ["d.txt"]);
+    assert.deepEqual(paths(between.files.filter((f) => !fromBase(f, own))), ["b.txt", "c.txt"]);
+  } finally {
+    server.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

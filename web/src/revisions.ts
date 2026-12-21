@@ -47,6 +47,31 @@ export function compared(r: A.ReviewDetail, range: Range): Compared | undefined 
   return from && to && from.n < to.n ? { kind: "between", from, to } : undefined;
 }
 
+/** Two revisions compared head to head whose bases differ, as after a rebase
+    onto a newer base; undefined for any other comparison. */
+export function movedBase(c: Compared | undefined): Extract<Compared, { kind: "between" }> | undefined {
+  switch (c?.kind) {
+    case "between":
+      return c.from.base === c.to.base ? undefined : c;
+    case "own":
+    case undefined:
+      return undefined;
+  }
+}
+
+/** The paths of the files some diffs change, on either side. */
+export function touched(diffs: readonly A.Diff[]): Set<string> {
+  const paths = new Set<string>();
+  for (const d of diffs) for (const f of d.files) for (const v of [f.old, f.new_]) if (v) paths.add(v.path);
+  return paths;
+}
+
+/** Whether a file of the diff between two revisions' heads came from their
+    bases alone: neither revision's own changes (`touched` of their own diffs)
+    have it on either side, so the author didn't change it. */
+export const fromBase = (f: A.FileDiff, touched: ReadonlySet<string>): boolean =>
+  ![f.old, f.new_].some((v) => v && touched.has(v.path));
+
 /** What the Files tab names a comparison. */
 export function label(r: A.ReviewDetail, c: Compared): string {
   switch (c.kind) {
