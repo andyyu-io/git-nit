@@ -230,25 +230,32 @@ let snapshot env rid = Store.read env.store (fun tx -> snapshot_in tx rid)
 
 (* For each (revision, side) threads were started on, the paths changed on
    that side between it and the latest revision. *)
-let span (r : Line_range.t) : anchor =
-  `Current { line_start = r.first; line_end = r.last }
+let current path (r : Line_range.t) : anchor =
+  `Current { path; line_start = r.first; line_end = r.last }
 
-(* Each thread's lines followed from its revision to the latest. A thread whose
-   revision's commit is gone is outdated: there is nothing to follow. *)
+(* Each thread's lines followed from its revision to the latest, through a
+   rename of their file. A thread whose revision's commit is gone is outdated:
+   there is nothing to follow. *)
 let anchors env (s : snapshot) =
   let latest =
     match List.rev s.revisions with
     | r :: _ -> r
     | [] -> failwith "a review has at least one revision"
   in
-  let hunks = Hashtbl.create 8 in
-  let hunks_of ~from ~to_ path =
-    match Hashtbl.find_opt hunks (from, to_, path) with
-    | Some h -> h
-    | None ->
-        let h = Git.diff_hunks env.repo ~from ~to_ path in
-        Hashtbl.add hunks (from, to_, path) h;
-        h
+  let memo f =
+    let table = Hashtbl.create 8 in
+    fun key ->
+      match Hashtbl.find_opt table key with
+      | Some v -> v
+      | None ->
+          let v = f key in
+          Hashtbl.add table key v;
+          v
+  in
+  let renames = memo (fun (from, to_) -> Git.renames env.repo ~from ~to_) in
+  let hunks =
+    memo (fun (from, to_, from_path, to_path) ->
+        Git.diff_hunks env.repo ~from ~to_ ~from_path ~to_path)
   in
   fun (t : Store.Threads.row) ->
     let lines : Line_range.t = { first = t.first; last = t.last } in
@@ -259,11 +266,15 @@ let anchors env (s : snapshot) =
            s.revisions)
     in
     let to_ = side_oid t.side latest in
-    if Oid.equal from to_ then span lines
+    if Oid.equal from to_ then current t.path lines
     else if not (Git.commit_exists env.repo from) then `Outdated
     else
-      match Line_map.follow (hunks_of ~from ~to_ t.path) lines with
-      | Some r -> span r
+      let path =
+        Option.value ~default:t.path
+          (List.assoc_opt t.path (renames (from, to_)))
+      in
+      match Line_map.follow (hunks (from, to_, t.path, path)) lines with
+      | Some r -> current path r
       | None -> `Outdated
 
 let thread_views env (s : snapshot) =

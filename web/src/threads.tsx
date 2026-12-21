@@ -43,7 +43,7 @@ export function Comments(props: { comments: A.Comment[] }) {
 export const linesLabel = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
 
 /** Where a thread's lines are in the latest revision, unless it is outdated. */
-export function currentLines(t: A.Thread): A.LineSpan | undefined {
+export function currentLines(t: A.Thread): A.CurrentLines | undefined {
   switch (t.anchor.kind) {
     case "Current":
       return t.anchor.value;

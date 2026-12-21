@@ -342,7 +342,7 @@ let a_thread_survives_its_commits_being_pruned () =
 let current_lines who dir rid =
   as_ who dir (fun env ->
       match (List.hd (Core.threads env rid None)).anchor with
-      | `Current l -> Format.asprintf "%d-%d" l.line_start l.line_end
+      | `Current l -> Format.asprintf "%s:%d-%d" l.path l.line_start l.line_end
       | `Outdated -> "outdated")
 
 let a_thread_follows_its_lines_down () =
@@ -354,7 +354,7 @@ three
 four
 |};
       sh dir "git commit -q -am 'add a line above'";
-      Alcotest.check string "moved" "3-3" (current_lines you dir rid))
+      Alcotest.check string "moved" "a.txt:3-3" (current_lines you dir rid))
 
 let a_change_to_its_lines_outdates_a_thread () =
   with_thread (fun dir rid _ ->
@@ -374,7 +374,24 @@ three
 four, edited
 |};
       sh dir "git commit -q -am 'change line 4'";
-      Alcotest.check string "kept" "2-2" (current_lines you dir rid))
+      Alcotest.check string "kept" "a.txt:2-2" (current_lines you dir rid))
+
+let a_thread_follows_its_file_through_a_rename () =
+  with_thread (fun dir rid _ ->
+      sh dir "git mv a.txt c.txt";
+      write dir "c.txt" {|zero
+one
+two changed
+three
+four
+|};
+      sh dir "git commit -q -am 'rename a to c, add a line above'";
+      Alcotest.check string "followed" "c.txt:3-3" (current_lines you dir rid))
+
+let a_deleted_file_outdates_its_threads () =
+  with_thread (fun dir rid _ ->
+      sh dir "git rm -q a.txt && git commit -q -m 'delete a'";
+      Alcotest.check string "outdated" "outdated" (current_lines you dir rid))
 
 (* Roles and states *)
 
@@ -670,6 +687,10 @@ let () =
             a_change_to_its_lines_outdates_a_thread;
           case "a change elsewhere in the file keeps a thread"
             a_change_elsewhere_in_the_file_keeps_a_thread;
+          case "a thread follows its file through a rename"
+            a_thread_follows_its_file_through_a_rename;
+          case "a deleted file outdates its threads"
+            a_deleted_file_outdates_its_threads;
         ] );
       ( "roles and states",
         [

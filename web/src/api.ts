@@ -64,13 +64,14 @@ export type Verdict =
 | { kind: 'Approve' /* JSON: "approve" */ }
 | { kind: 'Request_changes' /* JSON: "request_changes" */ }
 
-export type LineSpan = {
+export type CurrentLines = {
+  path: string;
   line_start: number /*int*/;
   line_end: number /*int*/;
 }
 
 export type Anchor =
-| { kind: 'Current' /* JSON: "current" */; value: LineSpan }
+| { kind: 'Current' /* JSON: "current" */; value: CurrentLines }
 | { kind: 'Outdated' /* JSON: "outdated" */ }
 
 export type Revision = {
@@ -605,24 +606,26 @@ export function readVerdict(x: any, context: any = x): Verdict {
   }
 }
 
-export function writeLineSpan(x: LineSpan, context: any = x): any {
+export function writeCurrentLines(x: CurrentLines, context: any = x): any {
   return {
-    'line_start': _atd_write_required_field('LineSpan', 'line_start', _atd_write_int, x.line_start, x),
-    'line_end': _atd_write_required_field('LineSpan', 'line_end', _atd_write_int, x.line_end, x),
+    'path': _atd_write_required_field('CurrentLines', 'path', _atd_write_string, x.path, x),
+    'line_start': _atd_write_required_field('CurrentLines', 'line_start', _atd_write_int, x.line_start, x),
+    'line_end': _atd_write_required_field('CurrentLines', 'line_end', _atd_write_int, x.line_end, x),
   };
 }
 
-export function readLineSpan(x: any, context: any = x): LineSpan {
+export function readCurrentLines(x: any, context: any = x): CurrentLines {
   return {
-    line_start: _atd_read_required_field('LineSpan', 'line_start', _atd_read_int, x['line_start'], x),
-    line_end: _atd_read_required_field('LineSpan', 'line_end', _atd_read_int, x['line_end'], x),
+    path: _atd_read_required_field('CurrentLines', 'path', _atd_read_string, x['path'], x),
+    line_start: _atd_read_required_field('CurrentLines', 'line_start', _atd_read_int, x['line_start'], x),
+    line_end: _atd_read_required_field('CurrentLines', 'line_end', _atd_read_int, x['line_end'], x),
   };
 }
 
 export function writeAnchor(x: Anchor, context: any = x): any {
   switch (x.kind) {
     case 'Current':
-      return { 'current': writeLineSpan(x.value, x) }
+      return { 'current': writeCurrentLines(x.value, x) }
     case 'Outdated':
       return 'outdated'
   }
@@ -642,7 +645,7 @@ export function readAnchor(x: any, context: any = x): Anchor {
     const key = Object.keys(x)[0];
     switch (key) {
       case 'current':
-        return { kind: 'Current', value: readLineSpan(x['current'], x) }
+        return { kind: 'Current', value: readCurrentLines(x['current'], x) }
       default:
         _atd_bad_json('Anchor', x, context)
         throw new Error('impossible')

@@ -54,7 +54,7 @@ What carries over from GitHub:
 
 Threads in the diff:
 
-- A thread's lines are followed to the latest revision through git's diff from the thread's revision (`git diff -U0`, as GitHub does): lines added or removed above move them, and a change that touches them, or adds lines between them, makes the thread outdated. The thread's `anchor` gives where its lines are now. Rebases are no different: the branch head moved.
+- A thread's lines are followed to the latest revision through git's diff from the thread's revision (`git diff -U0`, as GitHub does): lines added or removed above move them, and a change that touches them, or adds lines between them, makes the thread outdated. The thread's `anchor` gives where its lines are now. A rename of the file, as git finds renames by default (`git diff -M`), is followed too, and the anchor gives the path the lines are in now; a deleted file outdates its threads. Rebases are no different: the branch head moved.
 - Threads are drawn under the line they end on, on the review's diff at the latest revision. A thread whose lines changed since (outdated) is only on the Conversation tab, as on GitHub.
 - New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
 - Replies and state changes are drafted from the thread, in the diff and on the Conversation tab. A thread carries `moves`, the states the viewer may move it to (by role and state, none once the review is closed), so the page offers only those without repeating the rules.

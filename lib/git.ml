@@ -407,20 +407,44 @@ let hunk_span line : Hunk_span.t option =
       | _ -> None)
   | _ -> None
 
-let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) path =
+let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
+  let rec pairs = function
+    | status :: old_path :: new_path :: rest
+      when String.starts_with ~prefix:"R" status ->
+        (old_path, new_path) :: pairs rest
+    | [] | [ "" ] -> []
+    | fields ->
+        Format.kasprintf failwith "git diff --name-status gave %S"
+          (String.concat "\x00" fields)
+  in
   ok repo.proc repo.root
     [
-      "--literal-pathspecs";
       "diff";
-      "-U0";
-      "--no-renames";
-      "--no-ext-diff";
-      "--no-color";
+      "-M";
+      "--diff-filter=R";
+      "--name-status";
+      "-z";
       Oid.to_string from;
       Oid.to_string to_;
-      "--";
-      path;
     ]
+  |> String.split_on_char '\x00'
+  |> pairs
+
+let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
+  ok repo.proc repo.root
+    ([
+       "--literal-pathspecs";
+       "diff";
+       "-U0";
+       "-M";
+       "--no-ext-diff";
+       "--no-color";
+       Oid.to_string from;
+       Oid.to_string to_;
+       "--";
+       from_path;
+     ]
+    @ if String.equal from_path to_path then [] else [ to_path ])
   |> lines
   |> List.filter (String.starts_with ~prefix:"@@ ")
   |> List.map (fun l ->
