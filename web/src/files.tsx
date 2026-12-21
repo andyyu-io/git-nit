@@ -1,5 +1,6 @@
 import { createMemo, createResource, createSignal, For, Match, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
+import parseDiff from "parse-diff";
 import type * as A from "./api";
 import * as client from "./client";
 import { latestRevision, useReview } from "./review-page";
@@ -8,8 +9,8 @@ import { latestRevision, useReview } from "./review-page";
     virtualizer never measures. */
 type Row =
   | { kind: "file"; file: A.FileDiff; index: number }
-  | { kind: "hunk"; hunk: A.Hunk }
-  | { kind: "line"; line: A.DiffLine }
+  | { kind: "hunk"; header: string }
+  | { kind: "line"; line: parseDiff.Change }
   | { kind: "note"; text: string };
 
 const lineHeight = 20;
@@ -37,13 +38,18 @@ function contentRows(f: A.FileDiff): Row[] {
     case "Binary":
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
-      if (f.changes.value.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
-      return f.changes.value.flatMap((hunk): Row[] => [
-        { kind: "hunk", hunk },
-        ...hunk.lines.map((line): Row => ({ kind: "line", line })),
-      ]);
+      if (f.changes.value === "") return [{ kind: "note", text: noLinesNote(f) }];
+      return parseDiff(f.changes.value).flatMap((file) =>
+        file.chunks.flatMap((chunk): Row[] => [
+          { kind: "hunk", header: chunk.content },
+          ...chunk.changes.filter(isLine).map((line): Row => ({ kind: "line", line })),
+        ]),
+      );
   }
 }
+
+/** Git's "\\ No newline at end of file" marker isn't a line of the file. */
+const isLine = (c: parseDiff.Change) => !c.content.startsWith("\\");
 
 function noLinesNote(f: A.FileDiff): string {
   switch (f.status.kind) {
@@ -168,9 +174,7 @@ function RowView(props: { row: Row; collapsed: ReadonlySet<number>; toggle: (i: 
           <div class="line hunk">
             <span class="no" />
             <span class="no" />
-            <span class="text">
-              @@ -{r().hunk.old_start},{r().hunk.old_count} +{r().hunk.new_start},{r().hunk.new_count} @@ {r().hunk.heading}
-            </span>
+            <span class="text">{r().header}</span>
           </div>
         )}
       </Match>
@@ -197,31 +201,31 @@ function FileHeader(props: { file: A.FileDiff; collapsed: boolean; toggle: () =>
   );
 }
 
-function LineView(props: { line: A.DiffLine }) {
+function LineView(props: { line: parseDiff.Change }) {
   const l = props.line;
-  switch (l.kind) {
-    case "Context":
+  switch (l.type) {
+    case "normal":
       return (
         <div class="line">
-          <span class="no">{l.value.old}</span>
-          <span class="no">{l.value.new_}</span>
-          <span class="text"> {l.value.text}</span>
+          <span class="no">{l.ln1}</span>
+          <span class="no">{l.ln2}</span>
+          <span class="text">{l.content}</span>
         </div>
       );
-    case "Added":
+    case "add":
       return (
         <div class="line added">
           <span class="no" />
-          <span class="no">{l.value.n}</span>
-          <span class="text">+{l.value.text}</span>
+          <span class="no">{l.ln}</span>
+          <span class="text">{l.content}</span>
         </div>
       );
-    case "Deleted":
+    case "del":
       return (
         <div class="line deleted">
-          <span class="no">{l.value.n}</span>
+          <span class="no">{l.ln}</span>
           <span class="no" />
-          <span class="text">-{l.value.text}</span>
+          <span class="text">{l.content}</span>
         </div>
       );
   }

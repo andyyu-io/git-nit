@@ -319,37 +319,8 @@ type file_version = {
   mode <doc text="What kind of file it is."> : file_mode;
 }
 
-type context_line = {
-  old <doc text="Its number on the old side, 1-based."> : int;
-  new_ <json name="new"> <doc text="Its number on the new side, 1-based."> : int;
-  text <doc text="The line, without its newline."> : string;
-  ~no_newline <doc text="The file ends with this line, which has no newline."> : bool;
-}
-
-type changed_line = {
-  n <doc text="Its number on its side, 1-based."> : int;
-  text <doc text="The line, without its newline."> : string;
-  ~no_newline <doc text="The file ends with this line, which has no newline."> : bool;
-}
-
-type diff_line = [
-  | Context <json name="context"> <doc text="On both sides."> of context_line
-  | Added <json name="added"> <doc text="Only on the new side."> of changed_line
-  | Deleted <json name="deleted"> <doc text="Only on the old side."> of changed_line
-]
-
-(* A run of changes and the unchanged lines around them. *)
-type hunk = {
-  old_start <doc text="Its first line on the old side; the line before it when it has none there."> : int;
-  old_count <doc text="How many of its lines are on the old side."> : int;
-  new_start <doc text="Its first line on the new side; the line before it when it has none there."> : int;
-  new_count <doc text="How many of its lines are on the new side."> : int;
-  heading <doc text="What git found as the enclosing function or section, after the @@ line; empty when it found none."> : string;
-  lines <doc text="Its lines in order."> : diff_line list;
-}
-
 type file_changes = [
-  | Text <json name="text"> <doc text="Lines changed, in hunks; empty when only the path or mode changed."> of hunk list
+  | Text <json name="text"> <doc text="The file's unified diff as git diff -U3 prints it, from its first @@ hunk header on; empty when only the path or mode changed."> of string
   | Binary <json name="binary"> <doc text="Git found the contents binary, so there are no lines.">
 ]
 

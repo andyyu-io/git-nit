@@ -22,22 +22,12 @@ let diff_of dir =
   in_repo dir (fun env ->
       Core.diff env ~from:(oid dir "main") ~to_:(oid dir "feature"))
 
-let eol (no_newline : bool) = if no_newline then "$" else ""
-
-let line : diff_line -> string = function
-  | `Context l ->
-      Format.asprintf " %d %d %s%s" l.old l.new_ l.text (eol l.no_newline)
-  | `Added l -> Format.asprintf "+%d %s%s" l.n l.text (eol l.no_newline)
-  | `Deleted l -> Format.asprintf "-%d %s%s" l.n l.text (eol l.no_newline)
-
-let hunk (h : hunk) =
-  Format.asprintf "@@@@ -%d,%d +%d,%d @@@@ %s" h.old_start h.old_count
-    h.new_start h.new_count h.heading
-  :: List.map line h.lines
-
 let changes (f : file_diff) =
   match f.changes with
-  | `Text hunks -> List.concat_map hunk hunks
+  | `Text patch -> (
+      match List.rev (String.split_on_char '\n' patch) with
+      | "" :: lines -> List.rev lines
+      | lines -> List.rev lines)
   | `Binary -> [ "binary" ]
 
 let status (f : file_diff) =
@@ -70,14 +60,7 @@ let a_modified_file_has_hunks () =
       let f = only_file (diff_of dir) in
       Alcotest.check Alcotest.string "file" "modified a.txt a.txt" (summary f);
       Alcotest.check strings "lines"
-        [
-          "@@ -1,3 +1,4 @@ ";
-          " 1 1 one";
-          "-2 two";
-          "+2 two changed";
-          " 3 3 three";
-          "+4 four";
-        ]
+        [ "@@ -1,3 +1,4 @@"; " one"; "-two"; "+two changed"; " three"; "+four" ]
         (changes f))
 
 let added_deleted_and_renamed () =
@@ -96,10 +79,10 @@ let added_deleted_and_renamed () =
       match d.files with
       | [ deleted; renamed; added ] ->
           Alcotest.check strings "deleted"
-            [ "@@ -1,3 +0,0 @@ "; "-1 one"; "-2 two"; "-3 three" ]
+            [ "@@ -1,3 +0,0 @@"; "-one"; "-two"; "-three" ]
             (changes deleted);
           Alcotest.check strings "added"
-            [ "@@ -0,0 +1,1 @@ "; "+1 new" ]
+            [ "@@ -0,0 +1 @@"; "+new" ]
             (changes added);
           Alcotest.(check bool)
             "executable" true
@@ -119,7 +102,7 @@ let a_missing_newline_is_marked () =
             Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
       in
       Alcotest.check strings "lines"
-        [ "@@ -1,1 +1,2 @@ "; " 1 1 bee"; "+2 sting$" ]
+        [ "@@ -1 +1,2 @@"; " bee"; "+sting"; "\\ No newline at end of file" ]
         (changes (only_file d)))
 
 let binary_files_have_no_lines () =
@@ -145,10 +128,12 @@ let hunks_name_their_function () =
         in_repo dir (fun env ->
             Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
       in
-      match (only_file d).changes with
-      | `Text [ h ] ->
-          Alcotest.(check string) "heading" "int main() {" h.heading
-      | `Text _ | `Binary -> Alcotest.fail "expected one hunk")
+      match changes (only_file d) with
+      | header :: _ ->
+          Alcotest.(check bool)
+            "heading" true
+            (String.ends_with ~suffix:"@@ int main() {" header)
+      | [] -> Alcotest.fail "expected a hunk")
 
 let identical_commits_have_no_files () =
   with_repo (fun dir ->

@@ -243,42 +243,6 @@ type logged_event = Api_t.logged_event = {
   event: event (** What happened. *)
 }
 
-type context_line = Api_t.context_line = {
-  old: int (** Its number on the old side, 1-based. *);
-  new_: int (** Its number on the new side, 1-based. *);
-  text: string (** The line, without its newline. *);
-  no_newline: bool (** The file ends with this line, which has no newline. *)
-}
-
-type changed_line = Api_t.changed_line = {
-  n: int (** Its number on its side, 1-based. *);
-  text: string (** The line, without its newline. *);
-  no_newline: bool (** The file ends with this line, which has no newline. *)
-}
-
-type diff_line = Api_t.diff_line
-
-type hunk = Api_t.hunk = {
-  old_start: int
-    (**
-      Its first line on the old side; the line before it when it has none
-      there.
-    *);
-  old_count: int (** How many of its lines are on the old side. *);
-  new_start: int
-    (**
-      Its first line on the new side; the line before it when it has none
-      there.
-    *);
-  new_count: int (** How many of its lines are on the new side. *);
-  heading: string
-    (**
-      What git found as the enclosing function or section, after the \@\@
-      line; empty when it found none.
-    *);
-  lines: diff_line list (** Its lines in order. *)
-}
-
 type file_mode = Api_t.file_mode
 
 (** A git blob id, in full: a file's contents. *)
@@ -1070,86 +1034,6 @@ val read_logged_event :
 val logged_event_of_string :
   string -> logged_event
   (** Deserialize JSON data of type {!type:logged_event}. *)
-
-val write_context_line :
-  Buffer.t -> context_line -> unit
-  (** Output a JSON value of type {!type:context_line}. *)
-
-val string_of_context_line :
-  ?len:int -> context_line -> string
-  (** Serialize a value of type {!type:context_line}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_context_line :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> context_line
-  (** Input JSON data of type {!type:context_line}. *)
-
-val context_line_of_string :
-  string -> context_line
-  (** Deserialize JSON data of type {!type:context_line}. *)
-
-val write_changed_line :
-  Buffer.t -> changed_line -> unit
-  (** Output a JSON value of type {!type:changed_line}. *)
-
-val string_of_changed_line :
-  ?len:int -> changed_line -> string
-  (** Serialize a value of type {!type:changed_line}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_changed_line :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> changed_line
-  (** Input JSON data of type {!type:changed_line}. *)
-
-val changed_line_of_string :
-  string -> changed_line
-  (** Deserialize JSON data of type {!type:changed_line}. *)
-
-val write_diff_line :
-  Buffer.t -> diff_line -> unit
-  (** Output a JSON value of type {!type:diff_line}. *)
-
-val string_of_diff_line :
-  ?len:int -> diff_line -> string
-  (** Serialize a value of type {!type:diff_line}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_diff_line :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> diff_line
-  (** Input JSON data of type {!type:diff_line}. *)
-
-val diff_line_of_string :
-  string -> diff_line
-  (** Deserialize JSON data of type {!type:diff_line}. *)
-
-val write_hunk :
-  Buffer.t -> hunk -> unit
-  (** Output a JSON value of type {!type:hunk}. *)
-
-val string_of_hunk :
-  ?len:int -> hunk -> string
-  (** Serialize a value of type {!type:hunk}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_hunk :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> hunk
-  (** Input JSON data of type {!type:hunk}. *)
-
-val hunk_of_string :
-  string -> hunk
-  (** Deserialize JSON data of type {!type:hunk}. *)
 
 val write_file_mode :
   Buffer.t -> file_mode -> unit

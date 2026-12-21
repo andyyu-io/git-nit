@@ -277,46 +277,6 @@ type logged_event = {
   event: event (** What happened. *)
 }
 
-type context_line = {
-  old: int (** Its number on the old side, 1-based. *);
-  new_: int (** Its number on the new side, 1-based. *);
-  text: string (** The line, without its newline. *);
-  no_newline: bool (** The file ends with this line, which has no newline. *)
-}
-
-type changed_line = {
-  n: int (** Its number on its side, 1-based. *);
-  text: string (** The line, without its newline. *);
-  no_newline: bool (** The file ends with this line, which has no newline. *)
-}
-
-type diff_line = [
-    `Context of context_line (** On both sides. *)
-  | `Added of changed_line (** Only on the new side. *)
-  | `Deleted of changed_line (** Only on the old side. *)
-]
-
-type hunk = {
-  old_start: int
-    (**
-      Its first line on the old side; the line before it when it has none
-      there.
-    *);
-  old_count: int (** How many of its lines are on the old side. *);
-  new_start: int
-    (**
-      Its first line on the new side; the line before it when it has none
-      there.
-    *);
-  new_count: int (** How many of its lines are on the new side. *);
-  heading: string
-    (**
-      What git found as the enclosing function or section, after the \@\@
-      line; empty when it found none.
-    *);
-  lines: diff_line list (** Its lines in order. *)
-}
-
 type file_mode = [
     `Regular (** A plain file. *)
   | `Executable (** A file with its executable bit set. *)
@@ -345,9 +305,10 @@ type file_status = [
 ]
 
 type file_changes = [
-    `Text of hunk list
+    `Text of string
       (**
-        Lines changed, in hunks; empty when only the path or mode changed.
+        The file's unified diff as git diff -U3 prints it, from its first
+        \@\@ hunk header on; empty when only the path or mode changed.
       *)
   | `Binary (** Git found the contents binary, so there are no lines. *)
 ]

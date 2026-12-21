@@ -171,7 +171,8 @@ let commits repo ~from ~to_ =
           ]))
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
-   one section per file, in the same order, from which only hunks are read. *)
+   one section per file, in the same order, from which each file's hunks are
+   kept as text. *)
 
 type raw_entry = {
   status : file_status;
@@ -234,116 +235,13 @@ let rec parse_raw acc = function
 
 let starts_with prefix s = String.starts_with ~prefix s
 
-let rest_after prefix s =
-  String.sub s (String.length prefix) (String.length s - String.length prefix)
-
-(* "-a,b" or "-a" as (start, count). *)
-let range s =
-  let s = String.sub s 1 (String.length s - 1) in
-  match String.split_on_char ',' s with
-  | [ start ] -> (int_of_string start, 1)
-  | [ start; count ] -> (int_of_string start, int_of_string count)
-  | _ -> Format.kasprintf failwith "Git.diff: a hunk range %S" s
-
-type hunk_header = {
-  old_start : int;
-  old_count : int;
-  new_start : int;
-  new_count : int;
-  heading : string;
-}
-
-let hunk_header line =
-  let body = rest_after "@@ " line in
-  let close =
-    match Str_find.find body " @@" with
-    | Some i -> i
-    | None -> Format.kasprintf failwith "Git.diff: a hunk header %S" line
-  in
-  let after =
-    rest_after " @@" (String.sub body close (String.length body - close))
-  in
-  match String.split_on_char ' ' (String.sub body 0 close) with
-  | [ old_range; new_range ] ->
-      let old_start, old_count = range old_range in
-      let new_start, new_count = range new_range in
-      {
-        old_start;
-        old_count;
-        new_start;
-        new_count;
-        heading =
-          (if starts_with " " after then rest_after " " after else after);
-      }
-  | _ -> Format.kasprintf failwith "Git.diff: a hunk header %S" line
-
-let no_newline : diff_line -> diff_line = function
-  | `Context l -> `Context { l with no_newline = true }
-  | `Added l -> `Added { l with no_newline = true }
-  | `Deleted l -> `Deleted { l with no_newline = true }
-
-(* The lines of one hunk, up to the next hunk or the end of the section. *)
-let rec hunk_lines ~old_n ~new_n acc = function
-  | line :: rest when starts_with " " line ->
-      let l =
-        `Context
-          {
-            old = old_n;
-            new_ = new_n;
-            text = rest_after " " line;
-            no_newline = false;
-          }
-      in
-      hunk_lines ~old_n:(old_n + 1) ~new_n:(new_n + 1) (l :: acc) rest
-  | line :: rest when starts_with "+" line ->
-      let l =
-        `Added { n = new_n; text = rest_after "+" line; no_newline = false }
-      in
-      hunk_lines ~old_n ~new_n:(new_n + 1) (l :: acc) rest
-  | line :: rest when starts_with "-" line ->
-      let l =
-        `Deleted { n = old_n; text = rest_after "-" line; no_newline = false }
-      in
-      hunk_lines ~old_n:(old_n + 1) ~new_n (l :: acc) rest
-  | line :: rest when starts_with "\\" line -> (
-      match acc with
-      | last :: acc -> hunk_lines ~old_n ~new_n (no_newline last :: acc) rest
-      | [] -> failwith "Git.diff: a no-newline marker before any line")
-  | rest -> (List.rev acc, rest)
-
-(* A hunk's first line number on a side; git gives the line before it when
-   the side has none. *)
-let first_line_no start count = if count = 0 then start + 1 else start
-
-let rec hunks acc = function
-  | line :: rest when starts_with "@@ " line ->
-      let h = hunk_header line in
-      let lines, rest =
-        hunk_lines
-          ~old_n:(first_line_no h.old_start h.old_count)
-          ~new_n:(first_line_no h.new_start h.new_count)
-          [] rest
-      in
-      hunks
-        ({
-           old_start = h.old_start;
-           old_count = h.old_count;
-           new_start = h.new_start;
-           new_count = h.new_count;
-           heading = h.heading;
-           lines;
-         }
-        :: acc)
-        rest
-  | [] -> List.rev acc
-  | line :: _ -> Format.kasprintf failwith "Git.diff: unexpected line %S" line
-
 (* A section's header runs up to its first hunk, or says it is binary. *)
 let rec changes = function
   | line :: _ when starts_with "Binary files " line -> `Binary
-  | line :: _ as lines when starts_with "@@ " line -> `Text (hunks [] lines)
+  | line :: _ as lines when starts_with "@@ " line ->
+      `Text (Format.asprintf "%s\n" (String.concat "\n" lines))
   | _ :: rest -> changes rest
-  | [] -> `Text []
+  | [] -> `Text ""
 
 let rec sections acc current = function
   | line :: rest when starts_with "diff --git " line ->

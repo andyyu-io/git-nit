@@ -255,35 +255,8 @@ export type FileVersion = {
   mode: FileMode;
 }
 
-export type ContextLine = {
-  old: number /*int*/;
-  new_: number /*int*/;
-  text: string;
-  no_newline: boolean;
-}
-
-export type ChangedLine = {
-  n: number /*int*/;
-  text: string;
-  no_newline: boolean;
-}
-
-export type DiffLine =
-| { kind: 'Context' /* JSON: "context" */; value: ContextLine }
-| { kind: 'Added' /* JSON: "added" */; value: ChangedLine }
-| { kind: 'Deleted' /* JSON: "deleted" */; value: ChangedLine }
-
-export type Hunk = {
-  old_start: number /*int*/;
-  old_count: number /*int*/;
-  new_start: number /*int*/;
-  new_count: number /*int*/;
-  heading: string;
-  lines: DiffLine[];
-}
-
 export type FileChanges =
-| { kind: 'Text' /* JSON: "text" */; value: Hunk[] }
+| { kind: 'Text' /* JSON: "text" */; value: string }
 | { kind: 'Binary' /* JSON: "binary" */ }
 
 export type FileDiff = {
@@ -1078,92 +1051,10 @@ export function readFileVersion(x: any, context: any = x): FileVersion {
   };
 }
 
-export function writeContextLine(x: ContextLine, context: any = x): any {
-  return {
-    'old': _atd_write_required_field('ContextLine', 'old', _atd_write_int, x.old, x),
-    'new': _atd_write_required_field('ContextLine', 'new_', _atd_write_int, x.new_, x),
-    'text': _atd_write_required_field('ContextLine', 'text', _atd_write_string, x.text, x),
-    'no_newline': _atd_write_field_with_default(_atd_write_bool, false, x.no_newline, x),
-  };
-}
-
-export function readContextLine(x: any, context: any = x): ContextLine {
-  return {
-    old: _atd_read_required_field('ContextLine', 'old', _atd_read_int, x['old'], x),
-    new_: _atd_read_required_field('ContextLine', 'new', _atd_read_int, x['new'], x),
-    text: _atd_read_required_field('ContextLine', 'text', _atd_read_string, x['text'], x),
-    no_newline: _atd_read_field_with_default(_atd_read_bool, false, x['no_newline'], x),
-  };
-}
-
-export function writeChangedLine(x: ChangedLine, context: any = x): any {
-  return {
-    'n': _atd_write_required_field('ChangedLine', 'n', _atd_write_int, x.n, x),
-    'text': _atd_write_required_field('ChangedLine', 'text', _atd_write_string, x.text, x),
-    'no_newline': _atd_write_field_with_default(_atd_write_bool, false, x.no_newline, x),
-  };
-}
-
-export function readChangedLine(x: any, context: any = x): ChangedLine {
-  return {
-    n: _atd_read_required_field('ChangedLine', 'n', _atd_read_int, x['n'], x),
-    text: _atd_read_required_field('ChangedLine', 'text', _atd_read_string, x['text'], x),
-    no_newline: _atd_read_field_with_default(_atd_read_bool, false, x['no_newline'], x),
-  };
-}
-
-export function writeDiffLine(x: DiffLine, context: any = x): any {
-  switch (x.kind) {
-    case 'Context':
-      return ['context', writeContextLine(x.value, x)]
-    case 'Added':
-      return ['added', writeChangedLine(x.value, x)]
-    case 'Deleted':
-      return ['deleted', writeChangedLine(x.value, x)]
-  }
-}
-
-export function readDiffLine(x: any, context: any = x): DiffLine {
-  _atd_check_json_tuple(2, x, context)
-  switch (x[0]) {
-    case 'context':
-      return { kind: 'Context', value: readContextLine(x[1], x) }
-    case 'added':
-      return { kind: 'Added', value: readChangedLine(x[1], x) }
-    case 'deleted':
-      return { kind: 'Deleted', value: readChangedLine(x[1], x) }
-    default:
-      _atd_bad_json('DiffLine', x, context)
-      throw new Error('impossible')
-  }
-}
-
-export function writeHunk(x: Hunk, context: any = x): any {
-  return {
-    'old_start': _atd_write_required_field('Hunk', 'old_start', _atd_write_int, x.old_start, x),
-    'old_count': _atd_write_required_field('Hunk', 'old_count', _atd_write_int, x.old_count, x),
-    'new_start': _atd_write_required_field('Hunk', 'new_start', _atd_write_int, x.new_start, x),
-    'new_count': _atd_write_required_field('Hunk', 'new_count', _atd_write_int, x.new_count, x),
-    'heading': _atd_write_required_field('Hunk', 'heading', _atd_write_string, x.heading, x),
-    'lines': _atd_write_required_field('Hunk', 'lines', _atd_write_array(writeDiffLine), x.lines, x),
-  };
-}
-
-export function readHunk(x: any, context: any = x): Hunk {
-  return {
-    old_start: _atd_read_required_field('Hunk', 'old_start', _atd_read_int, x['old_start'], x),
-    old_count: _atd_read_required_field('Hunk', 'old_count', _atd_read_int, x['old_count'], x),
-    new_start: _atd_read_required_field('Hunk', 'new_start', _atd_read_int, x['new_start'], x),
-    new_count: _atd_read_required_field('Hunk', 'new_count', _atd_read_int, x['new_count'], x),
-    heading: _atd_read_required_field('Hunk', 'heading', _atd_read_string, x['heading'], x),
-    lines: _atd_read_required_field('Hunk', 'lines', _atd_read_array(readDiffLine), x['lines'], x),
-  };
-}
-
 export function writeFileChanges(x: FileChanges, context: any = x): any {
   switch (x.kind) {
     case 'Text':
-      return ['text', _atd_write_array(writeHunk)(x.value, x)]
+      return ['text', _atd_write_string(x.value, x)]
     case 'Binary':
       return 'binary'
   }
@@ -1183,7 +1074,7 @@ export function readFileChanges(x: any, context: any = x): FileChanges {
     _atd_check_json_tuple(2, x, context)
     switch (x[0]) {
       case 'text':
-        return { kind: 'Text', value: _atd_read_array(readHunk)(x[1], x) }
+        return { kind: 'Text', value: _atd_read_string(x[1], x) }
       default:
         _atd_bad_json('FileChanges', x, context)
         throw new Error('impossible')

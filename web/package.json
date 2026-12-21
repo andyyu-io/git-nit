@@ -10,6 +10,7 @@
   "dependencies": {
     "@solidjs/router": "^0.15.4",
     "@tanstack/solid-virtual": "^3.14.4",
+    "parse-diff": "^0.14.0",
     "solid-js": "^1.9.21"
   },
   "devDependencies": {
