@@ -72,6 +72,8 @@ export async function blob(b: A.BlobId): Promise<string> {
   return response.text();
 }
 
+export const keymap = () => call("GET", "/api/keymap", A.readKeymap);
+
 export const latestEvent = () =>
   call("GET", "/api/events/latest", A.readEventPage);
 
