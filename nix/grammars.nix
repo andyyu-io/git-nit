@@ -2,10 +2,14 @@
 # queries. A grammar comes from its repository's release where it publishes a .wasm, and
 # is built from nixpkgs otherwise. Queries are the repository's own, at the same version.
 #
+# A language is chosen for a file (web/src/filetype.ts) by its exact name (filenames), then
+# its extension (extensions), then for a file without one, the interpreter its #! line
+# runs (interpreters, without a trailing version: python3 is python).
+#
 # The output holds <lang>/<version>/parser-<hash>.wasm and highlights-<hash>.scm (a
 # language's queries joined in the order listed; <hash> is the start of the file's SHA-256,
 # so a rebuild that changes the bytes gets a new name), and grammars.lock.json, which maps
-# each language to those paths and its file extensions. CI uploads the files to R2
+# each language to those paths and the rules above. CI uploads the files to R2
 # (nix run .#publish-grammars); web/src/grammars.lock.json is a copy of the lock, which
 # the grammars-lock check keeps in step.
 { pkgs }:
@@ -41,15 +45,12 @@ let
   # cache doesn't have, so grammars that run `tree-sitter generate` would build nodejs from
   # source. They only run at build time: use the host's.
   buildGrammar = wasmTreeSitter.buildGrammar.override { inherit (pkgs) nodejs tree-sitter jq; };
-  built =
-    name:
-    let
-      parser = buildGrammar wasmTreeSitter.grammars."tree-sitter-${name}";
-    in
-    {
-      inherit (parser) version src;
-      wasm = "${parser}/parser.wasm";
-    };
+  parser = name: buildGrammar wasmTreeSitter.grammars."tree-sitter-${name}";
+  built = name: {
+    inherit (parser name) version;
+    wasm = "${parser name}/parser.wasm";
+  };
+  builtHighlights = name: [ "${(parser name).src}/queries/highlights.scm" ];
 
   r = {
     bash = release {
@@ -76,6 +77,24 @@ let
         "tree-sitter-css.wasm" = "sha256-iiOXf+JxNXzObyVO+Iyb6/OFRgLYBGYFrvakXAITXFk=";
       };
     };
+    diff = release {
+      repo = "tree-sitter-diff";
+      owner = "the-mikedavis";
+      version = "v0.2.0";
+      srcHash = "sha256-5HCBFE/99DJ9AYWSk18WRF3RGQpgpYAYA37bT54F0DI=";
+      wasm = {
+        "tree-sitter-diff.wasm" = "sha256-gSNaKF8pZNM3Z8x26VEcZpQFC3Ogma/kw+QB5fh/lYc=";
+      };
+    };
+    elixir = release {
+      repo = "tree-sitter-elixir";
+      owner = "elixir-lang";
+      version = "v0.3.5";
+      srcHash = "sha256-C5/+t49pcFh45GqLZRjRs/sH8Ej+dklR/brad+snsyQ=";
+      wasm = {
+        "tree-sitter-elixir.wasm" = "sha256-GBiuDXND+ICrsLeTLJqBXwmJbKZ7PhJglqLddnfRR3s=";
+      };
+    };
     go = release {
       repo = "tree-sitter-go";
       version = "v0.25.0";
@@ -100,6 +119,14 @@ let
         "tree-sitter-html.wasm" = "sha256-xI/Ngsfqi/lDGACIun8oxIsrtSh4dBeRaL+dMeOUz4U=";
       };
     };
+    java = release {
+      repo = "tree-sitter-java";
+      version = "v0.23.5";
+      srcHash = "sha256-OvEO1BLZLjP3jt4gar18kiXderksFKO0WFXDQqGLRIY=";
+      wasm = {
+        "tree-sitter-java.wasm" = "sha256-T96sTKbKCJ8GxvflYqvKwXM81GVyjMcDHrtzwgGRIsQ=";
+      };
+    };
     javascript = release {
       repo = "tree-sitter-javascript";
       version = "v0.25.0";
@@ -121,6 +148,24 @@ let
         "tree-sitter-json.wasm" = "sha256-0hGfuY1ZEnGbE/lFhXT4YI0tKd++Rfa+H4YOof4qJAU=";
       };
     };
+    kotlin = release {
+      repo = "tree-sitter-kotlin";
+      owner = "fwcd";
+      version = "0.3.8";
+      srcHash = "sha256-kze1kF8naH2qQou58MKMhzmMXk0ouzcP6i3F61kOYi8=";
+      wasm = {
+        "tree-sitter-kotlin.wasm" = "sha256-xiTnRDs3HCitxdgWdOcwZ1ZMElVevj7ZamyNuBS3YC0=";
+      };
+    };
+    lua = release {
+      repo = "tree-sitter-lua";
+      owner = "tree-sitter-grammars";
+      version = "v0.5.0";
+      srcHash = "sha256-VzaaN5pj7jMAb/u1fyyH6XmLI+yJpsTlkwpLReTlFNY=";
+      wasm = {
+        "tree-sitter-lua.wasm" = "sha256-3wihcE5QTHC426Sj5vjgyZpPuU4bFpPSlp9TFB0J8NQ=";
+      };
+    };
     markdown = release {
       repo = "tree-sitter-markdown";
       owner = "tree-sitter-grammars";
@@ -139,6 +184,14 @@ let
         "tree-sitter-ocaml_interface.wasm" = "sha256-POA4UMNmGONTApI3Kq6RVqRbWpIyEKh8KFU51/E7A1Q=";
       };
     };
+    php = release {
+      repo = "tree-sitter-php";
+      version = "v0.25.2";
+      srcHash = "sha256-gHEWu+kN6gGJSl15R04NBo4XFaBplIPytmL06YyPRh0=";
+      wasm = {
+        "tree-sitter-php.wasm" = "sha256-SBJ5OQ6GQ6UHLYZmLDk5YRAu6X9p/q7fNAgqOojyI+w=";
+      };
+    };
     python = release {
       repo = "tree-sitter-python";
       version = "v0.25.0";
@@ -147,12 +200,28 @@ let
         "tree-sitter-python.wasm" = "sha256-FhCLUN9O6aMBaHlCUqtV58k7/Fdl1/oKo+M1dSxRX0c=";
       };
     };
+    ruby = release {
+      repo = "tree-sitter-ruby";
+      version = "v0.23.1";
+      srcHash = "sha256-iu3MVJl0Qr/Ba+aOttmEzMiVY6EouGi5wGOx5ofROzA=";
+      wasm = {
+        "tree-sitter-ruby.wasm" = "sha256-CalkJ9fHLwYT7UcM2YEiI/xKkdapwCXAI1zGvVn/lvQ=";
+      };
+    };
     rust = release {
       repo = "tree-sitter-rust";
       version = "v0.24.2";
       srcHash = "sha256-Ls6tB6IxXDQDWwx0BJ7RgbheelC4MH8z97E7wwhkDcY=";
       wasm = {
         "tree-sitter-rust.wasm" = "sha256-JMib2SUiVeSuu8vX0tMIvZLIbdlaEw/cgO+klXe41zg=";
+      };
+    };
+    scala = release {
+      repo = "tree-sitter-scala";
+      version = "v0.26.15";
+      srcHash = "sha256-7LrhFuJ7w9LeP59S2w2/Ky6oTEqfo9UWBqNOJySWgzg=";
+      wasm = {
+        "tree-sitter-scala.wasm" = "sha256-JcTCflv2DM+uC03HqYaz8Y3lnr+4CSWVg/n7fKNIZp0=";
       };
     };
     toml = release {
@@ -182,166 +251,344 @@ let
         "tree-sitter-yaml.wasm" = "sha256-Cg5evP6wsr8nLQcTlu7tEHssSyYXtp1ZWbE/eLNXpNY=";
       };
     };
+    zig = release {
+      repo = "tree-sitter-zig";
+      owner = "tree-sitter-grammars";
+      version = "v1.1.2";
+      srcHash = "sha256-lDMmnmeGr2ti9W692ZqySWObzSUa9vY7f+oHZiE8N+U=";
+      wasm = {
+        "tree-sitter-zig.wasm" = "sha256-VLO4PdnGLaWBXwYTK8P8kU2dzHgDcLMkFkRqC3lp6MY=";
+      };
+    };
   };
 
-  nix = built "nix";
-
-  # The release's own grammar, its queries at queries/<file>.
+  # The release's own grammar.
   fromRelease = rel: asset: {
     inherit (rel) version;
     wasm = rel.wasm.${asset};
   };
   query = rel: file: "${rel.src}/queries/${file}";
 
-  # TypeScript's queries extend the JavaScript ones of the version it was released with.
-  typescriptHighlights = [
-    (query r.typescript "highlights.scm")
-    (query r.javascript_0_23 "highlights.scm")
-  ];
-
+  # TypeScript's queries extend the JavaScript ones of the version it was released with
+  # (r.javascript_0_23).
   languages = [
     {
       name = "bash";
+      grammar = fromRelease r.bash "tree-sitter-bash.wasm";
+      highlights = [ (query r.bash "highlights.scm") ];
       extensions = [
         "sh"
         "bash"
       ];
-      grammar = fromRelease r.bash "tree-sitter-bash.wasm";
-      highlights = [ (query r.bash "highlights.scm") ];
+      filenames = [
+        ".bashrc"
+        ".bash_profile"
+        ".bash_logout"
+        ".profile"
+        "PKGBUILD"
+      ];
+      interpreters = [
+        "sh"
+        "bash"
+        "dash"
+        "ksh"
+        "zsh"
+      ];
     }
     {
       name = "c";
+      grammar = fromRelease r.c "tree-sitter-c.wasm";
+      highlights = [ (query r.c "highlights.scm") ];
       extensions = [
         "c"
         "h"
       ];
-      grammar = fromRelease r.c "tree-sitter-c.wasm";
-      highlights = [ (query r.c "highlights.scm") ];
+    }
+    {
+      name = "cmake";
+      grammar = built "cmake";
+      highlights = builtHighlights "cmake";
+      extensions = [ "cmake" ];
+      filenames = [ "CMakeLists.txt" ];
     }
     {
       name = "css";
-      extensions = [ "css" ];
       grammar = fromRelease r.css "tree-sitter-css.wasm";
       highlights = [ (query r.css "highlights.scm") ];
+      extensions = [ "css" ];
+    }
+    {
+      name = "diff";
+      grammar = fromRelease r.diff "tree-sitter-diff.wasm";
+      highlights = [ (query r.diff "highlights.scm") ];
+      extensions = [
+        "diff"
+        "patch"
+      ];
+    }
+    {
+      name = "dockerfile";
+      grammar = built "dockerfile";
+      highlights = builtHighlights "dockerfile";
+      extensions = [ "dockerfile" ];
+      filenames = [
+        "Dockerfile"
+        "Containerfile"
+      ];
+    }
+    {
+      name = "elixir";
+      grammar = fromRelease r.elixir "tree-sitter-elixir.wasm";
+      highlights = [ (query r.elixir "highlights.scm") ];
+      extensions = [
+        "ex"
+        "exs"
+      ];
+      filenames = [ "mix.lock" ];
+      interpreters = [ "elixir" ];
     }
     {
       name = "go";
-      extensions = [ "go" ];
       grammar = fromRelease r.go "tree-sitter-go.wasm";
       highlights = [ (query r.go "highlights.scm") ];
+      extensions = [ "go" ];
     }
     {
       name = "haskell";
-      extensions = [ "hs" ];
       grammar = fromRelease r.haskell "tree-sitter-haskell.wasm";
       highlights = [ (query r.haskell "highlights.scm") ];
+      extensions = [ "hs" ];
+      interpreters = [
+        "runghc"
+        "runhaskell"
+      ];
     }
     {
       name = "html";
+      grammar = fromRelease r.html "tree-sitter-html.wasm";
+      highlights = [ (query r.html "highlights.scm") ];
       extensions = [
         "html"
         "htm"
       ];
-      grammar = fromRelease r.html "tree-sitter-html.wasm";
-      highlights = [ (query r.html "highlights.scm") ];
+    }
+    {
+      name = "ini";
+      grammar = built "ini";
+      highlights = builtHighlights "ini";
+      extensions = [
+        "ini"
+        "cfg"
+      ];
+      filenames = [
+        ".gitconfig"
+        ".editorconfig"
+        ".gitmodules"
+      ];
+    }
+    {
+      name = "java";
+      grammar = fromRelease r.java "tree-sitter-java.wasm";
+      highlights = [ (query r.java "highlights.scm") ];
+      extensions = [ "java" ];
     }
     {
       name = "javascript";
-      extensions = [
-        "js"
-        "mjs"
-        "cjs"
-        "jsx"
-      ];
       grammar = fromRelease r.javascript "tree-sitter-javascript.wasm";
       highlights = map (query r.javascript) [
         "highlights.scm"
         "highlights-jsx.scm"
         "highlights-params.scm"
       ];
+      extensions = [
+        "js"
+        "mjs"
+        "cjs"
+        "jsx"
+      ];
+      interpreters = [
+        "node"
+        "nodejs"
+        "bun"
+      ];
     }
     {
       name = "json";
-      extensions = [ "json" ];
       grammar = fromRelease r.json "tree-sitter-json.wasm";
       highlights = [ (query r.json "highlights.scm") ];
+      extensions = [ "json" ];
+      filenames = [ "flake.lock" ];
+    }
+    {
+      name = "kotlin";
+      grammar = fromRelease r.kotlin "tree-sitter-kotlin.wasm";
+      highlights = [ (query r.kotlin "highlights.scm") ];
+      extensions = [
+        "kt"
+        "kts"
+      ];
+    }
+    {
+      name = "lua";
+      grammar = fromRelease r.lua "tree-sitter-lua.wasm";
+      highlights = [ (query r.lua "highlights.scm") ];
+      extensions = [ "lua" ];
+      interpreters = [
+        "lua"
+        "luajit"
+      ];
+    }
+    {
+      name = "make";
+      grammar = built "make";
+      highlights = builtHighlights "make";
+      extensions = [ "mk" ];
+      filenames = [
+        "Makefile"
+        "makefile"
+        "GNUmakefile"
+      ];
+      interpreters = [ "make" ];
     }
     {
       name = "markdown";
+      grammar = fromRelease r.markdown "tree-sitter-markdown.wasm";
+      highlights = [ "${r.markdown.src}/tree-sitter-markdown/queries/highlights.scm" ];
       extensions = [
         "md"
         "markdown"
       ];
-      grammar = fromRelease r.markdown "tree-sitter-markdown.wasm";
-      highlights = [ "${r.markdown.src}/tree-sitter-markdown/queries/highlights.scm" ];
     }
     {
       name = "nix";
+      grammar = built "nix";
+      highlights = builtHighlights "nix";
       extensions = [ "nix" ];
-      grammar = nix;
-      highlights = [ "${nix.src}/queries/highlights.scm" ];
     }
     {
       name = "ocaml";
-      extensions = [ "ml" ];
       grammar = fromRelease r.ocaml "tree-sitter-ocaml.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
+      extensions = [ "ml" ];
+      interpreters = [ "ocaml" ];
     }
     {
       name = "ocaml-interface";
-      extensions = [ "mli" ];
       grammar = fromRelease r.ocaml "tree-sitter-ocaml_interface.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
+      extensions = [ "mli" ];
+    }
+    {
+      name = "php";
+      grammar = fromRelease r.php "tree-sitter-php.wasm";
+      highlights = [ (query r.php "highlights.scm") ];
+      extensions = [ "php" ];
+      interpreters = [ "php" ];
+    }
+    {
+      name = "proto";
+      grammar = built "proto";
+      highlights = builtHighlights "proto";
+      extensions = [ "proto" ];
     }
     {
       name = "python";
+      grammar = fromRelease r.python "tree-sitter-python.wasm";
+      highlights = [ (query r.python "highlights.scm") ];
       extensions = [
         "py"
         "pyi"
       ];
-      grammar = fromRelease r.python "tree-sitter-python.wasm";
-      highlights = [ (query r.python "highlights.scm") ];
+      interpreters = [ "python" ];
+    }
+    {
+      name = "ruby";
+      grammar = fromRelease r.ruby "tree-sitter-ruby.wasm";
+      highlights = [ (query r.ruby "highlights.scm") ];
+      extensions = [ "rb" ];
+      filenames = [
+        "Gemfile"
+        "Rakefile"
+      ];
+      interpreters = [ "ruby" ];
     }
     {
       name = "rust";
-      extensions = [ "rs" ];
       grammar = fromRelease r.rust "tree-sitter-rust.wasm";
       highlights = [ (query r.rust "highlights.scm") ];
+      extensions = [ "rs" ];
+    }
+    {
+      name = "scala";
+      grammar = fromRelease r.scala "tree-sitter-scala.wasm";
+      highlights = [ (query r.scala "highlights.scm") ];
+      extensions = [
+        "scala"
+        "sc"
+        "sbt"
+      ];
+      interpreters = [ "scala" ];
+    }
+    {
+      name = "sql";
+      grammar = built "sql";
+      highlights = builtHighlights "sql";
+      extensions = [ "sql" ];
     }
     {
       name = "toml";
-      extensions = [ "toml" ];
       grammar = fromRelease r.toml "tree-sitter-toml.wasm";
       highlights = [ (query r.toml "highlights.scm") ];
+      extensions = [ "toml" ];
+      filenames = [
+        "Cargo.lock"
+        "uv.lock"
+      ];
     }
     {
       name = "tsx";
-      extensions = [ "tsx" ];
       grammar = fromRelease r.typescript "tree-sitter-tsx.wasm";
       highlights = [
         (query r.typescript "highlights.scm")
         (query r.javascript_0_23 "highlights-jsx.scm")
         (query r.javascript_0_23 "highlights.scm")
       ];
+      extensions = [ "tsx" ];
     }
     {
       name = "typescript";
+      grammar = fromRelease r.typescript "tree-sitter-typescript.wasm";
+      highlights = [
+        (query r.typescript "highlights.scm")
+        (query r.javascript_0_23 "highlights.scm")
+      ];
       extensions = [
         "ts"
         "mts"
         "cts"
       ];
-      grammar = fromRelease r.typescript "tree-sitter-typescript.wasm";
-      highlights = typescriptHighlights;
+      interpreters = [
+        "deno"
+        "ts-node"
+      ];
     }
     {
       name = "yaml";
+      grammar = fromRelease r.yaml "tree-sitter-yaml.wasm";
+      highlights = [ (query r.yaml "highlights.scm") ];
       extensions = [
         "yml"
         "yaml"
       ];
-      grammar = fromRelease r.yaml "tree-sitter-yaml.wasm";
-      highlights = [ (query r.yaml "highlights.scm") ];
+    }
+    {
+      name = "zig";
+      grammar = fromRelease r.zig "tree-sitter-zig.wasm";
+      highlights = [ (query r.zig "highlights.scm") ];
+      extensions = [
+        "zig"
+        "zon"
+      ];
     }
   ];
 
@@ -349,6 +596,11 @@ let
     l:
     let
       dir = "${l.name}/${l.grammar.version}";
+      rules = builtins.toJSON {
+        inherit (l) extensions;
+        filenames = l.filenames or [ ];
+        interpreters = l.interpreters or [ ];
+      };
     in
     ''
       mkdir -p "$out/${dir}"
@@ -358,8 +610,8 @@ let
       cp ${l.grammar.wasm} "$out/$wasm"
       mv highlights.scm "$out/$scm"
       jq --arg name ${l.name} --arg wasm "$wasm" --arg scm "$scm" \
-        --argjson ext ${lib.escapeShellArg (builtins.toJSON l.extensions)} \
-        '.[$name] = {extensions: $ext, wasm: $wasm, highlights: $scm}' lock.json > next.json
+        --argjson rules ${lib.escapeShellArg rules} \
+        '.[$name] = $rules + {wasm: $wasm, highlights: $scm}' lock.json > next.json
       mv next.json lock.json
     '';
 in

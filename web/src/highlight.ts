@@ -1,34 +1,38 @@
 import type * as A from "./api";
-import lock from "./grammars.lock.json";
+import { byPath, type GrammarPath } from "./filetype";
 
-/** Where the grammars are served from (nix/grammars.nix); the lock gives each
-    file's path under it. */
-const grammarsUrl: string = import.meta.env.VITE_GRAMMARS_URL ?? "https://git-nit.andyyu.io/grammars";
+declare const brand: unique symbol;
 
-/** A file's captures: on each line (0-based), runs of [start, end, name]
-    with columns in UTF-16 units and the name an index into names. */
-export type Highlights = { names: string[]; lines: [number, number, number][][] };
+/** An absolute URL. */
+export type Url = string & { readonly [brand]: "Url" };
 
-export type Request = { id: number; blob: A.BlobId; wasm: string; highlights: string };
+/** Where the grammars are served from (nix/grammars.nix, published by CI). */
+const grammarsUrl = (import.meta.env.VITE_GRAMMARS_URL ?? "https://git-nit.andyyu.io/grammars") as Url;
+
+export const grammarUrl = (path: GrammarPath): Url => `${grammarsUrl}/${path}` as Url;
+
+/** A capture's name in a highlights query, such as function.builtin. */
+export type CaptureName = string;
+
+/** A run of a line, in UTF-16 units: [start, end) and an index into names. */
+export type Run = [start: number, end: number, capture: number];
+
+/** A file's captures as runs on each line (0-based). */
+export type Highlights = { names: CaptureName[]; lines: Run[][] };
+
+export type RequestId = number;
+
+/** Highlight this version of a file; the worker finds its language. */
+export type Request = { id: RequestId; version: A.FileVersion };
+
 export type Response =
-  | { id: number; kind: "done"; highlights: Highlights }
-  | { id: number; kind: "skipped" }
-  | { id: number; kind: "failed"; error: string };
-
-type Grammar = { extensions: string[]; wasm: string; highlights: string };
-
-const byExtension = new Map<string, Grammar>();
-for (const g of Object.values(lock as Record<string, Grammar>)) for (const e of g.extensions) byExtension.set(e, g);
-
-function grammarOf(path: string): Grammar | undefined {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const dot = name.lastIndexOf(".");
-  return dot < 0 ? undefined : byExtension.get(name.slice(dot + 1).toLowerCase());
-}
+  | { id: RequestId; kind: "done"; highlights: Highlights }
+  | { id: RequestId; kind: "plain"; reason: "no-grammar" | "too-long" }
+  | { id: RequestId; kind: "failed"; error: string };
 
 let worker: Worker | undefined;
-let nextId = 0;
-const pending = new Map<number, (h: Highlights | undefined) => void>();
+let nextId: RequestId = 0;
+const pending = new Map<RequestId, (h: Highlights | undefined) => void>();
 const cache = new Map<A.BlobId, Promise<Highlights | undefined>>();
 
 function start(): Worker {
@@ -40,7 +44,7 @@ function start(): Worker {
     switch (r.kind) {
       case "done":
         return resolve?.(r.highlights);
-      case "skipped":
+      case "plain":
         return resolve?.(undefined);
       case "failed":
         console.warn("highlighting failed", r.error);
@@ -50,24 +54,19 @@ function start(): Worker {
   return w;
 }
 
-/** The highlights of a file version, or undefined when its language has no
-    grammar or highlighting failed. Cached by blob, which never changes. */
+/** The highlights of a file version, or undefined when it has no grammar or
+    highlighting failed. Cached by blob, which never changes. A path that
+    can't have a grammar never reaches the worker. */
 export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
-  const g = grammarOf(v.path);
-  if (!g) return Promise.resolve(undefined);
+  if (byPath(v.path).kind === "none") return Promise.resolve(undefined);
   let h = cache.get(v.blob);
   if (!h) {
     worker ??= start();
-    const id = nextId++;
     const w = worker;
+    const id = nextId++;
     h = new Promise((resolve) => {
       pending.set(id, resolve);
-      const req: Request = {
-        id,
-        blob: v.blob,
-        wasm: `${grammarsUrl}/${g.wasm}`,
-        highlights: `${grammarsUrl}/${g.highlights}`,
-      };
+      const req: Request = { id, version: v };
       w.postMessage(req);
     });
     cache.set(v.blob, h);
@@ -75,9 +74,9 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
   return h;
 }
 
-/** The classes a capture is drawn with: "function.builtin" is drawn as
-    hl-function and hl-function-builtin. */
-export function captureClass(name: string): string {
+/** The classes a capture is drawn with: function.builtin is drawn as
+    hl-function and hl-function-builtin (theme.css). */
+export function captureClass(name: CaptureName): string {
   const parts = name.split(".");
   return parts.map((_, i) => `hl-${parts.slice(0, i + 1).join("-")}`).join(" ");
 }

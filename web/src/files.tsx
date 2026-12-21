@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount,
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import type * as A from "./api";
 import { filePath, statusLabel, type Line, type ParsedFile, type Segment } from "./diffs";
-import { captureClass, highlights, type Highlights } from "./highlight";
+import { captureClass, highlights, type Highlights, type Run } from "./highlight";
 import { ChevronIcon } from "./icons";
 import { useReview } from "./review-page";
 import { DiffStat } from "./ui";
@@ -290,8 +290,6 @@ function FileHeader(props: { parsed: ParsedFile; collapsed: boolean; toggle: () 
     </div>
   );
 }
-
-type Run = [start: number, end: number, name: number];
 
 type Piece = { text: string; class?: string; changed: boolean };
 

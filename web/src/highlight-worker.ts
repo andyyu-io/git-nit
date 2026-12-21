@@ -1,55 +1,54 @@
 import { Language, Parser, Query } from "web-tree-sitter";
 import runtimeUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
-import type { Highlights, Request, Response } from "./highlight";
+import type * as A from "./api";
+import { byPath, byShebang, type Grammar, type LanguageName } from "./filetype";
+import { grammarUrl, type CaptureName, type Highlights, type Request, type Response, type Run, type Url } from "./highlight";
 
-/** Files longer than this aren't highlighted. */
+/** Files longer than this, in UTF-16 units, aren't highlighted. */
 const maxLength = 1_000_000;
 
 const ready = Parser.init({ locateFile: () => runtimeUrl });
 
-type Grammar = { language: Language; query: Query };
-const grammars = new Map<string, Promise<Grammar>>();
+type Loaded = { language: Language; query: Query };
+const loaded = new Map<LanguageName, Promise<Loaded>>();
 
-async function loadGrammar(wasm: string, highlights: string): Promise<Grammar> {
-  await ready;
-  const [language, source] = await Promise.all([
-    Language.load(wasm),
-    fetch(highlights).then((r) => {
-      if (!r.ok) throw new Error(`${highlights}: ${r.status}`);
-      return r.text();
-    }),
-  ]);
-  return { language, query: new Query(language, source) };
-}
-
-function grammar(wasm: string, highlights: string): Promise<Grammar> {
-  let g = grammars.get(wasm);
-  if (!g) {
-    g = loadGrammar(wasm, highlights);
-    g.catch(() => grammars.delete(wasm));
-    grammars.set(wasm, g);
-  }
-  return g;
-}
-
-async function blobText(blob: string): Promise<string> {
-  const r = await fetch(new URL(`/api/blobs/${blob}`, self.location.origin));
-  if (!r.ok) throw new Error(`blob ${blob}: ${r.status}`);
+async function fetchText(url: Url): Promise<string> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.text();
 }
 
+async function load(g: Grammar): Promise<Loaded> {
+  await ready;
+  const [language, source] = await Promise.all([Language.load(grammarUrl(g.wasm)), fetchText(grammarUrl(g.highlights))]);
+  return { language, query: new Query(language, source) };
+}
+
+/** Each grammar is loaded once; a failed load is forgotten, to be tried again. */
+function grammar(g: Grammar): Promise<Loaded> {
+  let l = loaded.get(g.name);
+  if (!l) {
+    l = load(g);
+    l.catch(() => loaded.delete(g.name));
+    loaded.set(g.name, l);
+  }
+  return l;
+}
+
+const blobText = (blob: A.BlobId) => fetchText(new URL(`/api/blobs/${blob}`, self.location.origin).href as Url);
+
 /** The captures of a file as runs on each line. Where captures nest, the
     innermost wins; where two capture the same node, the first pattern does. */
-function highlight(g: Grammar, text: string): Highlights {
+function highlight(l: Loaded, text: string): Highlights {
   const parser = new Parser();
-  parser.setLanguage(g.language);
+  parser.setLanguage(l.language);
   const tree = parser.parse(text);
   if (!tree) throw new Error("the parser gave no tree");
   const owner = new Int32Array(text.length).fill(-1);
   const ownerSize = new Int32Array(text.length);
-  const names: string[] = [];
-  const nameIds = new Map<string, number>();
-  for (const c of g.query.captures(tree.rootNode)) {
+  const names: CaptureName[] = [];
+  const nameIds = new Map<CaptureName, number>();
+  for (const c of l.query.captures(tree.rootNode)) {
     let id = nameIds.get(c.name);
     if (id === undefined) {
       id = names.length;
@@ -68,9 +67,9 @@ function highlight(g: Grammar, text: string): Highlights {
   }
   tree.delete();
   parser.delete();
-  const lines: [number, number, number][][] = [];
+  const lines: Run[][] = [];
   let lineStart = 0;
-  let runs: [number, number, number][] = [];
+  let runs: Run[] = [];
   for (let i = 0; i <= text.length; i++) {
     if (i === text.length || text[i] === "\n") {
       lines.push(runs);
@@ -88,15 +87,27 @@ function highlight(g: Grammar, text: string): Highlights {
   return { names, lines };
 }
 
+function firstLine(text: string): string {
+  const end = text.indexOf("\n");
+  return end < 0 ? text : text.slice(0, end);
+}
+
+async function respond({ id, version }: Request): Promise<Response> {
+  const found = byPath(version.path);
+  if (found.kind === "none") return { id, kind: "plain", reason: "no-grammar" };
+  const text = await blobText(version.blob);
+  const g = found.kind === "grammar" ? found.grammar : byShebang(firstLine(text));
+  if (!g) return { id, kind: "plain", reason: "no-grammar" };
+  if (text.length > maxLength) return { id, kind: "plain", reason: "too-long" };
+  return { id, kind: "done", highlights: highlight(await grammar(g), text) };
+}
+
 self.onmessage = async (e: MessageEvent<Request>) => {
-  const { id, blob, wasm, highlights } = e.data;
   let response: Response;
   try {
-    const [g, text] = await Promise.all([grammar(wasm, highlights), blobText(blob)]);
-    if (text.length > maxLength) response = { id, kind: "skipped" };
-    else response = { id, kind: "done", highlights: highlight(g, text) };
+    response = await respond(e.data);
   } catch (err) {
-    response = { id, kind: "failed", error: String(err) };
+    response = { id: e.data.id, kind: "failed", error: String(err) };
   }
   (self as unknown as Worker).postMessage(response);
 };
