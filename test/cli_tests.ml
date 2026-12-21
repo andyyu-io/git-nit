@@ -186,6 +186,20 @@ let serve_refuses_bad_keys () =
       Alcotest.check string "action" {|"help"|} (field "action" f);
       Alcotest.check string "problem" {|"unknown_modifier"|} (field "problem" f))
 
+let man_page name =
+  In_channel.with_open_text
+    (Filename.concat (Sys.getcwd ()) (Format.asprintf "../bin/man1/%s.1" name))
+    In_channel.input_all
+
+let man_pages_are_the_help () =
+  let here = Sys.getcwd () in
+  Alcotest.check string "git-nit"
+    (ok here [ "--help=groff" ])
+    (man_page "git-nit");
+  Alcotest.check string "git-nit-request"
+    (ok here [ "request"; "--help=groff" ])
+    (man_page "git-nit-request")
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -202,4 +216,5 @@ let tests =
     case "a name keeps its kind" a_name_keeps_its_kind;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;
+    case "the man pages are the help" man_pages_are_the_help;
   ]

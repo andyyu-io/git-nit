@@ -2,3 +2,16 @@
  (name main)
  (public_name git-nit)
  (libraries git_nit cmdliner eio_main yojson atdgen-runtime logs logs.fmt))
+
+(rule
+ (targets
+  (dir man1))
+ (deps main.exe)
+ (action
+  (with-stdout-to
+   %{null}
+   (run cmdliner install tool-manpages ./main.exe:git-nit .))))
+
+(install
+ (section man)
+ (dirs man1))
