@@ -21,7 +21,7 @@ import {
   type SplitItem,
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
-import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FolderIcon } from "./icons";
+import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIcon, FolderIcon } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
@@ -272,9 +272,7 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
       bool:noscroll={true}
       title={filePath(file())}
     >
-      <span class={`status-letter status-${file().status.kind.toLowerCase()}`}>
-        {statusLabel(file().status).slice(0, 1)}
-      </span>
+      <FileStatusIcon status={file().status} />
       <span class="tree-name">{props.row.name}</span>
     </a>
   );

@@ -1225,17 +1225,17 @@ p.body {
   text-overflow: ellipsis;
 }
 
-.status-letter {
+.file-status-icon {
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--addressed);
+  color: var(--muted);
+}
+
+.file-status-icon.status-added {
+  color: var(--open);
+}
+
+.file-status-icon.status-deleted {
+  color: var(--closed);
 }
 
 .status-chip {
@@ -1247,19 +1247,6 @@ p.body {
   line-height: 18px;
   color: var(--addressed);
   background: color-mix(in srgb, var(--addressed) 14%, transparent);
-}
-
-.status-letter.status-added {
-  background: var(--open);
-}
-
-.status-letter.status-deleted {
-  background: var(--closed);
-}
-
-.status-letter.status-renamed,
-.status-letter.status-copied {
-  background: var(--accent);
 }
 
 .status-chip.status-added {
