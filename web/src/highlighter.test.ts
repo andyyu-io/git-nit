@@ -147,3 +147,43 @@ test("hcl is highlighted with nvim-treesitter's queries", async () => {
     ["variable.member:enabled", "boolean:false"],
   ]);
 });
+
+/* A characteristic line of each language, and runs it must have. Where a language's
+   last pattern wins, a declaration's name gets its own capture, not variable. */
+const characteristic: [language: string, text: string, runs: string[]][] = [
+  ["c-sharp", 'class A { void M() { Foo("hi"); } }', ["keyword:class", "type:A", "function:M", "function:Foo"]],
+  ["clojure", '(defn greet [n] (str "hi " n))', ['string:"hi "']],
+  ["cpp", "template <typename T> int main() { return MAX_X; }", ["keyword:typename", "function:main", "constant:MAX_X"]],
+  ["dart", 'void main() { print("hi"); }', ["keyword:void", "function:main", "function:print"]],
+  ["dtd", "<!ELEMENT note (to)>", ["keyword:ELEMENT"]],
+  ["elm", 'port send : String -> Cmd msg', ["keyword.other.port.elm:port", "function.elm:send"]],
+  ["erlang", 'f(X) -> case X of _ -> g("hi") end.', ["keyword:case", "function:f", "function:g"]],
+  ["fish", 'function greet; echo "hi"; end', ["keyword:function"]],
+  ["gleam", 'pub fn main() { io.println("hi") }', ["keyword:fn", "function:main", "module:io", "function:println"]],
+  ["graphql", 'query Q { user(id: "1") { name } }', ["keyword:query"]],
+  ["r", 'f <- function(x) print("hi")', ["keyword.function:function", "function:f", "function:print"]],
+  ["svelte", "{#if a}<p>hi</p>{/if}", ["keyword:if"]],
+  ["swift", 'func f() -> String { return g("hi") }', ["keyword.function:func", "function.method:f", "function.call:g"]],
+  ["xml", "<a b=\"c\">&amp; &foo;</a>", ["tag:a", "constant.builtin:&amp;", "constant:&foo;"]],
+];
+
+for (const [language, text, runs] of characteristic) {
+  test(`${language} is highlighted with its own queries`, async () => {
+    const lines = draw(text, await highlightText(text, grammar(language), load));
+    for (const run of runs) assert.ok(lines[0]!.includes(run), `${run} in ${String(lines[0])}`);
+  });
+}
+
+test("a javascript regex literal is highlighted as a regex", async () => {
+  const text = "const r = /a+[0-9]/g;\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), load));
+  assert.ok(lines[0]!.includes("constant.character:0"), String(lines[0]));
+  assert.ok(lines[0]!.includes("operator:+"), String(lines[0]));
+});
+
+test("a javascript doc comment's tags are highlighted as jsdoc", async () => {
+  const text = "/** @param {string} a */\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), load));
+  assert.ok(lines[0]!.includes("keyword:@param"), String(lines[0]));
+  assert.ok(lines[0]!.includes("type:string"), String(lines[0]));
+});
