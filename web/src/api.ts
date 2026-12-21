@@ -323,20 +323,24 @@ export type Diff = {
   files: FileDiff[];
 }
 
+export type ChangedBlobs = {
+  old_blob: BlobId;
+  new_blob: BlobId;
+}
+
+export type FileBlobs =
+| { kind: 'Added' /* JSON: "added" */; value: BlobId }
+| { kind: 'Deleted' /* JSON: "deleted" */; value: BlobId }
+| { kind: 'Changed' /* JSON: "changed" */; value: ChangedBlobs }
+
 export type ViewedFile = {
   path: string;
-  old_blob?: BlobId;
-  new_blob?: BlobId;
+  blobs: FileBlobs;
 }
 
 export type ViewedFiles = {
   review: ReviewId;
   files: ViewedFile[];
-}
-
-export type ViewedRequest = {
-  old_blob?: BlobId;
-  new_blob?: BlobId;
 }
 
 export type NewThreadRequest = {
@@ -1418,19 +1422,57 @@ export function readDiff(x: any, context: any = x): Diff {
   };
 }
 
+export function writeChangedBlobs(x: ChangedBlobs, context: any = x): any {
+  return {
+    'old_blob': _atd_write_required_field('ChangedBlobs', 'old_blob', writeBlobId, x.old_blob, x),
+    'new_blob': _atd_write_required_field('ChangedBlobs', 'new_blob', writeBlobId, x.new_blob, x),
+  };
+}
+
+export function readChangedBlobs(x: any, context: any = x): ChangedBlobs {
+  return {
+    old_blob: _atd_read_required_field('ChangedBlobs', 'old_blob', readBlobId, x['old_blob'], x),
+    new_blob: _atd_read_required_field('ChangedBlobs', 'new_blob', readBlobId, x['new_blob'], x),
+  };
+}
+
+export function writeFileBlobs(x: FileBlobs, context: any = x): any {
+  switch (x.kind) {
+    case 'Added':
+      return { 'added': writeBlobId(x.value, x) }
+    case 'Deleted':
+      return { 'deleted': writeBlobId(x.value, x) }
+    case 'Changed':
+      return { 'changed': writeChangedBlobs(x.value, x) }
+  }
+}
+
+export function readFileBlobs(x: any, context: any = x): FileBlobs {
+  const key = Object.keys(x)[0];
+  switch (key) {
+    case 'added':
+      return { kind: 'Added', value: readBlobId(x['added'], x) }
+    case 'deleted':
+      return { kind: 'Deleted', value: readBlobId(x['deleted'], x) }
+    case 'changed':
+      return { kind: 'Changed', value: readChangedBlobs(x['changed'], x) }
+    default:
+      _atd_bad_json('FileBlobs', x, context)
+      throw new Error('impossible')
+  }
+}
+
 export function writeViewedFile(x: ViewedFile, context: any = x): any {
   return {
     'path': _atd_write_required_field('ViewedFile', 'path', _atd_write_string, x.path, x),
-    'old_blob': _atd_write_optional_field(writeBlobId, x.old_blob, x),
-    'new_blob': _atd_write_optional_field(writeBlobId, x.new_blob, x),
+    'blobs': _atd_write_required_field('ViewedFile', 'blobs', writeFileBlobs, x.blobs, x),
   };
 }
 
 export function readViewedFile(x: any, context: any = x): ViewedFile {
   return {
     path: _atd_read_required_field('ViewedFile', 'path', _atd_read_string, x['path'], x),
-    old_blob: _atd_read_optional_field(readBlobId, x['old_blob'], x),
-    new_blob: _atd_read_optional_field(readBlobId, x['new_blob'], x),
+    blobs: _atd_read_required_field('ViewedFile', 'blobs', readFileBlobs, x['blobs'], x),
   };
 }
 
@@ -1445,20 +1487,6 @@ export function readViewedFiles(x: any, context: any = x): ViewedFiles {
   return {
     review: _atd_read_required_field('ViewedFiles', 'review', readReviewId, x['review'], x),
     files: _atd_read_required_field('ViewedFiles', 'files', _atd_read_array(readViewedFile), x['files'], x),
-  };
-}
-
-export function writeViewedRequest(x: ViewedRequest, context: any = x): any {
-  return {
-    'old_blob': _atd_write_optional_field(writeBlobId, x.old_blob, x),
-    'new_blob': _atd_write_optional_field(writeBlobId, x.new_blob, x),
-  };
-}
-
-export function readViewedRequest(x: any, context: any = x): ViewedRequest {
-  return {
-    old_blob: _atd_read_optional_field(readBlobId, x['old_blob'], x),
-    new_blob: _atd_read_optional_field(readBlobId, x['new_blob'], x),
   };
 }
 

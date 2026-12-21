@@ -4,12 +4,12 @@
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Api_t.blob_id
 
-type viewed_request = Api_t.viewed_request = {
-  old_blob: blob_id option
-    (** The file before; absent for a file the diff added. *);
-  new_blob: blob_id option
-    (** The file after; absent for a file the diff deleted. *)
+type changed_blobs = Api_t.changed_blobs = {
+  old_blob: blob_id (** The file before. *);
+  new_blob: blob_id (** The file after. *)
 }
+
+type file_blobs = Api_t.file_blobs
 
 type viewed_file = Api_t.viewed_file = {
   path: string
@@ -17,10 +17,7 @@ type viewed_file = Api_t.viewed_file = {
       The path that names the file in the diff: the new one, or the old one
       if it was deleted.
     *);
-  old_blob: blob_id option
-    (** The file before; absent for a file the diff added. *);
-  new_blob: blob_id option
-    (** The file after; absent for a file the diff deleted. *)
+  blobs: file_blobs (** Its blobs in that diff. *)
 }
 
 (** A review, unique in the repository; numbered from 1. *)
@@ -516,25 +513,45 @@ val blob_id_of_string :
   string -> blob_id
   (** Deserialize JSON data of type {!type:blob_id}. *)
 
-val write_viewed_request :
-  Buffer.t -> viewed_request -> unit
-  (** Output a JSON value of type {!type:viewed_request}. *)
+val write_changed_blobs :
+  Buffer.t -> changed_blobs -> unit
+  (** Output a JSON value of type {!type:changed_blobs}. *)
 
-val string_of_viewed_request :
-  ?len:int -> viewed_request -> string
-  (** Serialize a value of type {!type:viewed_request}
+val string_of_changed_blobs :
+  ?len:int -> changed_blobs -> string
+  (** Serialize a value of type {!type:changed_blobs}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_viewed_request :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> viewed_request
-  (** Input JSON data of type {!type:viewed_request}. *)
+val read_changed_blobs :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> changed_blobs
+  (** Input JSON data of type {!type:changed_blobs}. *)
 
-val viewed_request_of_string :
-  string -> viewed_request
-  (** Deserialize JSON data of type {!type:viewed_request}. *)
+val changed_blobs_of_string :
+  string -> changed_blobs
+  (** Deserialize JSON data of type {!type:changed_blobs}. *)
+
+val write_file_blobs :
+  Buffer.t -> file_blobs -> unit
+  (** Output a JSON value of type {!type:file_blobs}. *)
+
+val string_of_file_blobs :
+  ?len:int -> file_blobs -> string
+  (** Serialize a value of type {!type:file_blobs}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_blobs :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_blobs
+  (** Input JSON data of type {!type:file_blobs}. *)
+
+val file_blobs_of_string :
+  string -> file_blobs
+  (** Deserialize JSON data of type {!type:file_blobs}. *)
 
 val write_viewed_file :
   Buffer.t -> viewed_file -> unit

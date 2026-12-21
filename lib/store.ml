@@ -751,20 +751,35 @@ module Cursors = struct
 end
 
 module Viewed_files = struct
-  type row = {
-    path : string;
-    old_blob : Blob_id.t option;
-    new_blob : Blob_id.t option;
-    viewed_at : Time.t;
-  }
+  type row = { path : string; blobs : file_blobs; viewed_at : Time.t }
+
+  let old_blob = function
+    | `Added _ -> None
+    | `Deleted b -> Some b
+    | `Changed ({ old_blob; _ } : changed_blobs) -> Some old_blob
+
+  let new_blob = function
+    | `Added b -> Some b
+    | `Deleted _ -> None
+    | `Changed ({ new_blob; _ } : changed_blobs) -> Some new_blob
+
+  let blobs path old_blob new_blob =
+    match (old_blob, new_blob) with
+    | None, Some b -> Ok (`Added b)
+    | Some b, None -> Ok (`Deleted b)
+    | Some old_blob, Some new_blob -> Ok (`Changed { old_blob; new_blob })
+    | None, None ->
+        Error (Format.asprintf "viewed file %s has neither blob" path)
 
   let row =
     Ty.(
       product (fun path old_blob new_blob viewed_at ->
-          Ok { path; old_blob; new_blob; viewed_at })
+          Result.map
+            (fun blobs -> { path; blobs; viewed_at })
+            (blobs path old_blob new_blob))
       @@ proj string (fun r -> r.path)
-      @@ proj (option blob_id) (fun r -> r.old_blob)
-      @@ proj (option blob_id) (fun r -> r.new_blob)
+      @@ proj (option blob_id) (fun r -> old_blob r.blobs)
+      @@ proj (option blob_id) (fun r -> new_blob r.blobs)
       @@ proj time (fun r -> r.viewed_at)
       @@ proj_end)
 
