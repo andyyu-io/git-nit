@@ -27,3 +27,12 @@
  (action
   (system
    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node node_modules/typescript/bin/tsc --noEmit")))
+
+(rule
+ (alias runtest)
+ (deps
+  package.json
+  (source_tree src))
+ (action
+  (system
+   "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test src/*.test.ts")))

@@ -12,7 +12,13 @@ export type Line =
   | { type: "del"; old: number; text: string; segments?: Segment[] }
   | { type: "add"; new_: number; text: string; segments?: Segment[] };
 
-export type Hunk = { header: string; lines: Line[] };
+/** Lines [start, start + count) of one side of the diff, numbered from 1. */
+export type Span = { start: number; count: number };
+
+/** A hunk and the lines it covers on each side. Git numbers an empty side
+    from the line before it; here it starts at the line after, so the hunk
+    always ends at start + count. */
+export type Hunk = { header: string; old: Span; new_: Span; lines: Line[] };
 
 /** A file of the diff with its patch read into hunks, and how many lines it
     adds and deletes. */
@@ -68,6 +74,8 @@ function pairRuns(lines: Line[]) {
   }
 }
 
+const span = (start: number, count: number): Span => ({ start: count === 0 ? start + 1 : start, count });
+
 function parseFile(file: A.FileDiff): ParsedFile {
   switch (file.changes.kind) {
     case "Binary":
@@ -77,7 +85,12 @@ function parseFile(file: A.FileDiff): ParsedFile {
         f.chunks.map((c): Hunk => {
           const lines = c.changes.filter(isLine).map(line);
           pairRuns(lines);
-          return { header: c.content, lines };
+          return {
+            header: c.content,
+            old: span(c.oldStart, c.oldLines),
+            new_: span(c.newStart, c.newLines),
+            lines,
+          };
         }),
       );
       let additions = 0;
@@ -115,4 +128,117 @@ export function statusLabel(s: A.FileStatus): string {
     case "Type_changed":
       return "Type changed";
   }
+}
+
+/** A file's lines, without the newline that ends the last. */
+export function splitLines(text: string): string[] {
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+/** Unchanged lines the diff leaves out, before the first hunk, between two,
+    or after the last: lines [new_, new_ + size) of the new side, which are
+    [old, old + size) of the old. */
+export type Gap = { old: number; new_: number; size: number };
+
+/** Which gap of a file: gap i is above hunk i, gap hunks.length below the last. */
+export type GapIndex = number;
+
+/** The gaps of a file's hunks. The gap below the last hunk is there only when
+    the new side's lines are known, since the diff doesn't say where the file
+    ends. */
+export function gaps(hunks: Hunk[], lines: readonly string[] | undefined): Gap[] {
+  const out: Gap[] = [];
+  let old = 1;
+  let new_ = 1;
+  for (const h of hunks) {
+    out.push({ old, new_, size: h.new_.start - new_ });
+    old = h.old.start + h.old.count;
+    new_ = h.new_.start + h.new_.count;
+  }
+  if (lines && hunks.length > 0) out.push({ old, new_, size: lines.length - new_ + 1 });
+  return out;
+}
+
+/** How much of a gap is shown: lines from its top, below the hunk above it,
+    and from its bottom, above the hunk below it. */
+export type Shown = { top: number; bottom: number };
+
+/** The gaps of a file that are partly or wholly shown. */
+export type Expansion = ReadonlyMap<GapIndex, Shown>;
+
+/** Down shows more of a gap's top, up more of its bottom, all the rest of it. */
+export type Expand = "up" | "down" | "all";
+
+/** How many lines one step of expanding shows, as on GitHub. */
+export const expandStep = 20;
+
+const shownOf = (e: Expansion, i: GapIndex): Shown => e.get(i) ?? { top: 0, bottom: 0 };
+
+const hidden = (g: Gap, s: Shown) => g.size - s.top - s.bottom;
+
+export function expand(e: Expansion, i: GapIndex, g: Gap, how: Expand): Expansion {
+  const s = shownOf(e, i);
+  const step = Math.min(expandStep, hidden(g, s));
+  const next = ((): Shown => {
+    switch (how) {
+      case "down":
+        return { top: s.top + step, bottom: s.bottom };
+      case "up":
+        return { top: s.top, bottom: s.bottom + step };
+      case "all":
+        return { top: g.size - s.bottom, bottom: s.bottom };
+    }
+  })();
+  return new Map(e).set(i, next);
+}
+
+/** The ways a gap can be expanded: none once it's all shown; one step that
+    shows the rest when that's no more than a step; otherwise up from the
+    hunk below it and down from the hunk above it, where there are those. */
+export function expansions(g: Gap, s: Shown, i: GapIndex, hunks: number): Expand[] {
+  const n = hidden(g, s);
+  if (n <= 0) return [];
+  if (n <= expandStep) return ["all"];
+  if (i === 0) return ["up"];
+  if (i === hunks) return ["down"];
+  return ["down", "up"];
+}
+
+/** A row of a file's diff: a hunk's header, which carries the controls for
+    the gap above it; the controls for the gap below the last hunk; or a line. */
+export type Item =
+  | { kind: "hunk"; header: string; gap: GapIndex; expand: Expand[] }
+  | { kind: "tail"; gap: GapIndex; expand: Expand[] }
+  | { kind: "line"; line: Line };
+
+function gapLines(g: Gap, from: number, to: number, lines: readonly string[] | undefined): Item[] {
+  const out: Item[] = [];
+  for (let k = from; k < to; k++) {
+    const n = g.new_ + k;
+    const text = lines?.[n - 1];
+    if (text === undefined) throw new Error(`line ${n} of a gap isn't in the file`);
+    out.push({ kind: "line", line: { type: "normal", old: g.old + k, new_: n, text } });
+  }
+  return out;
+}
+
+/** The rows of a file: in each gap, the lines shown from its top, then the
+    controls for what's still hidden, then the lines shown from its bottom;
+    then the hunk. A hunk's header goes once the gap above it is all shown. */
+export function items(hunks: Hunk[], lines: readonly string[] | undefined, e: Expansion): Item[] {
+  const out: Item[] = [];
+  gaps(hunks, lines).forEach((g, i) => {
+    const s = shownOf(e, i);
+    const expand = expansions(g, s, i, hunks.length);
+    out.push(...gapLines(g, 0, s.top, lines));
+    const h = hunks[i];
+    if (h) {
+      if (g.size === 0 || expand.length > 0) out.push({ kind: "hunk", header: h.header, gap: i, expand });
+    } else if (expand.length > 0) out.push({ kind: "tail", gap: i, expand });
+    out.push(...gapLines(g, g.size - s.bottom, g.size, lines));
+    for (const line of h?.lines ?? []) out.push({ kind: "line", line });
+  });
+  return out;
 }
