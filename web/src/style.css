@@ -291,6 +291,23 @@ button {
   }
 }
 
+.avatar-agent {
+  border-radius: 25%;
+}
+
+.agent-label {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 2em;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted);
+  vertical-align: text-bottom;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
