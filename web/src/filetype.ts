@@ -12,18 +12,19 @@ export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: Gramm
 
 type Entry = {
   extensions: string[];
-  filenames: string[];
+  names: string[];
   interpreters: string[];
   wasm: string;
   highlights: string;
 };
 
-const byFilename = new Map<string, Grammar>();
+/** Patterns for whole file names, in the lock's order; the first match wins. */
+const byName: [RegExp, Grammar][] = [];
 const byExtension = new Map<string, Grammar>();
 const byInterpreter = new Map<string, Grammar>();
 for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
   const g: Grammar = { name: name as LanguageName, wasm: e.wasm as GrammarPath, highlights: e.highlights as GrammarPath };
-  for (const f of e.filenames) byFilename.set(f, g);
+  for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);
   for (const i of e.interpreters) byInterpreter.set(i, g);
 }
@@ -34,12 +35,13 @@ export type ByPath = { kind: "grammar"; grammar: Grammar } | { kind: "shebang" }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** By the file's exact name, then its extension. A leading dot doesn't start
-    an extension: .bashrc goes by its name. */
+/** By the file's name (a pattern such as Dockerfile(\..+)?), then its
+    extension. A leading dot doesn't start an extension: .bashrc goes by its
+    name. */
 export function byPath(path: string): ByPath {
   const name = basename(path);
-  const named = byFilename.get(name);
-  if (named) return { kind: "grammar", grammar: named };
+  const named = byName.find(([pattern]) => pattern.test(name));
+  if (named) return { kind: "grammar", grammar: named[1] };
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return { kind: "shebang" };
   const g = byExtension.get(name.slice(dot + 1).toLowerCase());

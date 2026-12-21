@@ -2,9 +2,11 @@
 # queries. A grammar comes from its repository's release where it publishes a .wasm, and
 # is built from nixpkgs otherwise. Queries are the repository's own, at the same version.
 #
-# A language is chosen for a file (web/src/filetype.ts) by its exact name (filenames), then
-# its extension (extensions), then for a file without one, the interpreter its #! line
-# runs (interpreters, without a trailing version: python3 is python).
+# A language is chosen for a file (web/src/filetype.ts) by its name (names: regular
+# expressions in JavaScript's syntax, matched against the whole file name without its
+# directory), then its extension (extensions), then for a file without one, the
+# interpreter its #! line runs (interpreters, without a trailing version: python3 is
+# python). The build fails on a name that isn't a valid regular expression.
 #
 # The output holds <lang>/<version>/parser-<hash>.wasm and highlights-<hash>.scm (a
 # language's queries joined in the order listed; <hash> is the start of the file's SHA-256,
@@ -280,11 +282,8 @@ let
         "sh"
         "bash"
       ];
-      filenames = [
-        ".bashrc"
-        ".bash_profile"
-        ".bash_logout"
-        ".profile"
+      names = [
+        "\\.(bashrc|bash_profile|bash_logout|profile)"
         "PKGBUILD"
       ];
       interpreters = [
@@ -309,7 +308,7 @@ let
       grammar = built "cmake";
       highlights = builtHighlights "cmake";
       extensions = [ "cmake" ];
-      filenames = [ "CMakeLists.txt" ];
+      names = [ "CMakeLists\\.txt" ];
     }
     {
       name = "css";
@@ -331,9 +330,9 @@ let
       grammar = built "dockerfile";
       highlights = builtHighlights "dockerfile";
       extensions = [ "dockerfile" ];
-      filenames = [
-        "Dockerfile"
-        "Containerfile"
+      names = [
+        "(Docker|Container)file(\\..+)?"
+        "[^.]+\\.(Docker|Container)file"
       ];
     }
     {
@@ -344,7 +343,7 @@ let
         "ex"
         "exs"
       ];
-      filenames = [ "mix.lock" ];
+      names = [ "mix\\.lock" ];
       interpreters = [ "elixir" ];
     }
     {
@@ -380,11 +379,7 @@ let
         "ini"
         "cfg"
       ];
-      filenames = [
-        ".gitconfig"
-        ".editorconfig"
-        ".gitmodules"
-      ];
+      names = [ "\\.(gitconfig|editorconfig|gitmodules)" ];
     }
     {
       name = "java";
@@ -417,7 +412,7 @@ let
       grammar = fromRelease r.json "tree-sitter-json.wasm";
       highlights = [ (query r.json "highlights.scm") ];
       extensions = [ "json" ];
-      filenames = [ "flake.lock" ];
+      names = [ "flake\\.lock" ];
     }
     {
       name = "kotlin";
@@ -443,11 +438,7 @@ let
       grammar = built "make";
       highlights = builtHighlights "make";
       extensions = [ "mk" ];
-      filenames = [
-        "Makefile"
-        "makefile"
-        "GNUmakefile"
-      ];
+      names = [ "(GNU)?[Mm]akefile(\\..+)?" ];
       interpreters = [ "make" ];
     }
     {
@@ -506,10 +497,7 @@ let
       grammar = fromRelease r.ruby "tree-sitter-ruby.wasm";
       highlights = [ (query r.ruby "highlights.scm") ];
       extensions = [ "rb" ];
-      filenames = [
-        "Gemfile"
-        "Rakefile"
-      ];
+      names = [ "(Gem|Rake)file" ];
       interpreters = [ "ruby" ];
     }
     {
@@ -540,10 +528,7 @@ let
       grammar = fromRelease r.toml "tree-sitter-toml.wasm";
       highlights = [ (query r.toml "highlights.scm") ];
       extensions = [ "toml" ];
-      filenames = [
-        "Cargo.lock"
-        "uv.lock"
-      ];
+      names = [ "(Cargo|uv)\\.lock" ];
     }
     {
       name = "tsx";
@@ -598,7 +583,7 @@ let
       dir = "${l.name}/${l.grammar.version}";
       rules = builtins.toJSON {
         inherit (l) extensions;
-        filenames = l.filenames or [ ];
+        names = l.names or [ ];
         interpreters = l.interpreters or [ ];
       };
     in
@@ -615,8 +600,22 @@ let
       mv next.json lock.json
     '';
 in
-pkgs.runCommand "git-nit-grammars" { nativeBuildInputs = [ pkgs.jq ]; } ''
-  echo '{}' > lock.json
-  ${lib.concatMapStrings install languages}
-  jq -S . lock.json > "$out/grammars.lock.json"
-''
+pkgs.runCommand "git-nit-grammars"
+  {
+    nativeBuildInputs = [
+      pkgs.jq
+      pkgs.nodejs
+    ];
+  }
+  ''
+    echo '{}' > lock.json
+    ${lib.concatMapStrings install languages}
+    node -e '
+      const lock = JSON.parse(require("fs").readFileSync("lock.json", "utf8"));
+      for (const [name, l] of Object.entries(lock))
+        for (const n of l.names) {
+          try { new RegExp(n); } catch (e) { console.error(name + ": " + e.message); process.exitCode = 1; }
+        }
+    '
+    jq -S . lock.json > "$out/grammars.lock.json"
+  ''
