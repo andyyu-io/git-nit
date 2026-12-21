@@ -265,6 +265,26 @@ let watch =
               Core.watch env rid mode (out Api_j.string_of_event)))
       $ identity $ review $ once)
 
+let url_tag = Logs.Tag.def "url" ~doc:"The URL a log is about." Fmt.string
+
+(* The command that opens a URL in the browser here. *)
+let browser_command proc =
+  match
+    String.trim
+      (Eio.Process.parse_out proc Eio.Buf_read.take_all [ "uname"; "-s" ])
+  with
+  | "Darwin" -> "open"
+  | _ -> "xdg-open"
+
+(* Opens [url] in the browser, writing what the command prints to [out] so
+   stdout stays JSON. A failure is logged, not raised. *)
+let open_browser proc ~out url =
+  try Eio.Process.run proc ~stdout:out [ browser_command proc; url ]
+  with Eio.Io _ as e ->
+    Logs.warn (fun m ->
+        m "couldn't open the browser: %a" Fmt.exn e
+          ~tags:Logs.Tag.(empty |> add url_tag url))
+
 let serve =
   let port =
     Arg.(
@@ -272,9 +292,16 @@ let serve =
       & info [ "port" ] ~docv:"PORT"
           ~doc:"The port on 127.0.0.1 to listen on; any free one if 0.")
   in
-  cmd "serve" "Serve the web API on localhost and print its URL."
+  let no_open =
+    Arg.(
+      value & flag
+      & info [ "no-open" ] ~doc:"Don't open the browser at the URL.")
+  in
+  cmd "serve"
+    "Serve the web UI and its API on localhost, print its URL and open the \
+     browser there."
     Term.(
-      const (fun who port ->
+      const (fun who port no_open ->
           guard (fun () ->
               Eio_main.run (fun stdenv ->
                   with_env stdenv who (fun env ->
@@ -285,11 +312,16 @@ let serve =
                               (Eio.Stdenv.net stdenv)
                               (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
                           in
-                          out Api_j.string_of_serving
-                            { url = Server.url socket };
+                          let url = Server.url socket in
+                          out Api_j.string_of_serving { url };
+                          if not no_open then
+                            Eio.Fiber.fork ~sw (fun () ->
+                                open_browser
+                                  (Eio.Stdenv.process_mgr stdenv)
+                                  ~out:(Eio.Stdenv.stderr stdenv) url);
                           Server.run env ~clock:(Eio.Stdenv.clock stdenv)
                             ~keymap socket)))))
-      $ identity $ port)
+      $ identity $ port $ no_open)
 
 let () =
   Logs.set_reporter (Logs_fmt.reporter ());

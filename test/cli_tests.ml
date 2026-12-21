@@ -220,6 +220,105 @@ let man_pages_are_the_help () =
     (ok here [ "request"; "--help=groff" ])
     (man_page "git-nit-request")
 
+type serving = {
+  url : string;  (** The URL it printed. *)
+  opened : string;  (** Where the fake browser writes the URL it was given. *)
+  stderr : string;  (** The file its stderr goes to. *)
+  pid : int;
+}
+
+(* A fake browser, installed as both open and xdg-open, that writes the URL it
+   is given to [opened]. *)
+let recording_browser opened =
+  Format.asprintf {|#!/bin/sh
+printf %%s "$1" > %s.part && mv %s.part %s
+|}
+    opened opened opened
+
+let failing_browser _ = {|#!/bin/sh
+exit 1
+|}
+
+(* Waits for [pid] to exit, through the test's other signals. *)
+let rec reap pid =
+  match Unix.waitpid [] pid with
+  | _ -> ()
+  | exception Unix.Unix_error (EINTR, _, _) -> reap pid
+
+(* Runs [git nit serve] with [args] in [dir], as [you], with [browser] first
+   on the PATH, until [f] returns. *)
+let with_serve ~browser args dir f =
+  let bin = Filename.temp_dir "git-nit-browser" "" in
+  let opened = Filename.concat bin "opened" in
+  let stderr = Filename.concat bin "stderr" in
+  List.iter
+    (fun name ->
+      write bin name (browser opened);
+      Unix.chmod (Filename.concat bin name) 0o755)
+    [ "open"; "xdg-open" ];
+  let command =
+    Format.asprintf
+      "cd %s && exec env -u GIT_NIT_AGENT GIT_NIT_AUTHOR=you \
+       GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH=%s %s serve %s \
+       2> %s"
+      (Filename.quote dir)
+      (Filename.quote (Format.asprintf "%s:%s" bin (Sys.getenv "PATH")))
+      (Filename.quote exe)
+      (String.concat " " (List.map Filename.quote args))
+      (Filename.quote stderr)
+  in
+  let out_r, out_w = Unix.pipe ~cloexec:true () in
+  let pid =
+    Unix.create_process "/bin/sh"
+      [| "/bin/sh"; "-c"; command |]
+      Unix.stdin out_w Unix.stderr
+  in
+  Unix.close out_w;
+  let ic = Unix.in_channel_of_descr out_r in
+  Fun.protect
+    ~finally:(fun () ->
+      Unix.kill pid Sys.sigterm;
+      reap pid;
+      close_in ic;
+      ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote bin))))
+    (fun () ->
+      let served = Api_j.serving_of_string (input_line ic) in
+      f { url = served.url; opened; stderr; pid })
+
+(* Waits up to 5 s for [ready]. *)
+let eventually what ready =
+  let rec go n =
+    if ready () then ()
+    else if n = 0 then Alcotest.failf "timed out waiting for %s" what
+    else (
+      Unix.sleepf 0.05;
+      go (n - 1))
+  in
+  go 100
+
+let read path = In_channel.with_open_text path In_channel.input_all
+let still_running pid = fst (Unix.waitpid [ WNOHANG ] pid) = 0
+
+let serve_opens_the_browser () =
+  with_repo (fun dir ->
+      with_serve ~browser:recording_browser [] dir (fun s ->
+          eventually "the browser" (fun () -> Sys.file_exists s.opened);
+          Alcotest.check string "opened at its URL" s.url (read s.opened)))
+
+let no_open_leaves_the_browser () =
+  with_repo (fun dir ->
+      with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
+          Unix.sleepf 0.5;
+          Alcotest.(check bool) "not opened" false (Sys.file_exists s.opened);
+          Alcotest.(check bool) "serving" true (still_running s.pid)))
+
+let a_browser_that_fails_is_a_warning () =
+  with_repo (fun dir ->
+      with_serve ~browser:failing_browser [] dir (fun s ->
+          eventually "a warning" (fun () ->
+              Str_contains.contains (read s.stderr) "couldn't open the browser");
+          Alcotest.(check bool) "serving" true (still_running s.pid)))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -246,4 +345,7 @@ let tests =
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;
     case "the man pages are the help" man_pages_are_the_help;
+    case "serve opens the browser" serve_opens_the_browser;
+    case "serve --no-open leaves the browser" no_open_leaves_the_browser;
+    case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;
   ]
