@@ -962,6 +962,11 @@ p.body {
   color: var(--muted);
 }
 
+.event-badge.event-closed {
+  background: var(--closed);
+  color: #fff;
+}
+
 .thread {
   margin: 0 16px 16px;
   border: 1px solid var(--border);
