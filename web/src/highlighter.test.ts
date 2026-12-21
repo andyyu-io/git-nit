@@ -21,7 +21,7 @@ async function load(g: Grammar): Promise<Loaded> {
   await ready;
   const language = await Language.load(readFileSync(join(grammars, g.wasm)));
   const read = (path: string) => new Query(language, readFileSync(join(grammars, path), "utf8"));
-  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections), wins: g.wins };
+  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections), patternPrecedence: g.patternPrecedence };
 }
 
 const grammar = (name: string): Grammar => {

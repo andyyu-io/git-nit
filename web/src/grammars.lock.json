@@ -21,8 +21,8 @@
       "\\.(bashrc|bash_profile|bash_logout|profile)",
       "PKGBUILD"
     ],
-    "wasm": "bash/v0.25.1/parser-8292919c88a0f7d3.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "bash/v0.25.1/parser-8292919c88a0f7d3.wasm"
   },
   "c": {
     "aliases": [],
@@ -34,8 +34,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
   },
   "c-sharp": {
     "aliases": [
@@ -51,8 +51,8 @@
     "injections": "c-sharp/v0.25.0/injections-00ede42688583af1.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "c-sharp/v0.25.0/parser-4be20411b807f722.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "c-sharp/v0.25.0/parser-4be20411b807f722.wasm"
   },
   "clojure": {
     "aliases": [],
@@ -69,8 +69,8 @@
       "bb"
     ],
     "names": [],
-    "wasm": "clojure/0.0.13-unstable-2025-08-26/parser-a6327072942ba461.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "clojure/0.0.13-unstable-2025-08-26/parser-a6327072942ba461.wasm"
   },
   "cmake": {
     "aliases": [],
@@ -83,8 +83,8 @@
     "names": [
       "CMakeLists\\.txt"
     ],
-    "wasm": "cmake/0.7.6/parser-80c4eb095ebf5a9c.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "cmake/0.7.6/parser-80c4eb095ebf5a9c.wasm"
   },
   "cpp": {
     "aliases": [
@@ -104,8 +104,8 @@
     "injections": "cpp/v0.23.4/injections-0791a308ef7c0a9e.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "cpp/v0.23.4/parser-174eb0deb75b2ec7.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "cpp/v0.23.4/parser-174eb0deb75b2ec7.wasm"
   },
   "css": {
     "aliases": [],
@@ -116,8 +116,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm"
   },
   "dart": {
     "aliases": [],
@@ -128,8 +128,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "dart/0-unstable-2026-03-14/parser-d8567cb66e645bc3.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "dart/0-unstable-2026-03-14/parser-d8567cb66e645bc3.wasm"
   },
   "diff": {
     "aliases": [],
@@ -141,8 +141,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "diff/v0.2.0/parser-81235a285f2964d3.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "diff/v0.2.0/parser-81235a285f2964d3.wasm"
   },
   "dockerfile": {
     "aliases": [
@@ -158,8 +158,8 @@
       "(Docker|Container)file(\\..+)?",
       "[^.]+\\.(Docker|Container)file"
     ],
-    "wasm": "dockerfile/0.2.0/parser-33a3cb6cae3bc459.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "dockerfile/0.2.0/parser-33a3cb6cae3bc459.wasm"
   },
   "dtd": {
     "aliases": [],
@@ -170,8 +170,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "dtd/v0.7.0/parser-f39eb96806823775.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "dtd/v0.7.0/parser-f39eb96806823775.wasm"
   },
   "elixir": {
     "aliases": [],
@@ -187,8 +187,8 @@
     "names": [
       "mix\\.lock"
     ],
-    "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm"
   },
   "elm": {
     "aliases": [],
@@ -199,8 +199,8 @@
     "injections": "elm/5.9.4/injections-fb2a7a9a27c47e41.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "elm/5.9.4/parser-1bfe9adc878c22f1.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "elm/5.9.4/parser-1bfe9adc878c22f1.wasm"
   },
   "erlang": {
     "aliases": [],
@@ -217,8 +217,8 @@
     "names": [
       "rebar\\.config"
     ],
-    "wasm": "erlang/0.21.0/parser-1a9970bee6c661b5.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "erlang/0.21.0/parser-1a9970bee6c661b5.wasm"
   },
   "fish": {
     "aliases": [],
@@ -231,8 +231,8 @@
       "fish"
     ],
     "names": [],
-    "wasm": "fish/3.7.0/parser-afe0ad9abf2c395d.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "fish/3.7.0/parser-afe0ad9abf2c395d.wasm"
   },
   "gleam": {
     "aliases": [],
@@ -243,8 +243,8 @@
     "injections": "gleam/1.1.0/injections-b087205fd54bbac3.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "gleam/1.1.0/parser-215de505cae8be0c.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "gleam/1.1.0/parser-215de505cae8be0c.wasm"
   },
   "go": {
     "aliases": [
@@ -257,8 +257,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm"
   },
   "graphql": {
     "aliases": [],
@@ -270,8 +270,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "graphql/0-unstable-2021-05-10/parser-3d98f7b62b143770.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "graphql/0-unstable-2021-05-10/parser-3d98f7b62b143770.wasm"
   },
   "haskell": {
     "aliases": [],
@@ -285,8 +285,8 @@
       "runhaskell"
     ],
     "names": [],
-    "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm"
   },
   "hcl": {
     "aliases": [],
@@ -298,8 +298,8 @@
     "injections": "hcl/v1.2.0/injections-5f1a91dd7d16ed60.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "hcl/v1.2.0/parser-2f9acf63e7c26321.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "hcl/v1.2.0/parser-2f9acf63e7c26321.wasm"
   },
   "html": {
     "aliases": [],
@@ -311,8 +311,8 @@
     "injections": "html/v0.23.2/injections-6faa29537e952ee4.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "html/v0.23.2/parser-c48fcd82c7ea8bf9.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "html/v0.23.2/parser-c48fcd82c7ea8bf9.wasm"
   },
   "ini": {
     "aliases": [],
@@ -326,8 +326,8 @@
     "names": [
       "\\.(gitconfig|editorconfig|gitmodules)"
     ],
-    "wasm": "ini/1.4.0-unstable-2025-12-08/parser-d576ee87ddd1171d.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "ini/1.4.0-unstable-2025-12-08/parser-d576ee87ddd1171d.wasm"
   },
   "java": {
     "aliases": [],
@@ -338,8 +338,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm"
   },
   "javascript": {
     "aliases": [
@@ -359,8 +359,8 @@
       "bun"
     ],
     "names": [],
-    "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
   "jsdoc": {
     "aliases": [],
@@ -369,8 +369,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "jsdoc/v0.25.0/parser-5530e630fd42424b.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "jsdoc/v0.25.0/parser-5530e630fd42424b.wasm"
   },
   "json": {
     "aliases": [],
@@ -383,8 +383,8 @@
     "names": [
       "flake\\.lock"
     ],
-    "wasm": "json/v0.24.8/parser-d2119fb98d591271.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "json/v0.24.8/parser-d2119fb98d591271.wasm"
   },
   "kotlin": {
     "aliases": [],
@@ -396,8 +396,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "kotlin/0.3.8/parser-c624e7443b371c28.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "kotlin/0.3.8/parser-c624e7443b371c28.wasm"
   },
   "lua": {
     "aliases": [],
@@ -411,8 +411,8 @@
       "luajit"
     ],
     "names": [],
-    "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm"
   },
   "make": {
     "aliases": [
@@ -429,8 +429,8 @@
     "names": [
       "(GNU)?[Mm]akefile(\\..+)?"
     ],
-    "wasm": "make/1.1.1-unstable-2026-02-26/parser-43fe3e23b48e2882.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "make/1.1.1-unstable-2026-02-26/parser-43fe3e23b48e2882.wasm"
   },
   "markdown": {
     "aliases": [],
@@ -442,8 +442,8 @@
     "injections": "markdown/v0.5.4/injections-64b1a6006b40176d.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "markdown/v0.5.4/parser-16180dbb66f40dcb.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "markdown/v0.5.4/parser-16180dbb66f40dcb.wasm"
   },
   "markdown-inline": {
     "aliases": [
@@ -454,8 +454,8 @@
     "injections": "markdown-inline/v0.5.4/injections-97bf17b9a973db8e.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "markdown-inline/v0.5.4/parser-62de423b11e6e6b6.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "markdown-inline/v0.5.4/parser-62de423b11e6e6b6.wasm"
   },
   "nix": {
     "aliases": [],
@@ -466,8 +466,8 @@
     "injections": "nix/0.3.0-unstable-2025-12-03/injections-738139a3fc2002e9.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "nix/0.3.0-unstable-2025-12-03/parser-f6a79f19bc9bc06c.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "nix/0.3.0-unstable-2025-12-03/parser-f6a79f19bc9bc06c.wasm"
   },
   "ocaml": {
     "aliases": [],
@@ -481,8 +481,8 @@
       "ocaml"
     ],
     "names": [],
-    "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
   "ocaml-interface": {
     "aliases": [],
@@ -493,8 +493,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm"
   },
   "php": {
     "aliases": [],
@@ -507,8 +507,8 @@
       "php"
     ],
     "names": [],
-    "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm"
   },
   "powershell": {
     "aliases": [
@@ -528,8 +528,8 @@
       "powershell"
     ],
     "names": [],
-    "wasm": "powershell/0.26.5/parser-07396e8f5ecf78b9.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "powershell/0.26.5/parser-07396e8f5ecf78b9.wasm"
   },
   "proto": {
     "aliases": [
@@ -542,8 +542,8 @@
     "injections": "proto/0-unstable-2026-03-15/injections-e8bc96da2faabe25.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "proto/0-unstable-2026-03-15/parser-55717567d8887c43.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "proto/0-unstable-2026-03-15/parser-55717567d8887c43.wasm"
   },
   "python": {
     "aliases": [
@@ -559,8 +559,8 @@
       "python"
     ],
     "names": [],
-    "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm"
   },
   "r": {
     "aliases": [],
@@ -573,8 +573,8 @@
       "Rscript"
     ],
     "names": [],
-    "wasm": "r/v1.3.0/parser-3e406e27cec05a60.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "r/v1.3.0/parser-3e406e27cec05a60.wasm"
   },
   "regex": {
     "aliases": [
@@ -585,8 +585,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "regex/v0.25.0/parser-e63c28e3a023614e.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "regex/v0.25.0/parser-e63c28e3a023614e.wasm"
   },
   "ruby": {
     "aliases": [],
@@ -601,8 +601,8 @@
     "names": [
       "(Gem|Rake)file"
     ],
-    "wasm": "ruby/v0.23.1/parser-09a96427d7c72f06.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "ruby/v0.23.1/parser-09a96427d7c72f06.wasm"
   },
   "rust": {
     "aliases": [],
@@ -613,8 +613,8 @@
     "injections": "rust/v0.24.2/injections-723146f179bc0edf.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
   },
   "scala": {
     "aliases": [],
@@ -629,8 +629,8 @@
       "scala"
     ],
     "names": [],
-    "wasm": "scala/v0.26.15/parser-25c4c27e5bf60ccf.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "scala/v0.26.15/parser-25c4c27e5bf60ccf.wasm"
   },
   "sql": {
     "aliases": [],
@@ -641,8 +641,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm"
   },
   "svelte": {
     "aliases": [],
@@ -653,8 +653,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "svelte/0.11.0/parser-961ecf05691e596a.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "svelte/0.11.0/parser-961ecf05691e596a.wasm"
   },
   "swift": {
     "aliases": [],
@@ -667,8 +667,8 @@
       "swift"
     ],
     "names": [],
-    "wasm": "swift/0.7.3/parser-0258a7ef17303a80.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "swift/0.7.3/parser-0258a7ef17303a80.wasm"
   },
   "terraform": {
     "aliases": [
@@ -686,8 +686,8 @@
     "names": [
       ".+\\.tftest\\.hcl"
     ],
-    "wasm": "terraform/v1.2.0/parser-59dbcbb0f08eb78b.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "terraform/v1.2.0/parser-59dbcbb0f08eb78b.wasm"
   },
   "toml": {
     "aliases": [],
@@ -700,8 +700,8 @@
     "names": [
       "(Cargo|uv)\\.lock"
     ],
-    "wasm": "toml/v0.7.0/parser-1ac6a83826c35a68.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "toml/v0.7.0/parser-1ac6a83826c35a68.wasm"
   },
   "tsx": {
     "aliases": [],
@@ -712,8 +712,8 @@
     "injections": "tsx/v0.23.2/injections-bea345407ce1f24b.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
   "typescript": {
     "aliases": [],
@@ -729,8 +729,8 @@
       "ts-node"
     ],
     "names": [],
-    "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
   "xml": {
     "aliases": [],
@@ -755,8 +755,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "xml/v0.7.0/parser-9950327f8542a3d5.wasm",
-    "wins": "last"
+    "pattern_precedence": "last",
+    "wasm": "xml/v0.7.0/parser-9950327f8542a3d5.wasm"
   },
   "yaml": {
     "aliases": [],
@@ -768,8 +768,8 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm"
   },
   "zig": {
     "aliases": [],
@@ -781,7 +781,7 @@
     "injections": "zig/v1.1.2/injections-6c68bd360ae39e7e.scm",
     "interpreters": [],
     "names": [],
-    "wasm": "zig/v1.1.2/parser-54b3b83dd9c62da5.wasm",
-    "wins": "first"
+    "pattern_precedence": "first",
+    "wasm": "zig/v1.1.2/parser-54b3b83dd9c62da5.wasm"
   }
 }

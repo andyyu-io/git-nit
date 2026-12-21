@@ -13,7 +13,7 @@
 # language) is found by the language's name or one of its aliases, then by its extensions,
 # ignoring case. The build fails on a name or alias that two languages share.
 #
-# wins is which pattern wins where two capture the same node: "first" (the default, the
+# pattern_precedence is which pattern counts where two capture the same node: "first" (the default, the
 # tree-sitter CLI's convention, which grammar repositories write their queries for) or
 # "last" (Neovim's, for queries taken from nvim-treesitter). It orders patterns: captures
 # of one pattern on one node keep their written order, the first winning. The build fails
@@ -479,7 +479,7 @@ let
     }
     {
       name = "hcl";
-      wins = "last";
+      pattern_precedence = "last";
       injections = [ (nvimQuery "hcl" "injections.scm") ];
       grammar = fromRelease r.hcl "tree-sitter-hcl.wasm";
       highlights = [ (nvimQuery "hcl" "highlights.scm") ];
@@ -694,7 +694,7 @@ let
     }
     {
       name = "terraform";
-      wins = "last";
+      pattern_precedence = "last";
       aliases = [
         "tf"
         "tfvars"
@@ -769,7 +769,7 @@ let
     }
     {
       name = "c-sharp";
-      wins = "last";
+      pattern_precedence = "last";
       injections = [ (query r.c_sharp "injections.scm") ];
       aliases = [
         "csharp"
@@ -800,7 +800,7 @@ let
     }
     {
       name = "cpp";
-      wins = "last";
+      pattern_precedence = "last";
       injections = [ (query r.cpp "injections.scm") ];
       aliases = [ "c++" ];
       grammar = fromRelease r.cpp "tree-sitter-cpp.wasm";
@@ -821,21 +821,21 @@ let
     }
     {
       name = "dart";
-      wins = "last";
+      pattern_precedence = "last";
       grammar = built "dart";
       highlights = builtHighlights "dart";
       extensions = [ "dart" ];
     }
     {
       name = "dtd";
-      wins = "last";
+      pattern_precedence = "last";
       grammar = fromRelease r.xml "tree-sitter-dtd.wasm";
       highlights = [ "${r.xml.src}/queries/dtd/highlights.scm" ];
       extensions = [ "dtd" ];
     }
     {
       name = "elm";
-      wins = "last";
+      pattern_precedence = "last";
       injections = builtInjections "elm";
       grammar = built "elm";
       highlights = builtHighlights "elm";
@@ -843,7 +843,7 @@ let
     }
     {
       name = "erlang";
-      wins = "last";
+      pattern_precedence = "last";
       grammar = built "erlang";
       highlights = builtHighlights "erlang";
       extensions = [
@@ -863,7 +863,7 @@ let
     }
     {
       name = "gleam";
-      wins = "last";
+      pattern_precedence = "last";
       injections = builtInjections "gleam";
       grammar = built "gleam";
       highlights = builtHighlights "gleam";
@@ -886,7 +886,7 @@ let
     }
     {
       name = "r";
-      wins = "last";
+      pattern_precedence = "last";
       grammar = fromRelease r.r "tree-sitter-r.wasm";
       highlights = [ (query r.r "highlights.scm") ];
       extensions = [ "r" ];
@@ -907,7 +907,7 @@ let
     }
     {
       name = "swift";
-      wins = "last";
+      pattern_precedence = "last";
       injections = [ (query r.swift "injections.scm") ];
       grammar = fromRelease r.swift "tree-sitter-swift.wasm";
       highlights = [ (query r.swift "highlights.scm") ];
@@ -916,7 +916,7 @@ let
     }
     {
       name = "xml";
-      wins = "last";
+      pattern_precedence = "last";
       grammar = fromRelease r.xml "tree-sitter-xml.wasm";
       highlights = [ "${r.xml.src}/queries/xml/highlights.scm" ];
       extensions = [
@@ -948,7 +948,7 @@ let
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
         aliases = l.aliases or [ ];
-        wins = l.wins or "first";
+        pattern_precedence = l.pattern_precedence or "first";
       };
       injections = l.injections or [ ];
     in
@@ -986,7 +986,7 @@ pkgs.runCommand "git-nit-grammars"
       const lock = JSON.parse(require("fs").readFileSync("lock.json", "utf8"));
       const named = new Map();
       for (const [name, l] of Object.entries(lock)) {
-        if (l.wins !== "first" && l.wins !== "last") { console.error(name + ": wins is " + l.wins + ", not first or last"); process.exitCode = 1; }
+        if (l.pattern_precedence !== "first" && l.pattern_precedence !== "last") { console.error(name + ": pattern_precedence is " + l.pattern_precedence + ", not first or last"); process.exitCode = 1; }
         for (const n of l.names) {
           try { new RegExp(n); } catch (e) { console.error(name + ": " + e.message); process.exitCode = 1; }
         }

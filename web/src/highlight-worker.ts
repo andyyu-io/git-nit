@@ -28,7 +28,7 @@ async function load(g: Grammar): Promise<Loaded> {
     language,
     highlights: new Query(language, highlights),
     injections: injections === undefined ? undefined : new Query(language, injections),
-    wins: g.wins,
+    patternPrecedence: g.patternPrecedence,
   };
 }
 
