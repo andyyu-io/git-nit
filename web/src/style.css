@@ -828,6 +828,30 @@ p.body {
   color: var(--fg);
 }
 
+.review-close {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: 56px;
+  padding-top: 16px;
+  border-top: 2px solid var(--border-muted);
+  background: var(--bg);
+}
+
+.review-close .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 16px;
+  font-size: 14px;
+}
+
+.review-close .composer-error {
+  padding: 0;
+}
+
 .event-badge {
   flex: none;
   display: inline-grid;
