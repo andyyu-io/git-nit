@@ -15,7 +15,9 @@
 #
 # wins is which pattern wins where two capture the same node: "first" (the default, the
 # tree-sitter CLI's convention, which grammar repositories write their queries for) or
-# "last" (Neovim's, for queries taken from nvim-treesitter). The build fails on another.
+# "last" (Neovim's, for queries taken from nvim-treesitter). It orders patterns: captures
+# of one pattern on one node keep their written order, the first winning. The build fails
+# on another.
 #
 # injections are the language's injection queries (which ranges of a file are in another
 # language, such as a markdown fence's), where its repository has them. Not diff's: they

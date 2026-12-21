@@ -14,12 +14,6 @@ export type Loaded = { language: Language; highlights: Query; injections: Query 
 /** Loads a grammar named by an injection, once for each. */
 export type Load = (g: Grammar) => Promise<Loaded>;
 
-/** Captures that mark text for something other than its colour: Neovim's
-    spell checking, in queries taken from nvim-treesitter
-    (`(comment) @comment @spell`). They are skipped, so they don't hide the
-    capture that colours the text. */
-const notColours = new Set(["spell", "nospell"]);
-
 /** How deep injections nest: markdown, its inline content, HTML in it, the
     JavaScript of a script element. */
 const maxDepth = 4;
@@ -81,8 +75,12 @@ type Context = { text: string; parser: Parser; load: Load; spans: Span[] };
     language no grammar has stays as its parent layer draws it. */
 async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: number): Promise<void> {
   for (const c of l.highlights.captures(tree.rootNode))
-    if (!notColours.has(c.name))
-      cx.spans.push(...clipSpan({ start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, wins: l.wins }, extent));
+    cx.spans.push(
+      ...clipSpan(
+        { start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, pattern: c.patternIndex, wins: l.wins },
+        extent,
+      ),
+    );
   if (!l.injections || depth + 1 >= maxDepth) return;
   for (const inj of injections(l.injections, tree, cx.text, extent)) {
     const g = byLanguageName(inj.language);
