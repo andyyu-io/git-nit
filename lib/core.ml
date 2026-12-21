@@ -413,6 +413,15 @@ let require_thread tx rid tn =
   if not (Store.Threads.exists tx rid tn) then
     Error.fail (Thread_not_found (rid, tn))
 
+let find_entry tx rid ~author id =
+  match
+    List.find_opt
+      (fun (e : draft_entry) -> Draft_entry_id.equal e.id id)
+      (Store.Drafts.list tx rid ~author)
+  with
+  | Some e -> e
+  | None -> Error.fail (Draft_entry_not_found (rid, id))
+
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)
 let add_entry env rid ?(check = fun _ -> ()) action =
@@ -426,9 +435,7 @@ let add_entry env rid ?(check = fun _ -> ()) action =
         Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
           ~drafted_at action
       in
-      List.find
-        (fun (e : draft_entry) -> Draft_entry_id.equal e.id id)
-        (Store.Drafts.list tx rid ~author:env.actor.name))
+      find_entry tx rid ~author:env.actor.name id)
 
 let quoted_lines env rid (nt : New_thread.t) =
   let oid = side_oid nt.side (latest_revision env rid) in
@@ -478,6 +485,14 @@ let set_state env rid tn (to_ : Thread_state.t) ~body =
       let from = drafted_state tx rid tn ~author:env.actor.name in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
+
+let edit env rid id ~body =
+  Rules.require_live (find_review env rid);
+  act env (fun tx ->
+      let author = env.actor.name in
+      if not (Store.Drafts.set_body tx rid ~author id body) then
+        Error.fail (Draft_entry_not_found (rid, id));
+      find_entry tx rid ~author id)
 
 let discard env rid id =
   ignore (find_review env rid);

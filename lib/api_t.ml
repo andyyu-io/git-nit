@@ -525,6 +525,14 @@ type draft_request = [
       *)
 ]
 
+type draft_entry_patch = {
+  body: string
+    (**
+      The entry's new text, as markdown, in place of the old. A state change
+      without a comment gets one.
+    *)
+}
+
 type draft_action = [
     `Start_thread of thread_start (** Start a thread. *)
   | `Reply of reply (** Comment on a thread. *)
@@ -532,7 +540,7 @@ type draft_action = [
 ]
 
 type draft_entry = {
-  id: draft_entry_id (** The entry's id, for discarding it. *);
+  id: draft_entry_id (** The entry's id, for editing or discarding it. *);
   revision: revision_no
     (**
       The latest revision when it was drafted. A new thread is anchored to

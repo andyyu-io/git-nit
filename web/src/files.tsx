@@ -1074,7 +1074,7 @@ function rowKey(row: Row, index: number): string | number {
     case "thread":
       return `thread ${row.thread.n}`;
     case "pending":
-      return `pending ${row.pending.entry}`;
+      return `pending ${row.pending.entry.id}`;
     case "composer":
       return "composer";
     case "line":
@@ -1158,7 +1158,7 @@ function ThreadInDiff(props: { thread: A.Thread }) {
 
 function PendingRow(props: { pending: PendingThread }) {
   const c = useCommenting();
-  return <PendingThreadView pending={props.pending} discard={(entry) => c().drafting.discard(entry)} />;
+  return <PendingThreadView pending={props.pending} drafting={c().drafting} />;
 }
 
 function ComposerRow(props: { span: Span }) {

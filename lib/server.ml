@@ -150,6 +150,7 @@ type _ request =
   | Show_thread : Review_id.t * Thread_no.t -> thread request
   | Show_draft : Review_id.t -> draft request
   | Add_entry : Review_id.t -> draft_entry request
+  | Edit_entry : Review_id.t * Draft_entry_id.t -> draft_entry request
   | Discard : Review_id.t * Draft_entry_id.t -> draft request
   | Create_batch : Review_id.t -> submitted request
   | Events : event_page request
@@ -178,6 +179,11 @@ let route (meth : Http.Method.t) path =
     Some (f (r, n))
   in
   let on_review r f = Option.map f (review r) in
+  let on_entry r e f =
+    let* r = review r in
+    let* e = num Draft_entry_id.of_int e in
+    Some (f (r, e))
+  in
   match (meth, path) with
   | `GET, [ "api"; "me" ] -> Some (Any Me)
   | `GET, [ "api"; "repository" ] -> Some (Any Repository)
@@ -195,10 +201,10 @@ let route (meth : Http.Method.t) path =
       on_review r (fun r -> Any (Show_draft r))
   | `POST, [ "api"; "reviews"; r; "draft"; "entries" ] ->
       on_review r (fun r -> Any (Add_entry r))
+  | `PATCH, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
+      on_entry r e (fun (r, e) -> Any (Edit_entry (r, e)))
   | `DELETE, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
-      let* r = review r in
-      let* e = num Draft_entry_id.of_int e in
-      Some (Any (Discard (r, e)))
+      on_entry r e (fun (r, e) -> Any (Discard (r, e)))
   | `GET, [ "api"; "reviews"; r; "viewed" ] ->
       on_review r (fun r -> Any (Viewed r))
   | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
@@ -312,6 +318,10 @@ let add_entry env rid body =
       Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
   | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
 
+let edit_entry env rid entry body =
+  let patch = parse Api_j.draft_entry_patch_of_string body in
+  Core.edit env rid entry ~body:patch.body
+
 let create_review env body =
   let r = parse Api_j.review_request_of_string body in
   let env =
@@ -349,6 +359,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Show_thread (rid, tn) -> Core.thread t.env rid tn
   | Show_draft rid -> Core.draft t.env rid
   | Add_entry rid -> add_entry t.env rid body
+  | Edit_entry (rid, e) -> edit_entry t.env rid e body
   | Discard (rid, e) -> Core.discard t.env rid e
   | Create_batch rid -> create_batch t.env rid body
   | Events -> events t uri
@@ -385,6 +396,7 @@ let encode : type a. a request -> a -> response = function
   | Show_thread _ -> fresh (Api_j.string_of_thread ?len:None)
   | Show_draft _ -> fresh (Api_j.string_of_draft ?len:None)
   | Add_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
+  | Edit_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
   | Discard _ -> fresh (Api_j.string_of_draft ?len:None)
   | Create_batch _ -> fresh (Api_j.string_of_submitted ?len:None)
   | Events -> fresh (Api_j.string_of_event_page ?len:None)

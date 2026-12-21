@@ -224,7 +224,7 @@ type draft_action = [
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
 type draft_entry = {
-  id <doc text="The entry's id, for discarding it."> : draft_entry_id;
+  id <doc text="The entry's id, for editing or discarding it."> : draft_entry_id;
   revision <doc text="The latest revision when it was drafted. A new thread is anchored to it; an addressed thread names it as the fix.">
     : revision_no;
   drafted_at <doc text="When it was drafted."> : time;
@@ -457,6 +457,11 @@ type draft_request = [
   | Reply <json name="reply"> <doc text="Comment on a published thread."> of reply
   | Set_state <json name="set_state"> <doc text="Move a thread to another state: addressed by the author, resolved or reopened by a reviewer."> of state_change
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+
+(* What the web API takes to edit an entry of a draft. *)
+type draft_entry_patch = {
+  body <doc text="The entry's new text, as markdown, in place of the old. A state change without a comment gets one."> : string;
+}
 
 (* What the web API takes to submit a draft as a batch. *)
 type batch_request = {

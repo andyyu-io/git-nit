@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount, Show, type JSX, type Signal } from "solid-js";
 import type * as A from "./api";
 import { MarkdownEditor } from "./editor";
 import { ApiError } from "./failure";
@@ -71,7 +71,7 @@ export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
 }
 
 /** A thread in your draft, not yet submitted. */
-export type PendingThread = { entry: A.DraftEntryId; start: A.ThreadStart };
+export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
 
 /** Your draft on a review, and how to change it. Absent where you can't
     write: a closed review. */
@@ -81,6 +81,8 @@ export type Drafting = {
   latest: A.RevisionNo;
   entries: readonly A.DraftEntry[];
   add: (request: A.DraftRequest) => Promise<void>;
+  /** Replaces an entry's text. */
+  edit: (entry: A.DraftEntryId, body: string) => Promise<void>;
   discard: (entry: A.DraftEntryId) => Promise<void>;
   /** Publishes the draft as one batch. */
   submit: (request: A.BatchRequest) => Promise<A.Submitted>;
@@ -89,7 +91,7 @@ export type Drafting = {
 /** The new threads of a draft that were drafted on the latest revision. */
 export function pendingThreads(d: Drafting): PendingThread[] {
   return d.entries.flatMap((e) =>
-    e.action.kind === "Start_thread" && e.revision === d.latest ? [{ entry: e.id, start: e.action.value }] : [],
+    e.action.kind === "Start_thread" && e.revision === d.latest ? [{ entry: e, start: e.action.value }] : [],
   );
 }
 
@@ -131,6 +133,24 @@ function replyText(review: A.ReviewId, thread: A.ThreadNo) {
   return text;
 }
 
+/** The new text of each draft entry being edited, kept like a reply's;
+    undefined while it isn't being edited. An id can be used again once its
+    entry is gone, so the key has when it was drafted too. */
+const editTexts = new Map<string, Signal<string | undefined>>();
+
+function editText(e: A.DraftEntry) {
+  const key = `${e.id} ${e.drafted_at}`;
+  let text = editTexts.get(key);
+  if (!text) {
+    text = createSignal<string>();
+    editTexts.set(key, text);
+  }
+  return text;
+}
+
+/** The text, unless it is blank. */
+const written = (text: string | undefined) => (text === undefined || text.trim() === "" ? undefined : text);
+
 /** Under a thread: your drafted replies and changes to it, and a box to draft
     more. */
 export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
@@ -141,7 +161,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
         const changing = () => mine().some((e) => e.action.kind === "Set_state");
         const [text, setText] = replyText(d().review, props.thread.n);
         const action = useAction();
-        const body = () => (text().trim() === "" ? undefined : text());
+        const body = () => written(text());
         const draft = (request: A.DraftRequest) =>
           void action.run(async () => {
             await d().add(request);
@@ -153,7 +173,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
         };
         return (
           <>
-            <For each={mine()}>{(e) => <PendingEntry entry={e} discard={d().discard} />}</For>
+            <For each={mine()}>{(e) => <PendingEntry entry={e} drafting={d()} />}</For>
             <div class="thread-footer">
               <MarkdownEditor
                 class="reply-text"
@@ -165,6 +185,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
               />
               <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
               <div class="reply-actions">
+                <span class="muted reply-hint">⌘/Ctrl+Enter to reply.</span>
                 <Show when={!changing()}>
                   <For each={props.thread.valid_transitions}>
                     {(state) => (
@@ -194,8 +215,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
 }
 
 /** A reply or state change in your draft, as drawn in its thread. */
-function PendingEntry(props: { entry: A.DraftEntry; discard: (entry: A.DraftEntryId) => Promise<void> }) {
-  const action = useAction();
+function PendingEntry(props: { entry: A.DraftEntry; drafting: Drafting }) {
   const what = (): { change?: A.ThreadState; body?: string } => {
     const a = props.entry.action;
     switch (a.kind) {
@@ -208,32 +228,99 @@ function PendingEntry(props: { entry: A.DraftEntry; discard: (entry: A.DraftEntr
     }
   };
   return (
-    <div class="comment comment-pending">
+    <PendingComment class="comment-pending" entry={props.entry} body={what().body} drafting={props.drafting}>
+      <span class="pill pill-pending">Pending</span>
+      <Show when={what().change}>{(s) => <span class="pending-change">{moveLabel(s())}</span>}</Show>
+    </PendingComment>
+  );
+}
+
+/** A comment in your draft, with buttons to edit and discard its entry. Its
+    children follow your name. */
+function PendingComment(props: {
+  class?: string;
+  entry: A.DraftEntry;
+  body: string | undefined;
+  drafting: Drafting;
+  children?: JSX.Element;
+}) {
+  const [text, setText] = editText(props.entry);
+  const action = useAction();
+  let area: HTMLTextAreaElement | undefined;
+  const edit = () => {
+    setText(props.body ?? "");
+    area?.focus({ preventScroll: true });
+  };
+  const save = () => {
+    const body = written(text());
+    if (body === undefined) return;
+    void action.run(async () => {
+      await props.drafting.edit(props.entry.id, body);
+      setText(undefined);
+    });
+  };
+  return (
+    <div class={`comment ${props.class ?? ""}`}>
       <AuthorAvatar author={me()} size={24} />
       <div class="comment-main">
         <div>
           <b>
             <AuthorName author={me()} />
           </b>{" "}
-          <span class="pill pill-pending">Pending</span>
-          <Show when={what().change}>{(s) => <span class="pending-change">{moveLabel(s())}</span>}</Show>
+          {props.children}
         </div>
-        <Show when={what().body}>
-          {(b) => (
-            <div class="body">
-              <Markdown source={b()} />
+        <Show
+          when={text() !== undefined}
+          fallback={
+            <Show when={props.body}>
+              {(b) => (
+                <div class="body">
+                  <Markdown source={b()} />
+                </div>
+              )}
+            </Show>
+          }
+        >
+          <div class="comment-edit">
+            <MarkdownEditor
+              ref={(el) => (area = el)}
+              class="composer-text"
+              placeholder="Leave a comment"
+              value={text() ?? ""}
+              onInput={setText}
+              submit={save}
+            />
+            <div class="composer-actions">
+              <span class="muted">⌘/Ctrl+Enter to save.</span>
+              <button class="button" onClick={() => setText(undefined)}>
+                Cancel
+              </button>
+              <button
+                class="button button-primary"
+                disabled={action.busy() || written(text()) === undefined}
+                onClick={save}
+              >
+                Save
+              </button>
             </div>
-          )}
+          </div>
         </Show>
         <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
       </div>
-      <button
-        class="button button-small"
-        disabled={action.busy()}
-        onClick={() => void action.run(() => props.discard(props.entry.id))}
-      >
-        Discard
-      </button>
+      <Show when={text() === undefined}>
+        <div class="comment-actions">
+          <button class="button button-small" disabled={action.busy()} onClick={edit}>
+            Edit
+          </button>
+          <button
+            class="button button-small"
+            disabled={action.busy()}
+            onClick={() => void action.run(() => props.drafting.discard(props.entry.id))}
+          >
+            Discard
+          </button>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -260,36 +347,15 @@ export function useAction() {
 }
 
 /** A thread you have drafted, as drawn in the diff. */
-export function PendingThreadView(props: { pending: PendingThread; discard: (entry: A.DraftEntryId) => Promise<void> }) {
+export function PendingThreadView(props: { pending: PendingThread; drafting: Drafting }) {
   const s = () => props.pending.start;
-  const action = useAction();
   return (
     <div class="inline-thread inline-thread-pending">
       <div class="inline-thread-head">
         <span class="muted">{linesLabel(s().line_start, s().line_end)}</span>
         <span class="pill pill-pending">Pending</span>
       </div>
-      <div class="comment">
-        <AuthorAvatar author={me()} size={24} />
-        <div class="comment-main">
-          <div>
-            <b>
-              <AuthorName author={me()} />
-            </b>
-          </div>
-          <div class="body">
-            <Markdown source={s().body} />
-          </div>
-        </div>
-        <button
-          class="button button-small"
-          disabled={action.busy()}
-          onClick={() => void action.run(() => props.discard(props.pending.entry))}
-        >
-          Discard
-        </button>
-      </div>
-      <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+      <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );
 }

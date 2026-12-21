@@ -357,6 +357,10 @@ export type DraftRequest =
 | { kind: 'Reply' /* JSON: "reply" */; value: Reply }
 | { kind: 'Set_state' /* JSON: "set_state" */; value: StateChange }
 
+export type DraftEntryPatch = {
+  body: string;
+}
+
 export type BatchRequest = {
   verdict: Verdict;
   body?: string;
@@ -1536,6 +1540,18 @@ export function readDraftRequest(x: any, context: any = x): DraftRequest {
       _atd_bad_json('DraftRequest', x, context)
       throw new Error('impossible')
   }
+}
+
+export function writeDraftEntryPatch(x: DraftEntryPatch, context: any = x): any {
+  return {
+    'body': _atd_write_required_field('DraftEntryPatch', 'body', _atd_write_string, x.body, x),
+  };
+}
+
+export function readDraftEntryPatch(x: any, context: any = x): DraftEntryPatch {
+  return {
+    body: _atd_read_required_field('DraftEntryPatch', 'body', _atd_read_string, x['body'], x),
+  };
 }
 
 export function writeBatchRequest(x: BatchRequest, context: any = x): any {

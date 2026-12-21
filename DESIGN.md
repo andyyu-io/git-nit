@@ -61,6 +61,8 @@ Threads in the diff:
 - "Submit review" in the tab bar publishes the draft as one batch, with an optional note and a verdict. A review's detail carries `verdicts`, the ones the viewer may use (approve and request changes for reviewers, none once closed), for the same reason. Changes that conflicted at submit are listed in the panel.
 - "Close review" is at the foot of the Conversation tab, as GitHub places "Close pull request" under the timeline. A review's detail carries `valid_transitions`, the states the viewer may patch it to (closed while it's open or approved, for author and reviewers alike), and the button shows only when closed is among them. Closing asks nothing more, as on GitHub; the page updates from the closed event. A closed review's timeline ends, in time order, with "X closed this", as on GitHub.
 - Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
+- A draft entry's text can be edited until it's submitted, and never after, so what others have read doesn't change. An edit overwrites: the earlier text isn't kept, since nobody else saw it. The user's call, over append-only edits of submitted comments. A thread that is still a draft takes no replies, since editing it does the same.
+- Cmd or Ctrl and Enter in a reply box drafts the reply, and the box says so while it has the focus.
 
 Viewed files:
 
@@ -125,6 +127,7 @@ GET    /api/reviews/:id/threads?state=        Thread[]
 GET    /api/reviews/:id/threads/:n            Thread
 GET    /api/reviews/:id/draft                 Draft
 POST   /api/reviews/:id/draft/entries         DraftRequest -> DraftEntry // start_thread, reply or set_state
+PATCH  /api/reviews/:id/draft/entries/:entry  DraftEntryPatch -> DraftEntry // replace its text
 DELETE /api/reviews/:id/draft/entries/:entry  Draft
 POST   /api/reviews/:id/batches               BatchRequest -> Submitted  // submit the draft
 GET    /api/reviews/:id/viewed                ViewedFiles                // the files you have viewed
@@ -172,6 +175,7 @@ reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): Dr
 addressed(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
 resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
 reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
+edit(review: ReviewId, entry: DraftEntryId, body: string): DraftEntry       // replaces the text
 discard(review: ReviewId, entry: DraftEntryId): Draft
 submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
                                                   // approve and request_changes: reviewer only

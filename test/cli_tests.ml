@@ -119,6 +119,16 @@ let a_range_of_lines () =
 two changed|} s.quoted
       | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread")
 
+let editing_a_draft_entry () =
+  with_repo (fun dir ->
+      let rid = request ~as_:"agent" dir in
+      let drafted args = Api_j.draft_entry_of_string (ok ~as_:"you" dir args) in
+      let e = drafted [ "comment"; rid; "a.txt"; "2"; "-m"; "wyh?" ] in
+      let entry = Draft_entry_id.to_string e.id in
+      match (drafted [ "edit"; rid; entry; "-m"; "why?" ]).action with
+      | `Start_thread s -> Alcotest.check string "body" "why?" s.body
+      | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread")
+
 let lines_that_are_not_numbers_fail () =
   with_repo (fun dir ->
       let rid = request ~as_:"agent" dir in
@@ -539,6 +549,7 @@ let tests =
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
     case "a range of lines" a_range_of_lines;
+    case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;
     case "an unknown review names it" an_unknown_review_names_it;
