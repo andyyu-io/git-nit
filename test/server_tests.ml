@@ -199,7 +199,7 @@ let errors_have_a_status () =
       fails 400 "invalid_body"
         (s.call ~body:"nope" `POST "/api/reviews/1/batches");
       fails 400 "invalid_query" (s.call `GET "/api/events?limit=0");
-      fails 422 "nothing_to_submit"
+      fails 409 "nothing_to_submit"
         (s.call ~body:"{}" `POST "/api/reviews/1/batches"))
 
 let roles_are_enforced () =
