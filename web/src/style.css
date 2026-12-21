@@ -1464,95 +1464,6 @@ p.body {
   white-space: pre;
 }
 
-.diff-wrap .line:not(.hunk) {
-  height: auto;
-  min-height: 24px;
-}
-
-.diff-wrap .line .text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.diff-scroll {
-  overflow-x: auto;
-}
-
-.diff-scroll .line .text {
-  overflow: visible;
-  text-overflow: clip;
-}
-
-.diff-unified.diff-scroll .line > .no,
-.diff-unified.diff-scroll .line > .marker {
-  position: sticky;
-  left: 0;
-  background: inherit;
-}
-
-.diff-unified.diff-scroll .line > .no + .no {
-  left: 52px;
-}
-
-.diff-unified.diff-scroll .line > .marker {
-  left: 104px;
-}
-
-.diff-scroll .row-fit > * {
-  position: sticky;
-  left: 0;
-  width: var(--diff-width);
-}
-
-.menu {
-  position: relative;
-}
-
-.menu-button {
-  display: inline-grid;
-  place-items: center;
-  height: 24px;
-  padding: 0 8px;
-  color: var(--muted);
-  list-style: none;
-}
-
-.menu-button::-webkit-details-marker {
-  display: none;
-}
-
-.menu[open] .menu-button {
-  border-color: var(--muted);
-  color: var(--fg);
-}
-
-.menu-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 10;
-  min-width: 180px;
-  padding: 6px 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--canvas);
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.12);
-  color: var(--fg);
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.menu-item:hover {
-  background: var(--subtle);
-}
-
 .file-header {
   display: flex;
   align-items: center;
@@ -1623,7 +1534,7 @@ p.body {
 
 .line {
   display: flex;
-  height: 24px;
+  min-height: 24px;
   line-height: 24px;
   font-family: var(--mono);
   font-size: 12px;
@@ -1660,9 +1571,9 @@ p.body {
 
 .line .text {
   flex: 1;
-  white-space: pre;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding-right: 12px;
 }
 
@@ -1735,6 +1646,9 @@ p.body {
 .line.hunk .text {
   padding-left: 12px;
   align-self: center;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hunk-gutter {

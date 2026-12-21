@@ -20,14 +20,6 @@ function Svg(props: { class?: string; size?: number; children: JSX.Element }) {
   );
 }
 
-export const SettingsIcon = () => (
-  <Svg>
-    <path d="M2 4.5h2M7.5 4.5H14M2 11.5h6.5M12 11.5h2" />
-    <circle cx="5.75" cy="4.5" r="1.75" />
-    <circle cx="10.25" cy="11.5" r="1.75" />
-  </Svg>
-);
-
 export const ExpandUpIcon = () => (
   <Svg>
     <path d="M8 11V4.5M5 7.25 8 4.25l3 3M3.5 13.25h9" />

@@ -1,16 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, readWrapping, wrappedRows } from "./wrap.ts";
-
-test("lines wrap unless the browser keeps scrolling", () => {
-  assert.equal(readWrapping(null), "wrap");
-  assert.equal(readWrapping("wrap"), "wrap");
-  assert.equal(readWrapping("scroll"), "scroll");
-});
-
-test("an unknown kept value wraps", () => {
-  assert.equal(readWrapping("sideways"), "wrap");
-});
+import { columns, wrappedRows } from "./wrap.ts";
 
 test("a tab takes the line to the next tab stop", () => {
   assert.equal(columns("abc"), 3);
