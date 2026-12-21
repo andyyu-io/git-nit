@@ -224,11 +224,13 @@ function lineNo(l: Line, side: LineRef["side"]): number | undefined {
 }
 
 export function Files() {
-  const { diff, files } = useReview();
+  const { shown } = useReview();
+  const diff = () => shown().diff;
+  const files = () => shown().files();
   return (
     <>
-      <Show when={diff.error}>
-        <p class="error">{String(diff.error)}</p>
+      <Show when={diff().error}>
+        <p class="error">{String(diff().error)}</p>
       </Show>
       <Show when={files()}>{(fs) => <DiffView files={fs()} />}</Show>
     </>

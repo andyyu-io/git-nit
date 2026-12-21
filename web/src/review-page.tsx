@@ -14,9 +14,13 @@ import * as client from "./client";
 import { parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, CommitIcon } from "./icons";
+import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
 import { AuthorAvatar, AuthorName, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
+
+/** A diff and its files as read for display. */
+type Shown = { diff: Resource<A.Diff>; files: () => ParsedFile[] | undefined };
 
 /** The review a page shows, and the code of its latest revision, shared by its tabs. */
 type ReviewData = {
@@ -24,6 +28,8 @@ type ReviewData = {
   commits: Resource<A.Commit[]>;
   diff: Resource<A.Diff>;
   files: () => ParsedFile[] | undefined;
+  /** What the Files tab shows: the range in its URL, or else the latest revision. */
+  shown: () => Shown;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -52,23 +58,29 @@ export function ReviewPage(props: ParentProps) {
   );
 }
 
-function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
-  const range = createMemo(() => {
-    const rev = latestRevision(props.review());
-    return `${rev.base}..${rev.head}`;
-  });
-  const ends = (r: string) => {
-    const [from, to] = r.split("..");
-    if (!from || !to) throw new Error(`not a range: ${r}`);
-    return { from, to };
-  };
-  const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
+function ends(r: string): links.Range {
+  const range = links.parseRange(r);
+  if (!range) throw new Error(`not a range: ${r}`);
+  return range;
+}
+
+function diffOf(range: () => string | undefined): Shown {
   const [diff] = createResource(range, (r) => client.diff(ends(r).from, ends(r).to));
   const files = createMemo(() => {
     const d = diff.latest;
     return d && parse(d);
   });
-  const data: ReviewData = { review: props.review, commits, diff, files };
+  return { diff, files };
+}
+
+function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
+  const params = useParams();
+  const range = createMemo(() => links.rangeParam(links.revisionRange(latestRevision(props.review()))));
+  const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
+  const latest = diffOf(range);
+  const picked = diffOf(() => params.range);
+  const shown = () => (params.range === undefined ? latest : picked);
+  const data: ReviewData = { review: props.review, commits, ...latest, shown };
   return (
     <ReviewContext.Provider value={data}>
       <Header />
@@ -80,7 +92,7 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
 function Header() {
   const { review, commits, files } = useReview();
   const r = review;
-  const base = () => `/reviews/${r().id}`;
+  const base = () => links.review(r().id);
   const totals = () => {
     const fs = files();
     return fs && fs.reduce((t, f) => ({ a: t.a + f.additions, d: t.d + f.deletions }), { a: 0, d: 0 });
@@ -104,7 +116,7 @@ function Header() {
         <Link href={`${base()}/commits`} activeClass="active">
           Commits <span class="counter">{commits.latest?.length ?? "…"}</span>
         </Link>
-        <Link href={`${base()}/files`} activeClass="active">
+        <Link href={links.files(r().id)} activeClass="active">
           Files changed <span class="counter">{files()?.length ?? "…"}</span>
         </Link>
         <span class="tabs-end">
@@ -115,11 +127,45 @@ function Header() {
   );
 }
 
-/** The revision the tabs show: the latest. */
-export function latestRevision(r: A.ReviewDetail): A.Revision {
-  const rev = r.revisions.find((v) => v.n === r.latest_revision);
-  if (!rev) throw new Error(`review ${r.id} has no revision ${r.latest_revision}`);
+export function revision(r: A.ReviewDetail, n: A.RevisionNo): A.Revision {
+  const rev = r.revisions.find((v) => v.n === n);
+  if (!rev) throw new Error(`review ${r.id} has no revision ${n}`);
   return rev;
+}
+
+/** The revision the tabs show: the latest. */
+export const latestRevision = (r: A.ReviewDetail): A.Revision => revision(r, r.latest_revision);
+
+const sameRange = (a: links.Range, b: links.Range) => a.from === b.from && a.to === b.to;
+
+/** What a range is to the review: one of its commits, one of its revisions, or two commits. */
+function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): string {
+  const commit = commits.find((c) => {
+    const cr = links.commitRange(c);
+    return cr && sameRange(cr, range);
+  });
+  if (commit) return `commit ${shortOid(commit.oid)}: ${commit.subject}`;
+  const rev = r.revisions.find((v) => sameRange(links.revisionRange(v), range));
+  if (rev) return `revision ${rev.n}`;
+  return `${shortOid(range.from)}..${shortOid(range.to)}`;
+}
+
+/** Above the Files tab when it shows a range of its URL rather than the latest revision. */
+export function RangeBanner() {
+  const params = useParams();
+  const { review, commits } = useReview();
+  return (
+    <Show when={params.range === undefined ? undefined : links.parseRange(params.range)}>
+      {(range) => (
+        <div class="range-banner">
+          <span>
+            Showing changes from <b>{describe(review(), commits.latest ?? [], range())}</b>
+          </span>
+          <Link href={links.files(review().id)}>Show the latest revision</Link>
+        </div>
+      )}
+    </Show>
+  );
 }
 
 type Item =
@@ -198,15 +244,19 @@ function TimelineItem(props: { item: Item; author: A.Author }) {
 }
 
 function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
+  const { review } = useReview();
   const v = props.revision;
+  const href = () => links.files(review().id, links.revisionRange(v));
   return (
     <div class="timeline-event">
       <span class="event-badge">
         <CommitIcon />
       </span>
       <span>
-        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} revision {v.n}{" "}
-        <code class="oid">{shortOid(v.head)}</code>
+        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>revision {v.n}</Link>{" "}
+        <Link href={href()} class="oid-link">
+          <code class="oid">{shortOid(v.head)}</code>
+        </Link>
         <span class="muted"> on </span>
         <code class="oid">{shortOid(v.base)}</code>
         <span class="muted" title={fullTime(v.seen_at)}>
@@ -218,6 +268,13 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
   );
 }
 
+/** A link to a revision's diff, by its number. */
+function RevisionLink(props: { n: A.RevisionNo }) {
+  const { review } = useReview();
+  const href = () => links.files(review().id, links.revisionRange(revision(review(), props.n)));
+  return <Link href={href()}>revision {props.n}</Link>;
+}
+
 function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
   const b = props.batch;
   return (
@@ -226,8 +283,8 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       class={`card-${b.verdict.kind.toLowerCase()}`}
       head={
         <>
-          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on revision{" "}
-          {b.revision}
+          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
+          <RevisionLink n={b.revision} />
         </>
       }
       at={b.submitted_at}
@@ -245,15 +302,21 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
 }
 
 function ThreadView(props: { thread: A.Thread }) {
+  const { review } = useReview();
   const t = props.thread;
   const quoted = () => t.quoted.replace(/\n$/, "").split("\n");
+  const href = () =>
+    links.files(review().id, links.revisionRange(revision(review(), t.revision))) +
+    links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
     <div class="thread">
       <div class="thread-head">
-        <code class="thread-path">
-          {t.path}
-          <span class="muted">:{t.line_start === t.line_end ? t.line_start : `${t.line_start}–${t.line_end}`}</span>
-        </code>
+        <Link href={href()} class="thread-path-link">
+          <code class="thread-path">
+            {t.path}
+            <span class="muted">:{t.line_start === t.line_end ? t.line_start : `${t.line_start}–${t.line_end}`}</span>
+          </code>
+        </Link>
         <span class="thread-head-end">
           <Show when={t.anchor.kind === "Outdated"}>
             <span class="pill pill-outdated">Outdated</span>
@@ -334,8 +397,14 @@ function Sidebar(props: { review: A.ReviewDetail }) {
           <For each={[...r().revisions].reverse()}>
             {(v) => (
               <li>
-                <span class={v.n === r().latest_revision ? "rev-no rev-latest" : "rev-no"}>{v.n}</span>
-                <code class="oid">{shortOid(v.head)}</code>
+                <Link
+                  href={links.files(r().id, links.revisionRange(v))}
+                  class="side-revision"
+                  title={`The changes of revision ${v.n}`}
+                >
+                  <span class={v.n === r().latest_revision ? "rev-no rev-latest" : "rev-no"}>{v.n}</span>
+                  <code class="oid">{shortOid(v.head)}</code>
+                </Link>
                 <span class="muted" title={fullTime(v.seen_at)}>
                   {ago(v.seen_at)}
                 </span>

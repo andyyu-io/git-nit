@@ -938,6 +938,35 @@ p.body {
   cursor: pointer;
 }
 
+.oid-link:hover {
+  text-decoration: none;
+}
+
+.oid-link:hover .oid {
+  color: var(--accent);
+}
+
+.thread-path-link {
+  color: inherit;
+}
+
+.side-revision {
+  display: contents;
+  color: inherit;
+}
+
+.range-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--subtle);
+}
+
 .oid-group {
   display: flex;
   align-items: center;
