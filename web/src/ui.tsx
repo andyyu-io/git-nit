@@ -1,7 +1,18 @@
 import type { JSX } from "solid-js";
+import { A as Link } from "@solidjs/router";
 import type * as A from "./api";
 import { ApprovedIcon, ClosedIcon, OpenIcon, RobotIcon } from "./icons";
 import { reviewState, threadState } from "./format";
+import * as links from "./links";
+
+/** A branch's name, linking to its page. */
+export function BranchLink(props: { name: string }) {
+  return (
+    <Link href={links.branch(props.name)} class="branch-link">
+      <code class="branch">{props.name}</code>
+    </Link>
+  );
+}
 
 function hue(name: string): number {
   let h = 0;

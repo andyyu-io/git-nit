@@ -21,16 +21,26 @@ function byDay(cs: A.Commit[]): Day[] {
 }
 
 export function Commits() {
-  const { commits } = useReview();
+  const { review, commits } = useReview();
+  const href = (c: A.Commit) => {
+    const range = links.commitRange(c);
+    return range && links.files(review().id, range);
+  };
   return (
     <>
       <Show when={commits.error}>
         <p class="error">{String(commits.error)}</p>
       </Show>
-      <Show when={commits.latest}>
-        {(cs) => (
+      <Show when={commits.latest}>{(cs) => <CommitList commits={cs()} href={href} />}</Show>
+    </>
+  );
+}
+
+/** Commits by the day they were written, each subject linking where [href] says. */
+export function CommitList(props: { commits: A.Commit[]; href: (c: A.Commit) => string | undefined }) {
+  return (
           <div class="commit-days">
-            <For each={byDay(cs())}>
+            <For each={byDay(props.commits)}>
               {(d) => (
                 <section class="commit-day">
                   <h3 class="commit-day-head">
@@ -40,23 +50,18 @@ export function Commits() {
                     Commits on {d.day}
                   </h3>
                   <ul class="box commit-list">
-                    <For each={d.commits}>{(c) => <CommitRow commit={c} />}</For>
+                    <For each={d.commits}>{(c) => <CommitRow commit={c} href={props.href(c)} />}</For>
                   </ul>
                 </section>
               )}
             </For>
           </div>
-        )}
-      </Show>
-    </>
   );
 }
 
-function CommitRow(props: { commit: A.Commit }) {
-  const { review } = useReview();
+function CommitRow(props: { commit: A.Commit; href: string | undefined }) {
   const c = props.commit;
-  const range = links.commitRange(c);
-  const href = () => range && links.files(review().id, range);
+  const href = () => props.href;
   const [open, setOpen] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   const copy = async () => {

@@ -55,6 +55,11 @@ const range = (from: A.Oid, to: A.Oid) => `from=${from}&to=${to}`;
 export const commits = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/commits?${range(from, to)}`, list(A.readCommit));
 
+export const branches = () => call("GET", "/api/branches", list(A.readBranch));
+
+export const branch = (name: string) =>
+  call("GET", `/api/branches/${name.split("/").map(encodeURIComponent).join("/")}`, A.readBranchDetail);
+
 export const commit = (oid: A.Oid) => call("GET", `/api/commits/${oid}`, A.readCommit);
 
 export const diff = (from: A.Oid, to: A.Oid) =>
