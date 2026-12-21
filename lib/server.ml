@@ -165,8 +165,8 @@ let status : Error.t -> Http.Status.t = function
   | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
-  | Git_failed _ | Schema_mismatch _ | No_author | Unknown_key_action _
-  | Invalid_key _ | Key_bound_twice _ ->
+  | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
+  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _ ->
       `Internal_server_error
 
 (* Requests and their answers *)
