@@ -8,7 +8,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
 - Keep each test under 10 s.
 - The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it. `web/src/api.ts` is generated from `lib/api.atd` by atdts.
-- Syntax highlighting grammars are listed in `web/grammars/manifest.json`. After changing it, run `web/grammars/fetch.sh <dir>` to update `web/src/grammars.lock.json`, and `mise run publish` in `~/.dotfiles/terraform/git-nit` to upload them.
+- Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main.
 - To work on the UI with reloading, run `git nit serve` and then `env GIT_NIT_URL=<its url> npm run dev` in `web/`.
 
 ## Layers

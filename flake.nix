@@ -26,8 +26,46 @@
             ocamlPackages.re
           ];
         };
+        grammars = import ./nix/grammars.nix { inherit pkgs; };
+        # Uploads the grammars to R2 under grammars/, skipping files it already holds (a file's
+        # name changes with its content). CI runs it with the bucket's S3 credentials in
+        # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and R2_ENDPOINT and R2_BUCKET.
+        publishGrammars = pkgs.writeShellApplication {
+          name = "publish-grammars";
+          runtimeInputs = [ pkgs.awscli2 ];
+          text = ''
+            : "''${R2_ENDPOINT:?}" "''${R2_BUCKET:?}"
+            s3() { aws --region auto --endpoint-url "$R2_ENDPOINT" s3api "$@"; }
+            cd ${grammars}
+            find . -type f \( -name '*.wasm' -o -name '*.scm' \) | sort | while read -r f; do
+              key="grammars/''${f#./}"
+              if s3 head-object --bucket "$R2_BUCKET" --key "$key" >/dev/null 2>&1; then continue; fi
+              case "$f" in
+                *.wasm) type=application/wasm ;;
+                *) type="text/plain; charset=utf-8" ;;
+              esac
+              s3 put-object --bucket "$R2_BUCKET" --key "$key" --body "$f" --content-type "$type" \
+                --cache-control "public, max-age=31536000, immutable" >/dev/null
+              echo "uploaded $key" >&2
+            done
+          '';
+        };
       in
       {
+        packages.grammars = grammars;
+
+        apps.publish-grammars = {
+          type = "app";
+          program = "${publishGrammars}/bin/publish-grammars";
+        };
+
+        # web/src/grammars.lock.json is the built lock: cp result/grammars.lock.json web/src/
+        # after nix build .#grammars.
+        checks.grammars-lock = pkgs.runCommand "grammars-lock" { } ''
+          diff ${./web/src/grammars.lock.json} ${grammars}/grammars.lock.json
+          touch "$out"
+        '';
+
         devShells.default = pkgs.mkShell {
           name = "git-nit";
           packages = [

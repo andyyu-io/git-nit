@@ -1,0 +1,27 @@
+name: Grammars
+
+# Uploads the syntax highlighting grammars the committed lock names to R2, so the web UI
+# finds them. Files already there are skipped.
+on:
+  push:
+    branches: [main]
+    paths: [nix/grammars.nix, web/src/grammars.lock.json, flake.lock]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: DeterminateSystems/determinate-nix-action@v3
+
+      - name: Check the lock
+        run: nix build .#checks.x86_64-linux.grammars-lock
+
+      - name: Publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: git-nit
+        run: nix run .#publish-grammars

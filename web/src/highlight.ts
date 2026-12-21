@@ -1,8 +1,8 @@
 import type * as A from "./api";
 import lock from "./grammars.lock.json";
 
-/** Where the grammars are served from, by the SHA-256 of each file
-    (web/grammars/publish.sh). */
+/** Where the grammars are served from (nix/grammars.nix); the lock gives each
+    file's path under it. */
 const grammarsUrl: string = import.meta.env.VITE_GRAMMARS_URL ?? "https://git-nit.andyyu.io/grammars";
 
 /** A file's captures: on each line (0-based), runs of [start, end, name]
@@ -65,8 +65,8 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
       const req: Request = {
         id,
         blob: v.blob,
-        wasm: `${grammarsUrl}/${g.wasm}.wasm`,
-        highlights: `${grammarsUrl}/${g.highlights}.scm`,
+        wasm: `${grammarsUrl}/${g.wasm}`,
+        highlights: `${grammarsUrl}/${g.highlights}`,
       };
       w.postMessage(req);
     });

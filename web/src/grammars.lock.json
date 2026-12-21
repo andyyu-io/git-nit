@@ -4,45 +4,45 @@
       "sh",
       "bash"
     ],
-    "highlights": "360fbeb00e015ddc6a29cb4d16a527ed9dd77e75f933c2e46667831241564999",
-    "wasm": "8292919c88a0f7d3fb31d0cd0253ca5a9531bc1ede82b0537f2c63dd8abe6a7a"
+    "highlights": "bash/v0.25.1/highlights-b74220d954f485b7.scm",
+    "wasm": "bash/v0.25.1/parser-8292919c88a0f7d3.wasm"
   },
   "c": {
     "extensions": [
       "c",
       "h"
     ],
-    "highlights": "22df86970bacef0f8061161267ad75b581877e7d15c35486907d4526dba88fb0",
-    "wasm": "83e8d7902b9d7f8c7c5cd4bd9acb5c7eb5faf42c09f85546b183964d3b5f48f9"
+    "highlights": "c/v0.24.2/highlights-3378d854dda695b2.scm",
+    "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
   },
   "css": {
     "extensions": [
       "css"
     ],
-    "highlights": "dc9797fa7838b43cd83979cd7aaa08bfd05d9a3cfcdb5a3f76490758d463e8ae",
-    "wasm": "8a23977fe271357cce6f254ef88c9bebf3854602d8046605aef6a45c02135c59"
+    "highlights": "css/v0.25.0/highlights-23f7948a3817a0d0.scm",
+    "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm"
   },
   "go": {
     "extensions": [
       "go"
     ],
-    "highlights": "8bc8efb9d43bf938b12e8f146c3d9ced25de7bffd9581f968249655cfd8f6e16",
-    "wasm": "9504573f352b20be7f2f1911754d710622aedc15afff16d5ed8fb5645681aee7"
+    "highlights": "go/v0.25.0/highlights-81182c986547eba7.scm",
+    "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm"
   },
   "haskell": {
     "extensions": [
       "hs"
     ],
-    "highlights": "21b2896cd2b9e197818f220a7f8ecac3e5c23a63d95cd1da83fcf9e2c72fb856",
-    "wasm": "ea89cb1199b1ca2102e273b27239e795baff17248128a9bcd3c3825ac17d8cc0"
+    "highlights": "haskell/v0.24.1/highlights-fbce7eeb38a24999.scm",
+    "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm"
   },
   "html": {
     "extensions": [
       "html",
       "htm"
     ],
-    "highlights": "490e02b51812d1b3759cc6a5671fd24650c60d86ffd1d312c7c427984da58819",
-    "wasm": "c48fcd82c7ea8bf943180088ba7f28c48b2bb5287874179168bf9d31e394cf85"
+    "highlights": "html/v0.23.2/highlights-1ebb3811a8cdc054.scm",
+    "wasm": "html/v0.23.2/parser-c48fcd82c7ea8bf9.wasm"
   },
   "javascript": {
     "extensions": [
@@ -51,66 +51,73 @@
       "cjs",
       "jsx"
     ],
-    "highlights": "03665a73502162392b4731cf041dc57820d7a26ce347c936d0503ad84bceba17",
-    "wasm": "5fb488d0cabb4775a594bab85682de5ad6ce83c0d6ac997a9f82dd084d571240"
+    "highlights": "javascript/v0.25.0/highlights-945bbd602a10dc09.scm",
+    "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
   "json": {
     "extensions": [
       "json"
     ],
-    "highlights": "c071842524a5498651d1ee7793a0d9168612a0f33c87379f3d81dec03eb1c26b",
-    "wasm": "d2119fb98d5912719b13f9458574f8608d2d29dfbe45f6be1f860ea1fe2a2405"
+    "highlights": "json/v0.24.8/highlights-0511524465b56aed.scm",
+    "wasm": "json/v0.24.8/parser-d2119fb98d591271.wasm"
   },
   "markdown": {
     "extensions": [
       "md",
       "markdown"
     ],
-    "highlights": "676f3ebabd2bda6bb759c910744f25a6faf8980a24cd744ebd69eac154057b52",
-    "wasm": "16180dbb66f40dcb540fc76075f35f528b6686b7c8db0aaacb3b55d1a1098f26"
+    "highlights": "markdown/v0.5.4/highlights-2eb06e766ccd672d.scm",
+    "wasm": "markdown/v0.5.4/parser-16180dbb66f40dcb.wasm"
+  },
+  "nix": {
+    "extensions": [
+      "nix"
+    ],
+    "highlights": "nix/0.3.0-unstable-2025-12-03/highlights-9955df66afae9bdf.scm",
+    "wasm": "nix/0.3.0-unstable-2025-12-03/parser-f6a79f19bc9bc06c.wasm"
   },
   "ocaml": {
     "extensions": [
       "ml"
     ],
-    "highlights": "457d43919e544ce1a5ada4a7751e52c6bab2d7d006890940a53ab482633f66e8",
-    "wasm": "bfa3eef92b9d3cc1117aa486d46ecb06c98a3a28c1747660aaa5851df5e4530c"
+    "highlights": "ocaml/v0.26.0/highlights-0e4e33416c72feca.scm",
+    "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
-  "ocaml_interface": {
+  "ocaml-interface": {
     "extensions": [
       "mli"
     ],
-    "highlights": "457d43919e544ce1a5ada4a7751e52c6bab2d7d006890940a53ab482633f66e8",
-    "wasm": "3ce03850c36618e3530292372aae9156a45b5a923210a87c285539d7f13b0354"
+    "highlights": "ocaml-interface/v0.26.0/highlights-0e4e33416c72feca.scm",
+    "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm"
   },
   "python": {
     "extensions": [
       "py",
       "pyi"
     ],
-    "highlights": "e19056c5a8110de7335d4d69785d5d672ed50f86a4a2787d55498958c083a03c",
-    "wasm": "16108b50df4ee9a30168794252ab55e7c93bfc5765d7fa0aa3e335752c515f47"
+    "highlights": "python/v0.25.0/highlights-a6708f209381618e.scm",
+    "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm"
   },
   "rust": {
     "extensions": [
       "rs"
     ],
-    "highlights": "d8514e02f48a91f076adc6874125e47421589965fd18c6143e0827b2c2aa7d7e",
-    "wasm": "24c89bd9252255e4aebbcbd7d2d308bd92c86dd95a130fdc80efa49577b8d738"
+    "highlights": "rust/v0.24.2/highlights-0f0343107f14a769.scm",
+    "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
   },
   "toml": {
     "extensions": [
       "toml"
     ],
-    "highlights": "f871ac0f5334bb5c0b3acff0cb88d343a593cb69e64006676cf34f423292997f",
-    "wasm": "1ac6a83826c35a68857f8325e00c78f6bcbef4eb6db3931a6cf3041f76e5e09f"
+    "highlights": "toml/v0.7.0/highlights-2fb5c61d33a70389.scm",
+    "wasm": "toml/v0.7.0/parser-1ac6a83826c35a68.wasm"
   },
   "tsx": {
     "extensions": [
       "tsx"
     ],
-    "highlights": "e3157674588497c9dd5d56afd19a3ee030fb7a2082a1daaf9a2793de88796e0f",
-    "wasm": "79e5da75ea62855a0cd67177685f0164eac87d5f630b3cbe1e0a099751ad30f8"
+    "highlights": "tsx/v0.23.2/highlights-5c3c53b84522fe7d.scm",
+    "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
   "typescript": {
     "extensions": [
@@ -118,15 +125,15 @@
       "mts",
       "cts"
     ],
-    "highlights": "887225f4ed679ce66938ed972b71258d31cbcfaf5555bbc8ecb840f7cb5ece50",
-    "wasm": "778025db5a8be0e70f8ccc3671e486dfeddd048c25d9e8a70c26de2e1bf6f97d"
+    "highlights": "typescript/v0.23.2/highlights-7a333a25990976ab.scm",
+    "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
   "yaml": {
     "extensions": [
       "yml",
       "yaml"
     ],
-    "highlights": "6a3c082e1edc17833fafe44335c277c2f2173c27a67369466a522dec87242c46",
-    "wasm": "0a0e5ebcfeb0b2bf272d071396eeed107b2c4b2617b69d5959b13f78b357a4d6"
+    "highlights": "yaml/v0.7.2/highlights-2fbfbbd5ca0928d0.scm",
+    "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm"
   }
 }
