@@ -84,6 +84,8 @@ let asset path =
 (* A route, typed by what it answers with. *)
 type _ request =
   | Me : author request
+  | List_authors : author list request
+  | Create_review : review request
   | List_reviews : review_summary list request
   | Show_review : Review_id.t -> review_detail request
   | Patch_review : Review_id.t -> review request
@@ -118,6 +120,8 @@ let route (meth : Http.Method.t) path =
   let on_review r f = Option.map f (review r) in
   match (meth, path) with
   | `GET, [ "api"; "me" ] -> Some (Any Me)
+  | `GET, [ "api"; "authors" ] -> Some (Any List_authors)
+  | `POST, [ "api"; "reviews" ] -> Some (Any Create_review)
   | `GET, [ "api"; "reviews" ] -> Some (Any List_reviews)
   | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Any (Show_review r))
   | `PATCH, [ "api"; "reviews"; r ] ->
@@ -157,10 +161,12 @@ let status : Error.t -> Http.Status.t = function
   | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
     ->
       `Forbidden
-  | Review_closed _ | Open_review_exists _ | Invalid_thread_transition _
-  | Commit_not_found _ | Blob_not_found _ | Branch_not_found _ ->
+  | Review_closed _ | Invalid_thread_transition _ | Commit_not_found _
+  | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
-  | Detached_head | No_merge_base _ | Author_kind_mismatch _ -> `Conflict
+  | Detached_head | No_merge_base _ | Author_kind_mismatch _
+  | Open_review_exists _ ->
+      `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
   | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity
@@ -239,6 +245,15 @@ let add_entry env rid body =
       Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
   | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
 
+let create_review env body =
+  let r = parse Api_j.review_request_of_string body in
+  let env =
+    match r.author with Some a -> Core.acting_as env a | None -> env
+  in
+  Core.request env ~head:r.branch ~title:r.title ~body:r.body
+    ~base:(Option.value r.base ~default:Core.default_base)
+    ()
+
 let patch_review env rid body =
   match (parse Api_j.review_patch_of_string body).state with
   | `Closed -> Core.close env rid
@@ -251,6 +266,8 @@ let create_batch env rid body =
 let answer : type a. t -> Uri.t -> string -> a request -> a =
  fun t uri body -> function
   | Me -> Core.actor t.env
+  | List_authors -> Core.authors t.env
+  | Create_review -> create_review t.env body
   | List_reviews -> Core.list t.env (query uri "state" Review_state.of_string)
   | Show_review rid -> Core.show t.env rid
   | Patch_review rid -> patch_review t.env rid body
@@ -282,6 +299,8 @@ let lasting media body = { status = `OK; media; caching = Immutable; body }
 
 let encode : type a. a request -> a -> response = function
   | Me -> fresh (Api_j.string_of_author ?len:None)
+  | List_authors -> fresh (json_list Api_j.write_author)
+  | Create_review -> fresh (Api_j.string_of_review ?len:None)
   | List_reviews -> fresh (json_list Api_j.write_review_summary)
   | Show_review _ -> fresh (Api_j.string_of_review_detail ?len:None)
   | Patch_review _ -> fresh (Api_j.string_of_review ?len:None)

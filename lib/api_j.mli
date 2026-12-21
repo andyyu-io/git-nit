@@ -181,6 +181,19 @@ type review_summary = Api_t.review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
+type review_request = Api_t.review_request = {
+  title: string;
+  body: string (** The description, in markdown; empty if left out. *);
+  branch: string (** The branch to review. *);
+  base: string option
+    (** The branch it would merge into; main if left out. *);
+  author: author option
+    (**
+      Who requests it; the author the server acts as if left out. The page
+      names an agent here to request a review on its behalf.
+    *)
+}
+
 type review_patch = Api_t.review_patch = {
   state: review_state
     (**
@@ -997,6 +1010,26 @@ val read_review_summary :
 val review_summary_of_string :
   string -> review_summary
   (** Deserialize JSON data of type {!type:review_summary}. *)
+
+val write_review_request :
+  Buffer.t -> review_request -> unit
+  (** Output a JSON value of type {!type:review_request}. *)
+
+val string_of_review_request :
+  ?len:int -> review_request -> string
+  (** Serialize a value of type {!type:review_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_request
+  (** Input JSON data of type {!type:review_request}. *)
+
+val review_request_of_string :
+  string -> review_request
+  (** Deserialize JSON data of type {!type:review_request}. *)
 
 val write_review_patch :
   Buffer.t -> review_patch -> unit

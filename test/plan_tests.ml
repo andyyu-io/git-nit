@@ -1,8 +1,10 @@
 open Git_nit
 
-(* Reads that must see every row: the whole migration log, in order, and
-   SQLite's own catalog, which has no indexes. *)
-let whole_table_reads = [ "SCAN migration_log"; "SCAN sqlite_schema" ]
+(* Reads that must see every row: the whole migration log, in order, every
+   author, by the name the table is keyed by, and SQLite's own catalog, which
+   has no indexes. *)
+let whole_table_reads =
+  [ "SCAN migration_log"; "SCAN sqlite_schema"; "SCAN authors" ]
 
 let bad_step step =
   let scans_table =

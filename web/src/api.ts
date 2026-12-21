@@ -335,6 +335,14 @@ export type ReviewPatch = {
   state: ReviewState;
 }
 
+export type ReviewRequest = {
+  title: string;
+  body: string;
+  branch: string;
+  base?: string;
+  author?: Author;
+}
+
 export type Serving = {
   url: string;
 }
@@ -1398,6 +1406,26 @@ export function writeReviewPatch(x: ReviewPatch, context: any = x): any {
 export function readReviewPatch(x: any, context: any = x): ReviewPatch {
   return {
     state: _atd_read_required_field('ReviewPatch', 'state', readReviewState, x['state'], x),
+  };
+}
+
+export function writeReviewRequest(x: ReviewRequest, context: any = x): any {
+  return {
+    'title': _atd_write_required_field('ReviewRequest', 'title', _atd_write_string, x.title, x),
+    'body': _atd_write_field_with_default(_atd_write_string, '', x.body, x),
+    'branch': _atd_write_required_field('ReviewRequest', 'branch', _atd_write_string, x.branch, x),
+    'base': _atd_write_optional_field(_atd_write_string, x.base, x),
+    'author': _atd_write_optional_field(writeAuthor, x.author, x),
+  };
+}
+
+export function readReviewRequest(x: any, context: any = x): ReviewRequest {
+  return {
+    title: _atd_read_required_field('ReviewRequest', 'title', _atd_read_string, x['title'], x),
+    body: _atd_read_field_with_default(_atd_read_string, '', x['body'], x),
+    branch: _atd_read_required_field('ReviewRequest', 'branch', _atd_read_string, x['branch'], x),
+    base: _atd_read_optional_field(_atd_read_string, x['base'], x),
+    author: _atd_read_optional_field(readAuthor, x['author'], x),
   };
 }
 

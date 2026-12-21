@@ -22,6 +22,8 @@ let actor_of repo (identity : Identity.t) : author =
   { name = name_of repo identity; kind = identity.kind }
 
 let actor env = env.actor
+let acting_as env actor = { env with actor }
+let authors env = Store.read env.store Store.Authors.all
 
 let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
