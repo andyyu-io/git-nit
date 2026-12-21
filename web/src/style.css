@@ -1905,13 +1905,13 @@ kbd {
 
 .button-primary {
   border-color: transparent;
-  background: var(--open);
+  background: var(--button-primary);
   color: #fff;
 }
 
 .button-primary:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--open) 85%, #fff);
+  background: color-mix(in srgb, var(--button-primary) 85%, #fff);
 }
 
 .button:disabled {
