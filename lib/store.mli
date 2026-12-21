@@ -58,7 +58,6 @@ module Reviews : sig
     branch : string;
     base : string;
     state : Review_state.t;
-    closed : closure option;  (** Present exactly when [state] is closed. *)
     created_at : Time.t;
   }
 
@@ -73,7 +72,7 @@ module Reviews : sig
     Review_id.t
 
   val find : tx -> Review_id.t -> row option
-  val list : tx -> Review_state.t option -> row list
+  val list : tx -> Review_state_kind.t option -> row list
 
   val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)

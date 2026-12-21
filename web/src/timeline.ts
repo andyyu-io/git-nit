@@ -6,6 +6,17 @@ export type Item =
   | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] }
   | { kind: "closed"; at: A.Time; closed: A.Closure };
 
+/** The review's closing, if it is closed. */
+function closing(s: A.ReviewState): Item[] {
+  switch (s.kind) {
+    case "Closed":
+      return [{ kind: "closed", at: s.value.at, closed: s.value }];
+    case "Open":
+    case "Approved":
+      return [];
+  }
+}
+
 /** A review's revisions, batches with the threads each started, and its closing, in time order. */
 export function timeline(r: A.ReviewDetail): Item[] {
   const firstBatch = new Map<A.ThreadNo, A.BatchNo>();
@@ -20,7 +31,7 @@ export function timeline(r: A.ReviewDetail): Item[] {
         started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n),
       }),
     ),
-    ...(r.closed ? [{ kind: "closed", at: r.closed.at, closed: r.closed } satisfies Item] : []),
+    ...closing(r.state),
   ];
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }

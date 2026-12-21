@@ -28,7 +28,7 @@ export const day = (time: A.Time) => new Date(time).toLocaleDateString(undefined
 
 export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
 
-export function reviewState(s: A.ReviewState): string {
+export function reviewState(s: A.ReviewStateKind): string {
   switch (s.kind) {
     case "Open":
       return "Open";

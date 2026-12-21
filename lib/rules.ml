@@ -13,7 +13,7 @@ let require_role role action ~review actor =
 
 let require_live (review : Store.Reviews.row) =
   match review.state with
-  | `Closed -> Error.fail (Review_closed review.id)
+  | `Closed _ -> Error.fail (Review_closed review.id)
   | `Open | `Approved -> ()
 
 let allowed_from : thread_state -> thread_state list = function
@@ -74,7 +74,7 @@ let same_role a b =
 
 let verdicts ~(review : Store.Reviews.row) actor =
   match review.state with
-  | `Closed -> []
+  | `Closed _ -> []
   | `Open | `Approved ->
       let role = role_of ~review actor in
       List.filter
@@ -84,12 +84,13 @@ let verdicts ~(review : Store.Reviews.row) actor =
           | Some _ -> same_role As_reviewer role)
         Verdict.all
 
-let valid_review_transitions (review : Store.Reviews.row) : review_state list =
-  match review.state with `Closed -> [] | `Open | `Approved -> [ `Closed ]
+let valid_review_transitions (review : Store.Reviews.row) :
+    Review_state_kind.t list =
+  match review.state with `Closed _ -> [] | `Open | `Approved -> [ `Closed ]
 
 let valid_thread_transitions ~(review : Store.Reviews.row) actor ~from =
   match review.state with
-  | `Closed -> []
+  | `Closed _ -> []
   | `Open | `Approved ->
       let role = role_of ~review actor in
       List.filter

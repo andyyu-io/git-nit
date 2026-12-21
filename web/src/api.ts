@@ -49,7 +49,7 @@ export type Side =
 | { kind: 'Old' /* JSON: "old" */ }
 | { kind: 'New' /* JSON: "new" */ }
 
-export type ReviewState =
+export type ReviewStateKind =
 | { kind: 'Open' /* JSON: "open" */ }
 | { kind: 'Approved' /* JSON: "approved" */ }
 | { kind: 'Closed' /* JSON: "closed" */ }
@@ -86,6 +86,11 @@ export type Closure = {
   at: Time;
 }
 
+export type ReviewState =
+| { kind: 'Open' /* JSON: "open" */ }
+| { kind: 'Approved' /* JSON: "approved" */ }
+| { kind: 'Closed' /* JSON: "closed" */; value: Closure }
+
 export type ReviewSummary = {
   id: ReviewId;
   title: string;
@@ -110,7 +115,6 @@ export type Review = {
   addressed_threads: number /*int*/;
   body: string;
   revisions: Revision[];
-  closed?: Closure;
 }
 
 export type Comment = {
@@ -214,11 +218,10 @@ export type ReviewDetail = {
   addressed_threads: number /*int*/;
   body: string;
   revisions: Revision[];
-  closed?: Closure;
   batches: Batch[];
   threads: Thread[];
   verdicts: Verdict[];
-  valid_transitions: ReviewState[];
+  valid_transitions: ReviewStateKind[];
 }
 
 export type RevisionEvent = {
@@ -356,7 +359,7 @@ export type BatchRequest = {
 }
 
 export type ReviewPatch = {
-  state: ReviewState;
+  state: ReviewStateKind;
 }
 
 export type ReviewRequest = {
@@ -569,7 +572,7 @@ export function readSide(x: any, context: any = x): Side {
   }
 }
 
-export function writeReviewState(x: ReviewState, context: any = x): any {
+export function writeReviewStateKind(x: ReviewStateKind, context: any = x): any {
   switch (x.kind) {
     case 'Open':
       return 'open'
@@ -580,7 +583,7 @@ export function writeReviewState(x: ReviewState, context: any = x): any {
   }
 }
 
-export function readReviewState(x: any, context: any = x): ReviewState {
+export function readReviewStateKind(x: any, context: any = x): ReviewStateKind {
   switch (x) {
     case 'open':
       return { kind: 'Open' }
@@ -589,7 +592,7 @@ export function readReviewState(x: any, context: any = x): ReviewState {
     case 'closed':
       return { kind: 'Closed' }
     default:
-      _atd_bad_json('ReviewState', x, context)
+      _atd_bad_json('ReviewStateKind', x, context)
       throw new Error('impossible')
   }
 }
@@ -723,6 +726,41 @@ export function readClosure(x: any, context: any = x): Closure {
   };
 }
 
+export function writeReviewState(x: ReviewState, context: any = x): any {
+  switch (x.kind) {
+    case 'Open':
+      return 'open'
+    case 'Approved':
+      return 'approved'
+    case 'Closed':
+      return { 'closed': writeClosure(x.value, x) }
+  }
+}
+
+export function readReviewState(x: any, context: any = x): ReviewState {
+  if (typeof x === 'string') {
+    switch (x) {
+      case 'open':
+        return { kind: 'Open' }
+      case 'approved':
+        return { kind: 'Approved' }
+      default:
+        _atd_bad_json('ReviewState', x, context)
+        throw new Error('impossible')
+    }
+  }
+  else {
+    const key = Object.keys(x)[0];
+    switch (key) {
+      case 'closed':
+        return { kind: 'Closed', value: readClosure(x['closed'], x) }
+      default:
+        _atd_bad_json('ReviewState', x, context)
+        throw new Error('impossible')
+    }
+  }
+}
+
 export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
   return {
     'id': _atd_write_required_field('ReviewSummary', 'id', writeReviewId, x.id, x),
@@ -764,7 +802,6 @@ export function writeReview(x: Review, context: any = x): any {
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
     'revisions': _atd_write_required_field('Review', 'revisions', _atd_write_array(writeRevision), x.revisions, x),
-    'closed': _atd_write_optional_field(writeClosure, x.closed, x),
   };
 }
 
@@ -781,7 +818,6 @@ export function readReview(x: any, context: any = x): Review {
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
     revisions: _atd_read_required_field('Review', 'revisions', _atd_read_array(readRevision), x['revisions'], x),
-    closed: _atd_read_optional_field(readClosure, x['closed'], x),
   };
 }
 
@@ -1032,11 +1068,10 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'revisions': _atd_write_required_field('ReviewDetail', 'revisions', _atd_write_array(writeRevision), x.revisions, x),
-    'closed': _atd_write_optional_field(writeClosure, x.closed, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
     'verdicts': _atd_write_required_field('ReviewDetail', 'verdicts', _atd_write_array(writeVerdict), x.verdicts, x),
-    'valid_transitions': _atd_write_required_field('ReviewDetail', 'valid_transitions', _atd_write_array(writeReviewState), x.valid_transitions, x),
+    'valid_transitions': _atd_write_required_field('ReviewDetail', 'valid_transitions', _atd_write_array(writeReviewStateKind), x.valid_transitions, x),
   };
 }
 
@@ -1053,11 +1088,10 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     revisions: _atd_read_required_field('ReviewDetail', 'revisions', _atd_read_array(readRevision), x['revisions'], x),
-    closed: _atd_read_optional_field(readClosure, x['closed'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
     verdicts: _atd_read_required_field('ReviewDetail', 'verdicts', _atd_read_array(readVerdict), x['verdicts'], x),
-    valid_transitions: _atd_read_required_field('ReviewDetail', 'valid_transitions', _atd_read_array(readReviewState), x['valid_transitions'], x),
+    valid_transitions: _atd_read_required_field('ReviewDetail', 'valid_transitions', _atd_read_array(readReviewStateKind), x['valid_transitions'], x),
   };
 }
 
@@ -1492,13 +1526,13 @@ export function readBatchRequest(x: any, context: any = x): BatchRequest {
 
 export function writeReviewPatch(x: ReviewPatch, context: any = x): any {
   return {
-    'state': _atd_write_required_field('ReviewPatch', 'state', writeReviewState, x.state, x),
+    'state': _atd_write_required_field('ReviewPatch', 'state', writeReviewStateKind, x.state, x),
   };
 }
 
 export function readReviewPatch(x: any, context: any = x): ReviewPatch {
   return {
-    state: _atd_read_required_field('ReviewPatch', 'state', readReviewState, x['state'], x),
+    state: _atd_read_required_field('ReviewPatch', 'state', readReviewStateKind, x['state'], x),
   };
 }
 

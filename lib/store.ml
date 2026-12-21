@@ -33,8 +33,9 @@ let query_plans t =
 let side = Ty.named "side" Side.of_string Side.to_string
 let verdict = Ty.named "verdict" Verdict.of_string Verdict.to_string
 
-let review_state =
-  Ty.named "review state" Review_state.of_string Review_state.to_string
+let review_state_kind =
+  Ty.named "review state" Review_state_kind.of_string
+    Review_state_kind.to_string
 
 let thread_state =
   Ty.named "thread state" Thread_state.of_string Thread_state.to_string
@@ -91,7 +92,6 @@ module Reviews = struct
     branch : string;
     base : string;
     state : Review_state.t;
-    closed : closure option;
     created_at : Time.t;
   }
 
@@ -114,41 +114,35 @@ module Reviews = struct
             Error "a review's closed_by and closed_at must be set together")
       Ty.(t3 (option author_name) (option author_kind) (option time))
 
-  let consistent id state closed =
-    match (state, closed) with
-    | `Closed, Some _ | (`Open | `Approved), None -> Ok ()
+  (* The state column and the closer columns, which must agree. *)
+  let state_of id (kind : Review_state_kind.t) closed :
+      (Review_state.t, _) result =
+    match (kind, closed) with
+    | `Closed, Some c -> Ok (`Closed c)
+    | `Open, None -> Ok `Open
+    | `Approved, None -> Ok `Approved
     | `Closed, None ->
         Error (Format.asprintf "review %a is closed by no one" Review_id.pp id)
     | (`Open | `Approved), Some _ ->
         Error
           (Format.asprintf "review %a is %a but has a closer" Review_id.pp id
-             Review_state.pp state)
+             Review_state_kind.pp kind)
 
   let row =
     Ty.(
-      product (fun id title body author branch base state closed created_at ->
+      product (fun id title body author branch base kind closed created_at ->
           Result.map
-            (fun () ->
-              {
-                id;
-                title;
-                body;
-                author;
-                branch;
-                base;
-                state;
-                closed;
-                created_at;
-              })
-            (consistent id state closed))
+            (fun state ->
+              { id; title; body; author; branch; base; state; created_at })
+            (state_of id kind closed))
       @@ proj review_id (fun r -> r.id)
       @@ proj string (fun r -> r.title)
       @@ proj string (fun r -> r.body)
       @@ proj author (fun r -> r.author)
       @@ proj string (fun r -> r.branch)
       @@ proj string (fun r -> r.base)
-      @@ proj review_state (fun r -> r.state)
-      @@ proj closure (fun r -> r.closed)
+      @@ proj review_state_kind (fun r -> Review_state.kind r.state)
+      @@ proj closure (fun r -> Review_state.closure r.state)
       @@ proj time (fun r -> r.created_at)
       @@ proj_end)
 
@@ -162,7 +156,7 @@ module Reviews = struct
   let insert_sql =
     Db.Sql.v
       Ty.(
-        t7 string string author_name string string review_state time
+        t7 string string author_name string string review_state_kind time
         -->! review_id)
       "INSERT INTO reviews (title, body, author, branch, base, state, \
        created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
@@ -182,7 +176,7 @@ module Reviews = struct
 
   let in_state_sql =
     Db.Sql.v
-      Ty.(review_state -->* row)
+      Ty.(review_state_kind -->* row)
       (Format.asprintf "%s WHERE state = ? ORDER BY created_at, id" select)
 
   let list db = function
@@ -204,15 +198,15 @@ module Reviews = struct
 
   let set_state_sql =
     Db.Sql.v
-      Ty.(t2 review_state review_id -->. unit)
+      Ty.(t2 review_state_kind review_id -->. unit)
       "UPDATE reviews SET state = ? WHERE id = ?"
 
   let set_state db rid (s : Review_state.live) =
-    Db.exec db set_state_sql ((s :> Review_state.t), rid)
+    Db.exec db set_state_sql ((s :> Review_state_kind.t), rid)
 
   let close_sql =
     Db.Sql.v
-      Ty.(t4 review_state author_name time review_id -->. unit)
+      Ty.(t4 review_state_kind author_name time review_id -->. unit)
       "UPDATE reviews SET state = ?, closed_by = ?, closed_at = ? WHERE id = ?"
 
   let close db rid (c : closure) =

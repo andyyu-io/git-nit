@@ -74,7 +74,7 @@ export function AuthorName(props: { author: A.Author }) {
   );
 }
 
-export function ReviewStateIcon(props: { state: A.ReviewState; class?: string }): JSX.Element {
+export function ReviewStateIcon(props: { state: A.ReviewStateKind; class?: string }): JSX.Element {
   switch (props.state.kind) {
     case "Open":
       return <OpenIcon class={props.class} />;

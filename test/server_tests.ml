@@ -294,6 +294,18 @@ let a_closed_review_takes_no_comments () =
              {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|}
            `POST "/api/reviews/1/draft/entries"))
 
+let closer_of state =
+  Option.map
+    (fun (c : closure) -> Author.to_string c.by.name)
+    (Review_state.closure state)
+
+let ids_of body =
+  List.map
+    (fun j ->
+      Review_id.to_int
+        (Api_j.review_summary_of_string (Yojson.Safe.to_string j)).id)
+    (Yojson.Safe.Util.to_list (Yojson.Safe.from_string body))
+
 let patching_a_review () =
   with_server (fun s ->
       fails 422 "review_state_not_settable"
@@ -302,16 +314,43 @@ let patching_a_review () =
         Api_j.review_of_string
           (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
       in
-      Alcotest.check string "closed by a reviewer" "closed"
-        (Review_state.to_string closed.state);
+      Alcotest.(check (option string))
+        "closed by a reviewer" (Some "you") (closer_of closed.state);
       let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
       Alcotest.(check (option string))
-        "who closed it" (Some "you")
-        (Option.map
-           (fun (c : closure) -> Author.to_string c.by.name)
-           detail.closed);
+        "who closed it" (Some "you") (closer_of detail.state);
+      Alcotest.(check (list int))
+        "listed as closed" [ 1 ]
+        (ids_of (get s "/api/reviews?state=closed"));
+      Alcotest.(check (list int))
+        "not listed as open" []
+        (ids_of (get s "/api/reviews?state=open"));
       fails 409 "review_closed"
         (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
+
+let the_state_carries_the_closer () =
+  with_server (fun s ->
+      let review () = json_object (get s "/api/reviews/1") in
+      Alcotest.check string "open" {|"open"|} (field "state" (review ()));
+      ignore (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"));
+      let r = review () in
+      Alcotest.(check bool)
+        "no closed field beside the state" false
+        (List.mem_assoc "closed" r);
+      let state = json_object (field "state" r) in
+      Alcotest.check strings "tagged closed" [ "closed" ] (List.map fst state);
+      let closure = json_object (field "closed" state) in
+      Alcotest.check strings "who and when" [ "by"; "at" ]
+        (List.map fst closure);
+      Alcotest.check string "by" {|"you"|}
+        (field "name" (json_object (field "by" closure)));
+      Alcotest.check string "listed the same" (field "state" r)
+        (match
+           Yojson.Safe.Util.to_list
+             (Yojson.Safe.from_string (get s "/api/reviews"))
+         with
+        | [ `Assoc summary ] -> field "state" summary
+        | _ -> Alcotest.fail "expected one review"))
 
 let content_type = Alcotest.(option string)
 
@@ -615,6 +654,7 @@ let tests =
     case "a transition to the same state changes nothing"
       a_transition_to_the_same_state_changes_nothing;
     case "a closed review takes no comments" a_closed_review_takes_no_comments;
+    case "the state carries the closer" the_state_carries_the_closer;
     case "patching a review" patching_a_review;
     case "a POST without a length has no body"
       a_post_without_a_length_has_no_body;

@@ -6,7 +6,7 @@ import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
 import { AuthorName, BranchLink, ReviewStateIcon } from "./ui";
 
-const count = (rs: A.ReviewSummary[], kind: A.ReviewState["kind"]) => rs.filter((r) => r.state.kind === kind).length;
+const count = (rs: A.ReviewSummary[], kind: A.ReviewStateKind["kind"]) => rs.filter((r) => r.state.kind === kind).length;
 
 export function ReviewList() {
   const [reviews] = createResource(

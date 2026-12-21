@@ -232,6 +232,11 @@ type revision_event = {
   revision: revision (** The new revision. *)
 }
 
+type closure = {
+  by: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
 type review_state = [
     `Open (** Under review. *)
   | `Approved
@@ -239,7 +244,11 @@ type review_state = [
         A reviewer approved it. Nothing else happens; the author decides what
         to do next, e.g. open the PR. Still accepts comments.
       *)
-  | `Closed (** The author or a reviewer ended it. Accepts nothing more. *)
+  | `Closed of closure
+      (**
+        The author or a reviewer ended it, and who and when. Accepts nothing
+        more.
+      *)
 ]
 
 type review_summary = {
@@ -256,6 +265,12 @@ type review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
+type review_state_kind = [
+    `Open (** Under review. *)
+  | `Approved (** A reviewer approved it. *)
+  | `Closed (** The author or a reviewer ended it. *)
+]
+
 type review_request = {
   title: string;
   body: string (** The description, in markdown; empty if left out. *);
@@ -270,16 +285,11 @@ type review_request = {
 }
 
 type review_patch = {
-  state: review_state
+  state: review_state_kind
     (**
       The state to move it to. Only closed can be set; approved comes from a
       verdict.
     *)
-}
-
-type closure = {
-  by: author (** Who closed it: its author or a reviewer. *);
-  at: time (** When it was closed. *)
 }
 
 type review_detail = {
@@ -296,8 +306,6 @@ type review_detail = {
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
   revisions: revision list (** Every revision, oldest first. *);
-  closed: closure option
-    (** Who closed it and when: present exactly when its state is closed. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
@@ -305,7 +313,7 @@ type review_detail = {
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
     *);
-  valid_transitions: review_state list
+  valid_transitions: review_state_kind list
     (**
       The states the viewer may set the review to with a patch: closed while
       it is open or approved, for the author and reviewers alike.
@@ -325,9 +333,7 @@ type review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *);
-  closed: closure option
-    (** Who closed it and when: present exactly when its state is closed. *)
+  revisions: revision list (** Every revision, oldest first. *)
 }
 
 type repository = {

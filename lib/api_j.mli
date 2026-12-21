@@ -197,6 +197,11 @@ type revision_event = Api_t.revision_event = {
   revision: revision (** The new revision. *)
 }
 
+type closure = Api_t.closure = {
+  by: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
 type review_state = Api_t.review_state
 
 type review_summary = Api_t.review_summary = {
@@ -213,6 +218,8 @@ type review_summary = Api_t.review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
 
+type review_state_kind = Api_t.review_state_kind
+
 type review_request = Api_t.review_request = {
   title: string;
   body: string (** The description, in markdown; empty if left out. *);
@@ -227,16 +234,11 @@ type review_request = Api_t.review_request = {
 }
 
 type review_patch = Api_t.review_patch = {
-  state: review_state
+  state: review_state_kind
     (**
       The state to move it to. Only closed can be set; approved comes from a
       verdict.
     *)
-}
-
-type closure = Api_t.closure = {
-  by: author (** Who closed it: its author or a reviewer. *);
-  at: time (** When it was closed. *)
 }
 
 type review_detail = Api_t.review_detail = {
@@ -253,8 +255,6 @@ type review_detail = Api_t.review_detail = {
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
   revisions: revision list (** Every revision, oldest first. *);
-  closed: closure option
-    (** Who closed it and when: present exactly when its state is closed. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
@@ -262,7 +262,7 @@ type review_detail = Api_t.review_detail = {
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
     *);
-  valid_transitions: review_state list
+  valid_transitions: review_state_kind list
     (**
       The states the viewer may set the review to with a patch: closed while
       it is open or approved, for the author and reviewers alike.
@@ -282,9 +282,7 @@ type review = Api_t.review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *);
-  closed: closure option
-    (** Who closed it and when: present exactly when its state is closed. *)
+  revisions: revision list (** Every revision, oldest first. *)
 }
 
 type repository = Api_t.repository = {
@@ -1098,6 +1096,26 @@ val revision_event_of_string :
   string -> revision_event
   (** Deserialize JSON data of type {!type:revision_event}. *)
 
+val write_closure :
+  Buffer.t -> closure -> unit
+  (** Output a JSON value of type {!type:closure}. *)
+
+val string_of_closure :
+  ?len:int -> closure -> string
+  (** Serialize a value of type {!type:closure}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_closure :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> closure
+  (** Input JSON data of type {!type:closure}. *)
+
+val closure_of_string :
+  string -> closure
+  (** Deserialize JSON data of type {!type:closure}. *)
+
 val write_review_state :
   Buffer.t -> review_state -> unit
   (** Output a JSON value of type {!type:review_state}. *)
@@ -1138,6 +1156,26 @@ val review_summary_of_string :
   string -> review_summary
   (** Deserialize JSON data of type {!type:review_summary}. *)
 
+val write_review_state_kind :
+  Buffer.t -> review_state_kind -> unit
+  (** Output a JSON value of type {!type:review_state_kind}. *)
+
+val string_of_review_state_kind :
+  ?len:int -> review_state_kind -> string
+  (** Serialize a value of type {!type:review_state_kind}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_state_kind :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_state_kind
+  (** Input JSON data of type {!type:review_state_kind}. *)
+
+val review_state_kind_of_string :
+  string -> review_state_kind
+  (** Deserialize JSON data of type {!type:review_state_kind}. *)
+
 val write_review_request :
   Buffer.t -> review_request -> unit
   (** Output a JSON value of type {!type:review_request}. *)
@@ -1177,26 +1215,6 @@ val read_review_patch :
 val review_patch_of_string :
   string -> review_patch
   (** Deserialize JSON data of type {!type:review_patch}. *)
-
-val write_closure :
-  Buffer.t -> closure -> unit
-  (** Output a JSON value of type {!type:closure}. *)
-
-val string_of_closure :
-  ?len:int -> closure -> string
-  (** Serialize a value of type {!type:closure}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_closure :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> closure
-  (** Input JSON data of type {!type:closure}. *)
-
-val closure_of_string :
-  string -> closure
-  (** Deserialize JSON data of type {!type:closure}. *)
 
 val write_review_detail :
   Buffer.t -> review_detail -> unit

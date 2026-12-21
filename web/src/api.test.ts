@@ -57,7 +57,8 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       .map((l) => A.readEvent(JSON.parse(l)).kind);
     assert.ok(kinds.includes("Batch"), kinds.join());
     A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
-    A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
+    const detail = A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
+    assert.deepEqual(detail.state, { kind: "Open" });
     const blob = git(dir, "rev-parse", "HEAD:a.txt").trim();
     const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), {
       method: "PUT",
@@ -79,6 +80,21 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       ),
     );
     assert.deepEqual(requested.author, { name: "bot", kind: { kind: "Agent" } });
+    const patched = await fetch(new URL(`/api/reviews/${requested.id}`, server.url), {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(A.writeReviewPatch({ state: { kind: "Closed" } })),
+    });
+    assert.equal(patched.status, 200, await patched.clone().text());
+    const closed = A.readReview(await patched.json());
+    assert.equal(closed.state.kind === "Closed" && closed.state.value.by.name, "reviewer");
+    const listed = (
+      (await (await fetch(new URL(`/api/reviews?state=${A.writeReviewStateKind({ kind: "Closed" })}`, server.url))).json()) as unknown[]
+    ).map(A.readReviewSummary);
+    assert.deepEqual(
+      listed.map((r) => [r.id, r.state]),
+      [[requested.id, closed.state]],
+    );
     const authors = ((await (await fetch(new URL("/api/authors", server.url))).json()) as unknown[]).map(A.readAuthor);
     assert.deepEqual(
       authors.map((a) => `${a.name} ${a.kind.kind}`),

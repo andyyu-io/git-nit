@@ -38,7 +38,7 @@ val valid_thread_transitions :
 (** The states someone may move a thread in [from] to: by its transitions and
     their role, and none once the review is closed. *)
 
-val valid_review_transitions : Store.Reviews.row -> Review_state.t list
+val valid_review_transitions : Store.Reviews.row -> Review_state_kind.t list
 (** The states anyone may set the review to: closed while it is open or
     approved, for its author and reviewers alike, as on GitHub. *)
 

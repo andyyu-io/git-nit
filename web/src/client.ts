@@ -26,10 +26,10 @@ export const me = () => call("GET", "/api/me", A.readAuthor);
 
 export const authors = () => call("GET", "/api/authors", list(A.readAuthor));
 
-export const reviews = (state?: A.ReviewState) =>
+export const reviews = (state?: A.ReviewStateKind) =>
   call(
     "GET",
-    state ? `/api/reviews?state=${A.writeReviewState(state)}` : "/api/reviews",
+    state ? `/api/reviews?state=${A.writeReviewStateKind(state)}` : "/api/reviews",
     list(A.readReviewSummary),
   );
 

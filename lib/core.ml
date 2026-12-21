@@ -186,7 +186,7 @@ let next_revision_no n = Revision_no.of_int (Revision_no.to_int n + 1)
 (* Record a new revision if the review's branch has moved; whether it did. *)
 let sync_revisions env (review : Store.Reviews.row) =
   match review.state with
-  | `Closed -> false
+  | `Closed _ -> false
   | `Open | `Approved -> (
       match Git.resolve_branch env.repo review.branch with
       | None -> false
@@ -640,11 +640,11 @@ let unmark_viewed env rid path =
 (* Events *)
 
 let closure (review : Store.Reviews.row) =
-  match review.closed with
-  | Some c -> c
-  | None ->
-      Format.kasprintf failwith "review %a has a closed event but no closer"
-        Review_id.pp review.id
+  match review.state with
+  | `Closed c -> c
+  | `Open | `Approved ->
+      Format.kasprintf failwith "review %a has a closed event but is %a"
+        Review_id.pp review.id Review_state.pp review.state
 
 let event_view (review : Store.Reviews.row) revisions threads batches
     (e : Store.Events.row) : event =
@@ -725,7 +725,10 @@ let watch env rid mode emit =
   let finished events =
     match mode with
     | Once when events <> [] -> true
-    | Once | Follow -> (find_review env rid).state = `Closed
+    | Once | Follow -> (
+        match (find_review env rid).state with
+        | `Closed _ -> true
+        | `Open | `Approved -> false)
   in
   let rec go seen tick =
     let moved =

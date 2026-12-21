@@ -57,7 +57,7 @@ type t =
       (** A request body that isn't the JSON expected; the parser's reason. *)
   | Invalid_query of string * string  (** A query parameter and its value. *)
   | Missing_query of string  (** A query parameter the route needs. *)
-  | Review_state_not_settable of Review_state.t
+  | Review_state_not_settable of Review_state_kind.t
       (** A state a review can't be patched to: only a verdict approves. *)
   | Commit_not_found of Oid.t
   | Blob_not_found of Blob_id.t
@@ -221,7 +221,7 @@ let message = function
       Format.asprintf
         "a review can't be set to %a: only closed can be set, and a verdict \
          approves"
-        Review_state.pp state
+        Review_state_kind.pp state
   | Commit_not_found oid -> Format.asprintf "no commit %a" Oid.pp oid
   | Blob_not_found blob -> Format.asprintf "no blob %a" Blob_id.pp blob
   | Unknown_key_action name ->
@@ -286,7 +286,7 @@ let fields = function
   | Invalid_query (name, value) -> [ text "parameter" name; text "value" value ]
   | Missing_query name -> [ text "parameter" name ]
   | Review_state_not_settable state ->
-      [ text "state" (Review_state.to_string state) ]
+      [ text "state" (Review_state_kind.to_string state) ]
   | Branch_not_found b -> [ text "branch" b ]
   | No_merge_base (base, head) ->
       [ text "base" base; text "head" (Oid.to_string head) ]

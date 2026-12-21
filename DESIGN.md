@@ -27,7 +27,7 @@ With an agent as author and you as reviewer; the other way round works the same.
 
 ## Model
 
-- **review**: branch, base branch, title, description, state (open, approved, closed), and once closed, who closed it and when (`closed`, one record, present exactly when the state is closed). Reviews closed before this was kept take it from their closed event, which was always written with the state.
+- **review**: branch, base branch, title, description, state (open, approved, closed). The closed state carries who closed it and when, so there is no separate field that could disagree with it (the user's call): in JSON a review's `state` is `"open"`, `"approved"` or `{"closed": {"by": ..., "at": ...}}`. The database keeps the state column and `closed_by`/`closed_at` beside it, and a row where they disagree fails to read as a broken invariant. Where only which state is meant (`?state=` on a list, `valid_transitions`, the patch's `{"state": "closed"}`), the API takes a `review_state_kind`, the state without what it carries. Reviews closed before closers were kept take theirs from their closed event, which was always written with the state.
 - **revision**: a head commit of the branch and its base. A new revision is recorded whenever git-nit sees the branch head has moved, so agents don't record revisions by hand.
 - **thread**: the revision it was started on, file, side of the diff (old or new), line range, quoted lines, state.
 - **comment**: thread, author, body, optional suggested change, and the batch it was submitted in.
