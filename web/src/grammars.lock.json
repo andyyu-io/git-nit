@@ -139,6 +139,19 @@
     "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm",
     "wins": "first"
   },
+  "hcl": {
+    "aliases": [],
+    "extensions": [
+      "hcl",
+      "nomad"
+    ],
+    "highlights": "hcl/v1.2.0/highlights-b356ec5188636788.scm",
+    "injections": "hcl/v1.2.0/injections-5f1a91dd7d16ed60.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "hcl/v1.2.0/parser-2f9acf63e7c26321.wasm",
+    "wins": "last"
+  },
   "html": {
     "aliases": [],
     "extensions": [
@@ -445,6 +458,25 @@
     "names": [],
     "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm",
     "wins": "first"
+  },
+  "terraform": {
+    "aliases": [
+      "tf",
+      "tfvars"
+    ],
+    "extensions": [
+      "tf",
+      "tfvars",
+      "tofu"
+    ],
+    "highlights": "terraform/v1.2.0/highlights-ad11a8e4a4500e28.scm",
+    "injections": "terraform/v1.2.0/injections-5f1a91dd7d16ed60.scm",
+    "interpreters": [],
+    "names": [
+      ".+\\.tftest\\.hcl"
+    ],
+    "wasm": "terraform/v1.2.0/parser-59dbcbb0f08eb78b.wasm",
+    "wins": "last"
   },
   "toml": {
     "aliases": [],
