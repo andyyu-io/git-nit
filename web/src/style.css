@@ -1087,6 +1087,42 @@ p.body {
   color: var(--fg);
 }
 
+.diff-toolbar-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.segment {
+  padding: 3px 12px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.segment + .segment {
+  border-left: 1px solid var(--border);
+}
+
+.segment:hover {
+  background: var(--subtle);
+  text-decoration: none;
+}
+
+.segment-active,
+.segment-active:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 .diff .row {
   position: absolute;
   top: 0;
@@ -1198,37 +1234,45 @@ p.body {
   border-radius: 2px;
 }
 
-.line.added {
+.line.added,
+.half.added {
   background: var(--add-line);
 }
 
-.line.added .no {
+.line.added .no,
+.half.added .no {
   background: var(--add-num);
   color: var(--fg);
 }
 
-.line.added .marker {
+.line.added .marker,
+.half.added .marker {
   color: var(--open);
 }
 
-.line.added mark {
+.line.added mark,
+.half.added mark {
   background: var(--add-word);
 }
 
-.line.deleted {
+.line.deleted,
+.half.deleted {
   background: var(--del-line);
 }
 
-.line.deleted .no {
+.line.deleted .no,
+.half.deleted .no {
   background: var(--del-num);
   color: var(--fg);
 }
 
-.line.deleted .marker {
+.line.deleted .marker,
+.half.deleted .marker {
   color: var(--closed);
 }
 
-.line.deleted mark {
+.line.deleted mark,
+.half.deleted mark {
   background: var(--del-word);
 }
 
@@ -1266,6 +1310,24 @@ p.body {
 .expand:hover {
   background: var(--accent);
   color: #fff;
+}
+
+.half {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.half + .half {
+  border-left: 1px solid var(--border);
+}
+
+.half-empty {
+  background: var(--subtle);
+}
+
+.diff-split .hunk-gutter {
+  width: 52px;
 }
 
 .note {
