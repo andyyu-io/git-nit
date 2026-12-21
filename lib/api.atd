@@ -309,6 +309,35 @@ type commit = {
   body <doc text="The rest of its message; empty when there is none."> : string;
 }
 
+(* How far a branch has moved from the branch it would merge into. *)
+type branch_comparison = {
+  base <doc text="The branch compared with: the base of the branch's live review, or else main.">
+    : string;
+  ahead <doc text="Commits on the branch that aren't on the base.">
+    : int;
+  behind <doc text="Commits on the base that aren't on the branch.">
+    : int;
+}
+
+(* A local branch. *)
+type branch = {
+  name <doc text="The branch's name, without refs/heads/.">
+    : string;
+  head <doc text="The commit it points at.">
+    : commit;
+  ?compared <doc text="How it compares with its base; absent when the base branch doesn't exist.">
+    : branch_comparison option;
+  ?review <doc text="The review open or approved on it, if there is one.">
+    : review_id option;
+}
+
+(* A branch and the commits it would merge. *)
+type branch_detail = {
+  inherit branch;
+  ?commits <doc text="The commits on it that aren't on its base, oldest first; absent when the base branch doesn't exist.">
+    : commit list option;
+}
+
 (* How a file changed between two commits. *)
 type file_status = [
   | Added <json name="added"> <doc text="Only on the new side.">

@@ -334,6 +334,45 @@ type commit = Api_t.commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+type branch_comparison = Api_t.branch_comparison = {
+  base: string
+    (**
+      The branch compared with: the base of the branch's live review, or else
+      main.
+    *);
+  ahead: int (** Commits on the branch that aren't on the base. *);
+  behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch_detail = Api_t.branch_detail = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *);
+  commits: commit list option
+    (**
+      The commits on it that aren't on its base, oldest first; absent when
+      the base branch doesn't exist.
+    *)
+}
+
+type branch = Api_t.branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
 type batch_request = Api_t.batch_request = {
   verdict: verdict
     (**
@@ -1341,6 +1380,66 @@ val read_commit :
 val commit_of_string :
   string -> commit
   (** Deserialize JSON data of type {!type:commit}. *)
+
+val write_branch_comparison :
+  Buffer.t -> branch_comparison -> unit
+  (** Output a JSON value of type {!type:branch_comparison}. *)
+
+val string_of_branch_comparison :
+  ?len:int -> branch_comparison -> string
+  (** Serialize a value of type {!type:branch_comparison}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_comparison :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_comparison
+  (** Input JSON data of type {!type:branch_comparison}. *)
+
+val branch_comparison_of_string :
+  string -> branch_comparison
+  (** Deserialize JSON data of type {!type:branch_comparison}. *)
+
+val write_branch_detail :
+  Buffer.t -> branch_detail -> unit
+  (** Output a JSON value of type {!type:branch_detail}. *)
+
+val string_of_branch_detail :
+  ?len:int -> branch_detail -> string
+  (** Serialize a value of type {!type:branch_detail}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_detail :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_detail
+  (** Input JSON data of type {!type:branch_detail}. *)
+
+val branch_detail_of_string :
+  string -> branch_detail
+  (** Deserialize JSON data of type {!type:branch_detail}. *)
+
+val write_branch :
+  Buffer.t -> branch -> unit
+  (** Output a JSON value of type {!type:branch}. *)
+
+val string_of_branch :
+  ?len:int -> branch -> string
+  (** Serialize a value of type {!type:branch}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch
+  (** Input JSON data of type {!type:branch}. *)
+
+val branch_of_string :
+  string -> branch
+  (** Deserialize JSON data of type {!type:branch}. *)
 
 val write_batch_request :
   Buffer.t -> batch_request -> unit

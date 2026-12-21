@@ -115,7 +115,8 @@ let request =
   in
   let base =
     Arg.(
-      value & opt string "main"
+      value
+      & opt string Core.default_base
       & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
   in
   let head =

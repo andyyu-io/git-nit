@@ -409,6 +409,45 @@ type commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+type branch_comparison = {
+  base: string
+    (**
+      The branch compared with: the base of the branch's live review, or else
+      main.
+    *);
+  ahead: int (** Commits on the branch that aren't on the base. *);
+  behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch_detail = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *);
+  commits: commit list option
+    (**
+      The commits on it that aren't on its base, oldest first; absent when
+      the base branch doesn't exist.
+    *)
+}
+
+type branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
 type batch_request = {
   verdict: verdict
     (**

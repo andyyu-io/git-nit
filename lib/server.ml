@@ -96,6 +96,8 @@ type _ request =
   | Latest_event : event_page request
   | Commits : commit list request
   | Show_commit : Oid.t -> commit request
+  | List_branches : branch list request
+  | Show_branch : string -> branch_detail request
   | Diff : diff request
   | Blob : Blob_id.t -> string request
 
@@ -137,6 +139,9 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "commits" ] -> Some (Any Commits)
   | `GET, [ "api"; "commits"; c ] ->
       Option.map (fun c -> Any (Show_commit c)) (Oid.of_hex c)
+  | `GET, [ "api"; "branches" ] -> Some (Any List_branches)
+  | `GET, "api" :: "branches" :: (_ :: _ as name) ->
+      Some (Any (Show_branch (String.concat "/" name)))
   | `GET, [ "api"; "diff" ] -> Some (Any Diff)
   | `GET, [ "api"; "blobs"; b ] ->
       Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
@@ -150,11 +155,9 @@ let status : Error.t -> Http.Status.t = function
     ->
       `Forbidden
   | Review_closed _ | Open_review_exists _ | Invalid_thread_transition _
-  | Commit_not_found _ | Blob_not_found _ ->
+  | Commit_not_found _ | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
-  | Detached_head | Branch_not_found _ | No_merge_base _
-  | Author_kind_mismatch _ ->
-      `Conflict
+  | Detached_head | No_merge_base _ | Author_kind_mismatch _ -> `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
   | Path_not_in_revision _ | Review_state_not_settable _ ->
       `Unprocessable_entity
@@ -259,6 +262,8 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       let from, to_ = range uri in
       Core.commits t.env ~from ~to_
   | Show_commit oid -> Core.commit t.env oid
+  | List_branches -> Core.branches t.env
+  | Show_branch name -> Core.branch t.env name
   | Diff ->
       let from, to_ = range uri in
       Core.diff t.env ~from ~to_
@@ -284,6 +289,8 @@ let encode : type a. a request -> a -> response = function
   | Latest_event -> fresh (Api_j.string_of_event_page ?len:None)
   | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
+  | List_branches -> fresh (json_list Api_j.write_branch)
+  | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
   | Blob _ -> lasting Binary
 

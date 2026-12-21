@@ -106,6 +106,20 @@ val blob : env -> Blob_id.t -> string
 val commit : env -> Oid.t -> commit
 (** One commit. *)
 
+(** {1 Branches}
+
+    Each branch is compared with its base: the base of its live review, or else
+    {!default_base}. *)
+
+val default_base : string
+(** The branch a review merges into unless it names another. *)
+
+val branches : env -> branch list
+(** The local branches, the most recently committed first. *)
+
+val branch : env -> string -> branch_detail
+(** A local branch, by name, with its commits that aren't on its base. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list
