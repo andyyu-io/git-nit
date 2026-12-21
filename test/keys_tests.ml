@@ -19,7 +19,7 @@ let keymap ?global dir =
   with_global ?global (fun () ->
       Eio_main.run (fun stdenv ->
           Core.with_env stdenv ~last_migration:Frozen ~dir
-            ~actor:(Named (Author.of_string "you"))
+            ~actor:{ name = Named (Author.of_string "you"); kind = `Person }
             Core.keymap))
 
 (* Append text to the repository's own config. *)
