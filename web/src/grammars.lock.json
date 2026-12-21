@@ -9,6 +9,7 @@
       "bash"
     ],
     "highlights": "bash/v0.25.1/highlights-b74220d954f485b7.scm",
+    "injections": null,
     "interpreters": [
       "sh",
       "bash",
@@ -29,6 +30,7 @@
       "h"
     ],
     "highlights": "c/v0.24.2/highlights-3378d854dda695b2.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
@@ -39,6 +41,7 @@
       "cmake"
     ],
     "highlights": "cmake/0.7.6/highlights-935161098bf9e335.scm",
+    "injections": "cmake/0.7.6/injections-e1610c4b058fc5b3.scm",
     "interpreters": [],
     "names": [
       "CMakeLists\\.txt"
@@ -51,6 +54,7 @@
       "css"
     ],
     "highlights": "css/v0.25.0/highlights-23f7948a3817a0d0.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm"
@@ -62,6 +66,7 @@
       "patch"
     ],
     "highlights": "diff/v0.2.0/highlights-6e7ac233333886d6.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "diff/v0.2.0/parser-81235a285f2964d3.wasm"
@@ -74,6 +79,7 @@
       "dockerfile"
     ],
     "highlights": "dockerfile/0.2.0/highlights-665444fb7c809960.scm",
+    "injections": null,
     "interpreters": [],
     "names": [
       "(Docker|Container)file(\\..+)?",
@@ -88,6 +94,7 @@
       "exs"
     ],
     "highlights": "elixir/v0.3.5/highlights-5ee9952a99ce2f0c.scm",
+    "injections": "elixir/v0.3.5/injections-baacf9c3d455584f.scm",
     "interpreters": [
       "elixir"
     ],
@@ -104,6 +111,7 @@
       "go"
     ],
     "highlights": "go/v0.25.0/highlights-81182c986547eba7.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm"
@@ -114,6 +122,7 @@
       "hs"
     ],
     "highlights": "haskell/v0.24.1/highlights-fbce7eeb38a24999.scm",
+    "injections": "haskell/v0.24.1/injections-156d5d5e67ff199c.scm",
     "interpreters": [
       "runghc",
       "runhaskell"
@@ -128,6 +137,7 @@
       "htm"
     ],
     "highlights": "html/v0.23.2/highlights-1ebb3811a8cdc054.scm",
+    "injections": "html/v0.23.2/injections-6faa29537e952ee4.scm",
     "interpreters": [],
     "names": [],
     "wasm": "html/v0.23.2/parser-c48fcd82c7ea8bf9.wasm"
@@ -139,6 +149,7 @@
       "cfg"
     ],
     "highlights": "ini/1.4.0-unstable-2025-12-08/highlights-93a66eabc76cd3c1.scm",
+    "injections": null,
     "interpreters": [],
     "names": [
       "\\.(gitconfig|editorconfig|gitmodules)"
@@ -151,6 +162,7 @@
       "java"
     ],
     "highlights": "java/v0.23.5/highlights-576c0df8df0b116c.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm"
@@ -166,6 +178,7 @@
       "jsx"
     ],
     "highlights": "javascript/v0.25.0/highlights-945bbd602a10dc09.scm",
+    "injections": "javascript/v0.25.0/injections-bea345407ce1f24b.scm",
     "interpreters": [
       "node",
       "nodejs",
@@ -180,6 +193,7 @@
       "json"
     ],
     "highlights": "json/v0.24.8/highlights-0511524465b56aed.scm",
+    "injections": null,
     "interpreters": [],
     "names": [
       "flake\\.lock"
@@ -193,6 +207,7 @@
       "kts"
     ],
     "highlights": "kotlin/0.3.8/highlights-2d74bb308bc589c2.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "kotlin/0.3.8/parser-c624e7443b371c28.wasm"
@@ -203,6 +218,7 @@
       "lua"
     ],
     "highlights": "lua/v0.5.0/highlights-d2625fb712357f86.scm",
+    "injections": "lua/v0.5.0/injections-74914a7e9801547d.scm",
     "interpreters": [
       "lua",
       "luajit"
@@ -218,6 +234,7 @@
       "mk"
     ],
     "highlights": "make/1.1.1-unstable-2026-02-26/highlights-1dbbd978ee09b8d7.scm",
+    "injections": "make/1.1.1-unstable-2026-02-26/injections-207552f71a8bc81d.scm",
     "interpreters": [
       "make"
     ],
@@ -233,9 +250,21 @@
       "markdown"
     ],
     "highlights": "markdown/v0.5.4/highlights-2eb06e766ccd672d.scm",
+    "injections": "markdown/v0.5.4/injections-64b1a6006b40176d.scm",
     "interpreters": [],
     "names": [],
     "wasm": "markdown/v0.5.4/parser-16180dbb66f40dcb.wasm"
+  },
+  "markdown-inline": {
+    "aliases": [
+      "markdown_inline"
+    ],
+    "extensions": [],
+    "highlights": "markdown-inline/v0.5.4/highlights-9a88072f0ce54972.scm",
+    "injections": "markdown-inline/v0.5.4/injections-97bf17b9a973db8e.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "markdown-inline/v0.5.4/parser-62de423b11e6e6b6.wasm"
   },
   "nix": {
     "aliases": [],
@@ -243,6 +272,7 @@
       "nix"
     ],
     "highlights": "nix/0.3.0-unstable-2025-12-03/highlights-9955df66afae9bdf.scm",
+    "injections": "nix/0.3.0-unstable-2025-12-03/injections-738139a3fc2002e9.scm",
     "interpreters": [],
     "names": [],
     "wasm": "nix/0.3.0-unstable-2025-12-03/parser-f6a79f19bc9bc06c.wasm"
@@ -254,6 +284,7 @@
       "atd"
     ],
     "highlights": "ocaml/v0.26.0/highlights-0e4e33416c72feca.scm",
+    "injections": null,
     "interpreters": [
       "ocaml"
     ],
@@ -266,6 +297,7 @@
       "mli"
     ],
     "highlights": "ocaml-interface/v0.26.0/highlights-0e4e33416c72feca.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm"
@@ -276,6 +308,7 @@
       "php"
     ],
     "highlights": "php/v0.25.2/highlights-a2a7367659cff3b4.scm",
+    "injections": "php/v0.25.2/injections-8ea6bcf32f19a43c.scm",
     "interpreters": [
       "php"
     ],
@@ -290,6 +323,7 @@
       "proto"
     ],
     "highlights": "proto/0-unstable-2026-03-15/highlights-959e4ebbaa6ead18.scm",
+    "injections": "proto/0-unstable-2026-03-15/injections-e8bc96da2faabe25.scm",
     "interpreters": [],
     "names": [],
     "wasm": "proto/0-unstable-2026-03-15/parser-55717567d8887c43.wasm"
@@ -303,6 +337,7 @@
       "pyi"
     ],
     "highlights": "python/v0.25.0/highlights-a6708f209381618e.scm",
+    "injections": null,
     "interpreters": [
       "python"
     ],
@@ -315,6 +350,7 @@
       "rb"
     ],
     "highlights": "ruby/v0.23.1/highlights-0858de9feece6dcd.scm",
+    "injections": null,
     "interpreters": [
       "ruby"
     ],
@@ -329,6 +365,7 @@
       "rs"
     ],
     "highlights": "rust/v0.24.2/highlights-0f0343107f14a769.scm",
+    "injections": "rust/v0.24.2/injections-723146f179bc0edf.scm",
     "interpreters": [],
     "names": [],
     "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
@@ -341,6 +378,7 @@
       "sbt"
     ],
     "highlights": "scala/v0.26.15/highlights-c6e2d65c4f84b548.scm",
+    "injections": null,
     "interpreters": [
       "scala"
     ],
@@ -353,6 +391,7 @@
       "sql"
     ],
     "highlights": "sql/0.3.11/highlights-80e726903b67fbe4.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm"
@@ -363,6 +402,7 @@
       "toml"
     ],
     "highlights": "toml/v0.7.0/highlights-2fb5c61d33a70389.scm",
+    "injections": null,
     "interpreters": [],
     "names": [
       "(Cargo|uv)\\.lock"
@@ -375,6 +415,7 @@
       "tsx"
     ],
     "highlights": "tsx/v0.23.2/highlights-5c3c53b84522fe7d.scm",
+    "injections": "tsx/v0.23.2/injections-bea345407ce1f24b.scm",
     "interpreters": [],
     "names": [],
     "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
@@ -387,6 +428,7 @@
       "cts"
     ],
     "highlights": "typescript/v0.23.2/highlights-7a333a25990976ab.scm",
+    "injections": "typescript/v0.23.2/injections-bea345407ce1f24b.scm",
     "interpreters": [
       "deno",
       "ts-node"
@@ -401,6 +443,7 @@
       "yaml"
     ],
     "highlights": "yaml/v0.7.2/highlights-2fbfbbd5ca0928d0.scm",
+    "injections": null,
     "interpreters": [],
     "names": [],
     "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm"
@@ -412,6 +455,7 @@
       "zon"
     ],
     "highlights": "zig/v1.1.2/highlights-27a7ffc77086ec63.scm",
+    "injections": "zig/v1.1.2/injections-6c68bd360ae39e7e.scm",
     "interpreters": [],
     "names": [],
     "wasm": "zig/v1.1.2/parser-54b3b83dd9c62da5.wasm"

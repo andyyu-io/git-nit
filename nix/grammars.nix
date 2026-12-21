@@ -12,10 +12,15 @@
 # language) is found by the language's name or one of its aliases, then by its extensions,
 # ignoring case. The build fails on a name or alias that two languages share.
 #
-# The output holds <lang>/<version>/parser-<hash>.wasm and highlights-<hash>.scm (a
-# language's queries joined in the order listed; <hash> is the start of the file's SHA-256,
-# so a rebuild that changes the bytes gets a new name), and grammars.lock.json, which maps
-# each language to those paths and the rules above. CI uploads the files to R2
+# injections are the language's injection queries (which ranges of a file are in another
+# language, such as a markdown fence's), where its repository has them. Not diff's: they
+# name the language by a file name (injection.filename), which the worker doesn't follow.
+#
+# The output holds <lang>/<version>/parser-<hash>.wasm, highlights-<hash>.scm and, where
+# there are injections, injections-<hash>.scm (a language's queries joined in the order
+# listed; <hash> is the start of the file's SHA-256, so a rebuild that changes the bytes
+# gets a new name), and grammars.lock.json, which maps each language to those paths and
+# the rules above. CI uploads the files to R2
 # (nix run .#publish-grammars); web/src/grammars.lock.json is a copy of the lock, which
 # the grammars-lock check keeps in step.
 { pkgs }:
@@ -57,6 +62,7 @@ let
     wasm = "${parser name}/parser.wasm";
   };
   builtHighlights = name: [ "${(parser name).src}/queries/highlights.scm" ];
+  builtInjections = name: [ "${(parser name).src}/queries/injections.scm" ];
 
   r = {
     bash = release {
@@ -179,6 +185,7 @@ let
       srcHash = "sha256-8T5EiN8t6nMaKndAxff1hl2DIAhTQY/58oavD9ZrJ5c=";
       wasm = {
         "tree-sitter-markdown.wasm" = "sha256-FhgNu2b0DctUD8dgdfNfUotmhrfI2wqqyztV0aEJjyY=";
+        "tree-sitter-markdown_inline.wasm" = "sha256-Yt5COxHm5ra7afY76ay1G5RZFKUDn9mx2g7Kq3o5xvM=";
       };
     };
     ocaml = release {
@@ -276,7 +283,8 @@ let
   query = rel: file: "${rel.src}/queries/${file}";
 
   # TypeScript's queries extend the JavaScript ones of the version it was released with
-  # (r.javascript_0_23).
+  # (r.javascript_0_23), and its injections are theirs. markdown-inline is markdown's
+  # inline content (paragraphs, headings), which markdown injects; it has no files.
   languages = [
     {
       name = "bash";
@@ -313,6 +321,7 @@ let
     }
     {
       name = "cmake";
+      injections = builtInjections "cmake";
       grammar = built "cmake";
       highlights = builtHighlights "cmake";
       extensions = [ "cmake" ];
@@ -346,6 +355,7 @@ let
     }
     {
       name = "elixir";
+      injections = [ (query r.elixir "injections.scm") ];
       grammar = fromRelease r.elixir "tree-sitter-elixir.wasm";
       highlights = [ (query r.elixir "highlights.scm") ];
       extensions = [
@@ -364,6 +374,7 @@ let
     }
     {
       name = "haskell";
+      injections = [ (query r.haskell "injections.scm") ];
       grammar = fromRelease r.haskell "tree-sitter-haskell.wasm";
       highlights = [ (query r.haskell "highlights.scm") ];
       extensions = [ "hs" ];
@@ -374,6 +385,7 @@ let
     }
     {
       name = "html";
+      injections = [ (query r.html "injections.scm") ];
       grammar = fromRelease r.html "tree-sitter-html.wasm";
       highlights = [ (query r.html "highlights.scm") ];
       extensions = [
@@ -399,6 +411,7 @@ let
     }
     {
       name = "javascript";
+      injections = [ (query r.javascript "injections.scm") ];
       aliases = [ "node" ];
       grammar = fromRelease r.javascript "tree-sitter-javascript.wasm";
       highlights = map (query r.javascript) [
@@ -436,6 +449,7 @@ let
     }
     {
       name = "lua";
+      injections = [ (query r.lua "injections.scm") ];
       grammar = fromRelease r.lua "tree-sitter-lua.wasm";
       highlights = [ (query r.lua "highlights.scm") ];
       extensions = [ "lua" ];
@@ -446,6 +460,7 @@ let
     }
     {
       name = "make";
+      injections = builtInjections "make";
       aliases = [ "makefile" ];
       grammar = built "make";
       highlights = builtHighlights "make";
@@ -455,6 +470,7 @@ let
     }
     {
       name = "markdown";
+      injections = [ "${r.markdown.src}/tree-sitter-markdown/queries/injections.scm" ];
       grammar = fromRelease r.markdown "tree-sitter-markdown.wasm";
       highlights = [ "${r.markdown.src}/tree-sitter-markdown/queries/highlights.scm" ];
       extensions = [
@@ -463,7 +479,16 @@ let
       ];
     }
     {
+      name = "markdown-inline";
+      grammar = fromRelease r.markdown "tree-sitter-markdown_inline.wasm";
+      highlights = [ "${r.markdown.src}/tree-sitter-markdown-inline/queries/highlights.scm" ];
+      injections = [ "${r.markdown.src}/tree-sitter-markdown-inline/queries/injections.scm" ];
+      aliases = [ "markdown_inline" ];
+      extensions = [ ];
+    }
+    {
       name = "nix";
+      injections = builtInjections "nix";
       grammar = built "nix";
       highlights = builtHighlights "nix";
       extensions = [ "nix" ];
@@ -486,6 +511,7 @@ let
     }
     {
       name = "php";
+      injections = [ (query r.php "injections.scm") ];
       grammar = fromRelease r.php "tree-sitter-php.wasm";
       highlights = [ (query r.php "highlights.scm") ];
       extensions = [ "php" ];
@@ -493,6 +519,7 @@ let
     }
     {
       name = "proto";
+      injections = builtInjections "proto";
       aliases = [ "protobuf" ];
       grammar = built "proto";
       highlights = builtHighlights "proto";
@@ -519,6 +546,7 @@ let
     }
     {
       name = "rust";
+      injections = [ (query r.rust "injections.scm") ];
       grammar = fromRelease r.rust "tree-sitter-rust.wasm";
       highlights = [ (query r.rust "highlights.scm") ];
       extensions = [ "rs" ];
@@ -549,6 +577,7 @@ let
     }
     {
       name = "tsx";
+      injections = [ (query r.javascript_0_23 "injections.scm") ];
       grammar = fromRelease r.typescript "tree-sitter-tsx.wasm";
       highlights = [
         (query r.typescript "highlights.scm")
@@ -559,6 +588,7 @@ let
     }
     {
       name = "typescript";
+      injections = [ (query r.javascript_0_23 "injections.scm") ];
       grammar = fromRelease r.typescript "tree-sitter-typescript.wasm";
       highlights = [
         (query r.typescript "highlights.scm")
@@ -585,6 +615,7 @@ let
     }
     {
       name = "zig";
+      injections = [ (query r.zig "injections.scm") ];
       grammar = fromRelease r.zig "tree-sitter-zig.wasm";
       highlights = [ (query r.zig "highlights.scm") ];
       extensions = [
@@ -604,6 +635,7 @@ let
         interpreters = l.interpreters or [ ];
         aliases = l.aliases or [ ];
       };
+      injections = l.injections or [ ];
     in
     ''
       mkdir -p "$out/${dir}"
@@ -612,9 +644,16 @@ let
       scm="${dir}/highlights-$(sha256sum highlights.scm | cut -c1-16).scm"
       cp ${l.grammar.wasm} "$out/$wasm"
       mv highlights.scm "$out/$scm"
-      jq --arg name ${l.name} --arg wasm "$wasm" --arg scm "$scm" \
+      injections=null
+      ${lib.optionalString (injections != [ ]) ''
+        cat ${lib.escapeShellArgs injections} > injections.scm
+        inj="${dir}/injections-$(sha256sum injections.scm | cut -c1-16).scm"
+        mv injections.scm "$out/$inj"
+        injections="\"$inj\""
+      ''}
+      jq --arg name ${l.name} --arg wasm "$wasm" --arg scm "$scm" --argjson injections "$injections" \
         --argjson rules ${lib.escapeShellArg rules} \
-        '.[$name] = $rules + {wasm: $wasm, highlights: $scm}' lock.json > next.json
+        '.[$name] = $rules + {wasm: $wasm, highlights: $scm, injections: $injections}' lock.json > next.json
       mv next.json lock.json
     '';
 in

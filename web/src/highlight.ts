@@ -1,6 +1,6 @@
 import type * as A from "./api";
 import { blobText } from "./blobs";
-import { byPath, type GrammarPath } from "./filetype";
+import { byPath, byShebang, type Grammar, type GrammarPath } from "./filetype";
 
 declare const brand: unique symbol;
 
@@ -23,13 +23,12 @@ export type Highlights = { names: CaptureName[]; lines: Run[][] };
 
 export type RequestId = number;
 
-/** Highlight a file's text; the worker finds its language from its path and
-    its #! line. */
-export type Request = { id: RequestId; path: string; text: string };
+/** Highlight a text in a language, and the languages injected into it. */
+export type Request = { id: RequestId; grammar: Grammar; text: string };
 
 export type Response =
   | { id: RequestId; kind: "done"; highlights: Highlights }
-  | { id: RequestId; kind: "plain"; reason: "no-grammar" | "too-long" }
+  | { id: RequestId; kind: "plain"; reason: "too-long" }
   | { id: RequestId; kind: "failed"; error: string };
 
 let worker: Worker | undefined;
@@ -56,23 +55,46 @@ function start(): Worker {
   return w;
 }
 
+function request(grammar: Grammar, text: string): Promise<Highlights | undefined> {
+  worker ??= start();
+  const w = worker;
+  const id = nextId++;
+  return new Promise<Highlights | undefined>((resolve) => {
+    pending.set(id, resolve);
+    const req: Request = { id, grammar, text };
+    w.postMessage(req);
+  });
+}
+
+function firstLine(text: string): string {
+  const end = text.indexOf("\n");
+  return end < 0 ? text : text.slice(0, end);
+}
+
+/** A file's language, by its path, or its #! line when the path can't tell. */
+function fileGrammar(path: string, text: string): Grammar | undefined {
+  const found = byPath(path);
+  switch (found.kind) {
+    case "grammar":
+      return found.grammar;
+    case "shebang":
+      return byShebang(firstLine(text));
+    case "none":
+      return undefined;
+  }
+}
+
 /** The highlights of a file version, or undefined when it has no grammar or
     highlighting failed. Cached by blob, which never changes. A path that
-    can't have a grammar never reaches the worker. */
+    can't have a grammar isn't fetched. */
 export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
   if (byPath(v.path).kind === "none") return Promise.resolve(undefined);
   let h = cache.get(v.blob);
   if (!h) {
     h = blobText(v.blob).then(
       (text) => {
-        worker ??= start();
-        const w = worker;
-        const id = nextId++;
-        return new Promise<Highlights | undefined>((resolve) => {
-          pending.set(id, resolve);
-          const req: Request = { id, path: v.path, text };
-          w.postMessage(req);
-        });
+        const g = fileGrammar(v.path, text);
+        return g ? request(g, text) : undefined;
       },
       (err: unknown) => {
         console.warn("no text to highlight", v.blob, err);

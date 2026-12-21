@@ -32,6 +32,7 @@
  (alias runtest)
  (deps
   package.json
+  (env_var GIT_NIT_GRAMMARS)
   (source_tree src))
  (action
   (setenv

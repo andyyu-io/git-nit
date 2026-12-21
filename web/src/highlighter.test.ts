@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Language, Parser, Query } from "web-tree-sitter";
+import { byLanguageName, type Grammar } from "./filetype.ts";
+import type { Highlights } from "./highlight.ts";
+import { highlightText, type Loaded } from "./highlighter.ts";
+import lock from "./grammars.lock.json" with { type: "json" };
+
+/* Highlights with the real grammars, from nix build .#grammars: the dev shell
+   sets GIT_NIT_GRAMMARS to them. */
+
+const dir = process.env.GIT_NIT_GRAMMARS;
+if (!dir) throw new Error("set GIT_NIT_GRAMMARS to the grammars' build (the dev shell does)");
+const grammars = dir;
+
+const ready = Parser.init();
+
+async function load(g: Grammar): Promise<Loaded> {
+  await ready;
+  const language = await Language.load(readFileSync(join(grammars, g.wasm)));
+  const read = (path: string) => new Query(language, readFileSync(join(grammars, path), "utf8"));
+  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections) };
+}
+
+const grammar = (name: string): Grammar => {
+  const g = byLanguageName(name);
+  if (!g) throw new Error(`no grammar for ${name}`);
+  return g;
+};
+
+/** The capture names on each line, as name:text for each run. */
+function draw(text: string, h: Highlights): string[][] {
+  return text
+    .split("\n")
+    .map((line, i) => (h.lines[i] ?? []).map(([s, e, id]) => `${h.names[id]}:${line.slice(s, e)}`));
+}
+
+test("every grammar's queries compile", async () => {
+  for (const name of Object.keys(lock)) await load(grammar(name));
+});
+
+test("a markdown fence is highlighted in its language, and the text around it as markdown", async () => {
+  const text = ["# Title", "", "Some **bold** text.", "", "```ocaml", "let x = 1", "```", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("markdown"), load));
+  assert.deepEqual(lines[0], ["punctuation.special:#", "text.title:Title"]);
+  assert.ok(lines[2]!.includes("text.strong:bold"), String(lines[2]));
+  assert.ok(lines[2]!.includes("punctuation.delimiter:**"), String(lines[2]));
+  assert.ok(lines[4]!.includes("punctuation.delimiter:```"), String(lines[4]));
+  assert.ok(lines[5]!.includes("keyword:let"), String(lines[5]));
+  assert.ok(lines[5]!.some((r) => r.endsWith(":1") && r.startsWith("number")), String(lines[5]));
+});
+
+test("a fence in a language no grammar has stays plain", async () => {
+  const text = ["```brainfuck", "+++[>+<-]", "```", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("markdown"), load));
+  assert.deepEqual(lines[1], ["none:+++[>+<-]"]);
+});
+
+test("a fence in a block quote is parsed without the quote's markers", async () => {
+  const text = ["> ```ocaml", "> let x =", ">   (* a", ">      b *) 1", "> ```", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("markdown"), load));
+  assert.ok(lines[1]!.includes("keyword:let"), String(lines[1]));
+  assert.equal(lines[3]![0], "punctuation.special:> ", String(lines[3]));
+  assert.ok(lines[3]!.some((r) => r.startsWith("comment:") && r.includes("b *)")), String(lines[3]));
+});
+
+test("a combined injection parses its ranges as one document", async () => {
+  const text = "const t = html`<!-- ${x} -->`;\n";
+  const lines = draw(text, await highlightText(text, grammar("typescript"), load));
+  assert.ok(lines[0]!.includes("comment: -->"), String(lines[0]));
+});
+
+test("html's script element is highlighted as javascript", async () => {
+  const text = "<script>const a = 1;</script>\n";
+  const lines = draw(text, await highlightText(text, grammar("html"), load));
+  assert.ok(lines[0]!.includes("keyword:const"), String(lines[0]));
+});

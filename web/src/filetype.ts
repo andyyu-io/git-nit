@@ -8,7 +8,8 @@ export type LanguageName = string & { readonly [brand]: "LanguageName" };
 /** Where a grammar's file is under the grammars URL, as the lock gives it. */
 export type GrammarPath = string & { readonly [brand]: "GrammarPath" };
 
-export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath };
+/** injections: its injection queries, if it has any. */
+export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath; injections: GrammarPath | undefined };
 
 type Entry = {
   extensions: string[];
@@ -17,6 +18,7 @@ type Entry = {
   aliases: string[];
   wasm: string;
   highlights: string;
+  injections: string | null;
 };
 
 /** Patterns for whole file names, in the lock's order; the first match wins. */
@@ -26,7 +28,12 @@ const byInterpreter = new Map<string, Grammar>();
 /** By each language's name and aliases, in lower case. */
 const byNamed = new Map<string, Grammar>();
 for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
-  const g: Grammar = { name: name as LanguageName, wasm: e.wasm as GrammarPath, highlights: e.highlights as GrammarPath };
+  const g: Grammar = {
+    name: name as LanguageName,
+    wasm: e.wasm as GrammarPath,
+    highlights: e.highlights as GrammarPath,
+    injections: e.injections === null ? undefined : (e.injections as GrammarPath),
+  };
   for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);
   for (const i of e.interpreters) byInterpreter.set(i, g);
