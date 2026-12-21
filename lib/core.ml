@@ -603,7 +603,7 @@ let submit env rid verdict ~body =
 (* Viewed files *)
 
 let viewed_file (r : Store.Viewed_files.row) : viewed_file =
-  { path = r.path; old_blob = r.old_blob; new_blob = r.new_blob }
+  { path = r.path; blobs = r.blobs }
 
 let viewed_in env rid : viewed_files =
   {
@@ -623,12 +623,7 @@ let mark_viewed env rid (f : viewed_file) =
   let viewed_at = Time.now () in
   act env (fun tx ->
       Store.Viewed_files.set tx rid ~viewer:env.actor.name
-        {
-          path = f.path;
-          old_blob = f.old_blob;
-          new_blob = f.new_blob;
-          viewed_at;
-        });
+        { path = f.path; blobs = f.blobs; viewed_at });
   viewed_in env rid
 
 let unmark_viewed env rid path =

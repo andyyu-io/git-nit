@@ -614,25 +614,29 @@ let viewed_files () =
       let files body =
         List.map
           (fun (f : viewed_file) ->
-            Format.asprintf "%s %a" f.path
-              Fmt.(option ~none:(any "-") Blob_id.pp)
-              f.new_blob)
+            Format.asprintf "%s %s" f.path (Api_j.string_of_file_blobs f.blobs))
           (Api_j.viewed_files_of_string body).files
       in
       let file = "/api/reviews/1/viewed/my%20dir/c%20d.txt" in
       Alcotest.check strings "none yet" []
         (files (get s "/api/reviews/1/viewed"));
-      let marked = [ Format.asprintf "my dir/c d.txt %s" blob ] in
-      Alcotest.check strings "marked" marked
-        (files
-           (ok
-              (s.call
-                 ~body:(Format.asprintf {|{"new_blob": "%s"}|} blob)
-                 `PUT file)));
-      Alcotest.check strings "read back" marked
-        (files (get s "/api/reviews/1/viewed"));
+      let older = git_out s.dir [ "rev-parse"; "HEAD:a.txt" ] in
+      let tick body =
+        let marked = [ Format.asprintf "my dir/c d.txt %s" body ] in
+        Alcotest.check strings body marked (files (ok (s.call ~body `PUT file)));
+        Alcotest.check strings "read back" marked
+          (files (get s "/api/reviews/1/viewed"))
+      in
+      tick (Format.asprintf {|{"added":"%s"}|} blob);
+      tick (Format.asprintf {|{"deleted":"%s"}|} older);
+      tick
+        (Format.asprintf {|{"changed":{"old_blob":"%s","new_blob":"%s"}}|} older
+           blob);
       Alcotest.check strings "unmarked" [] (files (ok (s.call `DELETE file)));
       fails 400 "invalid_body" (s.call ~body:"nope" `PUT file);
+      fails 400 "invalid_body" (s.call ~body:"{}" `PUT file);
+      fails 400 "invalid_body"
+        (s.call ~body:(Format.asprintf {|{"new_blob":"%s"}|} blob) `PUT file);
       fails 404 "review_not_found" (s.call `GET "/api/reviews/9/viewed"))
 
 let tests =

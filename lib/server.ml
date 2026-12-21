@@ -327,9 +327,8 @@ let patch_review env rid body =
   | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
 
 let mark_viewed env rid path body =
-  let r = parse Api_j.viewed_request_of_string body in
-  Core.mark_viewed env rid
-    { path; old_blob = r.old_blob; new_blob = r.new_blob }
+  let blobs = parse Api_j.file_blobs_of_string body in
+  Core.mark_viewed env rid { path; blobs }
 
 let create_batch env rid body =
   let r = parse Api_j.batch_request_of_string body in

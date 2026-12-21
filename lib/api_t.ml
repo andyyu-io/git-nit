@@ -4,12 +4,20 @@
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Ids.Blob_id.t
 
-type viewed_request = {
-  old_blob: blob_id option
-    (** The file before; absent for a file the diff added. *);
-  new_blob: blob_id option
-    (** The file after; absent for a file the diff deleted. *)
+type changed_blobs = {
+  old_blob: blob_id (** The file before. *);
+  new_blob: blob_id (** The file after. *)
 }
+
+type file_blobs = [
+    `Added of blob_id (** Only on the new side: its blob there. *)
+  | `Deleted of blob_id (** Only on the old side: its blob there. *)
+  | `Changed of changed_blobs
+      (**
+        On both sides, however git describes the change: modified, renamed,
+        copied or of another type.
+      *)
+]
 
 type viewed_file = {
   path: string
@@ -17,10 +25,7 @@ type viewed_file = {
       The path that names the file in the diff: the new one, or the old one
       if it was deleted.
     *);
-  old_blob: blob_id option
-    (** The file before; absent for a file the diff added. *);
-  new_blob: blob_id option
-    (** The file after; absent for a file the diff deleted. *)
+  blobs: file_blobs (** Its blobs in that diff. *)
 }
 
 (** A review, unique in the repository; numbered from 1. *)

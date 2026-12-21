@@ -416,23 +416,29 @@ type diff = {
   files <doc text="Each file that differs, in git's order: by path, the new path for a rename."> : file_diff list;
 }
 
+(* A file's blobs before and after, for a file on both sides of a diff. *)
+type changed_blobs = {
+  old_blob <doc text="The file before."> : blob_id;
+  new_blob <doc text="The file after."> : blob_id;
+}
+
+(* The blobs a file has in a diff: one for each side it is on. *)
+type file_blobs = [
+  | Added <json name="added"> <doc text="Only on the new side: its blob there."> of blob_id
+  | Deleted <json name="deleted"> <doc text="Only on the old side: its blob there."> of blob_id
+  | Changed <json name="changed"> <doc text="On both sides, however git describes the change: modified, renamed, copied or of another type."> of changed_blobs
+] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+
 (* A file a person has viewed, with the blobs it had in the diff they saw. *)
 type viewed_file = {
   path <doc text="The path that names the file in the diff: the new one, or the old one if it was deleted."> : string;
-  ?old_blob <doc text="The file before; absent for a file the diff added."> : blob_id option;
-  ?new_blob <doc text="The file after; absent for a file the diff deleted."> : blob_id option;
+  blobs <doc text="Its blobs in that diff."> : file_blobs;
 }
 
 (* The files a person has viewed in a review. *)
 type viewed_files = {
   review <doc text="The review."> : review_id;
   files <doc text="The files you have viewed, the earliest ticked first. A file of a diff counts as viewed while its old and new blobs are the ones recorded here."> : viewed_file list;
-}
-
-(* What the web API takes to tick a file viewed: the blobs the file has in the diff shown. *)
-type viewed_request = {
-  ?old_blob <doc text="The file before; absent for a file the diff added."> : blob_id option;
-  ?new_blob <doc text="The file after; absent for a file the diff deleted."> : blob_id option;
 }
 
 (* What the web API takes to draft a thread. *)

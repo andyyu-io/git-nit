@@ -876,9 +876,14 @@ let a_closed_review_offers_no_transitions () =
 
 let blob dir spec = Blob_id.of_string (git_out dir [ "rev-parse"; spec ])
 
+let shown_blobs : file_blobs -> string = function
+  | `Added b -> Format.asprintf "added %a" Blob_id.pp b
+  | `Deleted b -> Format.asprintf "deleted %a" Blob_id.pp b
+  | `Changed { old_blob; new_blob } ->
+      Format.asprintf "changed %a %a" Blob_id.pp old_blob Blob_id.pp new_blob
+
 let shown_file (f : viewed_file) =
-  let side = function Some b -> Blob_id.to_string b | None -> "-" in
-  Format.asprintf "%s %s %s" f.path (side f.old_blob) (side f.new_blob)
+  Format.asprintf "%s %s" f.path (shown_blobs f.blobs)
 
 let shown_viewed (v : viewed_files) = List.map shown_file v.files
 
@@ -888,8 +893,12 @@ let viewed who dir rid =
 let a_txt dir : viewed_file =
   {
     path = "a.txt";
-    old_blob = Some (blob dir "main:a.txt");
-    new_blob = Some (blob dir "feature:a.txt");
+    blobs =
+      `Changed
+        {
+          old_blob = blob dir "main:a.txt";
+          new_blob = blob dir "feature:a.txt";
+        };
   }
 
 let mark who dir rid f =
@@ -928,34 +937,43 @@ let marking_again_replaces_the_blobs () =
       let rid = request dir in
       ignore (mark you dir rid (a_txt dir));
       let again =
-        { (a_txt dir) with old_blob = Some (blob dir "main:b.txt") }
+        {
+          (a_txt dir) with
+          blobs =
+            `Changed
+              {
+                old_blob = blob dir "main:b.txt";
+                new_blob = blob dir "feature:a.txt";
+              };
+        }
       in
       Alcotest.check strings "replaced"
         [ shown_file again ]
         (mark you dir rid again))
 
-let a_side_the_diff_lacks_is_kept_absent () =
+let added_and_deleted_files_keep_one_blob () =
   with_repo (fun dir ->
       let rid = request dir in
       let deleted : viewed_file =
-        {
-          path = "b.txt";
-          old_blob = Some (blob dir "main:b.txt");
-          new_blob = None;
-        }
+        { path = "b.txt"; blobs = `Deleted (blob dir "main:b.txt") }
       in
       let added : viewed_file =
-        {
-          path = "c.txt";
-          old_blob = None;
-          new_blob = Some (blob dir "main:a.txt");
-        }
+        { path = "c.txt"; blobs = `Added (blob dir "main:a.txt") }
       in
       ignore (mark you dir rid deleted);
       ignore (mark you dir rid added);
       Alcotest.check strings "both"
         [ shown_file deleted; shown_file added ]
         (viewed you dir rid))
+
+let a_stored_mark_with_neither_blob_fails_to_read () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      sh dir
+        {|sqlite3 .git/git-nit.db "INSERT INTO viewed_files (review, viewer, path, viewed_at) VALUES (1, 'you', 'a.txt', '2026-01-01T00:00:00Z')"|};
+      match viewed you dir rid with
+      | _ -> Alcotest.fail "expected reading the mark to fail"
+      | exception Caqti.Error.Exn _ -> ())
 
 let marking_in_an_unknown_review_fails () =
   with_repo (fun dir ->
@@ -1015,8 +1033,10 @@ let () =
           case "unmarking a file" unmarking_a_file;
           case "marking again replaces the blobs"
             marking_again_replaces_the_blobs;
-          case "a side the diff lacks is kept absent"
-            a_side_the_diff_lacks_is_kept_absent;
+          case "added and deleted files keep one blob"
+            added_and_deleted_files_keep_one_blob;
+          case "a stored mark with neither blob fails to read"
+            a_stored_mark_with_neither_blob_fails_to_read;
           case "marking in an unknown review fails"
             marking_in_an_unknown_review_fails;
         ] );

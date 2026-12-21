@@ -65,7 +65,7 @@ Threads in the diff:
 Viewed files:
 
 - Each person ticks files of the review's diff at the latest revision as viewed, as on GitHub; a ticked file collapses, and the tab counts "N / M files viewed". Views of one commit or an older revision don't offer it.
-- Ticking sends the file's path (the new path, or the old one for a deleted file) and the old and new blob ids of the diff the page shows, an absent id for the side an added or deleted file lacks: `PUT /api/reviews/:id/viewed/:path` with `{"old_blob": ..., "new_blob": ...}`. The server stores that row per review and viewer, without asking git, and `GET` returns the viewer's rows. The page shows a file as viewed when a row for its path has the ids the file has in the diff on screen, so a revision that changes the file clears the tick and one that reverts it brings it back. Unticking deletes the row. The user's call: the page compares ids, which is trivial, and the row records exactly the version the viewer saw. The server doesn't check the path or ids against the review's diff.
+- Ticking sends the file's path (the new path, or the old one for a deleted file) and the blob ids of the diff the page shows, one for each side the file is on: `PUT /api/reviews/:id/viewed/:path` with `{"added": new}`, `{"deleted": old}` or `{"changed": {"old_blob": old, "new_blob": new}}`. The user's call: the body is a variant rather than two optional ids, so a tick with neither can't be written; `changed` covers every file on both sides, renamed, copied or of another type as well as modified. The rows keep the two nullable columns, and one with neither fails to read. The server stores that row per review and viewer, without asking git, and `GET` returns the viewer's rows. The page shows a file as viewed when a row for its path has the ids the file has in the diff on screen, so a revision that changes the file clears the tick and one that reverts it brings it back. Unticking deletes the row. The user's call: the page compares ids, which is trivial, and the row records exactly the version the viewer saw. The server doesn't check the path or ids against the review's diff.
 - Viewed files are a resource of their own, `/api/reviews/:id/viewed`, rather than part of the diff, because the diff is named by commits and cached as unchanging while ticks are per person and change. The page reads them once per review, beside the diff; a new revision needs no new read, as the rows don't depend on it. A path in a URL is percent-encoded segment by segment.
 - Ticking works on a closed review too, as on GitHub. There's no CLI command for it for now.
 - `toggle-viewed` (`v`) ticks or unticks the file at the top of the screen, and keeps its header there. It's available only where the checkbox is offered.
@@ -126,7 +126,7 @@ POST   /api/reviews/:id/draft/entries         DraftRequest -> DraftEntry // star
 DELETE /api/reviews/:id/draft/entries/:entry  Draft
 POST   /api/reviews/:id/batches               BatchRequest -> Submitted  // submit the draft
 GET    /api/reviews/:id/viewed                ViewedFiles                // the files you have viewed
-PUT    /api/reviews/:id/viewed/:path          ViewedRequest -> ViewedFiles // the path may hold slashes
+PUT    /api/reviews/:id/viewed/:path          FileBlobs -> ViewedFiles   // the path may hold slashes
 DELETE /api/reviews/:id/viewed/:path          ViewedFiles
 GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty

@@ -235,8 +235,9 @@ module Viewed_files : sig
     path : string;
         (** The file's path in the diff: the new one, or the old one if it was
             deleted. *)
-    old_blob : Blob_id.t option;  (** Absent for a file the diff adds. *)
-    new_blob : Blob_id.t option;  (** Absent for a file the diff deletes. *)
+    blobs : file_blobs;
+        (** Stored as the nullable columns [old_blob] and [new_blob]; a row with
+            neither fails to read. *)
     viewed_at : Time.t;
   }
   (** A file someone marked viewed, with its blobs as the review's diff had them

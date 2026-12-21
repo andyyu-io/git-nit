@@ -60,12 +60,22 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     const detail = A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
     assert.deepEqual(detail.state, { kind: "Open" });
     const blob = git(dir, "rev-parse", "HEAD:a.txt").trim();
-    const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(A.writeViewedRequest({ new_blob: blob })),
-    });
-    assert.deepEqual(A.readViewedFiles(await viewed.json()).files, [{ path: "a.txt", old_blob: undefined, new_blob: blob }]);
+    const older = git(dir, "rev-parse", "main:a.txt").trim();
+    const tick = (blobs: A.FileBlobs) =>
+      fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(A.writeFileBlobs(blobs)),
+      });
+    const ticks: A.FileBlobs[] = [
+      { kind: "Added", value: blob },
+      { kind: "Deleted", value: older },
+      { kind: "Changed", value: { old_blob: older, new_blob: blob } },
+    ];
+    for (const blobs of ticks) {
+      const viewed = await tick(blobs);
+      assert.deepEqual(A.readViewedFiles(await viewed.json()).files, [{ path: "a.txt", blobs }]);
+    }
 
     git(dir, "branch", "other", "main");
     const requested = A.readReview(
