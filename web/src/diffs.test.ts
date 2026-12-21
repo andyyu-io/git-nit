@@ -2,7 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTwoFilesPatch } from "diff";
 import type * as A from "./api";
-import { expand, gaps, items, parse, splitLines, type Expansion, type Hunk, type Item } from "./diffs.ts";
+import {
+  expand,
+  gaps,
+  items,
+  parse,
+  split,
+  splitLines,
+  type Expansion,
+  type Hunk,
+  type Item,
+  type SplitItem,
+} from "./diffs.ts";
 
 const version = (path: string): A.FileVersion => ({ path, blob: "0", mode: { kind: "Regular" } });
 
@@ -130,4 +141,57 @@ test("a hunk at the top of the file has a header without controls, and one at th
 test("lines the diff says the file has but it doesn't are an error", () => {
   const [first] = gaps(twoHunks, after);
   assert.throws(() => items(twoHunks, after.slice(0, 10), expand(none, 0, first!, "up")), /line 11 of a gap isn't in the file/);
+});
+
+/** Each split row in short: old number and new number, "." for an empty side. */
+function sketchSplit(rows: SplitItem[]): string[] {
+  return rows.map((r) => {
+    switch (r.kind) {
+      case "hunk":
+      case "tail":
+        return r.kind;
+      case "pair":
+        return `${r.old ? `${r.old.type} ${r.old.old}` : "."} | ${r.new_ ? `${r.new_.type} ${r.new_.new_}` : "."}`;
+    }
+  });
+}
+
+test("the split view pairs deleted lines with the added lines after them", () => {
+  const old = ["a", "b", "c", "d", "e"];
+  const now = ["a", "B", "C", "X", "Y", "e"];
+  assert.deepEqual(sketchSplit(split(items(hunks(text(old), text(now)), now, none))), [
+    "hunk",
+    "normal 1 | normal 1",
+    "del 2 | add 2",
+    "del 3 | add 3",
+    "del 4 | add 4",
+    ". | add 5",
+    "normal 5 | normal 6",
+  ]);
+});
+
+test("the split view leaves the new side empty beside a longer run of deletions", () => {
+  const old = ["a", "b", "c", "d"];
+  const now = ["a", "B", "d"];
+  assert.deepEqual(sketchSplit(split(items(hunks(text(old), text(now)), now, none))), [
+    "hunk",
+    "normal 1 | normal 1",
+    "del 2 | add 2",
+    "del 3 | .",
+    "normal 4 | normal 3",
+  ]);
+});
+
+test("the split view keeps expanded lines and the controls in place", () => {
+  const [first] = gaps(twoHunks, after);
+  const rows = sketchSplit(split(items(twoHunks, after, expand(none, 0, first!, "up"))));
+  assert.deepEqual(rows.slice(0, 2), ["hunk", "normal 7 | normal 7"]);
+  assert.equal(rows.at(-1), "tail");
+  assert.equal(rows.filter((r) => r === "del 30 | add 30").length, 1);
+});
+
+test("each deleted line is diffed by word with the added line it pairs with", () => {
+  const [h] = hunks("x\nlet a = 1;\nlet b = 2;\ny\n", "x\nlet a = 10;\nlet b = 20;\ny\n");
+  const changed = h!.lines.map((l) => (l.type === "normal" ? undefined : l.segments?.filter((s) => s.changed).map((s) => s.text)));
+  assert.deepEqual(changed, [undefined, ["1"], ["2"], ["10"], ["20"], undefined]);
 });
