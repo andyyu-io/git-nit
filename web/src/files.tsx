@@ -733,18 +733,30 @@ export function DiffView(props: {
       else next.delete(index);
       return next;
     });
+  /** Files ticked or unticked whose request hasn't finished, by path: they show as asked until it does. */
+  const [ticking, setTicking] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const settle = (path: string) =>
+    setTicking((t) => {
+      const next = new Map(t);
+      next.delete(path);
+      return next;
+    });
   const fileViewing = createMemo((): FileViewing | undefined => {
     const v = props.viewing;
     const path = (index: number) => filePath(props.files[index]!.file);
     return (
       v && {
-        viewed: (index) => v.viewed.has(path(index)),
+        viewed: (index) => ticking().get(path(index)) ?? v.viewed.has(path(index)),
         set: (index, viewed) => {
+          const p = path(index);
+          setTicking((t) => new Map(t).set(p, viewed));
           setCollapsedOne(index, viewed);
-          v.set(path(index), viewed).catch((err: unknown) => {
-            console.error("couldn't mark the file", path(index), err);
-            setCollapsedOne(index, !viewed);
-          });
+          v.set(p, viewed)
+            .catch((err: unknown) => {
+              console.error("couldn't mark the file", p, err);
+              setCollapsedOne(index, !viewed);
+            })
+            .finally(() => settle(p));
         },
       }
     );

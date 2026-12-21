@@ -18,6 +18,7 @@ import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
+import { retry } from "./retry";
 import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
@@ -43,6 +44,9 @@ type ReviewData = {
       them; absent until they are read for that revision. */
   viewing: () => Viewing | undefined;
 };
+
+/** How long to wait before ticking or unticking a file again after the request fails, in ms. */
+const viewedRetryDelays = [250, 500];
 
 /** Which files of a diff you have viewed, as the server decides, and how to tick or untick one. */
 export type Viewing = {
@@ -144,7 +148,8 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
     return {
       viewed: new Set(v.paths),
       set: async (path, on) => {
-        setViewed(await (on ? client.markViewed(r.id, path) : client.unmarkViewed(r.id, path)));
+        const request = () => (on ? client.markViewed(r.id, path) : client.unmarkViewed(r.id, path));
+        setViewed(await retry(request, viewedRetryDelays));
       },
     };
   });

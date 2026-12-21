@@ -69,6 +69,7 @@ Viewed files:
 - Viewed files are a resource of their own, `/api/reviews/:id/viewed`, rather than part of the diff, because the diff is named by commits and cached as unchanging while ticks are per person and change. The page reads them beside the diff and again when a new revision arrives. A path in a URL is percent-encoded segment by segment.
 - Ticking works on a closed review too, as on GitHub. There's no CLI command for it for now.
 - `toggle-viewed` (`v`) ticks or unticks the file at the top of the screen, and keeps its header there. It's available only where the checkbox is offered.
+- A tick or untick whose request fails is tried twice more, after 250 ms and then 500 ms. If the last try fails too, the checkbox and the file go back as they were, with no message: the user's call, as it's an edge case. Until the request finishes the checkbox shows what was asked.
 
 Where it should be better:
 
