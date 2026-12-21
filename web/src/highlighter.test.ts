@@ -148,6 +148,14 @@ test("hcl is highlighted with nvim-treesitter's queries", async () => {
   ]);
 });
 
+test("haskell is highlighted with nvim-treesitter's queries", async () => {
+  const text = ["f :: Int -> a -> Int", "f x y = g x", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("haskell"), load));
+  assert.ok(lines[0]![0]!.startsWith("function:f"), String(lines[0]));
+  for (const run of ["type:Int", "variable:a"]) assert.ok(lines[0]!.includes(run), `${run} in ${String(lines[0])}`);
+  assert.deepEqual(lines[1], ["function:f", "variable.parameter:x", "variable.parameter:y", "operator:=", "function.call:g", "variable:x"]);
+});
+
 /* A characteristic line of each language, and runs it must have. Each language's
    line has a declaration or a call whose name gets its own capture, not variable,
    only under the language's pattern precedence. */
@@ -167,7 +175,6 @@ const characteristic: [language: string, text: string, runs: string[]][] = [
   ["gleam", 'pub fn main() { io.println("hi") }', ["keyword:fn", "function:main", "module:io", "function:println"]],
   ["go", "func main() { fmt.Println(len(s)) }", ["function:main", "function.method:Println", "function:len"]],
   ["graphql", 'query Q { user(id: "1") { name } }', ["keyword:query"]],
-  ["haskell", "f x = g x", ["variable:x", "variable:g"]],
   ["java", "class A { static final int MAX_X = 1; void m() { foo(); } }", ["type:A", "constant:MAX_X", "function.method:m", "function.method:foo"]],
   ["javascript", "function f(x) { return g(x); }", ["function:f", "variable.parameter:x", "function:g"]],
   ["json", "{\"a\": 1}", ["string.special.key:\"a\""]],
