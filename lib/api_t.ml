@@ -302,6 +302,14 @@ type review = {
   revisions: revision list (** Every revision, oldest first. *)
 }
 
+type repository = {
+  common_dir: string
+    (**
+      The repository's git common dir, as an absolute path: the same from
+      each of its worktrees.
+    *)
+}
+
 type reply = {
   thread: thread_no (** The thread replied to. *);
   body: string (** The text, as markdown. *);

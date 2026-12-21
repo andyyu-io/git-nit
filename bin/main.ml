@@ -285,14 +285,27 @@ let open_browser proc ~out url =
           ~tags:Logs.Tag.(empty |> add url_tag url))
 
 (* A socket on the port given, else the one git config stores, else a free
-   one, which it then stores. *)
-let listen ~sw net env given =
+   one, which it then stores; or the URL of this repository's server already
+   on the port. *)
+let listen ~sw ~clock net env given =
   match (given, Core.stored_port env) with
-  | Some port, _ | None, Some port -> Server.listen ~sw net (Some port)
+  | Some port, _ | None, Some port -> Server.listen ~sw net ~clock env port
   | None, None ->
-      let socket = Server.listen ~sw net None in
+      let socket = Server.listen_free ~sw net in
       Core.store_port env (Server.port socket);
-      socket
+      Listening socket
+
+(* Prints where the web UI is and opens the browser there, unless [no_open]. *)
+let announce stdenv ~no_open url =
+  out Api_j.string_of_serving { url };
+  if not no_open then
+    open_browser
+      (Eio.Stdenv.process_mgr stdenv)
+      ~out:(Eio.Stdenv.stderr stdenv) url
+
+let serve_on stdenv env ~sw ~keymap ~no_open socket =
+  Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
+  Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap socket
 
 let serve =
   let port =
@@ -329,18 +342,13 @@ let serve =
                   with_env stdenv who (fun env ->
                       let keymap = Core.keymap env in
                       Eio.Switch.run (fun sw ->
-                          let socket =
-                            listen ~sw (Eio.Stdenv.net stdenv) env port
-                          in
-                          let url = Server.url socket in
-                          out Api_j.string_of_serving { url };
-                          if not no_open then
-                            Eio.Fiber.fork ~sw (fun () ->
-                                open_browser
-                                  (Eio.Stdenv.process_mgr stdenv)
-                                  ~out:(Eio.Stdenv.stderr stdenv) url);
-                          Server.run env ~clock:(Eio.Stdenv.clock stdenv)
-                            ~keymap socket)))))
+                          match
+                            listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
+                              (Eio.Stdenv.net stdenv) env port
+                          with
+                          | Listening socket ->
+                              serve_on stdenv env ~sw ~keymap ~no_open socket
+                          | Served_already url -> announce stdenv ~no_open url)))))
       $ identity $ port $ no_open)
 
 let () =

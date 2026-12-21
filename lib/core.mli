@@ -158,6 +158,9 @@ val stored_port : env -> Port.t option
     earlier {!store_port} or by hand. Fails with {!Error.Invalid_port} if it
     isn't a port. *)
 
+val repository : env -> repository
+(** The repository the operations act on, as the web API names it. *)
+
 val store_port : env -> Port.t -> unit
 (** Set {!Port.setting} in the repository's own git config, so the web UI is
     served at the same address each time. *)
