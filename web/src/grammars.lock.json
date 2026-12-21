@@ -34,7 +34,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
   },
   "c-sharp": {
@@ -83,7 +83,7 @@
     "names": [
       "CMakeLists\\.txt"
     ],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "cmake/0.7.6/parser-80c4eb095ebf5a9c.wasm"
   },
   "cpp": {
@@ -116,7 +116,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm"
   },
   "dart": {
@@ -187,7 +187,7 @@
     "names": [
       "mix\\.lock"
     ],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm"
   },
   "elm": {
@@ -338,7 +338,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm"
   },
   "javascript": {
@@ -359,7 +359,7 @@
       "bun"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
   "jsdoc": {
@@ -396,7 +396,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "kotlin/0.3.8/parser-c624e7443b371c28.wasm"
   },
   "lua": {
@@ -411,7 +411,7 @@
       "luajit"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm"
   },
   "make": {
@@ -429,7 +429,7 @@
     "names": [
       "(GNU)?[Mm]akefile(\\..+)?"
     ],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "make/1.1.1-unstable-2026-02-26/parser-43fe3e23b48e2882.wasm"
   },
   "markdown": {
@@ -481,7 +481,7 @@
       "ocaml"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
   "ocaml-interface": {
@@ -493,7 +493,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm"
   },
   "php": {
@@ -507,7 +507,7 @@
       "php"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm"
   },
   "powershell": {
@@ -542,7 +542,7 @@
     "injections": "proto/0-unstable-2026-03-15/injections-e8bc96da2faabe25.scm",
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "proto/0-unstable-2026-03-15/parser-55717567d8887c43.wasm"
   },
   "python": {
@@ -559,7 +559,7 @@
       "python"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm"
   },
   "r": {
@@ -601,7 +601,7 @@
     "names": [
       "(Gem|Rake)file"
     ],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "ruby/v0.23.1/parser-09a96427d7c72f06.wasm"
   },
   "rust": {
@@ -613,7 +613,7 @@
     "injections": "rust/v0.24.2/injections-723146f179bc0edf.scm",
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
   },
   "scala": {
@@ -629,7 +629,7 @@
       "scala"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "scala/v0.26.15/parser-25c4c27e5bf60ccf.wasm"
   },
   "sql": {
@@ -641,7 +641,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm"
   },
   "svelte": {
@@ -708,11 +708,11 @@
     "extensions": [
       "tsx"
     ],
-    "highlights": "tsx/v0.23.2/highlights-5c3c53b84522fe7d.scm",
+    "highlights": "tsx/v0.23.2/highlights-c867e60b57768598.scm",
     "injections": "tsx/v0.23.2/injections-bea345407ce1f24b.scm",
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
   "typescript": {
@@ -729,7 +729,7 @@
       "ts-node"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
   "xml": {
@@ -768,7 +768,7 @@
     "injections": null,
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm"
   },
   "zig": {
@@ -781,7 +781,7 @@
     "injections": "zig/v1.1.2/injections-6c68bd360ae39e7e.scm",
     "interpreters": [],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "zig/v1.1.2/parser-54b3b83dd9c62da5.wasm"
   }
 }
