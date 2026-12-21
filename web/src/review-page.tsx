@@ -13,12 +13,12 @@ import type * as A from "./api";
 import * as client from "./client";
 import { parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
-import { BranchIcon, CommitIcon } from "./icons";
+import { BranchIcon, ClosedIcon, CommitIcon } from "./icons";
 import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
-import { Comments, ThreadFooter, type Drafting } from "./threads";
+import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
@@ -257,8 +257,28 @@ export function Conversation() {
           </Show>
         </TimelineCard>
         <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
+        <Show when={r().moves.some((m) => m.kind === "Closed")}>
+          <CloseReview review={r().id} />
+        </Show>
       </div>
       <Sidebar review={r()} />
+    </div>
+  );
+}
+
+/** Closes the review; the page shows it closed when the event arrives. */
+function CloseReview(props: { review: A.ReviewId }) {
+  const action = useAction();
+  const close = () =>
+    void action.run(async () => {
+      await client.patchReview(props.review, { state: { kind: "Closed" } });
+    });
+  return (
+    <div class="review-close">
+      <Show when={action.error()}>{(e) => <span class="composer-error">{e()}</span>}</Show>
+      <button class="button" disabled={action.busy()} onClick={close}>
+        <ClosedIcon class="state-icon state-closed" /> Close review
+      </button>
     </div>
   );
 }

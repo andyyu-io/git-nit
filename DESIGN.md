@@ -59,6 +59,7 @@ Threads in the diff:
 - New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
 - Replies and state changes are drafted from the thread, in the diff and on the Conversation tab. A thread carries `moves`, the states the viewer may move it to (by role and state, none once the review is closed), so the page offers only those without repeating the rules.
 - "Submit review" in the tab bar publishes the draft as one batch, with an optional note and a verdict. A review's detail carries `verdicts`, the ones the viewer may use (approve and request changes for reviewers, none once closed), for the same reason. Changes that conflicted at submit are listed in the panel.
+- "Close review" is at the foot of the Conversation tab, as GitHub places "Close pull request" under the timeline. A review's detail carries `moves`, the states the viewer may patch it to (closed while it's open or approved, for author and reviewers alike), and the button shows only when closed is among them. Closing asks nothing more, as on GitHub; the page updates from the closed event.
 - Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
 
 Where it should be better:
@@ -154,7 +155,7 @@ discard(review: ReviewId, entry: DraftEntryId): Draft
 submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
                                                   // approve and request_changes: reviewer only
 
-close(review: ReviewId): Review                   // author
+close(review: ReviewId): Review                   // author or reviewer
 watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
 ```
 
@@ -167,7 +168,7 @@ On the command line these are `git nit <name> <positional args> [--flag value]`,
 - `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `watch`.
 - Reads the database directly; `git nit serve` needn't be running.
 
-Everything a person does on a review (new threads, replies, addressed, resolve, reopen) is a draft until they `submit` it as one batch, author and reviewer alike. So others see a coherent set of changes, and `watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed and closes; only a reviewer resolves, reopens, approves or requests changes. Approving changes nothing but the review's state; the author sees it through `watch` and decides what to do, e.g. open the PR. Shipping a short skill or CLAUDE.md snippet that teaches this loop is part of the tool.
+Everything a person does on a review (new threads, replies, addressed, resolve, reopen) is a draft until they `submit` it as one batch, author and reviewer alike. So others see a coherent set of changes, and `watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `watch` and decides what to do, e.g. open the PR. Shipping a short skill or CLAUDE.md snippet that teaches this loop is part of the tool.
 
 ## Syntax highlighting
 

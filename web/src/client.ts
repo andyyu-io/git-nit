@@ -84,6 +84,9 @@ export const events = (after: A.EventSeq, limit?: number) =>
     A.readEventPage,
   );
 
+export const patchReview = (id: A.ReviewId, patch: A.ReviewPatch) =>
+  call("PATCH", `/api/reviews/${id}`, A.readReview, A.writeReviewPatch(patch));
+
 const draftPath = (id: A.ReviewId) => `/api/reviews/${id}/draft`;
 
 export const draft = (id: A.ReviewId) => call("GET", draftPath(id), A.readDraft);

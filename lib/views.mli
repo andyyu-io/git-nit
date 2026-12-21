@@ -29,6 +29,7 @@ val review : Store.Reviews.row -> revision list -> thread list -> review
 
 val detail :
   verdicts:verdict list ->
+  moves:review_state list ->
   Store.Reviews.row ->
   revision list ->
   thread list ->

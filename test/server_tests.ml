@@ -266,7 +266,13 @@ let patching_a_review () =
   with_server (fun s ->
       fails 422 "review_state_not_settable"
         (s.call ~body:{|{"state": "approved"}|} `PATCH "/api/reviews/1");
-      fails 403 "author_only"
+      let closed =
+        Api_j.review_of_string
+          (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
+      in
+      Alcotest.check string "closed by a reviewer" "closed"
+        (Review_state.to_string closed.state);
+      fails 404 "review_closed"
         (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
 
 let content_type = Alcotest.(option string)

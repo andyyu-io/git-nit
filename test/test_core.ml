@@ -413,11 +413,45 @@ let only_reviewers_resolve () =
           as_ agent dir (fun env ->
               Core.set_state env rid tn `Resolved ~body:None)))
 
-let only_the_author_closes () =
+let state_of_review who dir rid =
+  as_ who dir (fun env -> Review_state.to_string (Core.show env rid).state)
+
+let the_author_closes () =
   with_repo (fun dir ->
       let rid = request dir in
-      expect_error "author_only" (fun () ->
+      ignore (as_ agent dir (fun env -> Core.close env rid));
+      Alcotest.check string "state" "closed" (state_of_review you dir rid))
+
+let a_reviewer_closes () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (as_ you dir (fun env -> Core.close env rid));
+      Alcotest.check string "state" "closed" (state_of_review agent dir rid);
+      Alcotest.check strings "the author sees it" [ "closed" ]
+        (as_ agent dir (fun env ->
+             let seen = ref [] in
+             Core.watch env rid Once (fun e -> seen := e :: !seen);
+             kinds (List.rev !seen))))
+
+let an_approved_review_closes () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (submit ~verdict:`Approve you dir rid);
+      ignore (as_ agent dir (fun env -> Core.close env rid));
+      Alcotest.check string "state" "closed" (state_of_review you dir rid))
+
+let closing_twice_fails () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (as_ agent dir (fun env -> Core.close env rid));
+      expect_error "review_closed" (fun () ->
           as_ you dir (fun env -> Core.close env rid)))
+
+let closing_a_missing_review_fails () =
+  with_repo (fun dir ->
+      ignore (request dir);
+      expect_error "review_not_found" (fun () ->
+          as_ you dir (fun env -> Core.close env (Review_id.of_int 2))))
 
 let reopening_an_open_thread_fails () =
   with_thread (fun dir rid tn ->
@@ -626,6 +660,24 @@ let each_role_has_its_verdicts () =
       as_ agent dir (fun env -> ignore (Core.close env rid));
       Alcotest.check strings "closed" [] (verdicts_of you dir rid))
 
+let review_moves_of who dir rid =
+  as_ who dir (fun env ->
+      List.map Review_state.to_string (Core.show env rid).moves)
+
+let both_roles_may_close_until_it_is_closed () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      Alcotest.check strings "author" [ "closed" ]
+        (review_moves_of agent dir rid);
+      Alcotest.check strings "reviewer" [ "closed" ]
+        (review_moves_of you dir rid);
+      ignore (submit ~verdict:`Approve you dir rid);
+      Alcotest.check strings "approved" [ "closed" ]
+        (review_moves_of you dir rid);
+      ignore (as_ you dir (fun env -> Core.close env rid));
+      Alcotest.check strings "closed, author" [] (review_moves_of agent dir rid);
+      Alcotest.check strings "closed, reviewer" [] (review_moves_of you dir rid))
+
 let a_closed_review_offers_no_moves () =
   with_thread (fun dir rid tn ->
       as_ agent dir (fun env -> ignore (Core.close env rid));
@@ -697,7 +749,11 @@ let () =
           case "only reviewers approve" only_reviewers_approve;
           case "only the author addresses" only_the_author_addresses;
           case "only reviewers resolve" only_reviewers_resolve;
-          case "only the author closes" only_the_author_closes;
+          case "the author closes" the_author_closes;
+          case "a reviewer closes" a_reviewer_closes;
+          case "an approved review closes" an_approved_review_closes;
+          case "closing twice fails" closing_twice_fails;
+          case "closing a missing review fails" closing_a_missing_review_fails;
           case "reopening an open thread fails" reopening_an_open_thread_fails;
           case "addressing twice in a draft fails"
             addressing_twice_in_a_draft_fails;
@@ -727,6 +783,8 @@ let () =
             a_thread_offers_each_role_its_moves;
           case "a closed review offers no moves" a_closed_review_offers_no_moves;
           case "each role has its verdicts" each_role_has_its_verdicts;
+          case "both roles may close until it is closed"
+            both_roles_may_close_until_it_is_closed;
         ] );
       ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);
