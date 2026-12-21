@@ -1,45 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import * as A from "./api.ts";
+import { cli, cliText, git, serve, tempRepo } from "./testing.ts";
 
 /* The server's JSON, read with the generated readers, and the generated
    writers' JSON, read by the server: run against the real binary. */
 
-const binary = process.env.GIT_NIT;
-if (!binary) throw new Error("set GIT_NIT to the git-nit binary (dune test does)");
-const gitNit = resolve(binary);
-
 function repo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "git-nit-api-"));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
-  git("init", "-q", "-b", "main");
-  git("config", "user.name", "you");
-  git("config", "user.email", "you@example.com");
+  const dir = tempRepo();
   writeFileSync(join(dir, "a.txt"), "1\n2\n3\n");
-  git("add", ".");
-  git("commit", "-qm", "a");
-  git("switch", "-qc", "topic");
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "a");
+  git(dir, "switch", "-qc", "topic");
   writeFileSync(join(dir, "a.txt"), "1\ntwo\n3\n");
-  git("commit", "-qam", "two");
+  git(dir, "commit", "-qam", "two");
   return dir;
-}
-
-function cli(dir: string, as: string, ...args: string[]): unknown {
-  const out = execFileSync(gitNit, [...args, "--as", as], { cwd: dir, encoding: "utf8" });
-  return JSON.parse(out);
-}
-
-/** Starts `git nit serve` and gives its URL, and a way to stop it. */
-async function serve(dir: string, as: string): Promise<{ url: string; stop: () => void }> {
-  const child = spawn(gitNit, ["serve", "--as", as], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
-  const lines = createInterface({ input: child.stdout! });
-  const first = await new Promise<string>((ok) => lines.once("line", ok));
-  return { url: (JSON.parse(first) as { url: string }).url, stop: () => child.kill() };
 }
 
 test("the server's JSON reads with the generated readers, and theirs with the server's", async () => {
@@ -73,10 +50,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     }
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 
-    const events = execFileSync(gitNit, ["watch", "--once", String(review.id), "--as", "you"], {
-      cwd: dir,
-      encoding: "utf8",
-    });
+    const events = cliText(dir, "you", "watch", "--once", String(review.id));
     const kinds = events
       .trim()
       .split("\n")
@@ -84,7 +58,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.ok(kinds.includes("Batch"), kinds.join());
     A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
     A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
-    const blob = execFileSync("git", ["rev-parse", "HEAD:a.txt"], { cwd: dir, encoding: "utf8" }).trim();
+    const blob = git(dir, "rev-parse", "HEAD:a.txt").trim();
     const viewed = await fetch(new URL(`/api/reviews/${review.id}/viewed/a.txt`, server.url), {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -92,7 +66,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     });
     assert.deepEqual(A.readViewedFiles(await viewed.json()).files, [{ path: "a.txt", old_blob: undefined, new_blob: blob }]);
 
-    execFileSync("git", ["branch", "other", "main"], { cwd: dir });
+    git(dir, "branch", "other", "main");
     const requested = A.readReview(
       await post(
         "/api/reviews",

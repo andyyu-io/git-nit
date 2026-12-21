@@ -87,6 +87,50 @@ let request_records_the_first_revision () =
           Alcotest.check string "state" "open" (Review_state.to_string d.state);
           Alcotest.check string "branch" "feature" d.branch))
 
+let a_batch_keeps_the_revision_it_was_submitted_on () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      as_ you dir (fun env ->
+          ignore (Core.comment env rid (new_thread (lines 2 2))));
+      ignore (submit you dir rid);
+      sh dir "printf 'one\n' > a.txt && git commit -q -am more";
+      as_ you dir (fun env ->
+          ignore
+            (Core.reply env rid (Thread_no.of_int 1) ~body:"and?"
+               ~suggestion:None));
+      ignore (submit you dir rid);
+      as_ you dir (fun env ->
+          let d = Core.show env rid in
+          Alcotest.(check (list int))
+            "batch revisions" [ 1; 2 ]
+            (List.map
+               (fun (b : batch) -> Revision_no.to_int b.revision)
+               d.batches)))
+
+let a_rebase_records_the_moved_base () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      sh dir
+        "git checkout -q main && printf 'sea\n\
+         ' > c.txt && git add c.txt && git commit -q -m c && git checkout -q \
+         feature && git rebase -q main";
+      let main = git_out dir [ "rev-parse"; "main" ] in
+      let feature = git_out dir [ "rev-parse"; "feature" ] in
+      as_ you dir (fun env ->
+          let d = Core.show env rid in
+          let oids (v : revision) =
+            Format.asprintf "%a %a" Oid.pp v.base Oid.pp v.head
+          in
+          match d.revisions with
+          | [ first; second ] ->
+              Alcotest.(check bool)
+                "first base is not main" false
+                (String.equal (Format.asprintf "%a" Oid.pp first.base) main);
+              Alcotest.check string "second"
+                (Format.asprintf "%s %s" main feature)
+                (oids second)
+          | vs -> Alcotest.failf "expected 2 revisions, got %d" (List.length vs)))
+
 let request_twice_on_a_branch_fails () =
   with_repo (fun dir ->
       ignore (request dir);
@@ -893,6 +937,9 @@ let () =
           case "request records the first revision"
             request_records_the_first_revision;
           case "request twice on a branch fails" request_twice_on_a_branch_fails;
+          case "a batch keeps the revision it was submitted on"
+            a_batch_keeps_the_revision_it_was_submitted_on;
+          case "a rebase records the moved base" a_rebase_records_the_moved_base;
           case "request on a detached head fails"
             request_on_a_detached_head_fails;
           case "request with a missing base fails"

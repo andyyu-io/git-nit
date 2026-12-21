@@ -49,7 +49,9 @@ import {
 } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
-import { useReview, type Viewing } from "./review-page";
+import { useReview, type Rebased, type Viewing } from "./review-page";
+import { fromBase } from "./revisions";
+import { shortOid } from "./format";
 import {
   Composer,
   currentLines,
@@ -186,6 +188,32 @@ function rowFile(row: Row): number | undefined {
 
 /** How the diff is drawn: one column of lines, or the old side beside the new. */
 export type DiffMode = "unified" | "split";
+
+/** Whether the files that came from a moved base alone are drawn. */
+type BaseFiles = "hidden" | "shown";
+
+/** What a link asks for with ?base=; hidden when it doesn't say. */
+function baseFiles(param: string | string[] | undefined): BaseFiles {
+  switch (param) {
+    case "shown":
+      return "shown";
+    case undefined:
+    case "hidden":
+      return "hidden";
+    default:
+      console.warn("unknown base files in the URL", param);
+      return "hidden";
+  }
+}
+
+/** The current page's URL with one query parameter set, or removed when undefined. */
+function withParam(location: { pathname: string; search: string }, name: string, value: string | undefined): string {
+  const q = new URLSearchParams(location.search);
+  if (value === undefined) q.delete(name);
+  else q.set(name, value);
+  const s = q.toString();
+  return s ? `${location.pathname}?${s}` : location.pathname;
+}
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
 function diffMode(param: string | string[] | undefined): DiffMode {
@@ -402,9 +430,20 @@ function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, 
 }
 
 export function Files() {
-  const { review, shown, shownLatest, drafting, viewing } = useReview();
+  const { review, shown, shownLatest, rebased, drafting, viewing } = useReview();
+  const [search] = useSearchParams();
   const diff = () => shown().diff;
-  const files = () => shown().files();
+  /** The files to draw, and how many from a moved base are left out; absent until read. */
+  const drawn = createMemo((): { files: ParsedFile[]; hidden: number } | undefined => {
+    const fs = shown().files();
+    const r = rebased();
+    if (!fs || !r) return fs && { files: fs, hidden: 0 };
+    const t = r.touched();
+    if (!t) return undefined;
+    const authored = fs.filter((p) => !fromBase(p.file, t));
+    const files = baseFiles(search.base) === "shown" ? fs : authored;
+    return { files, hidden: fs.length - authored.length };
+  });
   /** Threads are drawn on the latest revision's diff, where their lines are. */
   const threads = () => (shownLatest() ? review().threads.filter((t) => currentLines(t) !== undefined) : []);
   return (
@@ -412,15 +451,46 @@ export function Files() {
       <Show when={diff().error}>
         <p class="error">{String(diff().error)}</p>
       </Show>
-      <Show when={files()}>{(fs) => (
+      <Show when={rebased()}>{(r) => <BaseNotice rebased={r()} fromBase={drawn()?.hidden} />}</Show>
+      <Show when={drawn()}>{(d) => (
           <DiffView
-            files={fs()}
+            files={d().files}
             threads={threads()}
             drafting={shownLatest() ? drafting() : undefined}
             viewing={shownLatest() ? viewing() : undefined}
           />
         )}</Show>
     </>
+  );
+}
+
+/** Above a comparison of two revisions whose bases differ: says the base
+    moved, and hides or shows the files that came from it alone. */
+function BaseNotice(props: { rebased: Rebased; fromBase: number | undefined }) {
+  const location = useLocation();
+  const [search] = useSearchParams();
+  const shown = () => baseFiles(search.base) === "shown";
+  const files = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+  return (
+    <div class="base-notice">
+      <span>
+        The base moved between revision {props.rebased.from.n} and revision {props.rebased.to.n}, from{" "}
+        <code class="oid">{shortOid(props.rebased.from.base)}</code> to{" "}
+        <code class="oid">{shortOid(props.rebased.to.base)}</code>, as a rebase does.{" "}
+        <Show when={props.fromBase}>
+          {(n) => (
+            <>
+              {files(n())} changed only in the base {n() === 1 ? "is" : "are"} {shown() ? "shown" : "hidden"}.
+            </>
+          )}
+        </Show>
+      </span>
+      <Show when={props.fromBase}>
+        <Link href={withParam(location, "base", shown() ? undefined : "shown")}>
+          {shown() ? "Hide them" : "Show them"}
+        </Link>
+      </Show>
+    </div>
   );
 }
 
@@ -1278,17 +1348,12 @@ function ExpandButtons(props: { expand: Expand[]; onExpand: (how: Expand) => voi
 function ModeSwitch(props: { mode: DiffMode }) {
   const location = useLocation();
   const href = (m: DiffMode) => {
-    const q = new URLSearchParams(location.search);
     switch (m) {
       case "unified":
-        q.delete("diff");
-        break;
+        return withParam(location, "diff", undefined);
       case "split":
-        q.set("diff", "split");
-        break;
+        return withParam(location, "diff", "split");
     }
-    const s = q.toString();
-    return s ? `${location.pathname}?${s}` : location.pathname;
   };
   const option = (m: DiffMode, label: string) => (
     <Link href={href(m)} class={props.mode === m ? "segment segment-active" : "segment"}>
