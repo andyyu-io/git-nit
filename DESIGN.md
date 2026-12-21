@@ -36,7 +36,7 @@ Thread states: `open` → `addressed` (by the author, naming the revision) → `
 
 ## Web UI
 
-`git nit serve` starts a server on localhost and opens the browser. One server shows every review in the repo.
+`git nit serve` starts a server on localhost and opens the browser at it, unless given `--no-open`. One server shows every review in the repo.
 
 The aim is GitHub's pull request review, rebuilt to be fast. If GitHub does something and there's no reason to differ, do the same, so there is nothing to learn.
 
@@ -95,7 +95,7 @@ Every key the page answers to is an action with a stable name (`next-file`, `tog
 
 ### Web API
 
-`git nit serve` listens on 127.0.0.1 (`--port`, or any free port) and prints `{"url": ...}`. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request).
+`git nit serve` listens on 127.0.0.1 (`--port`, or any free port) and prints `{"url": ...}`. Then it opens the browser there, with `open` on macOS and `xdg-open` elsewhere, unless given `--no-open`; what that command prints goes to stderr, so stdout stays JSON, and if it fails the server logs a warning and keeps serving. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request).
 
 ```
 GET    /api/me                                Author                     // who the server acts as
