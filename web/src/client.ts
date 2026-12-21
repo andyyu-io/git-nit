@@ -1,22 +1,7 @@
 import * as A from "./api";
-
-/** An error the server answered with: its stable code and its message. */
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { send } from "./failure";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-
-async function failure(response: Response): Promise<ApiError> {
-  const e = (await response.json()) as { error: string; message: string };
-  return new ApiError(response.status, e.error, e.message);
-}
 
 async function call<T>(
   method: Method,
@@ -24,12 +9,11 @@ async function call<T>(
   read: (json: unknown) => T,
   body?: unknown,
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await send(path, {
     method,
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw await failure(response);
   return read(await response.json());
 }
 
@@ -72,8 +56,7 @@ export const diff = (from: A.Oid, to: A.Oid) =>
 
 /** A file's contents, read as UTF-8. */
 export async function blob(b: A.BlobId): Promise<string> {
-  const response = await fetch(`/api/blobs/${b}`);
-  if (!response.ok) throw await failure(response);
+  const response = await send(`/api/blobs/${b}`);
   return response.text();
 }
 
