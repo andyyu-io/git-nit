@@ -1,6 +1,7 @@
 # The tree-sitter grammars the web UI highlights with, as WebAssembly, with their highlight
 # queries. A grammar comes from its repository's release where it publishes a .wasm, and
-# is built from nixpkgs otherwise. Queries are the repository's own, at the same version.
+# is built from nixpkgs otherwise. Queries are the repository's own, at the same version,
+# or nvim-treesitter's (nvim below, pinned by commit) where the repository has none.
 #
 # A language is chosen for a file (web/src/filetype.ts) by its name (names: regular
 # expressions in JavaScript's syntax, matched against the whole file name without its
@@ -11,6 +12,12 @@
 # A language as people and queries name it (a fence's info string, an injection's
 # language) is found by the language's name or one of its aliases, then by its extensions,
 # ignoring case. The build fails on a name or alias that two languages share.
+#
+# wins is which pattern wins where two capture the same node: "first" (the default, the
+# tree-sitter CLI's convention, which grammar repositories write their queries for) or
+# "last" (Neovim's, for queries taken from nvim-treesitter). It orders patterns: captures
+# of one pattern on one node keep their written order, the first winning. The build fails
+# on another.
 #
 # injections are the language's injection queries (which ranges of a file are in another
 # language, such as a markdown fence's), where its repository has them. Not diff's: they
@@ -121,6 +128,16 @@ let
       srcHash = "sha256-R4KAAaBoDUGuQtR2U+0xdB9iLclWBrm+/blqsCX5ZjQ=";
       wasm = {
         "tree-sitter-haskell.wasm" = "sha256-6onLEZmxyiEC4nOycjnnlbr/FySBKKm808OCWsF9jMA=";
+      };
+    };
+    hcl = release {
+      repo = "tree-sitter-hcl";
+      owner = "tree-sitter-grammars";
+      version = "v1.2.0";
+      srcHash = "sha256-Kq0KtkF6xtZcN2s8KzYGyguJH2iOTlA2WRytZ+KGTUE=";
+      wasm = {
+        "tree-sitter-hcl.wasm" = "sha256-L5rPY+fCYyFfKD4s8PTru5v6d/WOGPpCuRCUviATcqc=";
+        "tree-sitter-terraform.wasm" = "sha256-WdvLsPCOt4t483UQg0VZpIzlydSGbJeNYsY5B5ZGHLU=";
       };
     };
     html = release {
@@ -275,6 +292,14 @@ let
     };
   };
 
+  nvim = pkgs.fetchFromGitHub {
+    owner = "nvim-treesitter";
+    repo = "nvim-treesitter";
+    rev = "86aced22ca05014fedb7253581eda0f50a36ee05";
+    hash = "sha256-4j8gjRtfPiPWtzSZksHKIzoL9jspN+bPxEuOTbNriZc=";
+  };
+  nvimQuery = lang: file: "${nvim}/runtime/queries/${lang}/${file}";
+
   # The release's own grammar.
   fromRelease = rel: asset: {
     inherit (rel) version;
@@ -283,8 +308,12 @@ let
   query = rel: file: "${rel.src}/queries/${file}";
 
   # TypeScript's queries extend the JavaScript ones of the version it was released with
-  # (r.javascript_0_23), and its injections are theirs. markdown-inline is markdown's
-  # inline content (paragraphs, headings), which markdown injects; it has no files.
+  # (r.javascript_0_23), and its injections are theirs. hcl and terraform have no queries of
+  # their own; they are nvim-treesitter's, which use no Neovim-only predicates and are
+  # written for the last pattern to win. terraform's say "; inherits: hcl", so hcl's are
+  # joined before them, and its injections are hcl's.
+  # markdown-inline is markdown's inline content (paragraphs, headings), which markdown
+  # injects; it has no files.
   languages = [
     {
       name = "bash";
@@ -381,6 +410,17 @@ let
       interpreters = [
         "runghc"
         "runhaskell"
+      ];
+    }
+    {
+      name = "hcl";
+      wins = "last";
+      injections = [ (nvimQuery "hcl" "injections.scm") ];
+      grammar = fromRelease r.hcl "tree-sitter-hcl.wasm";
+      highlights = [ (nvimQuery "hcl" "highlights.scm") ];
+      extensions = [
+        "hcl"
+        "nomad"
       ];
     }
     {
@@ -588,6 +628,26 @@ let
       extensions = [ "sql" ];
     }
     {
+      name = "terraform";
+      wins = "last";
+      aliases = [
+        "tf"
+        "tfvars"
+      ];
+      injections = [ (nvimQuery "hcl" "injections.scm") ];
+      grammar = fromRelease r.hcl "tree-sitter-terraform.wasm";
+      highlights = [
+        (nvimQuery "hcl" "highlights.scm")
+        (nvimQuery "terraform" "highlights.scm")
+      ];
+      extensions = [
+        "tf"
+        "tfvars"
+        "tofu"
+      ];
+      names = [ ".+\\.tftest\\.hcl" ];
+    }
+    {
       name = "toml";
       grammar = fromRelease r.toml "tree-sitter-toml.wasm";
       highlights = [ (query r.toml "highlights.scm") ];
@@ -653,6 +713,7 @@ let
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
         aliases = l.aliases or [ ];
+        wins = l.wins or "first";
       };
       injections = l.injections or [ ];
     in
@@ -690,6 +751,7 @@ pkgs.runCommand "git-nit-grammars"
       const lock = JSON.parse(require("fs").readFileSync("lock.json", "utf8"));
       const named = new Map();
       for (const [name, l] of Object.entries(lock)) {
+        if (l.wins !== "first" && l.wins !== "last") { console.error(name + ": wins is " + l.wins + ", not first or last"); process.exitCode = 1; }
         for (const n of l.names) {
           try { new RegExp(n); } catch (e) { console.error(name + ": " + e.message); process.exitCode = 1; }
         }

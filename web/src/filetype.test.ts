@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byLanguageName } from "./filetype.ts";
+import { byLanguageName, byPath } from "./filetype.ts";
 
 const named = (name: string) => byLanguageName(name)?.name;
 
@@ -34,4 +34,17 @@ test("case doesn't matter", () => {
 test("a name no grammar has finds nothing", () => {
   assert.equal(named("brainfuck"), undefined);
   assert.equal(named(""), undefined);
+});
+
+const pathed = (path: string) => {
+  const p = byPath(path);
+  return p.kind === "grammar" ? p.grammar.name : p.kind;
+};
+
+test("a terraform test file goes by its name, before its .hcl extension", () => {
+  assert.equal(pathed("tests/main.tftest.hcl"), "terraform");
+  assert.equal(pathed("main.tf"), "terraform");
+  assert.equal(pathed("prod.tfvars"), "terraform");
+  assert.equal(pathed("image.pkr.hcl"), "hcl");
+  assert.equal(pathed("web.nomad"), "hcl");
 });

@@ -1,4 +1,5 @@
 import type { Range } from "web-tree-sitter";
+import type { Wins } from "./filetype.ts";
 import type { CaptureName, Highlights, Run } from "./highlight.ts";
 
 /* How the layers of a text combine: the text's own language and the languages
@@ -7,8 +8,10 @@ import type { CaptureName, Highlights, Run } from "./highlight.ts";
 
 /** A capture of a layer, in UTF-16 units of the whole text: [start, end). depth
     is how deep its layer is: 0 for the text's language, 1 for a language
-    injected into it, and so on. */
-export type Span = { start: number; end: number; name: CaptureName; depth: number };
+    injected into it, and so on. pattern is the index in its layer's query of
+    the pattern that captured it, and wins which of its layer's patterns wins
+    where two capture the same node. */
+export type Span = { start: number; end: number; name: CaptureName; depth: number; pattern: number; wins: Wins };
 
 /** What of the text a layer covers: all of it (the text's own language), or
     ranges in order that don't overlap (an injected language). */
@@ -76,13 +79,30 @@ export function clipSpan(span: Span, extent: Extent): Span[] {
   }
 }
 
+/** What owns a character of the text so far. */
+type Owner = { size: number; pattern: number };
+
+/** Whether a span beats an owner of its layer that came before it: a smaller
+    node, or for the same size a later pattern where the last wins. Captures
+    of one pattern keep their written order, the first winning. */
+function beats(s: Span, size: number, owner: Owner): boolean {
+  switch (s.wins) {
+    case "first":
+      return size < owner.size;
+    case "last":
+      return size < owner.size || (size === owner.size && s.pattern > owner.pattern);
+  }
+}
+
 /** The spans as runs on each line. Where spans overlap, a deeper layer's
-    wins, then the smaller, then the one that came first: within a layer, the
-    innermost node, or for one node the first pattern of the query. */
+    wins, then the smaller, then the one its layer's language says: within a
+    layer, the innermost node, or for one node the first or the last pattern of
+    the query. */
 export function toHighlights(text: string, spans: Iterable<Span>): Highlights {
   const owner = new Int32Array(text.length).fill(-1);
   const ownerDepth = new Int32Array(text.length);
   const ownerSize = new Int32Array(text.length);
+  const ownerPattern = new Int32Array(text.length);
   const names: CaptureName[] = [];
   const nameIds = new Map<CaptureName, number>();
   for (const s of spans) {
@@ -95,10 +115,11 @@ export function toHighlights(text: string, spans: Iterable<Span>): Highlights {
     const end = Math.min(s.end, text.length);
     const size = s.end - s.start;
     for (let i = s.start; i < end; i++) {
-      if (owner[i] === -1 || s.depth > ownerDepth[i]! || (s.depth === ownerDepth[i] && size < ownerSize[i]!)) {
+      if (owner[i] === -1 || s.depth > ownerDepth[i]! || (s.depth === ownerDepth[i] && beats(s, size, { size: ownerSize[i]!, pattern: ownerPattern[i]! }))) {
         owner[i] = id;
         ownerDepth[i] = s.depth;
         ownerSize[i] = size;
+        ownerPattern[i] = s.pattern;
       }
     }
   }

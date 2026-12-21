@@ -8,8 +8,19 @@ export type LanguageName = string & { readonly [brand]: "LanguageName" };
 /** Where a grammar's file is under the grammars URL, as the lock gives it. */
 export type GrammarPath = string & { readonly [brand]: "GrammarPath" };
 
+/** Which pattern of a language's highlight queries wins where two capture the
+    same node: the first, as the tree-sitter CLI does and grammar repositories
+    write for, or the last, as Neovim does, for queries from nvim-treesitter. */
+export type Wins = "first" | "last";
+
 /** injections: its injection queries, if it has any. */
-export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath; injections: GrammarPath | undefined };
+export type Grammar = {
+  name: LanguageName;
+  wasm: GrammarPath;
+  highlights: GrammarPath;
+  injections: GrammarPath | undefined;
+  wins: Wins;
+};
 
 type Entry = {
   extensions: string[];
@@ -19,7 +30,13 @@ type Entry = {
   wasm: string;
   highlights: string;
   injections: string | null;
+  wins: string;
 };
+
+function wins(name: string, w: string): Wins {
+  if (w === "first" || w === "last") return w;
+  throw new Error(`${name}: wins is ${w}, not first or last`);
+}
 
 /** Patterns for whole file names, in the lock's order; the first match wins. */
 const byName: [RegExp, Grammar][] = [];
@@ -33,6 +50,7 @@ for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
     wasm: e.wasm as GrammarPath,
     highlights: e.highlights as GrammarPath,
     injections: e.injections === null ? undefined : (e.injections as GrammarPath),
+    wins: wins(name, e.wins),
   };
   for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);

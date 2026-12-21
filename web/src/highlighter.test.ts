@@ -21,7 +21,7 @@ async function load(g: Grammar): Promise<Loaded> {
   await ready;
   const language = await Language.load(readFileSync(join(grammars, g.wasm)));
   const read = (path: string) => new Query(language, readFileSync(join(grammars, path), "utf8"));
-  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections) };
+  return { language, highlights: read(g.highlights), injections: g.injections && read(g.injections), wins: g.wins };
 }
 
 const grammar = (name: string): Grammar => {
@@ -93,5 +93,57 @@ test("powershell is highlighted with its own queries", async () => {
     ["keyword:function", "function:Say-Hello"],
     ["keyword:param", "type:string", "variable:$Name"],
     ['function:Write-Host', 'string:"Hello, $(', "variable:$Name", "string:.", "function:ToUpper", 'string:())"'],
+  ]);
+});
+
+test("terraform is highlighted with nvim-treesitter's queries, the last pattern winning", async () => {
+  const text = [
+    "# Logs bucket",
+    'resource "aws_s3_bucket" "logs" {',
+    '  bucket        = "logs-${var.env}"',
+    "  count         = 2",
+    "  force_destroy = true",
+    "  tags          = merge(var.tags, {})",
+    "}",
+    "",
+  ].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("terraform"), load));
+  assert.deepEqual(lines.slice(0, 6), [
+    ["comment:# Logs bucket"],
+    ["keyword:resource", 'string:"aws_s3_bucket"', 'string:"logs"', "punctuation.bracket:{"],
+    [
+      "variable.member:bucket",
+      'string:"logs-',
+      "punctuation.special:${",
+      "variable.builtin:var",
+      "punctuation.delimiter:.",
+      "variable.member:env",
+      "punctuation.special:}",
+      'string:"',
+    ],
+    ["variable.member:count", "number:2"],
+    ["variable.member:force_destroy", "boolean:true"],
+    [
+      "variable.member:tags",
+      "function:merge",
+      "punctuation.bracket:(",
+      "variable.builtin:var",
+      "punctuation.delimiter:.",
+      "variable.member:tags",
+      "punctuation.delimiter:,",
+      "punctuation.bracket:{})",
+    ],
+  ]);
+});
+
+test("hcl is highlighted with nvim-treesitter's queries", async () => {
+  const text = ['job "web" {', "  # Jobs", "  count   = 3", '  image   = "nginx:${version}"', "  enabled = false", "}", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("hcl"), load));
+  assert.deepEqual(lines.slice(0, 5), [
+    ["keyword:job", 'string:"web"', "punctuation.bracket:{"],
+    ["comment:# Jobs"],
+    ["variable.member:count", "number:3"],
+    ["variable.member:image", 'string:"nginx:', "punctuation.special:${", "variable:version", "punctuation.special:}", 'string:"'],
+    ["variable.member:enabled", "boolean:false"],
   ]);
 });
