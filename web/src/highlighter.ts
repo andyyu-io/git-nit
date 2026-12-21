@@ -74,12 +74,17 @@ function injections(query: Query, tree: Tree, text: string, extent: Extent): Inj
   return [...separate, ...joined];
 }
 
+/** Whether a capture only serves a predicate, as a name starting with an
+    underscore says by the query language's convention: it is never drawn. */
+const isHelper = (name: string): boolean => name.startsWith("_");
+
 type Context = { text: string; parser: Parser; load: Load; spans: Span[] };
 
 /** Adds a layer's captures, then those of the languages injected into it. A
     language no grammar has stays as its parent layer draws it. */
 async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: number): Promise<void> {
-  for (const c of l.highlights.captures(tree.rootNode))
+  for (const c of l.highlights.captures(tree.rootNode)) {
+    if (isHelper(c.name)) continue;
     cx.spans.push(
       ...clipSpan(
         { start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, pattern: c.patternIndex,
@@ -88,6 +93,7 @@ async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: 
         extent,
       ),
     );
+  }
   if (!l.injections || depth + 1 >= maxDepth) return;
   for (const inj of injections(l.injections, tree, cx.text, extent)) {
     const g = byLanguageName(inj.language);

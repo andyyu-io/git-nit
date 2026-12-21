@@ -156,6 +156,19 @@ test("haskell is highlighted with nvim-treesitter's queries", async () => {
   assert.deepEqual(lines[1], ["function:f", "variable.parameter:x", "variable.parameter:y", "operator:=", "function.call:g", "variable:x"]);
 });
 
+test("a capture whose name starts with an underscore is never drawn, and its predicates still hold", async () => {
+  const js = await load(grammar("javascript"));
+  const highlights = new Query(
+    js.language,
+    `((identifier) @function (#eq? @function "f"))
+      ((identifier) @_name @variable (#eq? @_name "g"))
+      (identifier) @_any`,
+  );
+  const text = "f(g, h);\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), async () => ({ ...js, highlights, injections: undefined, patternPrecedence: "last" })));
+  assert.deepEqual(lines[0], ["function:f", "variable:g"]);
+});
+
 /* A characteristic line of each language, and runs it must have. Each language's
    line has a declaration or a call whose name gets its own capture, not variable,
    only under the language's pattern precedence. */
@@ -163,7 +176,7 @@ const characteristic: [language: string, text: string, runs: string[]][] = [
   ["c", "int main(void) { return foo(MAX_X, NULL); }", ["function:main", "function:foo", "constant:MAX_X"]],
   ["c-sharp", 'class A { void M() { Foo("hi"); } }', ["keyword:class", "type:A", "function:M", "function:Foo"]],
   ["clojure", '(defn greet [n] (str "hi " n))', ['string:"hi "']],
-  ["cmake", "set(FOO 1) add_executable(app main.c)", ["variable:FOO", "function.builtin:add_executable"]],
+  ["cmake", "set(FOO 1) add_executable(app main.c)", ["function.builtin:set", "variable:FOO", "function.builtin:add_executable"]],
   ["cpp", "template <typename T> int main() { return MAX_X; }", ["keyword:typename", "function:main", "constant:MAX_X"]],
   ["css", "a:hover { --x: 1; }", ["attribute:hover", "property:--x"]],
   ["dart", 'void main() { print("hi"); }', ["keyword:void", "function:main", "function:print"]],
