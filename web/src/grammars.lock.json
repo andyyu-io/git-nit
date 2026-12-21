@@ -37,6 +37,41 @@
     "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm",
     "wins": "first"
   },
+  "c-sharp": {
+    "aliases": [
+      "csharp",
+      "cs",
+      "c#"
+    ],
+    "extensions": [
+      "cs",
+      "csx"
+    ],
+    "highlights": "c-sharp/v0.25.0/highlights-671c63314a0b187f.scm",
+    "injections": "c-sharp/v0.25.0/injections-00ede42688583af1.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "c-sharp/v0.25.0/parser-4be20411b807f722.wasm",
+    "wins": "first"
+  },
+  "clojure": {
+    "aliases": [],
+    "extensions": [
+      "clj",
+      "cljs",
+      "cljc",
+      "edn"
+    ],
+    "highlights": "clojure/0.0.13-unstable-2025-08-26/highlights-424b3b60f43cbb00.scm",
+    "injections": null,
+    "interpreters": [
+      "clojure",
+      "bb"
+    ],
+    "names": [],
+    "wasm": "clojure/0.0.13-unstable-2025-08-26/parser-a6327072942ba461.wasm",
+    "wins": "first"
+  },
   "cmake": {
     "aliases": [],
     "extensions": [
@@ -51,6 +86,27 @@
     "wasm": "cmake/0.7.6/parser-80c4eb095ebf5a9c.wasm",
     "wins": "first"
   },
+  "cpp": {
+    "aliases": [
+      "c++"
+    ],
+    "extensions": [
+      "cpp",
+      "cc",
+      "cxx",
+      "c++",
+      "hpp",
+      "hh",
+      "hxx",
+      "h++"
+    ],
+    "highlights": "cpp/v0.23.4/highlights-4301cfaa699e5598.scm",
+    "injections": "cpp/v0.23.4/injections-0791a308ef7c0a9e.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "cpp/v0.23.4/parser-174eb0deb75b2ec7.wasm",
+    "wins": "first"
+  },
   "css": {
     "aliases": [],
     "extensions": [
@@ -61,6 +117,18 @@
     "interpreters": [],
     "names": [],
     "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm",
+    "wins": "first"
+  },
+  "dart": {
+    "aliases": [],
+    "extensions": [
+      "dart"
+    ],
+    "highlights": "dart/0-unstable-2026-03-14/highlights-a856d1f73da844bd.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "dart/0-unstable-2026-03-14/parser-d8567cb66e645bc3.wasm",
     "wins": "first"
   },
   "diff": {
@@ -93,6 +161,18 @@
     "wasm": "dockerfile/0.2.0/parser-33a3cb6cae3bc459.wasm",
     "wins": "first"
   },
+  "dtd": {
+    "aliases": [],
+    "extensions": [
+      "dtd"
+    ],
+    "highlights": "dtd/v0.7.0/highlights-5091ae8e8311c16a.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "dtd/v0.7.0/parser-f39eb96806823775.wasm",
+    "wins": "first"
+  },
   "elixir": {
     "aliases": [],
     "extensions": [
@@ -110,6 +190,62 @@
     "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm",
     "wins": "first"
   },
+  "elm": {
+    "aliases": [],
+    "extensions": [
+      "elm"
+    ],
+    "highlights": "elm/5.9.4/highlights-a912e6c6da177c05.scm",
+    "injections": "elm/5.9.4/injections-fb2a7a9a27c47e41.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "elm/5.9.4/parser-1bfe9adc878c22f1.wasm",
+    "wins": "first"
+  },
+  "erlang": {
+    "aliases": [],
+    "extensions": [
+      "erl",
+      "hrl",
+      "escript"
+    ],
+    "highlights": "erlang/0.21.0/highlights-f2c4bad47cff6f7a.scm",
+    "injections": null,
+    "interpreters": [
+      "escript"
+    ],
+    "names": [
+      "rebar\\.config"
+    ],
+    "wasm": "erlang/0.21.0/parser-1a9970bee6c661b5.wasm",
+    "wins": "first"
+  },
+  "fish": {
+    "aliases": [],
+    "extensions": [
+      "fish"
+    ],
+    "highlights": "fish/3.7.0/highlights-b0b7975573571de3.scm",
+    "injections": null,
+    "interpreters": [
+      "fish"
+    ],
+    "names": [],
+    "wasm": "fish/3.7.0/parser-afe0ad9abf2c395d.wasm",
+    "wins": "first"
+  },
+  "gleam": {
+    "aliases": [],
+    "extensions": [
+      "gleam"
+    ],
+    "highlights": "gleam/1.1.0/highlights-a7362b5daaefe2c5.scm",
+    "injections": "gleam/1.1.0/injections-b087205fd54bbac3.scm",
+    "interpreters": [],
+    "names": [],
+    "wasm": "gleam/1.1.0/parser-215de505cae8be0c.wasm",
+    "wins": "first"
+  },
   "go": {
     "aliases": [
       "golang"
@@ -122,6 +258,19 @@
     "interpreters": [],
     "names": [],
     "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm",
+    "wins": "first"
+  },
+  "graphql": {
+    "aliases": [],
+    "extensions": [
+      "graphql",
+      "gql"
+    ],
+    "highlights": "graphql/0-unstable-2021-05-10/highlights-439c35df9b072a9e.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "graphql/0-unstable-2021-05-10/parser-3d98f7b62b143770.wasm",
     "wins": "first"
   },
   "haskell": {
@@ -211,6 +360,16 @@
     ],
     "names": [],
     "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm",
+    "wins": "first"
+  },
+  "jsdoc": {
+    "aliases": [],
+    "extensions": [],
+    "highlights": "jsdoc/v0.25.0/highlights-d455d6b541bc03d6.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "jsdoc/v0.25.0/parser-5530e630fd42424b.wasm",
     "wins": "first"
   },
   "json": {
@@ -403,6 +562,32 @@
     "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm",
     "wins": "first"
   },
+  "r": {
+    "aliases": [],
+    "extensions": [
+      "r"
+    ],
+    "highlights": "r/v1.3.0/highlights-7fd08df9b6529a3b.scm",
+    "injections": null,
+    "interpreters": [
+      "Rscript"
+    ],
+    "names": [],
+    "wasm": "r/v1.3.0/parser-3e406e27cec05a60.wasm",
+    "wins": "first"
+  },
+  "regex": {
+    "aliases": [
+      "regexp"
+    ],
+    "extensions": [],
+    "highlights": "regex/v0.25.0/highlights-ade28f54c53cfe89.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "regex/v0.25.0/parser-e63c28e3a023614e.wasm",
+    "wins": "first"
+  },
   "ruby": {
     "aliases": [],
     "extensions": [
@@ -457,6 +642,32 @@
     "interpreters": [],
     "names": [],
     "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm",
+    "wins": "first"
+  },
+  "svelte": {
+    "aliases": [],
+    "extensions": [
+      "svelte"
+    ],
+    "highlights": "svelte/0.11.0/highlights-14de775ed1b2df48.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "svelte/0.11.0/parser-961ecf05691e596a.wasm",
+    "wins": "first"
+  },
+  "swift": {
+    "aliases": [],
+    "extensions": [
+      "swift"
+    ],
+    "highlights": "swift/0.7.3/highlights-b0bbeb918904b252.scm",
+    "injections": "swift/0.7.3/injections-fd541e467fd2667e.scm",
+    "interpreters": [
+      "swift"
+    ],
+    "names": [],
+    "wasm": "swift/0.7.3/parser-0258a7ef17303a80.wasm",
     "wins": "first"
   },
   "terraform": {
@@ -519,6 +730,32 @@
     ],
     "names": [],
     "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm",
+    "wins": "first"
+  },
+  "xml": {
+    "aliases": [],
+    "extensions": [
+      "xml",
+      "xsd",
+      "xsl",
+      "xslt",
+      "svg",
+      "plist",
+      "csproj",
+      "fsproj",
+      "vbproj",
+      "props",
+      "targets",
+      "xaml",
+      "resx",
+      "config",
+      "nuspec"
+    ],
+    "highlights": "xml/v0.7.0/highlights-aa4a561c846928c3.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "wasm": "xml/v0.7.0/parser-9950327f8542a3d5.wasm",
     "wins": "first"
   },
   "yaml": {

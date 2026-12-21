@@ -290,6 +290,71 @@ let
         "tree-sitter-zig.wasm" = "sha256-VLO4PdnGLaWBXwYTK8P8kU2dzHgDcLMkFkRqC3lp6MY=";
       };
     };
+    c_0_23 = release {
+      repo = "tree-sitter-c";
+      version = "v0.23.1";
+      srcHash = "sha256-DcW6KZVTjJtPx0iNXvizeAXWW8iaShKGF4+sHrwXPvs=";
+    };
+    c_sharp = release {
+      repo = "tree-sitter-c-sharp";
+      version = "v0.25.0";
+      srcHash = "sha256-9uLuI5EwUSyMRPqpyGUkqSIS5OkNZLXYQ3+6v3W+5/s=";
+      wasm = {
+        "tree-sitter-c_sharp.wasm" = "sha256-S+IEEbgH9yJF4zn/r7jPuf/MHocCIe2D8VvRQCyTsrU=";
+      };
+    };
+    cpp = release {
+      repo = "tree-sitter-cpp";
+      version = "v0.23.4";
+      srcHash = "sha256-tP5Tu747V8QMCEBYwOEmMQUm8OjojpJdlRmjcJTbe2k=";
+      wasm = {
+        "tree-sitter-cpp.wasm" = "sha256-F06w3rdbLseIG8rNqfmVZI2OaDlW5cImfmmrbcUD/L8=";
+      };
+    };
+    jsdoc = release {
+      repo = "tree-sitter-jsdoc";
+      version = "v0.25.0";
+      srcHash = "sha256-xjLC56NiOwwb5BJ2DLiG3rknMR3rrcYrPuHI24NVL+M=";
+      wasm = {
+        "tree-sitter-jsdoc.wasm" = "sha256-VTDmMP1CQkscAm7EsrJg/xtzt4twQCOawz1L4iqbInE=";
+      };
+    };
+    r = release {
+      repo = "tree-sitter-r";
+      owner = "r-lib";
+      version = "v1.3.0";
+      srcHash = "sha256-KSmrEe1W7gAowfVz9wVqfgm7p1ekMiLLrjdPuMX0Rb8=";
+      wasm = {
+        "tree-sitter-r.wasm" = "sha256-PkBuJ87AWmC6MoHi2gIRhyALg9FS2esNzwpzHL+8wo0=";
+      };
+    };
+    regex = release {
+      repo = "tree-sitter-regex";
+      version = "v0.25.0";
+      srcHash = "sha256-bR0K6SR19QuQwDUic+CJ69VQTSGqry5a5IOpPTVJFlo=";
+      wasm = {
+        "tree-sitter-regex.wasm" = "sha256-5jwo46AjYU4U8ghrDYGOGQI56+Wy/M5+ZKmUAJHYOnk=";
+      };
+    };
+    swift = release {
+      repo = "tree-sitter-swift";
+      owner = "alex-pinkus";
+      version = "0.7.3";
+      srcHash = "sha256-Vjv2VleH3pweHNEdDBE41FvCCgBEFeEZVP6gZvkdjv4=";
+      wasm = {
+        "tree-sitter-swift.wasm" = "sha256-Alin7xcwOoB5/+B0izWD1ZZWtcPoZT/Ke2RRs+ZonrI=";
+      };
+    };
+    xml = release {
+      repo = "tree-sitter-xml";
+      owner = "tree-sitter-grammars";
+      version = "v0.7.0";
+      srcHash = "sha256-/0IQsTkvFQOWnkLc2srjg2bn1sB1sNA6Sm3nwKGUDj4=";
+      wasm = {
+        "tree-sitter-xml.wasm" = "sha256-mVAyf4VCo9Vj/kGSqgWYalPm/WrcpRjLsaFpnLyJcK0=";
+        "tree-sitter-dtd.wasm" = "sha256-8565aAaCN3WFm6Vcd344xdlMv41OB2MfYNd9i9qSBQE=";
+      };
+    };
   };
 
   nvim = pkgs.fetchFromGitHub {
@@ -700,6 +765,166 @@ let
       extensions = [
         "zig"
         "zon"
+      ];
+    }
+    {
+      name = "c-sharp";
+      injections = [ (query r.c_sharp "injections.scm") ];
+      aliases = [
+        "csharp"
+        "cs"
+        "c#"
+      ];
+      grammar = fromRelease r.c_sharp "tree-sitter-c_sharp.wasm";
+      highlights = [ (query r.c_sharp "highlights.scm") ];
+      extensions = [
+        "cs"
+        "csx"
+      ];
+    }
+    {
+      name = "clojure";
+      grammar = built "clojure";
+      highlights = builtHighlights "clojure";
+      extensions = [
+        "clj"
+        "cljs"
+        "cljc"
+        "edn"
+      ];
+      interpreters = [
+        "clojure"
+        "bb"
+      ];
+    }
+    {
+      name = "cpp";
+      injections = [ (query r.cpp "injections.scm") ];
+      aliases = [ "c++" ];
+      grammar = fromRelease r.cpp "tree-sitter-cpp.wasm";
+      highlights = [
+        (query r.c_0_23 "highlights.scm")
+        (query r.cpp "highlights.scm")
+      ];
+      extensions = [
+        "cpp"
+        "cc"
+        "cxx"
+        "c++"
+        "hpp"
+        "hh"
+        "hxx"
+        "h++"
+      ];
+    }
+    {
+      name = "dart";
+      grammar = built "dart";
+      highlights = builtHighlights "dart";
+      extensions = [ "dart" ];
+    }
+    {
+      name = "dtd";
+      grammar = fromRelease r.xml "tree-sitter-dtd.wasm";
+      highlights = [ "${r.xml.src}/queries/dtd/highlights.scm" ];
+      extensions = [ "dtd" ];
+    }
+    {
+      name = "elm";
+      injections = builtInjections "elm";
+      grammar = built "elm";
+      highlights = builtHighlights "elm";
+      extensions = [ "elm" ];
+    }
+    {
+      name = "erlang";
+      grammar = built "erlang";
+      highlights = builtHighlights "erlang";
+      extensions = [
+        "erl"
+        "hrl"
+        "escript"
+      ];
+      names = [ "rebar\\.config" ];
+      interpreters = [ "escript" ];
+    }
+    {
+      name = "fish";
+      grammar = built "fish";
+      highlights = builtHighlights "fish";
+      extensions = [ "fish" ];
+      interpreters = [ "fish" ];
+    }
+    {
+      name = "gleam";
+      injections = builtInjections "gleam";
+      grammar = built "gleam";
+      highlights = builtHighlights "gleam";
+      extensions = [ "gleam" ];
+    }
+    {
+      name = "graphql";
+      grammar = built "graphql";
+      highlights = [ "${(parser "graphql").src}/queries/graphql/highlights.scm" ];
+      extensions = [
+        "graphql"
+        "gql"
+      ];
+    }
+    {
+      name = "jsdoc";
+      grammar = fromRelease r.jsdoc "tree-sitter-jsdoc.wasm";
+      highlights = [ (query r.jsdoc "highlights.scm") ];
+      extensions = [ ];
+    }
+    {
+      name = "r";
+      grammar = fromRelease r.r "tree-sitter-r.wasm";
+      highlights = [ (query r.r "highlights.scm") ];
+      extensions = [ "r" ];
+      interpreters = [ "Rscript" ];
+    }
+    {
+      name = "regex";
+      aliases = [ "regexp" ];
+      grammar = fromRelease r.regex "tree-sitter-regex.wasm";
+      highlights = [ (query r.regex "highlights.scm") ];
+      extensions = [ ];
+    }
+    {
+      name = "svelte";
+      grammar = built "svelte";
+      highlights = builtHighlights "svelte";
+      extensions = [ "svelte" ];
+    }
+    {
+      name = "swift";
+      injections = [ (query r.swift "injections.scm") ];
+      grammar = fromRelease r.swift "tree-sitter-swift.wasm";
+      highlights = [ (query r.swift "highlights.scm") ];
+      extensions = [ "swift" ];
+      interpreters = [ "swift" ];
+    }
+    {
+      name = "xml";
+      grammar = fromRelease r.xml "tree-sitter-xml.wasm";
+      highlights = [ "${r.xml.src}/queries/xml/highlights.scm" ];
+      extensions = [
+        "xml"
+        "xsd"
+        "xsl"
+        "xslt"
+        "svg"
+        "plist"
+        "csproj"
+        "fsproj"
+        "vbproj"
+        "props"
+        "targets"
+        "xaml"
+        "resx"
+        "config"
+        "nuspec"
       ];
     }
   ];

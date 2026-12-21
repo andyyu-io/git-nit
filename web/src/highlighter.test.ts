@@ -147,3 +147,41 @@ test("hcl is highlighted with nvim-treesitter's queries", async () => {
     ["variable.member:enabled", "boolean:false"],
   ]);
 });
+
+const characteristic: [language: string, text: string, run: string][] = [
+  ["c-sharp", 'class A { string s = "hi"; }', "keyword:class"],
+  ["clojure", '(defn greet [n] (str "hi " n))', 'string:"hi "'],
+  ["cpp", "template <typename T> class B {};", "keyword:typename"],
+  ["dart", 'void main() { var s = "hi"; }', "keyword:var"],
+  ["dtd", "<!ELEMENT note (to)>", "keyword:ELEMENT"],
+  ["elm", 'main = text "hi"', 'string.elm:"hi"'],
+  ["erlang", 'f(X) -> case X of _ -> "hi" end.', "keyword:case"],
+  ["fish", 'function greet; echo "hi"; end', "keyword:function"],
+  ["gleam", 'pub fn main() { "hi" }', "keyword:fn"],
+  ["graphql", 'query Q { user(id: "1") { name } }', "keyword:query"],
+  ["r", 'f <- function(x) "hi"', "keyword.function:function"],
+  ["svelte", "{#if a}<p>hi</p>{/if}", "keyword:if"],
+  ["swift", 'func f() -> String { return "hi" }', "keyword.function:func"],
+  ["xml", '<a b="c">text</a>', "tag:a"],
+];
+
+for (const [language, text, run] of characteristic) {
+  test(`${language} is highlighted with its own queries`, async () => {
+    const lines = draw(text, await highlightText(text, grammar(language), load));
+    assert.ok(lines[0]!.includes(run), String(lines[0]));
+  });
+}
+
+test("a javascript regex literal is highlighted as a regex", async () => {
+  const text = "const r = /a+[0-9]/g;\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), load));
+  assert.ok(lines[0]!.includes("constant.character:0"), String(lines[0]));
+  assert.ok(lines[0]!.includes("operator:+"), String(lines[0]));
+});
+
+test("a javascript doc comment's tags are highlighted as jsdoc", async () => {
+  const text = "/** @param {string} a */\n";
+  const lines = draw(text, await highlightText(text, grammar("javascript"), load));
+  assert.ok(lines[0]!.includes("keyword:@param"), String(lines[0]));
+  assert.ok(lines[0]!.includes("type:string"), String(lines[0]));
+});

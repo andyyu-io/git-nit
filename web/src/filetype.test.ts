@@ -14,6 +14,7 @@ test("a language is found by an alias", () => {
   assert.equal(named("shell"), "bash");
   assert.equal(named("golang"), "go");
   assert.equal(named("python3"), "python");
+  assert.equal(named("csharp"), "c-sharp");
 });
 
 test("a language is found by one of its extensions", () => {
@@ -24,6 +25,8 @@ test("a language is found by one of its extensions", () => {
   assert.equal(named("py"), "python");
   assert.equal(named("rs"), "rust");
   assert.equal(named("md"), "markdown");
+  assert.equal(named("cc"), "cpp");
+  assert.equal(named("h"), "c");
 });
 
 test("case doesn't matter", () => {
