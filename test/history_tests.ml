@@ -5,7 +5,7 @@ open Fixtures
 let as_you dir f =
   Eio_main.run (fun stdenv ->
       Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:(Named (Author.of_string "you"))
+        ~actor:{ name = Named (Author.of_string "you"); kind = `Person }
         f)
 
 let oid dir rev = Oid.of_string (git_out dir [ "rev-parse"; rev ])
@@ -55,7 +55,7 @@ let a_reviewed_branch_is_compared_with_its_base () =
       sh dir "git branch develop main~0";
       let rid =
         as_you dir (fun env ->
-            (Core.request env ~title:"t" ~body:"" ~base:"develop").id)
+            (Core.request env ~title:"t" ~body:"" ~base:"develop" ()).id)
       in
       let feature =
         List.find
