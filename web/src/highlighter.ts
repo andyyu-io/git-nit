@@ -1,5 +1,5 @@
 import { Parser, type Language, type Node, type Query, type Range, type Tree } from "web-tree-sitter";
-import { byLanguageName, type Grammar, type Wins } from "./filetype.ts";
+import { byLanguageName, type Grammar, type PatternPrecedence } from "./filetype.ts";
 import type { Highlights } from "./highlight.ts";
 import { clipRange, clipSpan, toHighlights, withoutChildren, type Extent, type Span } from "./layers.ts";
 
@@ -8,8 +8,13 @@ import { clipRange, clipSpan, toHighlights, withoutChildren, type Extent, type S
    injection queries. Apart from the worker, so it runs under node too. */
 
 /** A grammar ready to parse with: its language, its queries, and which of
-    its highlight patterns wins where two capture the same node. */
-export type Loaded = { language: Language; highlights: Query; injections: Query | undefined; wins: Wins };
+    its highlight patterns counts where two capture the same node. */
+export type Loaded = {
+  language: Language;
+  highlights: Query;
+  injections: Query | undefined;
+  patternPrecedence: PatternPrecedence;
+};
 
 /** Loads a grammar named by an injection, once for each. */
 export type Load = (g: Grammar) => Promise<Loaded>;
@@ -77,7 +82,9 @@ async function layer(cx: Context, l: Loaded, tree: Tree, extent: Extent, depth: 
   for (const c of l.highlights.captures(tree.rootNode))
     cx.spans.push(
       ...clipSpan(
-        { start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, pattern: c.patternIndex, wins: l.wins },
+        { start: c.node.startIndex, end: c.node.endIndex, name: c.name, depth, pattern: c.patternIndex,
+          patternPrecedence: l.patternPrecedence,
+        },
         extent,
       ),
     );

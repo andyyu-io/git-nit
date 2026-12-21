@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Range } from "web-tree-sitter";
-import type { Wins } from "./filetype.ts";
+import type { PatternPrecedence } from "./filetype.ts";
 import { clipRange, clipSpan, toHighlights, withoutChildren, type Extent, type Span } from "./layers.ts";
 
 /** A range on one line, where the column is the index. */
@@ -12,15 +12,17 @@ const r = (start: number, end: number): Range => ({
   endPosition: { row: 0, column: end },
 });
 const ranges = (...rs: [number, number][]): Extent => ({ kind: "ranges", ranges: rs.map(([s, e]) => r(s, e)) });
-const span = (start: number, end: number, name: string, depth = 0, pattern = 0, wins: Wins = "first"): Span => ({
-  start,
-  end,
-  name,
-  depth,
-  pattern,
-  wins,
-});
-/** A span of the text's own layer, in a language whose last pattern wins. */
+const span = (
+  start: number,
+  end: number,
+  name: string,
+  depth = 0,
+  pattern = 0,
+  patternPrecedence: PatternPrecedence = "first",
+): Span => ({ start, end, name, depth, pattern, patternPrecedence });
+/** A span of the text's own layer, in a language whose first pattern counts. */
+const first = (start: number, end: number, name: string, pattern: number) => span(start, end, name, 0, pattern, "first");
+/** A span of the text's own layer, in a language whose last pattern counts. */
 const last = (start: number, end: number, name: string, pattern: number) => span(start, end, name, 0, pattern, "last");
 
 /** Each run of a line as name@start-end. */
@@ -59,8 +61,25 @@ test("for one node the first capture wins", () => {
   assert.deepEqual(draw("abc", [span(0, 3, "function", 0, 0), span(0, 3, "variable", 0, 1)]), ["function@0-3"]);
 });
 
+test("where the first pattern counts, it wins even when its span arrives last", () => {
+  assert.deepEqual(draw("abc", [first(0, 3, "variable", 1), first(0, 3, "function", 0)]), ["function@0-3"]);
+});
+
+test("where the first pattern counts, two captures of one pattern keep their order, the first winning", () => {
+  assert.deepEqual(draw("abc", [first(0, 3, "comment", 2), first(0, 3, "spell", 2)]), ["comment@0-3"]);
+});
+
+test("where the first pattern counts, the innermost still does, in whatever order spans arrive", () => {
+  const spans = [first(0, 6, "comment", 2), first(2, 4, "escape", 1), first(0, 6, "string", 0)];
+  assert.deepEqual(draw("abcdef", spans), ["string@0-2 escape@2-4 string@4-6"]);
+});
+
 test("for one node the last pattern wins where the language says so", () => {
   assert.deepEqual(draw("abc", [last(0, 3, "variable", 0), last(0, 3, "keyword", 1)]), ["keyword@0-3"]);
+});
+
+test("where the last pattern counts, it wins even when its span arrives first", () => {
+  assert.deepEqual(draw("abc", [last(0, 3, "keyword", 1), last(0, 3, "variable", 0)]), ["keyword@0-3"]);
 });
 
 test("where the last pattern wins, two captures of one pattern keep their order, the first winning", () => {

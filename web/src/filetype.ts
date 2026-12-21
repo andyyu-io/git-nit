@@ -8,10 +8,9 @@ export type LanguageName = string & { readonly [brand]: "LanguageName" };
 /** Where a grammar's file is under the grammars URL, as the lock gives it. */
 export type GrammarPath = string & { readonly [brand]: "GrammarPath" };
 
-/** Which pattern of a language's highlight queries wins where two capture the
-    same node: the first, as the tree-sitter CLI does and grammar repositories
-    write for, or the last, as Neovim does, for queries from nvim-treesitter. */
-export type Wins = "first" | "last";
+/** Which pattern of a language's highlight queries counts where two capture
+    the same node: the first or the last written. */
+export type PatternPrecedence = "first" | "last";
 
 /** injections: its injection queries, if it has any. */
 export type Grammar = {
@@ -19,7 +18,7 @@ export type Grammar = {
   wasm: GrammarPath;
   highlights: GrammarPath;
   injections: GrammarPath | undefined;
-  wins: Wins;
+  patternPrecedence: PatternPrecedence;
 };
 
 type Entry = {
@@ -30,12 +29,12 @@ type Entry = {
   wasm: string;
   highlights: string;
   injections: string | null;
-  wins: string;
+  pattern_precedence: string;
 };
 
-function wins(name: string, w: string): Wins {
-  if (w === "first" || w === "last") return w;
-  throw new Error(`${name}: wins is ${w}, not first or last`);
+function patternPrecedence(name: string, p: string): PatternPrecedence {
+  if (p === "first" || p === "last") return p;
+  throw new Error(`${name}: pattern_precedence is ${p}, not first or last`);
 }
 
 /** Patterns for whole file names, in the lock's order; the first match wins. */
@@ -50,7 +49,7 @@ for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
     wasm: e.wasm as GrammarPath,
     highlights: e.highlights as GrammarPath,
     injections: e.injections === null ? undefined : (e.injections as GrammarPath),
-    wins: wins(name, e.wins),
+    patternPrecedence: patternPrecedence(name, e.pattern_precedence),
   };
   for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);
