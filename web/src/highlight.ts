@@ -116,10 +116,3 @@ export function highlightCode(text: string, language: string): Promise<Highlight
   const g = byLanguageName(language);
   return g ? request(g, text) : Promise.resolve(undefined);
 }
-
-/** The classes a capture is drawn with: function.builtin is drawn as
-    hl-function and hl-function-builtin (theme.css). */
-export function captureClass(name: CaptureName): string {
-  const parts = name.split(".");
-  return parts.map((_, i) => `hl-${parts.slice(0, i + 1).join("-")}`).join(" ");
-}
