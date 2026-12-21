@@ -47,7 +47,7 @@ let verdict_action : verdict -> Error.action option = function
   | `Approve -> Some Approve
   | `Request_changes -> Some Request_changes
 
-let verdict_state : verdict -> review_state option = function
+let verdict_state : verdict -> Review_state.live option = function
   | `Comment -> None
   | `Approve -> Some `Approved
   | `Request_changes -> Some `Open

@@ -81,6 +81,11 @@ export type Revision = {
   seen_at: Time;
 }
 
+export type Closure = {
+  by: Author;
+  at: Time;
+}
+
 export type ReviewSummary = {
   id: ReviewId;
   title: string;
@@ -105,6 +110,7 @@ export type Review = {
   addressed_threads: number /*int*/;
   body: string;
   revisions: Revision[];
+  closed?: Closure;
 }
 
 export type Comment = {
@@ -208,6 +214,7 @@ export type ReviewDetail = {
   addressed_threads: number /*int*/;
   body: string;
   revisions: Revision[];
+  closed?: Closure;
   batches: Batch[];
   threads: Thread[];
   verdicts: Verdict[];
@@ -227,6 +234,7 @@ export type BatchEvent = {
 
 export type ClosedEvent = {
   review: ReviewId;
+  closed: Closure;
 }
 
 export type Event =
@@ -701,6 +709,20 @@ export function readRevision(x: any, context: any = x): Revision {
   };
 }
 
+export function writeClosure(x: Closure, context: any = x): any {
+  return {
+    'by': _atd_write_required_field('Closure', 'by', writeAuthor, x.by, x),
+    'at': _atd_write_required_field('Closure', 'at', writeTime, x.at, x),
+  };
+}
+
+export function readClosure(x: any, context: any = x): Closure {
+  return {
+    by: _atd_read_required_field('Closure', 'by', readAuthor, x['by'], x),
+    at: _atd_read_required_field('Closure', 'at', readTime, x['at'], x),
+  };
+}
+
 export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
   return {
     'id': _atd_write_required_field('ReviewSummary', 'id', writeReviewId, x.id, x),
@@ -742,6 +764,7 @@ export function writeReview(x: Review, context: any = x): any {
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
     'revisions': _atd_write_required_field('Review', 'revisions', _atd_write_array(writeRevision), x.revisions, x),
+    'closed': _atd_write_optional_field(writeClosure, x.closed, x),
   };
 }
 
@@ -758,6 +781,7 @@ export function readReview(x: any, context: any = x): Review {
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
     revisions: _atd_read_required_field('Review', 'revisions', _atd_read_array(readRevision), x['revisions'], x),
+    closed: _atd_read_optional_field(readClosure, x['closed'], x),
   };
 }
 
@@ -1008,6 +1032,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'revisions': _atd_write_required_field('ReviewDetail', 'revisions', _atd_write_array(writeRevision), x.revisions, x),
+    'closed': _atd_write_optional_field(writeClosure, x.closed, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
     'verdicts': _atd_write_required_field('ReviewDetail', 'verdicts', _atd_write_array(writeVerdict), x.verdicts, x),
@@ -1028,6 +1053,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     revisions: _atd_read_required_field('ReviewDetail', 'revisions', _atd_read_array(readRevision), x['revisions'], x),
+    closed: _atd_read_optional_field(readClosure, x['closed'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
     verdicts: _atd_read_required_field('ReviewDetail', 'verdicts', _atd_read_array(readVerdict), x['verdicts'], x),
@@ -1068,12 +1094,14 @@ export function readBatchEvent(x: any, context: any = x): BatchEvent {
 export function writeClosedEvent(x: ClosedEvent, context: any = x): any {
   return {
     'review': _atd_write_required_field('ClosedEvent', 'review', writeReviewId, x.review, x),
+    'closed': _atd_write_required_field('ClosedEvent', 'closed', writeClosure, x.closed, x),
   };
 }
 
 export function readClosedEvent(x: any, context: any = x): ClosedEvent {
   return {
     review: _atd_read_required_field('ClosedEvent', 'review', readReviewId, x['review'], x),
+    closed: _atd_read_required_field('ClosedEvent', 'closed', readClosure, x['closed'], x),
   };
 }
 

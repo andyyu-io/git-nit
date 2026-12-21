@@ -49,7 +49,7 @@ val verdicts : review:Store.Reviews.row -> Author.t -> Verdict.t list
 val verdict_action : Verdict.t -> Error.action option
 (** The reviewer-only action a verdict takes, if any. *)
 
-val verdict_state : Verdict.t -> Review_state.t option
+val verdict_state : Verdict.t -> Review_state.live option
 (** The state a verdict puts the review in, if it changes it. *)
 
 val require_submittable :

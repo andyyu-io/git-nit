@@ -177,4 +177,25 @@ CREATE INDEX viewed_files_by_time ON viewed_files (review, viewer, viewed_at);
 DROP TABLE viewed_files;
 |};
     };
+    (* A review closed before this has a closed event, written in the same
+       transaction as its state, which says who closed it and when. *)
+    {
+      version = 4;
+      name = "who closed";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN closed_by TEXT;
+ALTER TABLE reviews ADD COLUMN closed_at TEXT;
+UPDATE reviews SET (closed_by, closed_at) = (
+  SELECT author, occurred_at FROM events
+  WHERE events.review = reviews.id AND events.kind = 'closed'
+  ORDER BY seq LIMIT 1)
+WHERE state = 'closed';
+|};
+      down =
+        {|
+ALTER TABLE reviews DROP COLUMN closed_at;
+ALTER TABLE reviews DROP COLUMN closed_by;
+|};
+    };
   ]

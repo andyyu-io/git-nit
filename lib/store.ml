@@ -91,13 +91,56 @@ module Reviews = struct
     branch : string;
     base : string;
     state : Review_state.t;
+    closed : closure option;
     created_at : Time.t;
   }
 
+  (* Who closed it, their kind from the join [select] names [closer], and
+     when: all three or none. *)
+  let closure =
+    Ty.custom
+      ~encode:(fun (c : closure option) ->
+        match c with
+        | Some c -> Ok (Some c.by.name, Some c.by.kind, Some c.at)
+        | None -> Ok (None, None, None))
+      ~decode:(function
+        | Some name, Some kind, Some at ->
+            Ok (Some ({ by = { name; kind }; at } : closure))
+        | None, None, None -> Ok None
+        | Some name, None, _ ->
+            Error
+              (Format.asprintf "author %a has no row in authors" Author.pp name)
+        | Some _, Some _, None | None, _, Some _ | None, Some _, None ->
+            Error "a review's closed_by and closed_at must be set together")
+      Ty.(t3 (option author_name) (option author_kind) (option time))
+
+  let consistent id state closed =
+    match (state, closed) with
+    | `Closed, Some _ | (`Open | `Approved), None -> Ok ()
+    | `Closed, None ->
+        Error (Format.asprintf "review %a is closed by no one" Review_id.pp id)
+    | (`Open | `Approved), Some _ ->
+        Error
+          (Format.asprintf "review %a is %a but has a closer" Review_id.pp id
+             Review_state.pp state)
+
   let row =
     Ty.(
-      product (fun id title body author branch base state created_at ->
-          Ok { id; title; body; author; branch; base; state; created_at })
+      product (fun id title body author branch base state closed created_at ->
+          Result.map
+            (fun () ->
+              {
+                id;
+                title;
+                body;
+                author;
+                branch;
+                base;
+                state;
+                closed;
+                created_at;
+              })
+            (consistent id state closed))
       @@ proj review_id (fun r -> r.id)
       @@ proj string (fun r -> r.title)
       @@ proj string (fun r -> r.body)
@@ -105,13 +148,15 @@ module Reviews = struct
       @@ proj string (fun r -> r.branch)
       @@ proj string (fun r -> r.base)
       @@ proj review_state (fun r -> r.state)
+      @@ proj closure (fun r -> r.closed)
       @@ proj time (fun r -> r.created_at)
       @@ proj_end)
 
   let select =
     Format.asprintf
       "SELECT id, title, body, author, authors.kind, branch, base, state, \
-       created_at FROM reviews %s"
+       closed_by, closer.kind, closed_at, created_at FROM reviews %s LEFT JOIN \
+       authors AS closer ON closer.name = reviews.closed_by"
       (with_kind ~table:"reviews" ~column:"author")
 
   let insert_sql =
@@ -162,7 +207,16 @@ module Reviews = struct
       Ty.(t2 review_state review_id -->. unit)
       "UPDATE reviews SET state = ? WHERE id = ?"
 
-  let set_state db rid s = Db.exec db set_state_sql (s, rid)
+  let set_state db rid (s : Review_state.live) =
+    Db.exec db set_state_sql ((s :> Review_state.t), rid)
+
+  let close_sql =
+    Db.Sql.v
+      Ty.(t4 review_state author_name time review_id -->. unit)
+      "UPDATE reviews SET state = ?, closed_by = ?, closed_at = ? WHERE id = ?"
+
+  let close db rid (c : closure) =
+    Db.exec db close_sql (`Closed, c.by.name, c.at, rid)
 end
 
 module Revisions = struct

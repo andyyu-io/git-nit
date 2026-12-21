@@ -21,6 +21,7 @@ import { Markdown } from "./markdown";
 import { retry } from "./retry";
 import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
+import { timeline, type Item } from "./timeline";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
@@ -249,27 +250,6 @@ export function RangeBanner() {
   );
 }
 
-type Item =
-  | { kind: "revision"; at: A.Time; revision: A.Revision }
-  | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] };
-
-function timeline(r: A.ReviewDetail): Item[] {
-  const firstBatch = new Map<A.ThreadNo, A.BatchNo>();
-  for (const b of r.batches) for (const t of b.threads) if (!firstBatch.has(t)) firstBatch.set(t, b.n);
-  const items: Item[] = [
-    ...r.revisions.map((revision): Item => ({ kind: "revision", at: revision.seen_at, revision })),
-    ...r.batches.map(
-      (batch): Item => ({
-        kind: "batch",
-        at: batch.submitted_at,
-        batch,
-        started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n),
-      }),
-    ),
-  ];
-  return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
 export function Conversation() {
   const { review } = useReview();
   const r = review;
@@ -341,7 +321,30 @@ function TimelineItem(props: { item: Item; author: A.Author }) {
       return <RevisionItem revision={item.revision} author={props.author} />;
     case "batch":
       return <BatchItem batch={item.batch} started={item.started} />;
+    case "closed":
+      return <ClosedItem closed={item.closed} />;
   }
+}
+
+function ClosedItem(props: { closed: A.Closure }) {
+  const c = props.closed;
+  return (
+    <div class="timeline-event">
+      <span class="event-badge event-closed">
+        <ClosedIcon />
+      </span>
+      <span>
+        <b>
+          <AuthorName author={c.by} />
+        </b>{" "}
+        closed this
+        <span class="muted" title={fullTime(c.at)}>
+          {" "}
+          · {ago(c.at)}
+        </span>
+      </span>
+    </div>
+  );
 }
 
 function RevisionItem(props: { revision: A.Revision; author: A.Author }) {

@@ -27,7 +27,7 @@ With an agent as author and you as reviewer; the other way round works the same.
 
 ## Model
 
-- **review**: branch, base branch, title, description, state (open, approved, closed).
+- **review**: branch, base branch, title, description, state (open, approved, closed), and once closed, who closed it and when (`closed`, one record, present exactly when the state is closed). Reviews closed before this was kept take it from their closed event, which was always written with the state.
 - **revision**: a head commit of the branch and its base. A new revision is recorded whenever git-nit sees the branch head has moved, so agents don't record revisions by hand.
 - **thread**: the revision it was started on, file, side of the diff (old or new), line range, quoted lines, state.
 - **comment**: thread, author, body, optional suggested change, and the batch it was submitted in.
@@ -59,7 +59,7 @@ Threads in the diff:
 - New threads are started only on that diff, since a thread is anchored to the latest revision. Views of one commit or an older revision are read-only.
 - Replies and state changes are drafted from the thread, in the diff and on the Conversation tab. A thread carries `valid_transitions`, the states the viewer may move it to (by role and state, none once the review is closed), so the page offers only those without repeating the rules.
 - "Submit review" in the tab bar publishes the draft as one batch, with an optional note and a verdict. A review's detail carries `verdicts`, the ones the viewer may use (approve and request changes for reviewers, none once closed), for the same reason. Changes that conflicted at submit are listed in the panel.
-- "Close review" is at the foot of the Conversation tab, as GitHub places "Close pull request" under the timeline. A review's detail carries `valid_transitions`, the states the viewer may patch it to (closed while it's open or approved, for author and reviewers alike), and the button shows only when closed is among them. Closing asks nothing more, as on GitHub; the page updates from the closed event.
+- "Close review" is at the foot of the Conversation tab, as GitHub places "Close pull request" under the timeline. A review's detail carries `valid_transitions`, the states the viewer may patch it to (closed while it's open or approved, for author and reviewers alike), and the button shows only when closed is among them. Closing asks nothing more, as on GitHub; the page updates from the closed event. A closed review's timeline ends, in time order, with "X closed this", as on GitHub.
 - Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
 
 Viewed files:

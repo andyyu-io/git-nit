@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type * as A from "./api.ts";
+import { timeline } from "./timeline.ts";
+
+const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
+const you: A.Author = { name: "you", kind: { kind: "Person" } };
+
+const revision = (n: number, seen_at: string): A.Revision => ({ n, base: "b", head: `h${n}`, seen_at });
+
+const batch = (n: number, submitted_at: string): A.Batch => ({
+  n,
+  author: you,
+  verdict: { kind: "Comment" },
+  revision: 1,
+  threads: [],
+  submitted_at,
+});
+
+const review = (closed?: A.Closure): A.ReviewDetail => ({
+  id: 1,
+  title: "Change a",
+  author: agent,
+  branch: "feature",
+  base: "main",
+  state: closed ? { kind: "Closed" } : { kind: "Open" },
+  latest_revision: 2,
+  open_threads: 0,
+  addressed_threads: 0,
+  body: "",
+  revisions: [revision(1, "2026-01-01T00:00:00.000000Z"), revision(2, "2026-01-03T00:00:00.000000Z")],
+  closed,
+  batches: [batch(1, "2026-01-02T00:00:00.000000Z"), batch(2, "2026-01-05T00:00:00.000000Z")],
+  threads: [],
+  verdicts: [],
+  valid_transitions: [],
+});
+
+const kinds = (r: A.ReviewDetail) => timeline(r).map((i) => `${i.kind} ${i.at.slice(0, 10)}`);
+
+test("an open review's timeline has no closing", () => {
+  assert.deepEqual(kinds(review()), ["revision 2026-01-01", "batch 2026-01-02", "revision 2026-01-03", "batch 2026-01-05"]);
+});
+
+test("the closing is in time order among the other items", () => {
+  const closed = { by: you, at: "2026-01-04T00:00:00.000000Z" };
+  assert.deepEqual(kinds(review(closed)), [
+    "revision 2026-01-01",
+    "batch 2026-01-02",
+    "revision 2026-01-03",
+    "closed 2026-01-04",
+    "batch 2026-01-05",
+  ]);
+  const item = timeline(review(closed)).find((i) => i.kind === "closed");
+  assert.deepEqual(item, { kind: "closed", at: closed.at, closed });
+});

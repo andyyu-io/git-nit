@@ -178,7 +178,11 @@ let events_from_other_processes () =
       let p =
         page s (Format.asprintf "/api/events?after=%a" Event_seq.pp from)
       in
-      Alcotest.check strings "events" [ "closed" ] (kinds p))
+      Alcotest.check strings "events" [ "closed" ] (kinds p);
+      match p.events with
+      | [ { event = `Closed e; _ } ] ->
+          Alcotest.check string "by" "agent" (Author.to_string e.closed.by.name)
+      | _ -> Alcotest.fail "expected one closed event")
 
 let events_come_in_pages () =
   with_server (fun s ->
@@ -300,6 +304,12 @@ let patching_a_review () =
       in
       Alcotest.check string "closed by a reviewer" "closed"
         (Review_state.to_string closed.state);
+      let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
+      Alcotest.(check (option string))
+        "who closed it" (Some "you")
+        (Option.map
+           (fun (c : closure) -> Author.to_string c.by.name)
+           detail.closed);
       fails 409 "review_closed"
         (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
 
