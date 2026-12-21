@@ -1,7 +1,7 @@
 name: CI
 
 # Every pull request and push to main: the same commands as before a commit (AGENTS.md),
-# each in the dev shell. On main, the dev shell is pushed to the Nix cache, so the next
+# each in the dev shell, and the screenshot tests. On main, the dev shell is pushed to the Nix cache, so the next
 # run substitutes what nixpkgs' cache doesn't have, such as atdts.
 on:
   push:
@@ -49,3 +49,26 @@ jobs:
           NIKS3_AUTH_TOKEN: ${{ secrets.NIKS3_AUTH_TOKEN }}
         run: .github/cache-push.sh "$(readlink -f "$RUNNER_TEMP/dev-shell")"
 
+  # The web UI's pages against their baselines (npm run screenshots in web/), on arm64 like
+  # the Docker image on a Mac that takes them. A failure's expected, actual and diff images
+  # are in its screenshots artifact.
+  screenshots:
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        shell: nix develop -c bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/npm
+      - run: npm run screenshots
+        working-directory: web
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: |
+            web/playwright-report/
+            web/test-results/
