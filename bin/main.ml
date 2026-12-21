@@ -66,17 +66,18 @@ let review = Term.(const Review_id.of_int $ pos_int 0 "REVIEW")
 let thread = Term.(const Thread_no.of_int $ pos_int 1 "THREAD")
 let entry = Term.(const Draft_entry_id.of_int $ pos_int 1 "ENTRY")
 
+let message =
+  Arg.info [ "m"; "message" ] ~docv:"BODY"
+    ~doc:"The text, as markdown, or $(b,-) to read it from stdin."
+
+let read_body = function "-" -> In_channel.input_all stdin | text -> text
+
 let body =
-  Arg.(
-    value
-    & opt (some string) None
-    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
+  Term.(
+    const (Option.map read_body) $ Arg.(value & opt (some string) None message))
 
 let required_body =
-  Arg.(
-    required
-    & opt (some string) None
-    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
+  Term.(const read_body $ Arg.(required & opt (some string) None message))
 
 let suggestion =
   Arg.(
