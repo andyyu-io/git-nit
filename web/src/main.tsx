@@ -5,6 +5,7 @@ import { ReviewList } from "./review-list";
 import { Conversation, RangeBanner, ReviewPage } from "./review-page";
 import { Commits } from "./commits";
 import { Files } from "./files";
+import { CommitPage } from "./commit-page";
 import * as live from "./live";
 import { load as loadMe, me } from "./me";
 import { AuthorAvatar, AuthorName } from "./ui";
@@ -38,6 +39,7 @@ render(
   () => (
     <Router root={Shell}>
       <Route path="/" component={ReviewList} />
+      <Route path="/commits/:oid" component={CommitPage} />
       <Route path="/reviews/:id" component={ReviewPage}>
         <Route path="/" component={Conversation} />
         <Route path="/commits" component={Commits} />

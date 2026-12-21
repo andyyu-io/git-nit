@@ -215,6 +215,44 @@ button {
   border-radius: 6px 6px 0 0;
 }
 
+.box-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--subtle);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+
+/* A commit's page */
+
+.commit-header {
+  margin-bottom: 24px;
+}
+
+.commit-header-message {
+  padding: 16px;
+}
+
+.commit-header-message h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.commit-header-meta {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.commit-ids {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
 .blank {
   padding: 48px 16px;
   text-align: center;

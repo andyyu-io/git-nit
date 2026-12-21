@@ -86,13 +86,9 @@ function CommitRow(props: { commit: A.Commit }) {
         </div>
       </div>
       <div class="oid-group">
-        <Show when={href()} fallback={<code class="oid">{shortOid(c.oid)}</code>}>
-          {(h) => (
-            <Link href={h()} class="oid-link" title={c.oid}>
-              <code class="oid">{shortOid(c.oid)}</code>
-            </Link>
-          )}
-        </Show>
+        <Link href={links.commit(c.oid)} class="oid-link" title={c.oid}>
+          <code class="oid">{shortOid(c.oid)}</code>
+        </Link>
         <button class="icon-button" onClick={copy} title={copied() ? "Copied" : "Copy the full id"}>
           <CopyIcon />
         </button>

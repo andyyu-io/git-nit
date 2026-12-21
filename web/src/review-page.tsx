@@ -254,11 +254,13 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
       </span>
       <span>
         <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>revision {v.n}</Link>{" "}
-        <Link href={href()} class="oid-link">
+        <Link href={links.commit(v.head)} class="oid-link">
           <code class="oid">{shortOid(v.head)}</code>
         </Link>
         <span class="muted"> on </span>
-        <code class="oid">{shortOid(v.base)}</code>
+        <Link href={links.commit(v.base)} class="oid-link">
+          <code class="oid">{shortOid(v.base)}</code>
+        </Link>
         <span class="muted" title={fullTime(v.seen_at)}>
           {" "}
           · {ago(v.seen_at)}
