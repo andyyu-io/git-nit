@@ -8,6 +8,10 @@
 # interpreter its #! line runs (interpreters, without a trailing version: python3 is
 # python). The build fails on a name that isn't a valid regular expression.
 #
+# A language as people and queries name it (a fence's info string, an injection's
+# language) is found by the language's name or one of its aliases, then by its extensions,
+# ignoring case. The build fails on a name or alias that two languages share.
+#
 # The output holds <lang>/<version>/parser-<hash>.wasm and highlights-<hash>.scm (a
 # language's queries joined in the order listed; <hash> is the start of the file's SHA-256,
 # so a rebuild that changes the bytes gets a new name), and grammars.lock.json, which maps
@@ -276,6 +280,10 @@ let
   languages = [
     {
       name = "bash";
+      aliases = [
+        "shell"
+        "zsh"
+      ];
       grammar = fromRelease r.bash "tree-sitter-bash.wasm";
       highlights = [ (query r.bash "highlights.scm") ];
       extensions = [
@@ -327,6 +335,7 @@ let
     }
     {
       name = "dockerfile";
+      aliases = [ "docker" ];
       grammar = built "dockerfile";
       highlights = builtHighlights "dockerfile";
       extensions = [ "dockerfile" ];
@@ -348,6 +357,7 @@ let
     }
     {
       name = "go";
+      aliases = [ "golang" ];
       grammar = fromRelease r.go "tree-sitter-go.wasm";
       highlights = [ (query r.go "highlights.scm") ];
       extensions = [ "go" ];
@@ -389,6 +399,7 @@ let
     }
     {
       name = "javascript";
+      aliases = [ "node" ];
       grammar = fromRelease r.javascript "tree-sitter-javascript.wasm";
       highlights = map (query r.javascript) [
         "highlights.scm"
@@ -435,6 +446,7 @@ let
     }
     {
       name = "make";
+      aliases = [ "makefile" ];
       grammar = built "make";
       highlights = builtHighlights "make";
       extensions = [ "mk" ];
@@ -481,12 +493,14 @@ let
     }
     {
       name = "proto";
+      aliases = [ "protobuf" ];
       grammar = built "proto";
       highlights = builtHighlights "proto";
       extensions = [ "proto" ];
     }
     {
       name = "python";
+      aliases = [ "python3" ];
       grammar = fromRelease r.python "tree-sitter-python.wasm";
       highlights = [ (query r.python "highlights.scm") ];
       extensions = [
@@ -588,6 +602,7 @@ let
         inherit (l) extensions;
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
+        aliases = l.aliases or [ ];
       };
     in
     ''
@@ -615,10 +630,17 @@ pkgs.runCommand "git-nit-grammars"
     ${lib.concatMapStrings install languages}
     node -e '
       const lock = JSON.parse(require("fs").readFileSync("lock.json", "utf8"));
-      for (const [name, l] of Object.entries(lock))
+      const named = new Map();
+      for (const [name, l] of Object.entries(lock)) {
         for (const n of l.names) {
           try { new RegExp(n); } catch (e) { console.error(name + ": " + e.message); process.exitCode = 1; }
         }
+        for (const a of [name, ...l.aliases]) {
+          const key = a.toLowerCase();
+          if (named.has(key)) { console.error(a + " names both " + named.get(key) + " and " + name); process.exitCode = 1; }
+          named.set(key, name);
+        }
+      }
     '
     jq -S . lock.json > "$out/grammars.lock.json"
   ''

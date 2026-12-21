@@ -1,5 +1,9 @@
 {
   "bash": {
+    "aliases": [
+      "shell",
+      "zsh"
+    ],
     "extensions": [
       "sh",
       "bash"
@@ -19,6 +23,7 @@
     "wasm": "bash/v0.25.1/parser-8292919c88a0f7d3.wasm"
   },
   "c": {
+    "aliases": [],
     "extensions": [
       "c",
       "h"
@@ -29,6 +34,7 @@
     "wasm": "c/v0.24.2/parser-83e8d7902b9d7f8c.wasm"
   },
   "cmake": {
+    "aliases": [],
     "extensions": [
       "cmake"
     ],
@@ -40,6 +46,7 @@
     "wasm": "cmake/0.7.6/parser-80c4eb095ebf5a9c.wasm"
   },
   "css": {
+    "aliases": [],
     "extensions": [
       "css"
     ],
@@ -49,6 +56,7 @@
     "wasm": "css/v0.25.0/parser-8a23977fe271357c.wasm"
   },
   "diff": {
+    "aliases": [],
     "extensions": [
       "diff",
       "patch"
@@ -59,6 +67,9 @@
     "wasm": "diff/v0.2.0/parser-81235a285f2964d3.wasm"
   },
   "dockerfile": {
+    "aliases": [
+      "docker"
+    ],
     "extensions": [
       "dockerfile"
     ],
@@ -71,6 +82,7 @@
     "wasm": "dockerfile/0.2.0/parser-33a3cb6cae3bc459.wasm"
   },
   "elixir": {
+    "aliases": [],
     "extensions": [
       "ex",
       "exs"
@@ -85,6 +97,9 @@
     "wasm": "elixir/v0.3.5/parser-1818ae0d7343f880.wasm"
   },
   "go": {
+    "aliases": [
+      "golang"
+    ],
     "extensions": [
       "go"
     ],
@@ -94,6 +109,7 @@
     "wasm": "go/v0.25.0/parser-9504573f352b20be.wasm"
   },
   "haskell": {
+    "aliases": [],
     "extensions": [
       "hs"
     ],
@@ -106,6 +122,7 @@
     "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm"
   },
   "html": {
+    "aliases": [],
     "extensions": [
       "html",
       "htm"
@@ -116,6 +133,7 @@
     "wasm": "html/v0.23.2/parser-c48fcd82c7ea8bf9.wasm"
   },
   "ini": {
+    "aliases": [],
     "extensions": [
       "ini",
       "cfg"
@@ -128,6 +146,7 @@
     "wasm": "ini/1.4.0-unstable-2025-12-08/parser-d576ee87ddd1171d.wasm"
   },
   "java": {
+    "aliases": [],
     "extensions": [
       "java"
     ],
@@ -137,6 +156,9 @@
     "wasm": "java/v0.23.5/parser-4fdeac4ca6ca089f.wasm"
   },
   "javascript": {
+    "aliases": [
+      "node"
+    ],
     "extensions": [
       "js",
       "mjs",
@@ -153,6 +175,7 @@
     "wasm": "javascript/v0.25.0/parser-5fb488d0cabb4775.wasm"
   },
   "json": {
+    "aliases": [],
     "extensions": [
       "json"
     ],
@@ -164,6 +187,7 @@
     "wasm": "json/v0.24.8/parser-d2119fb98d591271.wasm"
   },
   "kotlin": {
+    "aliases": [],
     "extensions": [
       "kt",
       "kts"
@@ -174,6 +198,7 @@
     "wasm": "kotlin/0.3.8/parser-c624e7443b371c28.wasm"
   },
   "lua": {
+    "aliases": [],
     "extensions": [
       "lua"
     ],
@@ -186,6 +211,9 @@
     "wasm": "lua/v0.5.0/parser-df08a1704e504c70.wasm"
   },
   "make": {
+    "aliases": [
+      "makefile"
+    ],
     "extensions": [
       "mk"
     ],
@@ -199,6 +227,7 @@
     "wasm": "make/1.1.1-unstable-2026-02-26/parser-43fe3e23b48e2882.wasm"
   },
   "markdown": {
+    "aliases": [],
     "extensions": [
       "md",
       "markdown"
@@ -209,6 +238,7 @@
     "wasm": "markdown/v0.5.4/parser-16180dbb66f40dcb.wasm"
   },
   "nix": {
+    "aliases": [],
     "extensions": [
       "nix"
     ],
@@ -218,6 +248,7 @@
     "wasm": "nix/0.3.0-unstable-2025-12-03/parser-f6a79f19bc9bc06c.wasm"
   },
   "ocaml": {
+    "aliases": [],
     "extensions": [
       "ml",
       "atd"
@@ -230,6 +261,7 @@
     "wasm": "ocaml/v0.26.0/parser-bfa3eef92b9d3cc1.wasm"
   },
   "ocaml-interface": {
+    "aliases": [],
     "extensions": [
       "mli"
     ],
@@ -239,6 +271,7 @@
     "wasm": "ocaml-interface/v0.26.0/parser-3ce03850c36618e3.wasm"
   },
   "php": {
+    "aliases": [],
     "extensions": [
       "php"
     ],
@@ -250,6 +283,9 @@
     "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm"
   },
   "proto": {
+    "aliases": [
+      "protobuf"
+    ],
     "extensions": [
       "proto"
     ],
@@ -259,6 +295,9 @@
     "wasm": "proto/0-unstable-2026-03-15/parser-55717567d8887c43.wasm"
   },
   "python": {
+    "aliases": [
+      "python3"
+    ],
     "extensions": [
       "py",
       "pyi"
@@ -271,6 +310,7 @@
     "wasm": "python/v0.25.0/parser-16108b50df4ee9a3.wasm"
   },
   "ruby": {
+    "aliases": [],
     "extensions": [
       "rb"
     ],
@@ -284,6 +324,7 @@
     "wasm": "ruby/v0.23.1/parser-09a96427d7c72f06.wasm"
   },
   "rust": {
+    "aliases": [],
     "extensions": [
       "rs"
     ],
@@ -293,6 +334,7 @@
     "wasm": "rust/v0.24.2/parser-24c89bd9252255e4.wasm"
   },
   "scala": {
+    "aliases": [],
     "extensions": [
       "scala",
       "sc",
@@ -306,6 +348,7 @@
     "wasm": "scala/v0.26.15/parser-25c4c27e5bf60ccf.wasm"
   },
   "sql": {
+    "aliases": [],
     "extensions": [
       "sql"
     ],
@@ -315,6 +358,7 @@
     "wasm": "sql/0.3.11/parser-da4dc715083769c3.wasm"
   },
   "toml": {
+    "aliases": [],
     "extensions": [
       "toml"
     ],
@@ -326,6 +370,7 @@
     "wasm": "toml/v0.7.0/parser-1ac6a83826c35a68.wasm"
   },
   "tsx": {
+    "aliases": [],
     "extensions": [
       "tsx"
     ],
@@ -335,6 +380,7 @@
     "wasm": "tsx/v0.23.2/parser-79e5da75ea62855a.wasm"
   },
   "typescript": {
+    "aliases": [],
     "extensions": [
       "ts",
       "mts",
@@ -349,6 +395,7 @@
     "wasm": "typescript/v0.23.2/parser-778025db5a8be0e7.wasm"
   },
   "yaml": {
+    "aliases": [],
     "extensions": [
       "yml",
       "yaml"
@@ -359,6 +406,7 @@
     "wasm": "yaml/v0.7.2/parser-0a0e5ebcfeb0b2bf.wasm"
   },
   "zig": {
+    "aliases": [],
     "extensions": [
       "zig",
       "zon"
