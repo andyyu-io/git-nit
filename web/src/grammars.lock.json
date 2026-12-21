@@ -315,6 +315,26 @@
     "names": [],
     "wasm": "php/v0.25.2/parser-481279390e8643a5.wasm"
   },
+  "powershell": {
+    "aliases": [
+      "ps1",
+      "pwsh",
+      "posh"
+    ],
+    "extensions": [
+      "ps1",
+      "psm1",
+      "psd1"
+    ],
+    "highlights": "powershell/0.26.5/highlights-ca7fbd3725832082.scm",
+    "injections": null,
+    "interpreters": [
+      "pwsh",
+      "powershell"
+    ],
+    "names": [],
+    "wasm": "powershell/0.26.5/parser-07396e8f5ecf78b9.wasm"
+  },
   "proto": {
     "aliases": [
       "protobuf"
