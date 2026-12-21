@@ -62,6 +62,17 @@ val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines
     of context. *)
 
-val diff_hunks : repo -> from:Oid.t -> to_:Oid.t -> string -> Hunk_span.t list
+val renames : repo -> from:Oid.t -> to_:Oid.t -> (string * string) list
+(** The files renamed between two commits, old path and new, as git finds
+    renames by default. *)
+
+val diff_hunks :
+  repo ->
+  from:Oid.t ->
+  to_:Oid.t ->
+  from_path:string ->
+  to_path:string ->
+  Hunk_span.t list
 (** The hunks of one file's diff between two commits, without context lines, in
-    order. Renames aren't followed: a renamed file's diff deletes it. *)
+    order: from [from_path] to [to_path], which differ when it was renamed. A
+    deleted file's diff removes every line. *)

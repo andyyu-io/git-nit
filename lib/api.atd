@@ -70,18 +70,20 @@ type verdict = [
       <doc text="Reviewer only; takes an approved review back to open.">
 ]
 
-(* Lines on one side of a file, 1-based and inclusive. *)
-type line_span = {
-  line_start <doc text="The first line."> : int;
-  line_end <doc text="The last line."> : int;
+(* Where a thread's lines are in the latest revision. *)
+type current_lines = {
+  path <doc text="The file they are in: the thread's own, unless the file was renamed since.">
+    : string;
+  line_start <doc text="The first line, 1-based."> : int;
+  line_end <doc text="The last line, inclusive."> : int;
 }
 
 (* Where a thread's lines are in the latest revision, found by following them
    through git's diff from the thread's revision. *)
 type anchor = [
   | Current <json name="current">
-      <doc text="The thread's lines are unchanged in the latest revision, on its side; these are where they are there, moved by any lines added or removed above them.">
-      of line_span
+      <doc text="The thread's lines are unchanged in the latest revision, on its side; this is where they are there, moved by lines added or removed above them and by a rename of their file.">
+      of current_lines
   | Outdated <json name="outdated">
       <doc text="A change since the thread's revision touched its lines, or that revision's commit is no longer in the repository.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">

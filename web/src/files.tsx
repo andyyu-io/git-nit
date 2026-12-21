@@ -458,7 +458,10 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
   const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
   const notesOn = (p: ParsedFile, index: number): Note[] => {
     const on = (path: string, side: A.Side) => path === pathOn(p.file, side);
-    const threads = props.threads.filter((t) => on(t.path, t.side));
+    const threads = props.threads.filter((t) => {
+      const at = currentLines(t);
+      return at !== undefined && on(at.path, t.side);
+    });
     const pending = drafted().filter((d) => on(d.start.path, d.start.side));
     const c = composerRows();
     const composer = c && c.file === index ? [c] : [];
