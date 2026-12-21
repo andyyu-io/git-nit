@@ -1,4 +1,5 @@
 import type * as A from "./api";
+import { blobText } from "./blobs";
 import { byPath, type GrammarPath } from "./filetype";
 
 declare const brand: unique symbol;
@@ -22,8 +23,9 @@ export type Highlights = { names: CaptureName[]; lines: Run[][] };
 
 export type RequestId = number;
 
-/** Highlight this version of a file; the worker finds its language. */
-export type Request = { id: RequestId; version: A.FileVersion };
+/** Highlight a file's text; the worker finds its language from its path and
+    its #! line. */
+export type Request = { id: RequestId; path: string; text: string };
 
 export type Response =
   | { id: RequestId; kind: "done"; highlights: Highlights }
@@ -61,14 +63,23 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
   if (byPath(v.path).kind === "none") return Promise.resolve(undefined);
   let h = cache.get(v.blob);
   if (!h) {
-    worker ??= start();
-    const w = worker;
-    const id = nextId++;
-    h = new Promise((resolve) => {
-      pending.set(id, resolve);
-      const req: Request = { id, version: v };
-      w.postMessage(req);
-    });
+    h = blobText(v.blob).then(
+      (text) => {
+        worker ??= start();
+        const w = worker;
+        const id = nextId++;
+        return new Promise<Highlights | undefined>((resolve) => {
+          pending.set(id, resolve);
+          const req: Request = { id, path: v.path, text };
+          w.postMessage(req);
+        });
+      },
+      (err: unknown) => {
+        console.warn("no text to highlight", v.blob, err);
+        cache.delete(v.blob);
+        return undefined;
+      },
+    );
     cache.set(v.blob, h);
   }
   return h;

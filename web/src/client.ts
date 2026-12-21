@@ -13,6 +13,11 @@ export class ApiError extends Error {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
+async function failure(response: Response): Promise<ApiError> {
+  const e = (await response.json()) as { error: string; message: string };
+  return new ApiError(response.status, e.error, e.message);
+}
+
 async function call<T>(
   method: Method,
   path: string,
@@ -24,12 +29,8 @@ async function call<T>(
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const json: unknown = await response.json();
-  if (!response.ok) {
-    const e = json as { error: string; message: string };
-    throw new ApiError(response.status, e.error, e.message);
-  }
-  return read(json);
+  if (!response.ok) throw await failure(response);
+  return read(await response.json());
 }
 
 const list =
@@ -56,6 +57,13 @@ export const commits = (from: A.Oid, to: A.Oid) =>
 
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
+
+/** A file's contents, read as UTF-8. */
+export async function blob(b: A.BlobId): Promise<string> {
+  const response = await fetch(`/api/blobs/${b}`);
+  if (!response.ok) throw await failure(response);
+  return response.text();
+}
 
 export const latestEvent = () =>
   call("GET", "/api/events/latest", A.readEventPage);
