@@ -180,10 +180,11 @@ let status : Error.t -> Http.Status.t = function
       `Forbidden
   | Commit_not_found _ | Blob_not_found _ | Branch_not_found _ -> `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
-  | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _ ->
+  | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
+  | Nothing_to_submit _ ->
       `Conflict
-  | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
-  | Path_not_in_revision _ | File_not_in_diff _ | Review_state_not_settable _ ->
+  | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_revision _
+  | File_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
