@@ -46,6 +46,7 @@ import {
   FileStatusIcon,
   FolderIcon,
   PlusIcon,
+  SettingsIcon,
 } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
@@ -62,9 +63,11 @@ import {
 } from "./threads";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
+import { columns, storedWrapping, storeWrapping, wrappedRows, type Wrapping } from "./wrap";
 
 /** One row of the diff as it is drawn. Threads, drafted threads and the
-    comment box are measured once drawn; every other row has a fixed height. */
+    comment box are measured once drawn, and so are lines when they wrap;
+    every other row has a fixed height. */
 type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
@@ -77,6 +80,9 @@ type Row =
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
+const lineHeight = 24;
+
+/** A row's height, or an estimate until it is measured. */
 function rowHeight(row: Row): number {
   switch (row.kind) {
     case "file":
@@ -87,7 +93,7 @@ function rowHeight(row: Row): number {
       return 28;
     case "line":
     case "pair":
-      return 24;
+      return lineHeight;
     case "thread":
       return 56 + 72 * row.thread.comments.length;
     case "pending":
@@ -100,6 +106,85 @@ function rowHeight(row: Row): number {
       return 16;
   }
 }
+
+const lineColumns = new WeakMap<Line, number>();
+
+/** The columns a line's text takes, worked out once per line. */
+function columnsOf(l: Line): number {
+  let n = lineColumns.get(l);
+  if (n === undefined) {
+    n = columns(l.text);
+    lineColumns.set(l, n);
+  }
+  return n;
+}
+
+/** The columns of a row's longest line; 0 for a row that isn't lines. */
+function rowColumns(row: Row): number {
+  switch (row.kind) {
+    case "line":
+      return columnsOf(row.line);
+    case "pair":
+      return Math.max(row.pair.old ? columnsOf(row.pair.old) : 0, row.pair.new_ ? columnsOf(row.pair.new_) : 0);
+    case "file":
+    case "hunk":
+    case "tail":
+    case "thread":
+    case "pending":
+    case "composer":
+    case "note":
+    case "end":
+      return 0;
+  }
+}
+
+/** A row's estimated height when lines wrap at `width` columns. */
+function wrappedHeight(row: Row, width: number): number {
+  switch (row.kind) {
+    case "line":
+    case "pair":
+      return lineHeight * wrappedRows(rowColumns(row), width);
+    case "file":
+    case "hunk":
+    case "tail":
+    case "thread":
+    case "pending":
+    case "composer":
+    case "note":
+    case "end":
+      return rowHeight(row);
+  }
+}
+
+/** Whether a row is lines of text, which scroll sideways when they don't
+    wrap, or fits the diff's width, staying put while the lines scroll. */
+function isText(row: Row): boolean {
+  switch (row.kind) {
+    case "line":
+    case "pair":
+      return true;
+    case "file":
+    case "hunk":
+    case "tail":
+    case "thread":
+    case "pending":
+    case "composer":
+    case "note":
+    case "end":
+      return false;
+  }
+}
+
+/** What the diff's lines measure on screen, read from hidden lines drawn as
+    theirs are: the diff's width, the width a line's text has in each mode,
+    and a character's width. */
+type Geometry = { width: number; text: Record<DiffMode, number>; ch: number };
+
+const sameGeometry = (a: Geometry | undefined, b: Geometry | undefined) =>
+  a?.width === b?.width && a?.text.unified === b?.text.unified && a?.text.split === b?.text.split && a?.ch === b?.ch;
+
+/** The characters the probe line holds to measure one character's width. */
+const probeLength = 64;
 
 /** The file a row belongs to, by index, if it is one file's. */
 function rowFile(row: Row): number | undefined {
@@ -543,12 +628,63 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
     });
   };
   let list!: HTMLDivElement;
+  let probe!: HTMLDivElement;
+  let probeChars!: HTMLSpanElement;
+  const probeText: Partial<Record<DiffMode, HTMLSpanElement>> = {};
   const [margin, setMargin] = createSignal(0);
+  const [wrapping, keepWrapping] = createSignal<Wrapping>(storedWrapping());
+  const setWrapping = (w: Wrapping) => {
+    storeWrapping(w);
+    keepWrapping(w);
+  };
+  const [geometry, setGeometry] = createSignal<Geometry | undefined>(undefined, { equals: sameGeometry });
+  const readGeometry = (): Geometry => {
+    const inner = (mode: DiffMode) => {
+      const el = probeText[mode]!;
+      const style = getComputedStyle(el);
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    };
+    return {
+      width: probe.clientWidth,
+      text: { unified: inner("unified"), split: inner("split") },
+      ch: probeChars.getBoundingClientRect().width / probeLength,
+    };
+  };
+  /** The columns a line has before it wraps, once the probe is measured. */
+  const wrapWidth = createMemo(() => {
+    const g = geometry();
+    return g && Math.max(1, Math.floor(g.text[mode()] / g.ch));
+  });
+  const estimate = (row: Row): number => {
+    const width = wrapWidth();
+    switch (wrapping()) {
+      case "wrap":
+        return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
+      case "scroll":
+        return rowHeight(row);
+    }
+  };
+  /** The columns of the longest line drawn, which the diff scrolls to when lines don't wrap. */
+  const widest = createMemo(() => {
+    switch (wrapping()) {
+      case "wrap":
+        return 0;
+      case "scroll":
+        return view().rows.reduce((n, row) => Math.max(n, rowColumns(row)), 0);
+    }
+  });
+  /** The width of the rows, wider than the diff when lines scroll sideways. */
+  const rowsWidth = () => {
+    const g = geometry();
+    if (!g) return undefined;
+    const halves = mode() === "split" ? 2 : 1;
+    return `${Math.max(g.width, g.width + halves * (widest() * g.ch - g.text[mode()]))}px`;
+  };
   const virtualizer = createWindowVirtualizer({
     get count() {
       return view().rows.length;
     },
-    estimateSize: (i) => rowHeight(view().rows[i]!),
+    estimateSize: (i) => estimate(view().rows[i]!),
     /** A new function for each layout, so the virtualizer lays the rows out
         again but keeps the threads' measured heights. */
     get getItemKey() {
@@ -578,7 +714,34 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
+    setGeometry(readGeometry());
+    const resized = new ResizeObserver(() => setGeometry(readGeometry()));
+    resized.observe(probe);
+    onCleanup(() => resized.disconnect());
   });
+  /** The first row wholly on screen, if the diff is scrolled into, as of the
+      last scroll: by the time lines wrap differently, the rows are laid out anew. */
+  let topRow: number | undefined;
+  const keepTopRow = () => {
+    topRow =
+      window.scrollY <= margin()
+        ? undefined
+        : virtualizer.getVirtualItems().find((item) => item.start >= window.scrollY)?.index;
+  };
+  onMount(() => {
+    window.addEventListener("scroll", keepTopRow, { passive: true });
+    onCleanup(() => window.removeEventListener("scroll", keepTopRow));
+  });
+  /** When lines wrap differently, every height measured is wrong: forget them,
+      measure the rows drawn again, and keep the row at the top in place. */
+  createEffect(
+    on([wrapping, wrapWidth], (_, before) => {
+      const top = before?.[1] === undefined ? undefined : topRow;
+      virtualizer.measure();
+      for (const el of list.querySelectorAll<HTMLElement>(".row-measured")) virtualizer.measureElement(el);
+      if (top !== undefined) virtualizer.scrollToIndex(top, { align: "start" });
+    }),
+  );
   createEffect(() => {
     for (const item of virtualizer.getVirtualItems()) {
       const row = view().rows[item.index];
@@ -619,7 +782,8 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
     }
     if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
     const y = margin() + rowTop(row);
-    const inView = y >= window.scrollY && y + rowHeight(rows[row]!) <= window.scrollY + window.innerHeight;
+    const bottom = y + virtualizer.measurementsCache[row]!.size;
+    const inView = y >= window.scrollY && bottom <= window.scrollY + window.innerHeight;
     if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
   };
   createEffect(
@@ -696,45 +860,59 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
           </span>
           <span class="diff-toolbar-end">
             <ModeSwitch mode={mode()} />
+            <DiffSettings wrapping={wrapping()} setWrapping={setWrapping} />
             <button class="button" onClick={toggleAll}>
               {allCollapsed() ? "Expand all" : "Collapse all"}
             </button>
           </span>
         </div>
-        <div class={`diff diff-${mode()}`} ref={list}>
+        <div
+          class={`diff diff-${mode()} diff-${wrapping()}`}
+          ref={list}
+          style={{ "--diff-width": geometry() && `${geometry()!.width}px` }}
+        >
+          <LineProbe
+            probe={(el) => (probe = el)}
+            chars={(el) => (probeChars = el)}
+            text={(mode, el) => (probeText[mode] = el)}
+          />
           <Show when={props.files.length === 0}>
             <div class="blank">
               <h2>No changes</h2>
               <p class="muted">The two sides of this revision are the same.</p>
             </div>
           </Show>
-          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
-            <For each={virtualizer.getVirtualItems()}>
-              {(item) => (
-                <Show when={view().rows[item.index]} keyed>
-                  {(row) => (
-                    <div
-                      class="row"
-                      data-index={item.index}
-                      ref={(el) => measured(row) && virtualizer.measureElement(el)}
-                      style={{
-                        transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                        height: measured(row) ? undefined : `${item.size}px`,
-                      }}
-                    >
-                      <RowView
-                        row={row}
-                        toggle={toggle}
-                        expand={expandGap}
-                        colours={colours()}
-                        target={target()}
-                        mode={mode()}
-                      />
-                    </div>
+          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative", width: rowsWidth() }}>
+            <Show when={wrapping()} keyed>
+              {(wraps) => (
+                <For each={virtualizer.getVirtualItems()}>
+                  {(item) => (
+                    <Show when={view().rows[item.index]} keyed>
+                      {(row) => (
+                        <div
+                          class={`row ${measured(row, wraps) ? "row-measured" : ""} ${isText(row) ? "" : "row-fit"}`}
+                          data-index={item.index}
+                          ref={(el) => measured(row, wraps) && virtualizer.measureElement(el)}
+                          style={{
+                            transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                            height: measured(row, wraps) ? undefined : `${item.size}px`,
+                          }}
+                        >
+                          <RowView
+                            row={row}
+                            toggle={toggle}
+                            expand={expandGap}
+                            colours={colours()}
+                            target={target()}
+                            mode={mode()}
+                          />
+                        </div>
+                      )}
+                    </Show>
                   )}
-                </Show>
+                </For>
               )}
-            </For>
+            </Show>
           </div>
         </div>
       </div>
@@ -744,25 +922,61 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
 }
 
 /** Whether a row's height is measured rather than fixed. */
-function measured(row: Row): boolean {
+function measured(row: Row, wrapping: Wrapping): boolean {
   switch (row.kind) {
     case "thread":
     case "pending":
     case "composer":
       return true;
+    case "line":
+    case "pair":
+      switch (wrapping) {
+        case "wrap":
+          return true;
+        case "scroll":
+          return false;
+      }
     case "file":
     case "hunk":
     case "tail":
-    case "line":
-    case "pair":
     case "note":
     case "end":
       return false;
   }
 }
 
-/** The virtualizer's key for a row: a thread keeps its measured height by its
-    own key wherever it moves; other rows are never measured. */
+/** A line's place in its file, unique among the file's lines. */
+function lineKey(l: Line | undefined): string {
+  if (!l) return "";
+  switch (l.type) {
+    case "normal":
+      return `${l.old}=${l.new_}`;
+    case "add":
+      return `+${l.new_}`;
+    case "del":
+      return `-${l.old}`;
+  }
+}
+
+const lineKeys = new WeakMap<Row, string>();
+
+/** A line's key, made once per row: the virtualizer asks for every row's key
+    each time it lays them out. */
+function textKey(row: Extract<Row, { kind: "line" | "pair" }>): string {
+  let key = lineKeys.get(row);
+  if (key === undefined) {
+    key =
+      row.kind === "line"
+        ? `line ${row.file} ${lineKey(row.line)}`
+        : `pair ${row.file} ${lineKey(row.pair.old)} ${lineKey(row.pair.new_)}`;
+    lineKeys.set(row, key);
+  }
+  return key;
+}
+
+/** The virtualizer's key for a row: a measured row keeps its height by its
+    own key wherever it moves, as files above it collapse or expand; other
+    rows are never measured. */
 function rowKey(row: Row, index: number): string | number {
   switch (row.kind) {
     case "thread":
@@ -771,15 +985,76 @@ function rowKey(row: Row, index: number): string | number {
       return `pending ${row.pending.entry}`;
     case "composer":
       return "composer";
+    case "line":
+    case "pair":
+      return textKey(row);
     case "file":
     case "hunk":
     case "tail":
-    case "line":
-    case "pair":
     case "note":
     case "end":
       return index;
   }
+}
+
+/** Hidden lines drawn as the diff's are, unified and split, whose text the
+    diff measures to know where its lines wrap and how wide they are. */
+function LineProbe(props: {
+  probe: (el: HTMLDivElement) => void;
+  chars: (el: HTMLSpanElement) => void;
+  text: (mode: DiffMode, el: HTMLSpanElement) => void;
+}) {
+  return (
+    <div class="line-probe" aria-hidden="true" ref={props.probe}>
+      <div class="line">
+        <span class="no" />
+        <span class="no" />
+        <span class="marker" />
+        <span class="text" ref={(el) => props.text("unified", el)}>
+          <span class="probe-chars" ref={props.chars}>
+            {"x".repeat(probeLength)}
+          </span>
+        </span>
+      </div>
+      <div class="line split-line">
+        <span class="half">
+          <span class="no" />
+          <span class="marker" />
+          <span class="text" ref={(el) => props.text("split", el)} />
+        </span>
+        <span class="half" />
+      </div>
+    </div>
+  );
+}
+
+/** The diff's view settings, in a menu by the toolbar's end as on GitHub. */
+function DiffSettings(props: { wrapping: Wrapping; setWrapping: (w: Wrapping) => void }) {
+  let menu!: HTMLDetailsElement;
+  const close = (e: MouseEvent) => {
+    if (menu.open && e.target instanceof Node && !menu.contains(e.target)) menu.open = false;
+  };
+  onMount(() => {
+    document.addEventListener("click", close);
+    onCleanup(() => document.removeEventListener("click", close));
+  });
+  return (
+    <details class="menu" ref={menu}>
+      <summary class="button menu-button" title="Diff view settings">
+        <SettingsIcon />
+      </summary>
+      <div class="menu-panel">
+        <label class="menu-item">
+          <input
+            type="checkbox"
+            checked={props.wrapping === "wrap"}
+            onChange={(e) => props.setWrapping(e.currentTarget.checked ? "wrap" : "scroll")}
+          />
+          Wrap lines
+        </label>
+      </div>
+    </details>
+  );
 }
 
 /** Something under its lines: across the row when unified, in its side's half when split. */
