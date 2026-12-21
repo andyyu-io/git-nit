@@ -61,6 +61,7 @@ Where it should be better:
 
 - Todo: make as much as possible a link, so every button goes somewhere: a file, a line, a thread, a commit, a revision or a comparison has a URL, and the page's state (a collapsed file, a filter) is in the URL where it makes sense.
 - Within a line, the words that changed are marked: each run of deleted lines is paired line by line with the run of added lines after it, and the pair is diffed by word (jsdiff). A pair with little text in common reads as a rewrite and isn't marked.
+- Descriptions, batch notes and comments are markdown, rendered by micromark with GitHub's extensions (tables, strikethrough, task lists, autolinks, footnotes) and styled like GitHub's. Raw HTML in the source is shown as text, not rendered. Links open in a new tab with `rel="noopener noreferrer"`; a `javascript:` or other unsafe URL is dropped. Images aren't loaded but shown as a link to the image, so reading a review fetches nothing from elsewhere. Task list checkboxes are read-only. Fenced code isn't highlighted yet.
 
 ### Web API
 
