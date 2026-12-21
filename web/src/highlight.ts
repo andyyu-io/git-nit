@@ -107,19 +107,27 @@ export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
   return h;
 }
 
+/** The texts highlightCode was last asked for, per grammar, the least recently first. */
+const codeCache = new Map<Grammar, Map<string, Promise<Highlights | undefined>>>();
+const codeCacheSize = 100;
+
 /** The highlights of a text in a language as people name it, such as a
     code fence's info string (ocaml, ts, sh), with the languages injected into
-    it; undefined when no grammar has that name or highlighting failed. Not
-    cached, since the text isn't a blob: for code in a comment, or a comment
-    being written. */
+    it; undefined when no grammar has that name or highlighting failed. For
+    code in a comment, or a comment being written: cached by grammar and text,
+    the last hundred texts of each, so a comment drawn again isn't highlighted
+    again. */
 export function highlightCode(text: string, language: string): Promise<Highlights | undefined> {
   const g = byLanguageName(language);
-  return g ? request(g, text) : Promise.resolve(undefined);
-}
-
-/** The classes a capture is drawn with: function.builtin is drawn as
-    hl-function and hl-function-builtin (theme.css). */
-export function captureClass(name: CaptureName): string {
-  const parts = name.split(".");
-  return parts.map((_, i) => `hl-${parts.slice(0, i + 1).join("-")}`).join(" ");
+  if (!g) return Promise.resolve(undefined);
+  let texts = codeCache.get(g);
+  if (!texts) {
+    texts = new Map();
+    codeCache.set(g, texts);
+  }
+  const h = texts.get(text) ?? request(g, text);
+  texts.delete(text);
+  texts.set(text, h);
+  if (texts.size > codeCacheSize) texts.delete(texts.keys().next().value!);
+  return h;
 }

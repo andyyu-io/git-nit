@@ -37,7 +37,8 @@ import {
   type Segment,
   type SplitItem,
 } from "./diffs";
-import { captureClass, highlights, type Highlights, type Run } from "./highlight";
+import { highlights, type Highlights } from "./highlight";
+import { pieces } from "./pieces";
 import {
   ChevronIcon,
   ExpandAllIcon,
@@ -1407,35 +1408,6 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
       </span>
     </div>
   );
-}
-
-type Piece = { text: string; class?: string; changed: boolean };
-
-/** Cuts a line where either its syntax runs or its changed words begin or end. */
-function pieces(text: string, runs: Run[] | undefined, names: string[], segments: Segment[] | undefined): Piece[] {
-  const cuts = new Set<number>([0, text.length]);
-  for (const [s, e] of runs ?? []) cuts.add(Math.min(s, text.length)).add(Math.min(e, text.length));
-  const changed: [number, number][] = [];
-  let at = 0;
-  for (const s of segments ?? []) {
-    if (s.changed) changed.push([at, at + s.text.length]);
-    at += s.text.length;
-    cuts.add(at);
-  }
-  const points = [...cuts].sort((a, b) => a - b);
-  const out: Piece[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const s = points[i]!;
-    const e = points[i + 1]!;
-    if (s === e) continue;
-    const run = runs?.find(([rs, re]) => rs <= s && e <= re);
-    out.push({
-      text: text.slice(s, e),
-      class: run && captureClass(names[run[2]]!),
-      changed: changed.some(([cs, ce]) => cs <= s && e <= ce),
-    });
-  }
-  return out;
 }
 
 function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {

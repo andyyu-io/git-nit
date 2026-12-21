@@ -1,6 +1,9 @@
 import { createMemo, createUniqueId } from "solid-js";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { codeLines, fenceLanguage } from "./fences";
+import { highlightCode } from "./highlight";
+import type { Piece } from "./pieces";
 import "./markdown.css";
 
 /** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
@@ -22,7 +25,32 @@ function render(source: string, prefix: string): Node[] {
     a.setAttribute("rel", "noopener noreferrer");
   }
   for (const img of t.content.querySelectorAll("img")) img.replaceWith(imageLink(img));
+  for (const code of t.content.querySelectorAll("pre > code")) highlightFence(code);
   return Array.from(t.content.childNodes);
+}
+
+/** Colours a fenced block in its language when a grammar has its name. Its
+    text shows plain until the highlighter answers, and the colours change no
+    text, so nothing moves. */
+function highlightFence(code: Element) {
+  const language = fenceLanguage(code.classList);
+  const text = code.textContent;
+  if (language === undefined) return;
+  void highlightCode(text, language).then((h) => {
+    if (h) code.replaceChildren(...drawLines(codeLines(text, h)));
+  });
+}
+
+function drawLines(lines: Piece[][]): Node[] {
+  return lines.flatMap((line, i) => [...(i === 0 ? [] : [document.createTextNode("\n")]), ...line.map(drawPiece)]);
+}
+
+function drawPiece(p: Piece): Node {
+  if (p.class === undefined) return document.createTextNode(p.text);
+  const span = document.createElement("span");
+  span.className = p.class;
+  span.textContent = p.text;
+  return span;
 }
 
 /** An image as a link to it, so that reading a review fetches nothing from elsewhere. */
