@@ -21,8 +21,16 @@ val with_env :
 
 (** {1 Reviews} *)
 
-val request : env -> title:string -> body:string -> base:string -> review
-(** Open a review of the branch checked out in the repository's working tree. *)
+val request :
+  env ->
+  ?head:string ->
+  title:string ->
+  body:string ->
+  base:string ->
+  unit ->
+  review
+(** Open a review of [head], by default the branch checked out in the
+    repository's working tree. *)
 
 val list : env -> Review_state.t option -> review_summary list
 val show : env -> Review_id.t -> review_detail

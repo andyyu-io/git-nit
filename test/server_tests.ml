@@ -40,7 +40,7 @@ let with_server f =
           in
           ignore
             (as_ agent (fun env ->
-                 Core.request env ~title:"Change a" ~body:"" ~base:"main"));
+                 Core.request env ~title:"Change a" ~body:"" ~base:"main" ()));
           as_ you (fun env ->
               Eio.Switch.run (fun sw ->
                   let net = Eio.Stdenv.net stdenv in
