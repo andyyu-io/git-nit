@@ -67,17 +67,41 @@ let thread = Term.(const Thread_no.of_int $ pos_int 1 "THREAD")
 let entry = Term.(const Draft_entry_id.of_int $ pos_int 1 "ENTRY")
 
 let message =
-  Arg.info [ "m"; "message" ] ~docv:"BODY"
-    ~doc:"The text, as markdown, or $(b,-) to read it from stdin."
+  Arg.(
+    value
+    & opt (some string) None
+    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
 
-let read_body = function "-" -> In_channel.input_all stdin | text -> text
+let message_file =
+  Arg.(
+    value
+    & opt (some file) None
+    & info [ "F"; "file" ] ~docv:"FILE"
+        ~doc:"Read the text from $(docv), or from stdin when it is $(b,-).")
+
+let read_file = function
+  | "-" -> In_channel.input_all stdin
+  | path -> In_channel.with_open_bin path In_channel.input_all
 
 let body =
   Term.(
-    const (Option.map read_body) $ Arg.(value & opt (some string) None message))
+    ret
+      (const (fun text path ->
+           match (text, path) with
+           | Some _, Some _ ->
+               `Error (true, "give the text with -m or -F, not both")
+           | Some text, None -> `Ok (Some text)
+           | None, Some path -> `Ok (Some (read_file path))
+           | None, None -> `Ok None)
+      $ message $ message_file))
 
 let required_body =
-  Term.(const read_body $ Arg.(required & opt (some string) None message))
+  Term.(
+    ret
+      (const (function
+         | Some body -> `Ok body
+         | None -> `Error (true, "the text is required: give -m or -F"))
+      $ body))
 
 let suggestion =
   Arg.(

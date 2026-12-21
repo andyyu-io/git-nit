@@ -487,16 +487,51 @@ let version_is_what_it_was_built_from () =
   with_repo (fun dir ->
       Alcotest.(check string) "version" (described ()) (ok dir [ "version" ]))
 
+let body_of dir ?stdin args =
+  (Api_j.review_of_string
+     (ok ~as_:"agent" ?stdin dir ([ "request"; "Change a" ] @ args)))
+    .body
+
+let multi_line = {|Two
+lines
+|}
+
 let a_body_from_stdin () =
   with_repo (fun dir ->
-      let body = {|Read from
-stdin
-|} in
-      let review =
-        Api_j.review_of_string
-          (ok ~as_:"agent" ~stdin:body dir [ "request"; "Change a"; "-m"; "-" ])
+      Alcotest.(check string)
+        "body" multi_line
+        (body_of dir ~stdin:multi_line [ "-F"; "-" ]))
+
+let a_body_from_a_file () =
+  with_repo (fun dir ->
+      let path = Filename.concat dir "body.md" in
+      Out_channel.with_open_text path (fun oc -> output_string oc multi_line);
+      Alcotest.(check string) "body" multi_line (body_of dir [ "--file"; path ]))
+
+let a_dash_message_is_text () =
+  with_repo (fun dir ->
+      Alcotest.(check string)
+        "body" "-"
+        (body_of dir ~stdin:multi_line [ "-m"; "-" ]))
+
+let message_and_file_fail () =
+  with_repo (fun dir ->
+      let r =
+        cli ~as_:"agent" dir [ "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
       in
-      Alcotest.(check string) "body" body review.body)
+      Alcotest.check int "usage error" 124 r.code;
+      Alcotest.(check bool)
+        "says why" true
+        (Str_contains.contains r.out "not both"))
+
+let a_missing_required_body_fails () =
+  with_repo (fun dir ->
+      ignore (request ~as_:"agent" dir);
+      let r = cli ~as_:"agent" dir [ "reply"; "1"; "1" ] in
+      Alcotest.check int "usage error" 124 r.code;
+      Alcotest.(check bool)
+        "says why" true
+        (Str_contains.contains r.out "the text is required"))
 
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
@@ -548,6 +583,10 @@ let tests =
       a_stored_port_that_is_not_a_port_fails;
     case "a --port that is not a port fails"
       a_port_flag_that_is_not_a_port_fails;
-    case "-m - reads the body from stdin" a_body_from_stdin;
+    case "-F - reads the body from stdin" a_body_from_stdin;
+    case "-F reads the body from a file" a_body_from_a_file;
+    case "-m - is the text -" a_dash_message_is_text;
+    case "-m and -F together fail" message_and_file_fail;
+    case "a required body missing fails" a_missing_required_body_fails;
     case "version is what it was built from" version_is_what_it_was_built_from;
   ]
