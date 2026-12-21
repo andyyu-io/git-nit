@@ -241,7 +241,7 @@ let submit =
       $ identity $ review $ verdict $ body)
 
 let close =
-  cmd "close" "Close a review. Author only."
+  cmd "close" "Close a review, as its author or a reviewer."
     Term.(
       const (fun who rid ->
           run who (fun env -> out Api_j.string_of_review (Core.close env rid)))

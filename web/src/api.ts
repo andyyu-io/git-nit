@@ -211,6 +211,7 @@ export type ReviewDetail = {
   batches: Batch[];
   threads: Thread[];
   verdicts: Verdict[];
+  moves: ReviewState[];
 }
 
 export type RevisionEvent = {
@@ -981,6 +982,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
     'verdicts': _atd_write_required_field('ReviewDetail', 'verdicts', _atd_write_array(writeVerdict), x.verdicts, x),
+    'moves': _atd_write_required_field('ReviewDetail', 'moves', _atd_write_array(writeReviewState), x.moves, x),
   };
 }
 
@@ -1000,6 +1002,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
     verdicts: _atd_read_required_field('ReviewDetail', 'verdicts', _atd_read_array(readVerdict), x['verdicts'], x),
+    moves: _atd_read_required_field('ReviewDetail', 'moves', _atd_read_array(readReviewState), x['moves'], x),
   };
 }
 

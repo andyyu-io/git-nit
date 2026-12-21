@@ -85,6 +85,9 @@ let verdicts ~(review : Store.Reviews.row) actor =
           | Some _ -> same_role As_reviewer role)
         Verdict.all
 
+let review_moves (review : Store.Reviews.row) : review_state list =
+  match review.state with `Closed -> [] | `Open | `Approved -> [ `Closed ]
+
 let moves ~(review : Store.Reviews.row) actor ~from =
   match review.state with
   | `Closed -> []

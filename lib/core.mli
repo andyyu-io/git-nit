@@ -43,7 +43,7 @@ val show : env -> Review_id.t -> review_detail
 val threads : env -> Review_id.t -> Thread_state.t option -> thread list
 
 val close : env -> Review_id.t -> review
-(** Author only. *)
+(** By the author or a reviewer, while the review is open or approved. *)
 
 (** {1 Drafts}
 

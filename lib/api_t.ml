@@ -207,7 +207,7 @@ type review_state = [
         A reviewer approved it. Nothing else happens; the author decides what
         to do next, e.g. open the PR. Still accepts comments.
       *)
-  | `Closed (** The author ended it. Accepts nothing more. *)
+  | `Closed (** The author or a reviewer ended it. Accepts nothing more. *)
 ]
 
 type review_summary = {
@@ -252,6 +252,11 @@ type review_detail = {
     (**
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
+    *);
+  moves: review_state list
+    (**
+      The states the viewer may set the review to with a patch: closed while
+      it is open or approved, for the author and reviewers alike.
     *)
 }
 
@@ -312,7 +317,8 @@ type batch_event = {
 type event = [
     `Revision of revision_event (** The branch moved. *)
   | `Batch of batch_event (** A batch was submitted. *)
-  | `Closed of closed_event (** The author closed the review. *)
+  | `Closed of closed_event
+      (** The author or a reviewer closed the review. *)
 ]
 
 type logged_event = {

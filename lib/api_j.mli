@@ -209,6 +209,11 @@ type review_detail = Api_t.review_detail = {
     (**
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
+    *);
+  moves: review_state list
+    (**
+      The states the viewer may set the review to with a patch: closed while
+      it is open or approved, for the author and reviewers alike.
     *)
 }
 

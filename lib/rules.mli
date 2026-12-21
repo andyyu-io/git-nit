@@ -38,6 +38,10 @@ val moves :
 (** The states someone may move a thread in [from] to: by its transitions and
     their role, and none once the review is closed. *)
 
+val review_moves : Store.Reviews.row -> Review_state.t list
+(** The states anyone may set the review to: closed while it is open or
+    approved, for its author and reviewers alike, as on GitHub. *)
+
 val verdicts : review:Store.Reviews.row -> Author.t -> Verdict.t list
 (** The verdicts someone may submit a batch with: reviewer-only ones for
     reviewers, and none once the review is closed. *)

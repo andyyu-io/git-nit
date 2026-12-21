@@ -350,7 +350,8 @@ let show env rid =
   let s = snapshot env rid in
   Views.detail
     ~verdicts:(Rules.verdicts ~review:row env.actor.name)
-    row s.revisions (thread_views env s) (batch_views s)
+    ~moves:(Rules.review_moves row) row s.revisions (thread_views env s)
+    (batch_views s)
 
 let thread env rid tn =
   ignore (synced_review env rid);
@@ -372,7 +373,6 @@ let threads env rid state =
 let close env rid =
   let review = synced_review env rid in
   Rules.require_live review;
-  Rules.require_role As_author Close_review ~review env.actor.name;
   let occurred_at = Time.now () in
   act env (fun tx ->
       Store.Reviews.set_state tx rid `Closed;

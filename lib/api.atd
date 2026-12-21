@@ -51,7 +51,7 @@ type review_state = [
   | Open <json name="open"> <doc text="Under review.">
   | Approved <json name="approved">
       <doc text="A reviewer approved it. Nothing else happens; the author decides what to do next, e.g. open the PR. Still accepts comments.">
-  | Closed <json name="closed"> <doc text="The author ended it. Accepts nothing more.">
+  | Closed <json name="closed"> <doc text="The author or a reviewer ended it. Accepts nothing more.">
 ]
 
 type thread_state = [
@@ -267,6 +267,8 @@ type review_detail = {
     : thread list;
   verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
     : verdict list;
+  moves <doc text="The states the viewer may set the review to with a patch: closed while it is open or approved, for the author and reviewers alike.">
+    : review_state list;
 }
 
 type revision_event = {
@@ -294,7 +296,7 @@ type closed_event = {
 type event = [
   | Revision <json name="revision"> <doc text="The branch moved."> of revision_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
-  | Closed <json name="closed"> <doc text="The author closed the review."> of closed_event
+  | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
 (* An event with its place in the log. *)
