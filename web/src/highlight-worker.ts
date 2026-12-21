@@ -1,6 +1,5 @@
 import { Language, Parser, Query } from "web-tree-sitter";
 import runtimeUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
-import type * as A from "./api";
 import { byPath, byShebang, type Grammar, type LanguageName } from "./filetype";
 import { grammarUrl, type CaptureName, type Highlights, type Request, type Response, type Run, type Url } from "./highlight";
 
@@ -34,8 +33,6 @@ function grammar(g: Grammar): Promise<Loaded> {
   }
   return l;
 }
-
-const blobText = (blob: A.BlobId) => fetchText(new URL(`/api/blobs/${blob}`, self.location.origin).href as Url);
 
 /** The captures of a file as runs on each line. Where captures nest, the
     innermost wins; where two capture the same node, the first pattern does. */
@@ -92,10 +89,9 @@ function firstLine(text: string): string {
   return end < 0 ? text : text.slice(0, end);
 }
 
-async function respond({ id, version }: Request): Promise<Response> {
-  const found = byPath(version.path);
+async function respond({ id, path, text }: Request): Promise<Response> {
+  const found = byPath(path);
   if (found.kind === "none") return { id, kind: "plain", reason: "no-grammar" };
-  const text = await blobText(version.blob);
   const g = found.kind === "grammar" ? found.grammar : byShebang(firstLine(text));
   if (!g) return { id, kind: "plain", reason: "no-grammar" };
   if (text.length > maxLength) return { id, kind: "plain", reason: "too-long" };

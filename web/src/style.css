@@ -1233,8 +1233,7 @@ p.body {
 }
 
 .line.hunk {
-  height: 28px;
-  line-height: 28px;
+  height: 100%;
   background: var(--hunk);
   color: var(--hunk-fg);
 }
@@ -1247,6 +1246,26 @@ p.body {
 
 .line.hunk .text {
   padding-left: 12px;
+  align-self: center;
+}
+
+.hunk-gutter {
+  display: flex;
+  flex-direction: column;
+}
+
+.expand {
+  all: unset;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--hunk-fg);
+  cursor: pointer;
+}
+
+.expand:hover {
+  background: var(--accent);
+  color: #fff;
 }
 
 .note {
