@@ -255,6 +255,8 @@ type review_detail = {
     : batch list;
   threads <doc text="Every thread the viewer can see, by number.">
     : thread list;
+  verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
+    : verdict list;
 }
 
 type revision_event = {

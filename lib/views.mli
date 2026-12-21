@@ -28,6 +28,7 @@ val summary :
 val review : Store.Reviews.row -> revision list -> thread list -> review
 
 val detail :
+  verdicts:verdict list ->
   Store.Reviews.row ->
   revision list ->
   thread list ->

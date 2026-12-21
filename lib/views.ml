@@ -95,7 +95,8 @@ let review (row : Store.Reviews.row) revisions threads : review =
     revisions;
   }
 
-let detail (row : Store.Reviews.row) revisions threads batches : review_detail =
+let detail ~verdicts (row : Store.Reviews.row) revisions threads batches :
+    review_detail =
   {
     id = row.id;
     title = row.title;
@@ -110,4 +111,5 @@ let detail (row : Store.Reviews.row) revisions threads batches : review_detail =
     revisions;
     batches;
     threads;
+    verdicts;
   }

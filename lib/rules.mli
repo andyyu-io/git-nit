@@ -38,6 +38,10 @@ val moves :
 (** The states someone may move a thread in [from] to: by its transitions and
     their role, and none once the review is closed. *)
 
+val verdicts : review:Store.Reviews.row -> Author.t -> Verdict.t list
+(** The verdicts someone may submit a batch with: reviewer-only ones for
+    reviewers, and none once the review is closed. *)
+
 val verdict_action : Verdict.t -> Error.action option
 (** The reviewer-only action a verdict takes, if any. *)
 
