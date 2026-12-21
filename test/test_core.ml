@@ -492,6 +492,7 @@ let a_change_still_valid_after_another_applies () =
 
 let member k json = Yojson.Safe.Util.member k json
 let field k json = Yojson.Safe.to_string (member k json)
+let keys json = Yojson.Safe.Util.keys json
 
 let json_shape () =
   with_repo (fun dir ->
@@ -499,12 +500,13 @@ let json_shape () =
       as_ you dir (fun env ->
           let e = Core.comment env rid (new_thread (lines 2 3)) in
           let j = Yojson.Safe.from_string (Api_j.string_of_draft_entry e) in
-          Alcotest.check string "action kind" {|"start_thread"|}
-            (field "kind" (member "action" j));
-          Alcotest.check string "line_end" "3"
-            (field "line_end" (member "action" j));
+          Alcotest.(check (list string))
+            "action is tagged by its kind" [ "start_thread" ]
+            (keys (member "action" j));
+          let start = member "start_thread" (member "action" j) in
+          Alcotest.check string "line_end" "3" (field "line_end" start);
           Alcotest.check string "no suggestion" "null"
-            (field "suggestion" (member "action" j)));
+            (field "suggestion" start));
       ignore (submit you dir rid);
       as_ agent dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
@@ -514,7 +516,8 @@ let json_shape () =
           match Core.pending_events env rid with
           | [ e ] ->
               let j = Yojson.Safe.from_string (Api_j.string_of_event e) in
-              Alcotest.check string "kind" {|"batch"|} (field "kind" j);
+              Alcotest.(check (list string))
+                "event is tagged by its kind" [ "batch" ] (keys j);
               Alcotest.(check bool)
                 "round trip" true
                 (Api_j.event_of_string (Api_j.string_of_event e) = e)

@@ -814,23 +814,23 @@ export function readStateChange(x: any, context: any = x): StateChange {
 export function writeDraftAction(x: DraftAction, context: any = x): any {
   switch (x.kind) {
     case 'Start_thread':
-      return ['start_thread', writeThreadStart(x.value, x)]
+      return { 'start_thread': writeThreadStart(x.value, x) }
     case 'Reply':
-      return ['reply', writeReply(x.value, x)]
+      return { 'reply': writeReply(x.value, x) }
     case 'Set_state':
-      return ['set_state', writeStateChange(x.value, x)]
+      return { 'set_state': writeStateChange(x.value, x) }
   }
 }
 
 export function readDraftAction(x: any, context: any = x): DraftAction {
-  _atd_check_json_tuple(2, x, context)
-  switch (x[0]) {
+  const key = Object.keys(x)[0];
+  switch (key) {
     case 'start_thread':
-      return { kind: 'Start_thread', value: readThreadStart(x[1], x) }
+      return { kind: 'Start_thread', value: readThreadStart(x['start_thread'], x) }
     case 'reply':
-      return { kind: 'Reply', value: readReply(x[1], x) }
+      return { kind: 'Reply', value: readReply(x['reply'], x) }
     case 'set_state':
-      return { kind: 'Set_state', value: readStateChange(x[1], x) }
+      return { kind: 'Set_state', value: readStateChange(x['set_state'], x) }
     default:
       _atd_bad_json('DraftAction', x, context)
       throw new Error('impossible')
@@ -1010,23 +1010,23 @@ export function readClosedEvent(x: any, context: any = x): ClosedEvent {
 export function writeEvent(x: Event, context: any = x): any {
   switch (x.kind) {
     case 'Revision':
-      return ['revision', writeRevisionEvent(x.value, x)]
+      return { 'revision': writeRevisionEvent(x.value, x) }
     case 'Batch':
-      return ['batch', writeBatchEvent(x.value, x)]
+      return { 'batch': writeBatchEvent(x.value, x) }
     case 'Closed':
-      return ['closed', writeClosedEvent(x.value, x)]
+      return { 'closed': writeClosedEvent(x.value, x) }
   }
 }
 
 export function readEvent(x: any, context: any = x): Event {
-  _atd_check_json_tuple(2, x, context)
-  switch (x[0]) {
+  const key = Object.keys(x)[0];
+  switch (key) {
     case 'revision':
-      return { kind: 'Revision', value: readRevisionEvent(x[1], x) }
+      return { kind: 'Revision', value: readRevisionEvent(x['revision'], x) }
     case 'batch':
-      return { kind: 'Batch', value: readBatchEvent(x[1], x) }
+      return { kind: 'Batch', value: readBatchEvent(x['batch'], x) }
     case 'closed':
-      return { kind: 'Closed', value: readClosedEvent(x[1], x) }
+      return { kind: 'Closed', value: readClosedEvent(x['closed'], x) }
     default:
       _atd_bad_json('Event', x, context)
       throw new Error('impossible')
@@ -1311,23 +1311,23 @@ export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest
 export function writeDraftRequest(x: DraftRequest, context: any = x): any {
   switch (x.kind) {
     case 'Start_thread':
-      return ['start_thread', writeNewThreadRequest(x.value, x)]
+      return { 'start_thread': writeNewThreadRequest(x.value, x) }
     case 'Reply':
-      return ['reply', writeReply(x.value, x)]
+      return { 'reply': writeReply(x.value, x) }
     case 'Set_state':
-      return ['set_state', writeStateChange(x.value, x)]
+      return { 'set_state': writeStateChange(x.value, x) }
   }
 }
 
 export function readDraftRequest(x: any, context: any = x): DraftRequest {
-  _atd_check_json_tuple(2, x, context)
-  switch (x[0]) {
+  const key = Object.keys(x)[0];
+  switch (key) {
     case 'start_thread':
-      return { kind: 'Start_thread', value: readNewThreadRequest(x[1], x) }
+      return { kind: 'Start_thread', value: readNewThreadRequest(x['start_thread'], x) }
     case 'reply':
-      return { kind: 'Reply', value: readReply(x[1], x) }
+      return { kind: 'Reply', value: readReply(x['reply'], x) }
     case 'set_state':
-      return { kind: 'Set_state', value: readStateChange(x[1], x) }
+      return { kind: 'Set_state', value: readStateChange(x['set_state'], x) }
     default:
       _atd_bad_json('DraftRequest', x, context)
       throw new Error('impossible')

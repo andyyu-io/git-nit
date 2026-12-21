@@ -34,5 +34,8 @@
   package.json
   (source_tree src))
  (action
-  (system
-   "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test src/*.test.ts")))
+  (setenv
+   GIT_NIT
+   %{dep:../bin/main.exe}
+   (system
+    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test src/*.test.ts"))))
