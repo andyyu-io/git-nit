@@ -91,6 +91,8 @@
             pkgs.sqlite
             pkgs.nodejs
             pkgs.hyperfine
+            # The screenshot tests' fixture is made at fixed times (web/screenshots/fixture.ts)
+            pkgs.libfaketime
           ];
         };
       }

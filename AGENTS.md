@@ -6,7 +6,9 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Use the nix dev shell: `nix develop` (or direnv, `.envrc` has `use flake`). Every tool comes from the flake, not the user's profile.
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
-- CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell.
+- CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell, and the screenshot tests.
+- Screenshot tests of the web UI are in `web/screenshots/`. `npm run screenshots` in `web/` (Docker running) builds git-nit, makes a repository and its reviews with git and the CLI (`fixture.ts`) at fixed times (libfaketime), serves them with `git nit serve`, and compares each page with its baseline in Chromium in Playwright's Linux image, so they match on a Mac and in CI. `npm run screenshots -- --update-snapshots` accepts a change; the baselines are in git LFS. Highlighting comes from `nix build .#grammars`, not R2. To show something new, add steps to the fixture and a test.
+- A PR that changes how the UI looks has screenshots in its description: the baselines it changes, or more taken the same way. Refer to them in the body as `![alt](./name.png)` and pass each file to `gh pr create` or `gh pr edit` as `--attach ./name.png`, which uploads it and rewrites the reference.
 - Keep each test under 10 s.
 - The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it. `web/src/api.ts` is generated from `lib/api.atd` by atdts.
 - Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main.

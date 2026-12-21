@@ -1,4 +1,4 @@
-(dirs :standard \ node_modules dist)
+(dirs :standard \ node_modules dist test-results playwright-report)
 
 ; node_modules stays in the source tree, too big to copy into _build;
 ; each rule links it beside dune's copy of the sources.
@@ -22,8 +22,10 @@
  (deps
   tsconfig.json
   vite.config.ts
+  playwright.config.ts
   src/api.ts
-  (source_tree src))
+  (source_tree src)
+  (glob_files screenshots/*.ts))
  (action
   (system
    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node node_modules/typescript/bin/tsc --noEmit")))
