@@ -17,9 +17,7 @@ val with_env :
   actor:Identity.t ->
   (env -> 'a) ->
   'a
-(** Run as [actor] with the repository containing [dir] and its database. An
-    actor with no name is [user.name] from git config, or fails with
-    {!Error.Agent_needs_name} if it acts as an agent. *)
+(** Run as [actor] with the repository containing [dir] and its database. *)
 
 val actor : env -> author
 (** Who the operations act as. Each operation that records something the actor

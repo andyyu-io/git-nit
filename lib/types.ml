@@ -169,9 +169,9 @@ end
 
 (* Who an operation acts as. *)
 module Identity = struct
-  type name =
-    | Named of Author.t
-    | Git_user  (** [user.name] from the repository's git config. *)
-
-  type t = { name : name; kind : Author_kind.t }
+  type t =
+    | Named of author  (** A name given by the caller, acting as either kind. *)
+    | Git_user
+        (** A person named by [user.name] from the repository's git config. An
+            agent can't be: [user.name] is the person's. *)
 end

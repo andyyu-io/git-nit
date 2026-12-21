@@ -7,9 +7,7 @@ let you : author = { name = Author.of_string "you"; kind = `Person }
 
 let as_ (who : author) dir f =
   Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:{ name = Named who.name; kind = who.kind }
-        f)
+      Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who) f)
 
 let as_other_kind (who : author) : author =
   match who.kind with

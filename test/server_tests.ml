@@ -36,8 +36,7 @@ let with_server ?(serving = you) f =
   with_repo (fun dir ->
       Eio_main.run (fun stdenv ->
           let as_ (who : author) g =
-            Core.with_env stdenv ~last_migration:Frozen ~dir
-              ~actor:{ name = Named who.name; kind = who.kind }
+            Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who)
               g
           in
           ignore
