@@ -82,6 +82,7 @@ let asset path =
 
 (* A route, typed by what it answers with. *)
 type _ request =
+  | Me : author request
   | List_reviews : review_summary list request
   | Show_review : Review_id.t -> review_detail request
   | Patch_review : Review_id.t -> review request
@@ -111,6 +112,7 @@ let route (meth : Http.Method.t) path =
   in
   let on_review r f = Option.map f (review r) in
   match (meth, path) with
+  | `GET, [ "api"; "me" ] -> Some (Any Me)
   | `GET, [ "api"; "reviews" ] -> Some (Any List_reviews)
   | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Any (Show_review r))
   | `PATCH, [ "api"; "reviews"; r ] ->
@@ -237,6 +239,7 @@ let create_batch env rid body =
 
 let answer : type a. t -> Uri.t -> string -> a request -> a =
  fun t uri body -> function
+  | Me -> Core.actor t.env
   | List_reviews -> Core.list t.env (query uri "state" Review_state.of_string)
   | Show_review rid -> Core.show t.env rid
   | Patch_review rid -> patch_review t.env rid body
@@ -263,6 +266,7 @@ let fresh write x = json `OK (write x)
 let lasting media body = { status = `OK; media; caching = Immutable; body }
 
 let encode : type a. a request -> a -> response = function
+  | Me -> fresh (Api_j.string_of_author ?len:None)
   | List_reviews -> fresh (json_list Api_j.write_review_summary)
   | Show_review _ -> fresh (Api_j.string_of_review_detail ?len:None)
   | Patch_review _ -> fresh (Api_j.string_of_review ?len:None)

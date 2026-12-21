@@ -69,6 +69,7 @@ Where it should be better:
 `git nit serve` listens on 127.0.0.1 (`--port`, or any free port) and prints `{"url": ...}`. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request).
 
 ```
+GET    /api/me                                Author                     // who the server acts as
 GET    /api/reviews?state=                    ReviewSummary[]
 GET    /api/reviews/:id                       ReviewDetail
 PATCH  /api/reviews/:id                       ReviewPatch -> Review      // only {"state": "closed"}

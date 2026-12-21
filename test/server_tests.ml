@@ -341,6 +341,16 @@ let a_range_needs_both_ends () =
            (Format.asprintf "/api/commits?from=%s&to=%s" (String.make 40 'b')
               (rev s "main"))))
 
+let me_is_who_the_server_acts_as () =
+  with_server (fun s ->
+      Alcotest.check string "a person" {|{"name":"you","kind":"person"}|}
+        (get s "/api/me"));
+  with_server
+    ~serving:{ name = Author.of_string "bot"; kind = `Agent }
+    (fun s ->
+      Alcotest.check string "an agent" {|{"name":"bot","kind":"agent"}|}
+        (get s "/api/me"))
+
 let authors_carry_their_kind () =
   with_published_thread (fun s ->
       let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
@@ -397,6 +407,7 @@ let tests =
     case "diffs and commits by id" diffs_and_commits_by_id;
     case "a range needs both ends" a_range_needs_both_ends;
     case "blobs are raw" blobs_are_raw;
+    case "me is who the server acts as" me_is_who_the_server_acts_as;
     case "authors carry their kind" authors_carry_their_kind;
     case "acting as another kind conflicts" acting_as_another_kind_conflicts;
   ]
