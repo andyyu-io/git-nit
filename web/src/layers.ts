@@ -1,4 +1,5 @@
 import type { Range } from "web-tree-sitter";
+import type { Wins } from "./filetype.ts";
 import type { CaptureName, Highlights, Run } from "./highlight.ts";
 
 /* How the layers of a text combine: the text's own language and the languages
@@ -7,8 +8,10 @@ import type { CaptureName, Highlights, Run } from "./highlight.ts";
 
 /** A capture of a layer, in UTF-16 units of the whole text: [start, end). depth
     is how deep its layer is: 0 for the text's language, 1 for a language
-    injected into it, and so on. */
-export type Span = { start: number; end: number; name: CaptureName; depth: number };
+    injected into it, and so on. wins is which of its layer's patterns wins
+    where two capture the same node; its layer's captures come in pattern
+    order for each node. */
+export type Span = { start: number; end: number; name: CaptureName; depth: number; wins: Wins };
 
 /** What of the text a layer covers: all of it (the text's own language), or
     ranges in order that don't overlap (an injected language). */
@@ -76,9 +79,20 @@ export function clipSpan(span: Span, extent: Extent): Span[] {
   }
 }
 
+/** Whether a span of a layer beats one of the same layer that came before it. */
+function beats(wins: Wins, size: number, ownerSize: number): boolean {
+  switch (wins) {
+    case "first":
+      return size < ownerSize;
+    case "last":
+      return size <= ownerSize;
+  }
+}
+
 /** The spans as runs on each line. Where spans overlap, a deeper layer's
-    wins, then the smaller, then the one that came first: within a layer, the
-    innermost node, or for one node the first pattern of the query. */
+    wins, then the smaller, then the one its layer's language says: within a
+    layer, the innermost node, or for one node the first or the last pattern of
+    the query. */
 export function toHighlights(text: string, spans: Iterable<Span>): Highlights {
   const owner = new Int32Array(text.length).fill(-1);
   const ownerDepth = new Int32Array(text.length);
@@ -95,7 +109,7 @@ export function toHighlights(text: string, spans: Iterable<Span>): Highlights {
     const end = Math.min(s.end, text.length);
     const size = s.end - s.start;
     for (let i = s.start; i < end; i++) {
-      if (owner[i] === -1 || s.depth > ownerDepth[i]! || (s.depth === ownerDepth[i] && size < ownerSize[i]!)) {
+      if (owner[i] === -1 || s.depth > ownerDepth[i]! || (s.depth === ownerDepth[i] && beats(s.wins, size, ownerSize[i]!))) {
         owner[i] = id;
         ownerDepth[i] = s.depth;
         ownerSize[i] = size;

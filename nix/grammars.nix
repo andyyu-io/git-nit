@@ -12,6 +12,10 @@
 # language) is found by the language's name or one of its aliases, then by its extensions,
 # ignoring case. The build fails on a name or alias that two languages share.
 #
+# wins is which pattern wins where two capture the same node: "first" (the default, the
+# tree-sitter CLI's convention, which grammar repositories write their queries for) or
+# "last" (Neovim's, for queries taken from nvim-treesitter). The build fails on another.
+#
 # injections are the language's injection queries (which ranges of a file are in another
 # language, such as a markdown fence's), where its repository has them. Not diff's: they
 # name the language by a file name (injection.filename), which the worker doesn't follow.
@@ -653,6 +657,7 @@ let
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
         aliases = l.aliases or [ ];
+        wins = l.wins or "first";
       };
       injections = l.injections or [ ];
     in
@@ -690,6 +695,7 @@ pkgs.runCommand "git-nit-grammars"
       const lock = JSON.parse(require("fs").readFileSync("lock.json", "utf8"));
       const named = new Map();
       for (const [name, l] of Object.entries(lock)) {
+        if (l.wins !== "first" && l.wins !== "last") { console.error(name + ": wins is " + l.wins + ", not first or last"); process.exitCode = 1; }
         for (const n of l.names) {
           try { new RegExp(n); } catch (e) { console.error(name + ": " + e.message); process.exitCode = 1; }
         }
