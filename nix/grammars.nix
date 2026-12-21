@@ -460,7 +460,10 @@ let
       name = "ocaml";
       grammar = fromRelease r.ocaml "tree-sitter-ocaml.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
-      extensions = [ "ml" ];
+      extensions = [
+        "ml"
+        "atd"
+      ];
       interpreters = [ "ocaml" ];
     }
     {
