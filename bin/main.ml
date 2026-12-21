@@ -351,6 +351,15 @@ let serve =
                           | Served_already url -> announce stdenv ~no_open url)))))
       $ identity $ port $ no_open)
 
+let version =
+  cmd "version"
+    "Print the version git-nit was built from, as git describe prints it."
+    Term.(
+      const (fun () ->
+          print_line (Option.value Built_from.v ~default:"unknown");
+          0)
+      $ const ())
+
 let () =
   Logs.set_reporter (Logs_fmt.reporter ());
   Logs.set_level (Some Warning);
@@ -375,4 +384,5 @@ let () =
             close;
             watch;
             serve;
+            version;
           ]))

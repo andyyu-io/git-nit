@@ -44,6 +44,8 @@
           };
           npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
           npmRoot = "web";
+          # The source has no .git, so bin/built_from.sh reads the commit from here.
+          GIT_NIT_REV = self.rev or self.dirtyRev or "";
           nativeBuildInputs = [
             pkgs.nodejs
             pkgs.importNpmLock.npmConfigHook

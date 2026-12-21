@@ -470,6 +470,19 @@ let a_port_flag_that_is_not_a_port_fails () =
       let r = cli ~as_:"you" dir [ "serve"; "--no-open"; "--port"; "0" ] in
       Alcotest.check int "usage error" 124 r.code)
 
+(* What git describe prints for this checkout, which dune test builds the
+   binary from. *)
+let described () =
+  let ic = Unix.open_process_in "git describe --always --dirty --abbrev=40" in
+  let rev = In_channel.input_all ic in
+  match Unix.close_process_in ic with
+  | WEXITED 0 -> rev
+  | _ -> Alcotest.fail "git describe failed"
+
+let version_is_what_it_was_built_from () =
+  with_repo (fun dir ->
+      Alcotest.(check string) "version" (described ()) (ok dir [ "version" ]))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -520,4 +533,5 @@ let tests =
       a_stored_port_that_is_not_a_port_fails;
     case "a --port that is not a port fails"
       a_port_flag_that_is_not_a_port_fails;
+    case "version is what it was built from" version_is_what_it_was_built_from;
   ]
