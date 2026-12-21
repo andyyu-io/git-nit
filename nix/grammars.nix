@@ -13,11 +13,13 @@
 # language) is found by the language's name or one of its aliases, then by its extensions,
 # ignoring case. The build fails on a name or alias that two languages share.
 #
-# pattern_precedence is which pattern counts where two capture the same node: "first" (the default, the
-# tree-sitter CLI's convention, which grammar repositories write their queries for) or
-# "last" (Neovim's, for queries taken from nvim-treesitter). It orders patterns: captures
-# of one pattern on one node keep their written order, the first winning. The build fails
-# on another.
+# pattern_precedence is which pattern counts where two capture the same node: "last" (the
+# default) or "first". tree-sitter's own highlighter (tree-sitter-highlight, which the CLI's
+# highlight and test commands use) has kept the last since v0.21.0, as Neovim and Helix do.
+# go's, json's and nix's queries still put specific patterns before the general ones that
+# would override them, and haskell's end with an unscoped (variable) @type, so they say
+# "first". It orders patterns: captures of one pattern on one node keep their written order,
+# the first winning. The build fails on another value.
 #
 # injections are the language's injection queries (which ranges of a file are in another
 # language, such as a markdown fence's), where its repository has them. Not diff's: they
@@ -409,7 +411,6 @@ let
     }
     {
       name = "c";
-      pattern_precedence = "last";
       grammar = fromRelease r.c "tree-sitter-c.wasm";
       highlights = [ (query r.c "highlights.scm") ];
       extensions = [
@@ -419,7 +420,6 @@ let
     }
     {
       name = "cmake";
-      pattern_precedence = "last";
       injections = builtInjections "cmake";
       grammar = built "cmake";
       highlights = builtHighlights "cmake";
@@ -428,7 +428,6 @@ let
     }
     {
       name = "css";
-      pattern_precedence = "last";
       grammar = fromRelease r.css "tree-sitter-css.wasm";
       highlights = [ (query r.css "highlights.scm") ];
       extensions = [ "css" ];
@@ -455,7 +454,6 @@ let
     }
     {
       name = "elixir";
-      pattern_precedence = "last";
       injections = [ (query r.elixir "injections.scm") ];
       grammar = fromRelease r.elixir "tree-sitter-elixir.wasm";
       highlights = [ (query r.elixir "highlights.scm") ];
@@ -468,6 +466,7 @@ let
     }
     {
       name = "go";
+      pattern_precedence = "first";
       aliases = [ "golang" ];
       grammar = fromRelease r.go "tree-sitter-go.wasm";
       highlights = [ (query r.go "highlights.scm") ];
@@ -475,6 +474,7 @@ let
     }
     {
       name = "haskell";
+      pattern_precedence = "first";
       injections = [ (query r.haskell "injections.scm") ];
       grammar = fromRelease r.haskell "tree-sitter-haskell.wasm";
       highlights = [ (query r.haskell "highlights.scm") ];
@@ -486,7 +486,6 @@ let
     }
     {
       name = "hcl";
-      pattern_precedence = "last";
       injections = [ (nvimQuery "hcl" "injections.scm") ];
       grammar = fromRelease r.hcl "tree-sitter-hcl.wasm";
       highlights = [ (nvimQuery "hcl" "highlights.scm") ];
@@ -517,14 +516,12 @@ let
     }
     {
       name = "java";
-      pattern_precedence = "last";
       grammar = fromRelease r.java "tree-sitter-java.wasm";
       highlights = [ (query r.java "highlights.scm") ];
       extensions = [ "java" ];
     }
     {
       name = "javascript";
-      pattern_precedence = "last";
       injections = [ (query r.javascript "injections.scm") ];
       aliases = [ "node" ];
       grammar = fromRelease r.javascript "tree-sitter-javascript.wasm";
@@ -547,6 +544,7 @@ let
     }
     {
       name = "json";
+      pattern_precedence = "first";
       grammar = fromRelease r.json "tree-sitter-json.wasm";
       highlights = [ (query r.json "highlights.scm") ];
       extensions = [ "json" ];
@@ -554,7 +552,6 @@ let
     }
     {
       name = "kotlin";
-      pattern_precedence = "last";
       grammar = fromRelease r.kotlin "tree-sitter-kotlin.wasm";
       highlights = [ (query r.kotlin "highlights.scm") ];
       extensions = [
@@ -564,7 +561,6 @@ let
     }
     {
       name = "lua";
-      pattern_precedence = "last";
       injections = [ (query r.lua "injections.scm") ];
       grammar = fromRelease r.lua "tree-sitter-lua.wasm";
       highlights = [ (query r.lua "highlights.scm") ];
@@ -576,7 +572,6 @@ let
     }
     {
       name = "make";
-      pattern_precedence = "last";
       injections = builtInjections "make";
       aliases = [ "makefile" ];
       grammar = built "make";
@@ -605,6 +600,7 @@ let
     }
     {
       name = "nix";
+      pattern_precedence = "first";
       injections = builtInjections "nix";
       grammar = built "nix";
       highlights = builtHighlights "nix";
@@ -612,7 +608,6 @@ let
     }
     {
       name = "ocaml";
-      pattern_precedence = "last";
       grammar = fromRelease r.ocaml "tree-sitter-ocaml.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
       extensions = [
@@ -623,14 +618,12 @@ let
     }
     {
       name = "ocaml-interface";
-      pattern_precedence = "last";
       grammar = fromRelease r.ocaml "tree-sitter-ocaml_interface.wasm";
       highlights = [ (query r.ocaml "highlights.scm") ];
       extensions = [ "mli" ];
     }
     {
       name = "php";
-      pattern_precedence = "last";
       injections = [ (query r.php "injections.scm") ];
       grammar = fromRelease r.php "tree-sitter-php.wasm";
       highlights = [ (query r.php "highlights.scm") ];
@@ -658,7 +651,6 @@ let
     }
     {
       name = "proto";
-      pattern_precedence = "last";
       injections = builtInjections "proto";
       aliases = [ "protobuf" ];
       grammar = built "proto";
@@ -667,7 +659,6 @@ let
     }
     {
       name = "python";
-      pattern_precedence = "last";
       aliases = [ "python3" ];
       grammar = fromRelease r.python "tree-sitter-python.wasm";
       highlights = [ (query r.python "highlights.scm") ];
@@ -679,7 +670,6 @@ let
     }
     {
       name = "ruby";
-      pattern_precedence = "last";
       grammar = fromRelease r.ruby "tree-sitter-ruby.wasm";
       highlights = [ (query r.ruby "highlights.scm") ];
       extensions = [ "rb" ];
@@ -688,7 +678,6 @@ let
     }
     {
       name = "rust";
-      pattern_precedence = "last";
       injections = [ (query r.rust "injections.scm") ];
       grammar = fromRelease r.rust "tree-sitter-rust.wasm";
       highlights = [ (query r.rust "highlights.scm") ];
@@ -696,7 +685,6 @@ let
     }
     {
       name = "scala";
-      pattern_precedence = "last";
       grammar = fromRelease r.scala "tree-sitter-scala.wasm";
       highlights = [ (query r.scala "highlights.scm") ];
       extensions = [
@@ -708,14 +696,12 @@ let
     }
     {
       name = "sql";
-      pattern_precedence = "last";
       grammar = built "sql";
       highlights = builtHighlights "sql";
       extensions = [ "sql" ];
     }
     {
       name = "terraform";
-      pattern_precedence = "last";
       aliases = [
         "tf"
         "tfvars"
@@ -742,7 +728,6 @@ let
     }
     {
       name = "tsx";
-      pattern_precedence = "last";
       injections = [ (query r.javascript_0_23 "injections.scm") ];
       grammar = fromRelease r.typescript "tree-sitter-tsx.wasm";
       highlights = [
@@ -754,7 +739,6 @@ let
     }
     {
       name = "typescript";
-      pattern_precedence = "last";
       injections = [ (query r.javascript_0_23 "injections.scm") ];
       grammar = fromRelease r.typescript "tree-sitter-typescript.wasm";
       highlights = [
@@ -773,7 +757,6 @@ let
     }
     {
       name = "yaml";
-      pattern_precedence = "last";
       grammar = fromRelease r.yaml "tree-sitter-yaml.wasm";
       highlights = [ (query r.yaml "highlights.scm") ];
       extensions = [
@@ -783,7 +766,6 @@ let
     }
     {
       name = "zig";
-      pattern_precedence = "last";
       injections = [ (query r.zig "injections.scm") ];
       grammar = fromRelease r.zig "tree-sitter-zig.wasm";
       highlights = [ (query r.zig "highlights.scm") ];
@@ -794,7 +776,6 @@ let
     }
     {
       name = "c-sharp";
-      pattern_precedence = "last";
       injections = [ (query r.c_sharp "injections.scm") ];
       aliases = [
         "csharp"
@@ -825,7 +806,6 @@ let
     }
     {
       name = "cpp";
-      pattern_precedence = "last";
       injections = [ (query r.cpp "injections.scm") ];
       aliases = [ "c++" ];
       grammar = fromRelease r.cpp "tree-sitter-cpp.wasm";
@@ -846,21 +826,18 @@ let
     }
     {
       name = "dart";
-      pattern_precedence = "last";
       grammar = built "dart";
       highlights = builtHighlights "dart";
       extensions = [ "dart" ];
     }
     {
       name = "dtd";
-      pattern_precedence = "last";
       grammar = fromRelease r.xml "tree-sitter-dtd.wasm";
       highlights = [ "${r.xml.src}/queries/dtd/highlights.scm" ];
       extensions = [ "dtd" ];
     }
     {
       name = "elm";
-      pattern_precedence = "last";
       injections = builtInjections "elm";
       grammar = built "elm";
       highlights = builtHighlights "elm";
@@ -868,7 +845,6 @@ let
     }
     {
       name = "erlang";
-      pattern_precedence = "last";
       grammar = built "erlang";
       highlights = builtHighlights "erlang";
       extensions = [
@@ -888,7 +864,6 @@ let
     }
     {
       name = "gleam";
-      pattern_precedence = "last";
       injections = builtInjections "gleam";
       grammar = built "gleam";
       highlights = builtHighlights "gleam";
@@ -911,7 +886,6 @@ let
     }
     {
       name = "r";
-      pattern_precedence = "last";
       grammar = fromRelease r.r "tree-sitter-r.wasm";
       highlights = [ (query r.r "highlights.scm") ];
       extensions = [ "r" ];
@@ -932,7 +906,6 @@ let
     }
     {
       name = "swift";
-      pattern_precedence = "last";
       injections = [ (query r.swift "injections.scm") ];
       grammar = fromRelease r.swift "tree-sitter-swift.wasm";
       highlights = [ (query r.swift "highlights.scm") ];
@@ -941,7 +914,6 @@ let
     }
     {
       name = "xml";
-      pattern_precedence = "last";
       grammar = fromRelease r.xml "tree-sitter-xml.wasm";
       highlights = [ "${r.xml.src}/queries/xml/highlights.scm" ];
       extensions = [
@@ -973,7 +945,7 @@ let
         names = l.names or [ ];
         interpreters = l.interpreters or [ ];
         aliases = l.aliases or [ ];
-        pattern_precedence = l.pattern_precedence or "first";
+        pattern_precedence = l.pattern_precedence or "last";
       };
       injections = l.injections or [ ];
     in
