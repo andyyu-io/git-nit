@@ -16,6 +16,7 @@ let request dir =
       (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id)
 
 let lines first last : Line_range.t = { first; last }
+let state_name s = Review_state_kind.to_string (Review_state.kind s)
 
 let new_thread ?(side = `New) ?(path = "a.txt") ?(body = "why?") range :
     New_thread.t =
@@ -84,7 +85,7 @@ let request_records_the_first_revision () =
       as_ you dir (fun env ->
           let d = Core.show env rid in
           Alcotest.check int "revisions" 1 (List.length d.revisions);
-          Alcotest.check string "state" "open" (Review_state.to_string d.state);
+          Alcotest.check string "state" "open" (state_name d.state);
           Alcotest.check string "branch" "feature" d.branch))
 
 let a_batch_keeps_the_revision_it_was_submitted_on () =
@@ -458,7 +459,7 @@ let only_reviewers_resolve () =
               Core.set_state env rid tn `Resolved ~body:None)))
 
 let state_of_review who dir rid =
-  as_ who dir (fun env -> Review_state.to_string (Core.show env rid).state)
+  as_ who dir (fun env -> state_name (Core.show env rid).state)
 
 let the_author_closes () =
   with_repo (fun dir ->
@@ -488,7 +489,7 @@ let closer who dir rid =
   as_ who dir (fun env ->
       Option.map
         (fun (c : closure) -> Author.to_string c.by.name)
-        (Core.show env rid).closed)
+        (Review_state.closure (Core.show env rid).state))
 
 (* A time as the store keeps it, to microseconds. *)
 let stored t = Time.of_string (Time.to_string t)
@@ -500,13 +501,13 @@ let closing_records_who_and_when () =
       let before = stored (Time.now ()) in
       let review = as_ you dir (fun env -> Core.close env rid) in
       let after = Time.now () in
-      (match review.closed with
-      | Some c ->
+      (match review.state with
+      | `Closed c ->
           Alcotest.check string "by" "you" (Author.to_string c.by.name);
           Alcotest.(check bool)
             "at" true
             (Time.compare before c.at <= 0 && Time.compare c.at after <= 0)
-      | None -> Alcotest.fail "expected who closed it");
+      | `Open | `Approved -> Alcotest.fail "expected who closed it");
       Alcotest.check (Alcotest.option string) "shown" (Some "you")
         (closer agent dir rid))
 
@@ -559,7 +560,9 @@ INSERT INTO events (review, kind, author, occurred_at)
               migrate 4;
               Db.close db));
       as_ you dir (fun env ->
-          (match (Core.show env (Review_id.of_int 1)).closed with
+          (match
+             Review_state.closure (Core.show env (Review_id.of_int 1)).state
+           with
           | Some c ->
               Alcotest.check string "by" "old" (Author.to_string c.by.name);
               Alcotest.check string "at" "2026-01-02T00:00:00.000000Z"
@@ -567,7 +570,42 @@ INSERT INTO events (review, kind, author, occurred_at)
           | None -> Alcotest.fail "expected who closed review 1");
           Alcotest.(check bool)
             "an open review has no closer" true
-            (Option.is_none (Core.show env (Review_id.of_int 2)).closed)))
+            (Option.is_none
+               (Review_state.closure (Core.show env (Review_id.of_int 2)).state))))
+
+(* Run [sql] on the repository's store, as something other than git-nit
+   might. *)
+let tamper dir sql =
+  Eio_main.run (fun stdenv ->
+      Eio.Switch.run (fun sw ->
+          let db =
+            Db.open_ ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Store.path ~common_dir:(Filename.concat dir ".git"))
+          in
+          Db.exec_script db sql;
+          Db.close db))
+
+let expect_broken_row what f =
+  match f () with
+  | _ -> Alcotest.failf "expected reading %s to fail" what
+  | exception Caqti.Error.Exn _ -> ()
+
+let a_closed_state_needs_a_closer () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (as_ you dir (fun env -> Core.close env rid));
+      tamper dir "UPDATE reviews SET closed_by = NULL, closed_at = NULL";
+      expect_broken_row "a closed review with no closer" (fun () ->
+          as_ you dir (fun env -> Core.show env rid)))
+
+let an_open_state_has_no_closer () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (as_ you dir (fun env -> Core.close env rid));
+      tamper dir "UPDATE reviews SET state = 'open'";
+      expect_broken_row "an open review with a closer" (fun () ->
+          as_ you dir (fun env -> Core.show env rid)))
 
 let closing_twice_fails () =
   with_repo (fun dir ->
@@ -671,7 +709,7 @@ let the_review_loop () =
       ignore (submit ~verdict:`Approve you dir rid);
       as_ agent dir (fun env ->
           Alcotest.check string "review" "approved"
-            (Review_state.to_string (Core.show env rid).state);
+            (state_name (Core.show env rid).state);
           ignore (Core.close env rid));
       Alcotest.check string "thread" "resolved" (state_of agent dir rid tn))
 
@@ -810,7 +848,7 @@ let each_role_has_its_verdicts () =
 
 let review_transitions_of who dir rid =
   as_ who dir (fun env ->
-      List.map Review_state.to_string (Core.show env rid).valid_transitions)
+      List.map Review_state_kind.to_string (Core.show env rid).valid_transitions)
 
 let both_roles_may_close_until_it_is_closed () =
   with_repo (fun dir ->
@@ -1015,6 +1053,8 @@ let () =
           case "closing records who and when" closing_records_who_and_when;
           case "the closed event says who" the_closed_event_says_who;
           case "closers come from closed events" closers_come_from_closed_events;
+          case "a closed state needs a closer" a_closed_state_needs_a_closer;
+          case "an open state has no closer" an_open_state_has_no_closer;
           case "closing a missing review fails" closing_a_missing_review_fails;
           case "reopening an open thread changes nothing"
             reopening_an_open_thread_changes_nothing;

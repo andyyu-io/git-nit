@@ -93,7 +93,6 @@ let review (row : Store.Reviews.row) revisions threads : review =
     addressed_threads = count `Addressed threads;
     body = row.body;
     revisions;
-    closed = row.closed;
   }
 
 let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
@@ -110,7 +109,6 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
     addressed_threads = count `Addressed threads;
     body = row.body;
     revisions;
-    closed = row.closed;
     batches;
     threads;
     verdicts;

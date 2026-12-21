@@ -45,7 +45,7 @@ val request :
 (** Open a review of [head], by default the branch checked out in the
     repository's working tree. *)
 
-val list : env -> Review_state.t option -> review_summary list
+val list : env -> Review_state_kind.t option -> review_summary list
 val show : env -> Review_id.t -> review_detail
 val threads : env -> Review_id.t -> Thread_state.t option -> thread list
 

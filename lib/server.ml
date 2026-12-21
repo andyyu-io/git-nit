@@ -341,7 +341,8 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Repository -> Core.repository t.env
   | List_authors -> Core.authors t.env
   | Create_review -> create_review t.env body
-  | List_reviews -> Core.list t.env (query uri "state" Review_state.of_string)
+  | List_reviews ->
+      Core.list t.env (query uri "state" Review_state_kind.of_string)
   | Show_review rid -> Core.show t.env rid
   | Patch_review rid -> patch_review t.env rid body
   | List_threads rid ->

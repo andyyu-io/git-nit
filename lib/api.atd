@@ -47,11 +47,12 @@ type side = [
       <doc text="The branch head: the code as the branch makes it.">
 ]
 
-type review_state = [
+(* Which state a review is in, without what the state carries: what a list is
+   filtered by and a patch asks for. *)
+type review_state_kind = [
   | Open <json name="open"> <doc text="Under review.">
-  | Approved <json name="approved">
-      <doc text="A reviewer approved it. Nothing else happens; the author decides what to do next, e.g. open the PR. Still accepts comments.">
-  | Closed <json name="closed"> <doc text="The author or a reviewer ended it. Accepts nothing more.">
+  | Approved <json name="approved"> <doc text="A reviewer approved it.">
+  | Closed <json name="closed"> <doc text="The author or a reviewer ended it.">
 ]
 
 type thread_state = [
@@ -106,6 +107,14 @@ type closure = {
   at <doc text="When it was closed."> : time;
 }
 
+type review_state = [
+  | Open <json name="open"> <doc text="Under review.">
+  | Approved <json name="approved">
+      <doc text="A reviewer approved it. Nothing else happens; the author decides what to do next, e.g. open the PR. Still accepts comments.">
+  | Closed <json name="closed"> <doc text="The author or a reviewer ended it, and who and when. Accepts nothing more.">
+      of closure
+] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+
 type review_summary = {
   id <doc text="The review's id.">
     : review_id;
@@ -133,8 +142,6 @@ type review = {
     : string;
   revisions <doc text="Every revision, oldest first.">
     : revision list;
-  ?closed <doc text="Who closed it and when: present exactly when its state is closed.">
-    : closure option;
 }
 
 type comment = {
@@ -276,7 +283,7 @@ type review_detail = {
   verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
     : verdict list;
   valid_transitions <doc text="The states the viewer may set the review to with a patch: closed while it is open or approved, for the author and reviewers alike.">
-    : review_state list;
+    : review_state_kind list;
 }
 
 type revision_event = {
@@ -453,7 +460,7 @@ type batch_request = {
 
 (* What the web API takes to change a review. *)
 type review_patch = {
-  state <doc text="The state to move it to. Only closed can be set; approved comes from a verdict."> : review_state;
+  state <doc text="The state to move it to. Only closed can be set; approved comes from a verdict."> : review_state_kind;
 }
 
 (* What the web API takes to open a review. *)

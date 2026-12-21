@@ -100,7 +100,7 @@ let show_says_who_closed () =
         "closed by" (Some "you")
         (Option.map
            (fun (c : closure) -> Author.to_string c.by.name)
-           detail.closed))
+           (Review_state.closure detail.state)))
 
 let a_range_of_lines () =
   with_repo (fun dir ->

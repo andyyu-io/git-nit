@@ -145,7 +145,7 @@ let list =
           run who (fun env ->
               out_list Api_j.write_review_summary (Core.list env state)))
       $ identity
-      $ state_filter Review_state.all Review_state.to_string)
+      $ state_filter Review_state_kind.all Review_state_kind.to_string)
 
 let show =
   cmd "show" "Show a review with its batches and threads."

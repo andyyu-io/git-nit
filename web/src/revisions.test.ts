@@ -44,7 +44,6 @@ const review = (revisions: A.Revision[], batches: A.Batch[] = []): A.ReviewDetai
   addressed_threads: 0,
   body: "",
   revisions,
-  closed: undefined,
   batches,
   threads: [],
   verdicts: [],
