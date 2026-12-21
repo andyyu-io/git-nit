@@ -24,6 +24,7 @@
   --hunk-fg: #59636e;
   --shadow: 0 1px 0 rgba(31, 35, 40, 0.04);
   --appbar: #f6f8fa;
+  --target-line: #fff8c5;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
   color: var(--fg);
@@ -56,6 +57,7 @@
     --hunk: #388bfd1a;
     --hunk-fg: #9198a1;
     --appbar: #010409;
+    --target-line: #3a2e0a;
   }
 }
 
@@ -993,6 +995,12 @@ p.body {
   font-size: 13px;
 }
 
+.tree-item,
+.tree-item:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
 .tree-item:hover {
   background: var(--subtle);
 }
@@ -1168,6 +1176,10 @@ p.body {
   transform: rotate(-90deg);
 }
 
+.file-path a {
+  color: inherit;
+}
+
 .file-path {
   min-width: 0;
   overflow: hidden;
@@ -1212,6 +1224,16 @@ p.body {
   text-align: right;
   color: var(--muted);
   user-select: none;
+}
+
+.line a.no {
+  color: inherit;
+  cursor: pointer;
+}
+
+.line a.no:hover {
+  color: var(--fg);
+  text-decoration: none;
 }
 
 .line .marker {
@@ -1274,6 +1296,13 @@ p.body {
 .line.deleted mark,
 .half.deleted mark {
   background: var(--del-word);
+}
+
+.line.line-target,
+.line.line-target .no,
+.half.line-target,
+.half.line-target .no {
+  background: var(--target-line);
 }
 
 .line.hunk {
