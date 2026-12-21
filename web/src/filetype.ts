@@ -1,4 +1,4 @@
-import lock from "./grammars.lock.json";
+import lock from "./grammars.lock.json" with { type: "json" };
 
 declare const brand: unique symbol;
 
@@ -8,25 +8,36 @@ export type LanguageName = string & { readonly [brand]: "LanguageName" };
 /** Where a grammar's file is under the grammars URL, as the lock gives it. */
 export type GrammarPath = string & { readonly [brand]: "GrammarPath" };
 
-export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath };
+/** injections: its injection queries, if it has any. */
+export type Grammar = { name: LanguageName; wasm: GrammarPath; highlights: GrammarPath; injections: GrammarPath | undefined };
 
 type Entry = {
   extensions: string[];
   names: string[];
   interpreters: string[];
+  aliases: string[];
   wasm: string;
   highlights: string;
+  injections: string | null;
 };
 
 /** Patterns for whole file names, in the lock's order; the first match wins. */
 const byName: [RegExp, Grammar][] = [];
 const byExtension = new Map<string, Grammar>();
 const byInterpreter = new Map<string, Grammar>();
+/** By each language's name and aliases, in lower case. */
+const byNamed = new Map<string, Grammar>();
 for (const [name, e] of Object.entries(lock as Record<string, Entry>)) {
-  const g: Grammar = { name: name as LanguageName, wasm: e.wasm as GrammarPath, highlights: e.highlights as GrammarPath };
+  const g: Grammar = {
+    name: name as LanguageName,
+    wasm: e.wasm as GrammarPath,
+    highlights: e.highlights as GrammarPath,
+    injections: e.injections === null ? undefined : (e.injections as GrammarPath),
+  };
   for (const n of e.names) byName.push([new RegExp(`^(?:${n})$`), g]);
   for (const x of e.extensions) byExtension.set(x, g);
   for (const i of e.interpreters) byInterpreter.set(i, g);
+  for (const a of [name, ...e.aliases]) byNamed.set(a.toLowerCase(), g);
 }
 
 /** What a file's path says about its language: a grammar; that only its
@@ -58,4 +69,12 @@ export function byShebang(firstLine: string): Grammar | undefined {
     command === "env" ? words.slice(1).find((w) => !w.startsWith("-") && !w.includes("=")) : command;
   if (!program) return undefined;
   return byInterpreter.get(basename(program).replace(/[\d.]+$/, ""));
+}
+
+/** The language a person or a query names, such as a code fence's info string
+    (ocaml, ts, sh) or an injection's language: by a grammar's name or one of
+    its aliases, then its extensions, ignoring case. */
+export function byLanguageName(name: string): Grammar | undefined {
+  const key = name.toLowerCase();
+  return byNamed.get(key) ?? byExtension.get(key);
 }

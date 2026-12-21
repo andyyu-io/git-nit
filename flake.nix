@@ -109,6 +109,8 @@
 
         devShells.default = pkgs.mkShell {
           name = "git-nit";
+          # web/src/highlighter.test.ts highlights with the real grammars.
+          GIT_NIT_GRAMMARS = grammars;
           packages = [
             ocamlPackages.ocaml
             ocamlPackages.dune_3
