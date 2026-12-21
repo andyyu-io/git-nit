@@ -88,6 +88,12 @@ export const FileIcon = (p: { class?: string }) => (
   </Svg>
 );
 
+export const FolderIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="M1.75 3.25h4.5l1.5 1.5h6.5v8H1.75z" />
+  </Svg>
+);
+
 export const BranchIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <circle cx="4.5" cy="3.5" r="1.5" />
