@@ -3,13 +3,28 @@
     Requests must name the server's own address in [Host], and, when a browser
     sends [Origin], come from its own pages. *)
 
-val listen :
+type 'tag bound =
+  | Listening of 'tag Eio.Net.listening_socket_ty Eio.Resource.t
+  | Served_already of string
+      (** git-nit already serves the same repository on the port, at this URL.
+      *)
+
+val listen_free :
   sw:Eio.Switch.t ->
   [> 'tag Eio.Net.ty ] Eio.Resource.t ->
-  Types.Port.t option ->
   'tag Eio.Net.listening_socket_ty Eio.Resource.t
-(** A socket on 127.0.0.1 at a port, or any free one. Fails with
-    {!Error.Port_in_use} if something else listens on the port. *)
+(** A socket on 127.0.0.1 at any free port. *)
+
+val listen :
+  sw:Eio.Switch.t ->
+  [> ([> `Generic ] as 'tag) Eio.Net.ty ] Eio.Resource.t ->
+  clock:_ Eio.Time.clock ->
+  Core.env ->
+  Types.Port.t ->
+  'tag bound
+(** A socket on 127.0.0.1 at a port. If the port is taken, asks what holds it
+    for the repository it serves, waiting up to 2 s: the URL of a git-nit server
+    of the same git common dir as [env]'s, else {!Error.Port_in_use}. *)
 
 val port : _ Eio.Net.listening_socket -> Types.Port.t
 (** The port a socket bound to localhost listens on. *)

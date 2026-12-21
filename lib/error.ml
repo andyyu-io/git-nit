@@ -250,8 +250,8 @@ let message = function
         value
   | Port_in_use port ->
       Format.asprintf
-        "port %a on 127.0.0.1 is in use, perhaps by another git nit serve; \
-         pass --port, or set another with git config %s"
+        "port %a on 127.0.0.1 is in use, but not by git nit serve of this \
+         repository; pass --port, or set another with git config %s"
         Port.pp port Port.setting
 
 let review r = ("review", `Int (Review_id.to_int r))

@@ -378,6 +378,73 @@ let a_stored_port_in_use_fails () =
           Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
           Alcotest.check string "port" (string_of_int port) (field "port" f)))
 
+let a_second_serve_shows_the_first () =
+  with_repo (fun dir ->
+      serve_quietly [] dir (fun first ->
+          let second =
+            Api_j.serving_of_string (ok ~as_:"you" dir [ "serve"; "--no-open" ])
+          in
+          Alcotest.check string "its URL" first.url second.url;
+          Alcotest.(check bool) "still serving" true (still_running first.pid)))
+
+let a_serve_from_another_worktree_shows_the_first () =
+  with_repo (fun dir ->
+      let worktree = Filename.concat dir "worktree" in
+      sh dir (Format.asprintf "git worktree add -q %s main" worktree);
+      serve_quietly [] dir (fun first ->
+          let second =
+            Api_j.serving_of_string
+              (ok ~as_:"you" worktree [ "serve"; "--no-open" ])
+          in
+          Alcotest.check string "its URL" first.url second.url))
+
+let a_second_serve_opens_the_browser () =
+  with_repo (fun dir ->
+      serve_quietly [] dir (fun first ->
+          with_serve ~browser:recording_browser [] dir (fun second ->
+              Alcotest.check string "its URL" first.url second.url;
+              eventually "the browser" (fun () -> Sys.file_exists second.opened);
+              Alcotest.check string "opened at its URL" first.url
+                (read second.opened))))
+
+let another_repositorys_serve_is_in_use () =
+  with_repo (fun other ->
+      serve_quietly [] other (fun s ->
+          with_repo (fun dir ->
+              let port = port_of s.url in
+              sh dir (Format.asprintf "git config --local nit.port %d" port);
+              let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+              Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
+              Alcotest.check string "port" (string_of_int port) (field "port" f))))
+
+(* A listener on a free port of 127.0.0.1 that answers one connection with
+   [reply] and closes it. *)
+let with_answering_listener reply f =
+  let socket = Unix.socket PF_INET SOCK_STREAM 0 in
+  Fun.protect
+    ~finally:(fun () -> Unix.close socket)
+    (fun () ->
+      Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
+      Unix.listen socket 1;
+      let answer () =
+        let conn, _ = Unix.accept socket in
+        ignore (Unix.write_substring conn reply 0 (String.length reply));
+        Unix.close conn
+      in
+      let answering = Thread.create answer () in
+      match Unix.getsockname socket with
+      | ADDR_INET (_, port) ->
+          f port;
+          Thread.join answering
+      | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket")
+
+let a_port_held_by_something_else_fails reply () =
+  with_repo (fun dir ->
+      with_answering_listener reply (fun port ->
+          sh dir (Format.asprintf "git config --local nit.port %d" port);
+          let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+          Alcotest.check string "error" {|"port_in_use"|} (field "error" f)))
+
 let a_stored_port_that_is_not_a_port_fails () =
   with_repo (fun dir ->
       sh dir "git config --local nit.port 70000";
@@ -423,6 +490,18 @@ let tests =
     case "serve reuses the stored port" serve_reuses_the_stored_port;
     case "--port wins over the stored port" the_port_flag_wins;
     case "a stored port in use fails" a_stored_port_in_use_fails;
+    case "a second serve shows the first" a_second_serve_shows_the_first;
+    case "a serve from another worktree shows the first"
+      a_serve_from_another_worktree_shows_the_first;
+    case "a second serve opens the browser" a_second_serve_opens_the_browser;
+    case "another repository's serve is in use"
+      another_repositorys_serve_is_in_use;
+    case "a port held by something that isn't HTTP fails"
+      (a_port_held_by_something_else_fails {|SSH-2.0-OpenSSH_9.6
+|});
+    case "a port held by another HTTP server fails"
+      (a_port_held_by_something_else_fails
+         "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
     case "a stored port that is not a port fails"
       a_stored_port_that_is_not_a_port_fails;
     case "a --port that is not a port fails"
