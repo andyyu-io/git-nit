@@ -148,27 +148,29 @@ test("hcl is highlighted with nvim-treesitter's queries", async () => {
   ]);
 });
 
-const characteristic: [language: string, text: string, run: string][] = [
-  ["c-sharp", 'class A { string s = "hi"; }', "keyword:class"],
-  ["clojure", '(defn greet [n] (str "hi " n))', 'string:"hi "'],
-  ["cpp", "template <typename T> class B {};", "keyword:typename"],
-  ["dart", 'void main() { var s = "hi"; }', "keyword:var"],
-  ["dtd", "<!ELEMENT note (to)>", "keyword:ELEMENT"],
-  ["elm", 'main = text "hi"', 'string.elm:"hi"'],
-  ["erlang", 'f(X) -> case X of _ -> "hi" end.', "keyword:case"],
-  ["fish", 'function greet; echo "hi"; end', "keyword:function"],
-  ["gleam", 'pub fn main() { "hi" }', "keyword:fn"],
-  ["graphql", 'query Q { user(id: "1") { name } }', "keyword:query"],
-  ["r", 'f <- function(x) "hi"', "keyword.function:function"],
-  ["svelte", "{#if a}<p>hi</p>{/if}", "keyword:if"],
-  ["swift", 'func f() -> String { return "hi" }', "keyword.function:func"],
-  ["xml", '<a b="c">text</a>', "tag:a"],
+/* A characteristic line of each language, and runs it must have. Where a language's
+   last pattern wins, a declaration's name gets its own capture, not variable. */
+const characteristic: [language: string, text: string, runs: string[]][] = [
+  ["c-sharp", 'class A { void M() { Foo("hi"); } }', ["keyword:class", "type:A", "function:M", "function:Foo"]],
+  ["clojure", '(defn greet [n] (str "hi " n))', ['string:"hi "']],
+  ["cpp", "template <typename T> int main() { return MAX_X; }", ["keyword:typename", "function:main", "constant:MAX_X"]],
+  ["dart", 'void main() { print("hi"); }', ["keyword:void", "function:main", "function:print"]],
+  ["dtd", "<!ELEMENT note (to)>", ["keyword:ELEMENT"]],
+  ["elm", 'port send : String -> Cmd msg', ["keyword.other.port.elm:port", "function.elm:send"]],
+  ["erlang", 'f(X) -> case X of _ -> g("hi") end.', ["keyword:case", "function:f", "function:g"]],
+  ["fish", 'function greet; echo "hi"; end', ["keyword:function"]],
+  ["gleam", 'pub fn main() { io.println("hi") }', ["keyword:fn", "function:main", "module:io", "function:println"]],
+  ["graphql", 'query Q { user(id: "1") { name } }', ["keyword:query"]],
+  ["r", 'f <- function(x) print("hi")', ["keyword.function:function", "function:f", "function:print"]],
+  ["svelte", "{#if a}<p>hi</p>{/if}", ["keyword:if"]],
+  ["swift", 'func f() -> String { return g("hi") }', ["keyword.function:func", "function.method:f", "function.call:g"]],
+  ["xml", "<a b=\"c\">&amp; &foo;</a>", ["tag:a", "constant.builtin:&amp;", "constant:&foo;"]],
 ];
 
-for (const [language, text, run] of characteristic) {
+for (const [language, text, runs] of characteristic) {
   test(`${language} is highlighted with its own queries`, async () => {
     const lines = draw(text, await highlightText(text, grammar(language), load));
-    assert.ok(lines[0]!.includes(run), String(lines[0]));
+    for (const run of runs) assert.ok(lines[0]!.includes(run), `${run} in ${String(lines[0])}`);
   });
 }
 

@@ -52,7 +52,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "c-sharp/v0.25.0/parser-4be20411b807f722.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "clojure": {
     "aliases": [],
@@ -105,7 +105,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "cpp/v0.23.4/parser-174eb0deb75b2ec7.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "css": {
     "aliases": [],
@@ -129,7 +129,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "dart/0-unstable-2026-03-14/parser-d8567cb66e645bc3.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "diff": {
     "aliases": [],
@@ -171,7 +171,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "dtd/v0.7.0/parser-f39eb96806823775.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "elixir": {
     "aliases": [],
@@ -200,7 +200,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "elm/5.9.4/parser-1bfe9adc878c22f1.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "erlang": {
     "aliases": [],
@@ -218,7 +218,7 @@
       "rebar\\.config"
     ],
     "wasm": "erlang/0.21.0/parser-1a9970bee6c661b5.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "fish": {
     "aliases": [],
@@ -244,7 +244,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "gleam/1.1.0/parser-215de505cae8be0c.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "go": {
     "aliases": [
@@ -574,7 +574,7 @@
     ],
     "names": [],
     "wasm": "r/v1.3.0/parser-3e406e27cec05a60.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "regex": {
     "aliases": [
@@ -668,7 +668,7 @@
     ],
     "names": [],
     "wasm": "swift/0.7.3/parser-0258a7ef17303a80.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "terraform": {
     "aliases": [
@@ -756,7 +756,7 @@
     "interpreters": [],
     "names": [],
     "wasm": "xml/v0.7.0/parser-9950327f8542a3d5.wasm",
-    "wins": "first"
+    "wins": "last"
   },
   "yaml": {
     "aliases": [],

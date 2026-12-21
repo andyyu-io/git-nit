@@ -769,6 +769,7 @@ let
     }
     {
       name = "c-sharp";
+      wins = "last";
       injections = [ (query r.c_sharp "injections.scm") ];
       aliases = [
         "csharp"
@@ -799,6 +800,7 @@ let
     }
     {
       name = "cpp";
+      wins = "last";
       injections = [ (query r.cpp "injections.scm") ];
       aliases = [ "c++" ];
       grammar = fromRelease r.cpp "tree-sitter-cpp.wasm";
@@ -819,18 +821,21 @@ let
     }
     {
       name = "dart";
+      wins = "last";
       grammar = built "dart";
       highlights = builtHighlights "dart";
       extensions = [ "dart" ];
     }
     {
       name = "dtd";
+      wins = "last";
       grammar = fromRelease r.xml "tree-sitter-dtd.wasm";
       highlights = [ "${r.xml.src}/queries/dtd/highlights.scm" ];
       extensions = [ "dtd" ];
     }
     {
       name = "elm";
+      wins = "last";
       injections = builtInjections "elm";
       grammar = built "elm";
       highlights = builtHighlights "elm";
@@ -838,6 +843,7 @@ let
     }
     {
       name = "erlang";
+      wins = "last";
       grammar = built "erlang";
       highlights = builtHighlights "erlang";
       extensions = [
@@ -857,6 +863,7 @@ let
     }
     {
       name = "gleam";
+      wins = "last";
       injections = builtInjections "gleam";
       grammar = built "gleam";
       highlights = builtHighlights "gleam";
@@ -879,6 +886,7 @@ let
     }
     {
       name = "r";
+      wins = "last";
       grammar = fromRelease r.r "tree-sitter-r.wasm";
       highlights = [ (query r.r "highlights.scm") ];
       extensions = [ "r" ];
@@ -899,6 +907,7 @@ let
     }
     {
       name = "swift";
+      wins = "last";
       injections = [ (query r.swift "injections.scm") ];
       grammar = fromRelease r.swift "tree-sitter-swift.wasm";
       highlights = [ (query r.swift "highlights.scm") ];
@@ -907,6 +916,7 @@ let
     }
     {
       name = "xml";
+      wins = "last";
       grammar = fromRelease r.xml "tree-sitter-xml.wasm";
       highlights = [ "${r.xml.src}/queries/xml/highlights.scm" ];
       extensions = [
