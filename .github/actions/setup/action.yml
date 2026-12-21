@@ -1,0 +1,11 @@
+name: Setup
+description: Nix, substituting from the Nix cache at nix-cache.andyyu.io.
+runs:
+  using: composite
+  steps:
+    # Read only: what's pushed is chosen (.github/cache-push.sh)
+    - uses: DeterminateSystems/determinate-nix-action@v3
+      with:
+        extra-conf: |
+          extra-substituters = https://nix-cache.andyyu.io
+          extra-trusted-public-keys = nix-cache.andyyu.io-1:+SGDInebCOChTtOfCeGffBw3qjb73Sq/FSDIj4K+CbU=
