@@ -99,6 +99,27 @@ val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
     comment is still posted. A change to the state the thread is already in
     counts as applied. Approving or requesting changes is for reviewers only. *)
 
+(** {1 Viewed files}
+
+    Each person marks files of a review's diff at its latest revision as viewed.
+    A mark keeps the file's old and new blobs as the diff had them, and the file
+    counts as viewed only while the latest revision's diff still has those
+    blobs: a revision that changes the file clears it, and one that changes it
+    back restores it. *)
+
+val viewed : env -> Review_id.t -> string list
+(** The paths of the latest revision's diff the actor has viewed, in the diff's
+    order. *)
+
+val mark_viewed : env -> Review_id.t -> string -> string list
+(** Mark a file of the latest revision's diff viewed, by the path that names it
+    there (the new one, or the old one if it was deleted); the paths viewed now.
+*)
+
+val unmark_viewed : env -> Review_id.t -> string -> string list
+(** Take back the actor's mark on a path, if they made one; the paths viewed
+    now. *)
+
 (** {1 Code} *)
 
 val commits : env -> from:Oid.t -> to_:Oid.t -> commit list

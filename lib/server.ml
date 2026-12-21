@@ -174,7 +174,7 @@ let status : Error.t -> Http.Status.t = function
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _ ->
       `Conflict
   | Nothing_to_submit _ | Invalid_line_range _ | Lines_out_of_range _
-  | Path_not_in_revision _ | Review_state_not_settable _ ->
+  | Path_not_in_revision _ | File_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name

@@ -158,4 +158,23 @@ INSERT INTO authors (name, kind)
 DROP TABLE authors;
 |};
     };
+    {
+      version = 3;
+      name = "viewed files";
+      up =
+        {|
+CREATE TABLE viewed_files (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  viewer TEXT NOT NULL,
+  path TEXT NOT NULL,
+  old_blob TEXT,
+  new_blob TEXT,
+  viewed_at TEXT NOT NULL,
+  PRIMARY KEY (review, viewer, path)) STRICT, WITHOUT ROWID;
+CREATE INDEX viewed_files_by_time ON viewed_files (review, viewer, viewed_at);
+|};
+      down = {|
+DROP TABLE viewed_files;
+|};
+    };
   ]

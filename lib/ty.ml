@@ -38,6 +38,7 @@ let draft_entry_id = id Draft_entry_id.of_int Draft_entry_id.to_int
 let event_seq = id Event_seq.of_int Event_seq.to_int
 let author_name = text_as Author.of_string Author.to_string
 let oid = text_as Oid.of_string Oid.to_string
+let blob_id = text_as Blob_id.of_string Blob_id.to_string
 
 let time =
   custom

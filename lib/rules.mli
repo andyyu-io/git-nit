@@ -58,3 +58,14 @@ val require_submittable :
 
 val quote : Line_range.t -> path:string -> string list -> string
 (** The lines of a file a new thread quotes, checking the range. *)
+
+val file_path : file_diff -> string
+(** What names a file of a diff: its new path, or its old one if it was deleted.
+*)
+
+val mark : file_diff -> viewed_at:Time.t -> Store.Viewed_files.row
+(** A file of a diff marked viewed, with its blobs as the diff has them. *)
+
+val viewed : Store.Viewed_files.row list -> file_diff list -> string list
+(** The paths of the files of a diff that are still viewed, in the diff's order:
+    those marked viewed with the old and new blobs they have in it now. *)

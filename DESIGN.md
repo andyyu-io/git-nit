@@ -62,6 +62,11 @@ Threads in the diff:
 - "Close review" is at the foot of the Conversation tab, as GitHub places "Close pull request" under the timeline. A review's detail carries `moves`, the states the viewer may patch it to (closed while it's open or approved, for author and reviewers alike), and the button shows only when closed is among them. Closing asks nothing more, as on GitHub; the page updates from the closed event.
 - Everything you write is a draft until you submit your review: there is no "Add single comment", because submitting publishes the whole draft.
 
+Viewed files:
+
+- Each person ticks files of the review's diff at the latest revision as viewed, as on GitHub; a ticked file collapses, and the tab counts "N / M files viewed". Views of one commit or an older revision don't offer it.
+- A tick keeps, per review, viewer and path (the new path, or the old one for a deleted file), the file's old and new blob ids as the review's diff has them then. A file shows as viewed only while the latest revision's diff still has those same blob ids, so a revision that changes the file clears the tick and one that reverts it brings it back. Unticking deletes the row. The server decides what is viewed; the page doesn't compare blob ids.
+
 Where it should be better:
 
 - **Fast.** Everything is local: no page loads between tabs or files, the whole diff is served at once and rendered as you scroll, syntax highlighting is done once per revision and cached. Switching files or revisions should feel instant.
