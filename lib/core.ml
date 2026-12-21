@@ -169,8 +169,10 @@ let review_view env rid =
 
 (* Reviews *)
 
-let request env ~title ~body ~base =
-  let branch = Git.current_branch env.repo in
+let request env ?head ~title ~body ~base () =
+  let branch =
+    match head with Some b -> b | None -> Git.current_branch env.repo
+  in
   let head =
     match Git.resolve_branch env.repo branch with
     | Some h -> h

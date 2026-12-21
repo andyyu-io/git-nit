@@ -104,15 +104,22 @@ let request =
       value & opt string "main"
       & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
   in
-  cmd "request" "Open a review of the current branch."
+  let head =
+    Arg.(
+      value
+      & opt (some string) None
+      & info [ "head" ] ~docv:"BRANCH"
+          ~doc:"The branch to review, rather than the one checked out.")
+  in
+  cmd "request" "Open a review of a branch, by default the one checked out."
     Term.(
-      const (fun who title body base ->
+      const (fun who title body base head ->
           run who (fun env ->
               out Api_j.string_of_review
-                (Core.request env ~title
+                (Core.request env ?head ~title
                    ~body:(Option.value body ~default:"")
-                   ~base)))
-      $ identity $ title $ body $ base)
+                   ~base ())))
+      $ identity $ title $ body $ base $ head)
 
 let list =
   cmd "list" "List the repository's reviews."

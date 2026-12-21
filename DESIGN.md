@@ -99,7 +99,7 @@ Output is JSON on stdout. A failure exits 1 and prints one object with a stable 
 Written as signatures: arguments, then what is printed. The types are in `lib/api.atd`, with a doc comment on every field.
 
 ```ts
-request(title: string, body?: string, base = "main"): Review      // current branch
+request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
 list(state?: ReviewState): ReviewSummary[]
 show(review: ReviewId): ReviewDetail
 threads(review: ReviewId, state?: ThreadState): Thread[]

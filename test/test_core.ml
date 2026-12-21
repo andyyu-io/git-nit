@@ -11,7 +11,7 @@ let as_ actor dir f =
 
 let request dir =
   as_ agent dir (fun env ->
-      (Core.request env ~title:"Change a" ~body:"" ~base:"main").id)
+      (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id)
 
 let lines first last : Line_range.t = { first; last }
 
@@ -95,7 +95,35 @@ let request_with_a_missing_base_fails () =
   with_repo (fun dir ->
       expect_error "branch_not_found" (fun () ->
           as_ agent dir (fun env ->
-              Core.request env ~title:"t" ~body:"" ~base:"trunk")))
+              Core.request env ~title:"t" ~body:"" ~base:"trunk" ())))
+
+let request_of_another_branch () =
+  with_repo (fun dir ->
+      let feature = git_out dir [ "rev-parse"; "feature" ] in
+      sh dir "git checkout -q main";
+      let r =
+        as_ agent dir (fun env ->
+            Core.request env ~head:"feature" ~title:"t" ~body:"" ~base:"main" ())
+      in
+      Alcotest.(check string) "branch" "feature" r.branch;
+      Alcotest.(check string)
+        "head" feature
+        (Format.asprintf "%a" Oid.pp (List.hd r.revisions).head))
+
+let request_of_another_branch_on_a_detached_head () =
+  with_repo (fun dir ->
+      sh dir "git checkout -q --detach";
+      let r =
+        as_ agent dir (fun env ->
+            Core.request env ~head:"feature" ~title:"t" ~body:"" ~base:"main" ())
+      in
+      Alcotest.(check string) "branch" "feature" r.branch)
+
+let request_of_a_missing_branch_fails () =
+  with_repo (fun dir ->
+      expect_error "branch_not_found" (fun () ->
+          as_ agent dir (fun env ->
+              Core.request env ~head:"nope" ~title:"t" ~body:"" ~base:"main" ())))
 
 let unknown_review_fails () =
   with_repo (fun dir ->
@@ -503,6 +531,11 @@ let () =
             request_on_a_detached_head_fails;
           case "request with a missing base fails"
             request_with_a_missing_base_fails;
+          case "request of another branch" request_of_another_branch;
+          case "request of another branch on a detached head"
+            request_of_another_branch_on_a_detached_head;
+          case "request of a missing branch fails"
+            request_of_a_missing_branch_fails;
           case "unknown review fails" unknown_review_fails;
         ] );
       ( "drafts",
