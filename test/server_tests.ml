@@ -261,11 +261,17 @@ let resolving_with_a_comment () =
         "comments" [ "why?"; "thanks" ]
         (List.map (fun (c : comment) -> c.body) t.comments))
 
-let a_transition_to_the_same_state_conflicts () =
+let a_transition_to_the_same_state_changes_nothing () =
   with_published_thread (fun s ->
-      fails 409 "invalid_thread_transition"
-        (s.call ~body:{|{"set_state": {"thread": 1, "state": "open"}}|} `POST
-           "/api/reviews/1/draft/entries"))
+      ignore
+        (post s "/api/reviews/1/draft/entries"
+           {|{"set_state": {"thread": 1, "state": "open", "body": "still open"}}|});
+      ignore (post s "/api/reviews/1/batches" "{}");
+      let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
+      Alcotest.check string "state" "open" (Thread_state.to_string t.state);
+      Alcotest.(check (list string))
+        "comments" [ "why?"; "still open" ]
+        (List.map (fun (c : comment) -> c.body) t.comments))
 
 let a_closed_review_takes_no_comments () =
   with_server (fun s ->
@@ -574,8 +580,8 @@ let tests =
     case "other origins are refused" other_origins_are_refused;
     case "a thread by number" a_thread_by_number;
     case "resolving with a comment" resolving_with_a_comment;
-    case "a transition to the same state conflicts"
-      a_transition_to_the_same_state_conflicts;
+    case "a transition to the same state changes nothing"
+      a_transition_to_the_same_state_changes_nothing;
     case "a closed review takes no comments" a_closed_review_takes_no_comments;
     case "patching a review" patching_a_review;
     case "a POST without a length has no body"

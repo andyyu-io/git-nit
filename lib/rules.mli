@@ -22,7 +22,7 @@ val require_transition :
   Thread_no.t -> from:Thread_state.t -> to_:Thread_state.t -> unit
 (** Open becomes addressed; open or addressed becomes resolved; addressed or
     resolved becomes open again. A transition to the state a thread is already
-    in fails too. *)
+    in passes: it changes nothing, as at submit. *)
 
 val transition_action : Thread_state.t -> Error.action
 (** The action that moves a thread into a state. *)

@@ -30,9 +30,8 @@ let transition ~from ~to_ =
 
 let require_transition tn ~from ~to_ =
   match transition ~from ~to_ with
-  | Allowed -> ()
-  | Already_there | Not_allowed ->
-      Error.fail (Invalid_thread_transition (tn, from, to_))
+  | Allowed | Already_there -> ()
+  | Not_allowed -> Error.fail (Invalid_thread_transition (tn, from, to_))
 
 let transition_action : thread_state -> Error.action = function
   | `Addressed -> Address_thread
