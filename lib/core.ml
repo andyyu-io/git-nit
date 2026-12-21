@@ -389,11 +389,11 @@ let threads env rid state =
 let close env rid =
   let review = synced_review env rid in
   Rules.require_live review;
-  let occurred_at = Time.now () in
+  let at = Time.now () in
   act env (fun tx ->
-      Store.Reviews.set_state tx rid `Closed;
+      Store.Reviews.close tx rid { by = env.actor; at };
       Store.Events.insert tx rid Review_closed ~author:env.actor.name
-        ~occurred_at);
+        ~occurred_at:at);
   review_view env rid
 
 (* Drafts *)
@@ -639,7 +639,16 @@ let unmark_viewed env rid path =
 
 (* Events *)
 
-let event_view rid revisions threads batches (e : Store.Events.row) : event =
+let closure (review : Store.Reviews.row) =
+  match review.closed with
+  | Some c -> c
+  | None ->
+      Format.kasprintf failwith "review %a has a closed event but no closer"
+        Review_id.pp review.id
+
+let event_view (review : Store.Reviews.row) revisions threads batches
+    (e : Store.Events.row) : event =
+  let rid = review.id in
   match e.kind with
   | Revision_published n ->
       let revision =
@@ -654,12 +663,14 @@ let event_view rid revisions threads batches (e : Store.Events.row) : event =
           threads
       in
       `Batch ({ review = rid; batch; threads } : batch_event)
-  | Review_closed -> `Closed ({ review = rid } : closed_event)
+  | Review_closed ->
+      `Closed ({ review = rid; closed = closure review } : closed_event)
 
 (* Turns a review's event rows into what callers see, from one snapshot. *)
-let event_viewer env rid =
-  let s = snapshot env rid in
-  event_view rid s.revisions (thread_views env s) (batch_views s)
+let events_of env (s : snapshot) =
+  event_view s.review s.revisions (thread_views env s) (batch_views s)
+
+let event_viewer env rid = events_of env (snapshot env rid)
 
 let events_since env after ~limit =
   if limit < 1 then
@@ -701,11 +712,7 @@ let pending_events env rid =
           Store.Events.last_seq tx rid,
           snapshot_in tx rid ))
   in
-  let events =
-    List.map
-      (event_view rid s.revisions (thread_views env s) (batch_views s))
-      rows
-  in
+  let events = List.map (events_of env s) rows in
   Store.write env.store (fun tx -> Store.Cursors.set tx rid env.actor.name last);
   events
 

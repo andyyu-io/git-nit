@@ -28,6 +28,10 @@ module Review_state = struct
   type t = review_state
 
   let all : t list = [ `Open; `Approved; `Closed ]
+
+  (* The states a review can be put in without closing it. *)
+  type live = [ `Open | `Approved ]
+
   let to_string = enum_name (fun x -> Api_j.string_of_review_state x)
   let of_string = enum_of_name (fun s -> Api_j.review_state_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)

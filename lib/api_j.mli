@@ -234,6 +234,11 @@ type review_patch = Api_t.review_patch = {
     *)
 }
 
+type closure = Api_t.closure = {
+  by: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
 type review_detail = Api_t.review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -248,6 +253,8 @@ type review_detail = Api_t.review_detail = {
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
   revisions: revision list (** Every revision, oldest first. *);
+  closed: closure option
+    (** Who closed it and when: present exactly when its state is closed. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
@@ -275,7 +282,9 @@ type review = Api_t.review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *)
+  revisions: revision list (** Every revision, oldest first. *);
+  closed: closure option
+    (** Who closed it and when: present exactly when its state is closed. *)
 }
 
 type repository = Api_t.repository = {
@@ -314,7 +323,8 @@ type named_key = Api_t.named_key
 type event_seq = Api_t.event_seq
 
 type closed_event = Api_t.closed_event = {
-  review: review_id (** The review that was closed. *)
+  review: review_id (** The review that was closed. *);
+  closed: closure (** Who closed it and when. *)
 }
 
 type batch_event = Api_t.batch_event = {
@@ -1167,6 +1177,26 @@ val read_review_patch :
 val review_patch_of_string :
   string -> review_patch
   (** Deserialize JSON data of type {!type:review_patch}. *)
+
+val write_closure :
+  Buffer.t -> closure -> unit
+  (** Output a JSON value of type {!type:closure}. *)
+
+val string_of_closure :
+  ?len:int -> closure -> string
+  (** Serialize a value of type {!type:closure}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_closure :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> closure
+  (** Input JSON data of type {!type:closure}. *)
+
+val closure_of_string :
+  string -> closure
+  (** Deserialize JSON data of type {!type:closure}. *)
 
 val write_review_detail :
   Buffer.t -> review_detail -> unit

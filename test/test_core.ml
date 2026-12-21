@@ -440,6 +440,91 @@ let an_approved_review_closes () =
       ignore (as_ agent dir (fun env -> Core.close env rid));
       Alcotest.check string "state" "closed" (state_of_review you dir rid))
 
+let closer who dir rid =
+  as_ who dir (fun env ->
+      Option.map
+        (fun (c : closure) -> Author.to_string c.by.name)
+        (Core.show env rid).closed)
+
+(* A time as the store keeps it, to microseconds. *)
+let stored t = Time.of_string (Time.to_string t)
+
+let closing_records_who_and_when () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      Alcotest.check (Alcotest.option string) "open" None (closer you dir rid);
+      let before = stored (Time.now ()) in
+      let review = as_ you dir (fun env -> Core.close env rid) in
+      let after = Time.now () in
+      (match review.closed with
+      | Some c ->
+          Alcotest.check string "by" "you" (Author.to_string c.by.name);
+          Alcotest.(check bool)
+            "at" true
+            (Time.compare before c.at <= 0 && Time.compare c.at after <= 0)
+      | None -> Alcotest.fail "expected who closed it");
+      Alcotest.check (Alcotest.option string) "shown" (Some "you")
+        (closer agent dir rid))
+
+let the_closed_event_says_who () =
+  with_repo (fun dir ->
+      let rid = request dir in
+      ignore (as_ you dir (fun env -> Core.close env rid));
+      let seen = ref [] in
+      as_ agent dir (fun env ->
+          Core.watch env rid Once (fun e -> seen := e :: !seen));
+      match !seen with
+      | [ `Closed e ] ->
+          Alcotest.check string "by" "you" (Author.to_string e.closed.by.name)
+      | _ -> Alcotest.fail "expected one closed event")
+
+(* A database written before reviews kept who closed them: review 1 closed by
+   [old], with its closed event, and review 2 open. *)
+let closers_come_from_closed_events () =
+  with_repo (fun dir ->
+      let head = git_out dir [ "rev-parse"; "feature" ] in
+      let base = git_out dir [ "rev-parse"; "main" ] in
+      Eio_main.run (fun stdenv ->
+          Eio.Switch.run (fun sw ->
+              let db =
+                Db.open_ ~sw
+                  ~stdenv:(stdenv :> Caqti_eio.stdenv)
+                  (Store.path ~common_dir:(Filename.concat dir ".git"))
+              in
+              let migrate target =
+                match Migrator.run db Frozen ~target Migrations.all with
+                | Ok () -> ()
+                | Error _ ->
+                    Alcotest.failf "migrating to version %d failed" target
+              in
+              migrate 3;
+              Db.exec_script db
+                (Format.asprintf
+                   {|INSERT INTO authors (name, kind) VALUES ('old', 'person');
+INSERT INTO reviews (id, title, body, author, branch, base, state, created_at) VALUES
+  (1, 'Closed', '', 'old', 'feature', 'main', 'closed', '2026-01-01T00:00:00.000000Z'),
+  (2, 'Open', '', 'old', 'feature', 'main', 'open', '2026-01-01T00:00:00.000000Z');
+INSERT INTO revisions (review, n, base, head, seen_at) VALUES
+  (1, 1, '%s', '%s', '2026-01-01T00:00:00.000000Z'),
+  (2, 1, '%s', '%s', '2026-01-01T00:00:00.000000Z');
+INSERT INTO events (review, kind, author, occurred_at)
+  VALUES (1, 'closed', 'old', '2026-01-02T00:00:00.000000Z');|}
+                   base head base head);
+              migrate 4;
+              migrate 3;
+              migrate 4;
+              Db.close db));
+      as_ you dir (fun env ->
+          (match (Core.show env (Review_id.of_int 1)).closed with
+          | Some c ->
+              Alcotest.check string "by" "old" (Author.to_string c.by.name);
+              Alcotest.check string "at" "2026-01-02T00:00:00.000000Z"
+                (Time.to_string c.at)
+          | None -> Alcotest.fail "expected who closed review 1");
+          Alcotest.(check bool)
+            "an open review has no closer" true
+            (Option.is_none (Core.show env (Review_id.of_int 2)).closed)))
+
 let closing_twice_fails () =
   with_repo (fun dir ->
       let rid = request dir in
@@ -880,6 +965,9 @@ let () =
           case "a reviewer closes" a_reviewer_closes;
           case "an approved review closes" an_approved_review_closes;
           case "closing twice fails" closing_twice_fails;
+          case "closing records who and when" closing_records_who_and_when;
+          case "the closed event says who" the_closed_event_says_who;
+          case "closers come from closed events" closers_come_from_closed_events;
           case "closing a missing review fails" closing_a_missing_review_fails;
           case "reopening an open thread changes nothing"
             reopening_an_open_thread_changes_nothing;

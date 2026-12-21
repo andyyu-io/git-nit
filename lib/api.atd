@@ -100,6 +100,12 @@ type revision = {
     : time;
 }
 
+(* Who ended a review, and when. *)
+type closure = {
+  by <doc text="Who closed it: its author or a reviewer."> : author;
+  at <doc text="When it was closed."> : time;
+}
+
 type review_summary = {
   id <doc text="The review's id.">
     : review_id;
@@ -127,6 +133,8 @@ type review = {
     : string;
   revisions <doc text="Every revision, oldest first.">
     : revision list;
+  ?closed <doc text="Who closed it and when: present exactly when its state is closed.">
+    : closure option;
 }
 
 type comment = {
@@ -290,6 +298,8 @@ type batch_event = {
 type closed_event = {
   review <doc text="The review that was closed.">
     : review_id;
+  closed <doc text="Who closed it and when.">
+    : closure;
 }
 
 (* What [watch] reports: something another person published. *)

@@ -89,6 +89,19 @@ let the_review_loop () =
       in
       Alcotest.check int "two batches" 2 (List.length detail.batches))
 
+let show_says_who_closed () =
+  with_repo (fun dir ->
+      let rid = request ~as_:"agent" dir in
+      ignore (ok ~as_:"you" dir [ "close"; rid ]);
+      let detail =
+        Api_j.review_detail_of_string (ok ~as_:"agent" dir [ "show"; rid ])
+      in
+      Alcotest.(check (option string))
+        "closed by" (Some "you")
+        (Option.map
+           (fun (c : closure) -> Author.to_string c.by.name)
+           detail.closed))
+
 let a_range_of_lines () =
   with_repo (fun dir ->
       let rid = request ~as_:"agent" dir in
@@ -461,6 +474,7 @@ let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
     case "the review loop" the_review_loop;
+    case "show says who closed" show_says_who_closed;
     case "a range of lines" a_range_of_lines;
     case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;

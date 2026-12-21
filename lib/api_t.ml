@@ -277,6 +277,11 @@ type review_patch = {
     *)
 }
 
+type closure = {
+  by: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -291,6 +296,8 @@ type review_detail = {
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
   revisions: revision list (** Every revision, oldest first. *);
+  closed: closure option
+    (** Who closed it and when: present exactly when its state is closed. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
@@ -318,7 +325,9 @@ type review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *)
+  revisions: revision list (** Every revision, oldest first. *);
+  closed: closure option
+    (** Who closed it and when: present exactly when its state is closed. *)
 }
 
 type repository = {
@@ -359,7 +368,10 @@ type named_key = [
 *)
 type event_seq = Ids.Event_seq.t
 
-type closed_event = { review: review_id (** The review that was closed. *) }
+type closed_event = {
+  review: review_id (** The review that was closed. *);
+  closed: closure (** Who closed it and when. *)
+}
 
 type batch_event = {
   review: review_id (** The review it was submitted on. *);
