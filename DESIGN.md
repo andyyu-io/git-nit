@@ -95,6 +95,21 @@ Every key the page answers to is an action with a stable name (`next-file`, `tog
 - `git nit serve` reads `git config --get-regexp '^nit\.keys\.'` once at startup, where a repository's setting overrides a global one as usual, and serves every action's key at `/api/keymap`. A setting that names no action, a value that names no key, or two actions on one key is an error, and `serve` refuses to start with it (exit 1 and the error's JSON) rather than warn and ignore it. To change keys, restart `serve`.
 - The page dispatches from one place (`web/src/keymap.ts`). Keys typed in an input or textarea go to it; Escape leaves it. Each part of the page handles the actions that make sense while it's shown, and `?` lists them all.
 
+### Themes
+
+The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-dark`. The user's call: they're separate themes, one chosen for the system's light setting and one for its dark, in git config as the keys are:
+
+```ini
+[nit "theme"]
+    light = solarized-light
+    dark = solarized-dark
+```
+
+- The defaults are GitHub's. Either setting takes any theme, so a dark one in both keeps the page dark.
+- `git nit serve` reads them once at startup and serves them at `/api/themes`. A setting other than `light` and `dark`, or a value that names no theme, is an error, and `serve` refuses to start with it, as for keys. The page follows the system's setting as it changes.
+- A theme is a block of CSS variables in `web/src/themes.css`, for the page and for highlighted code; a test checks that each sets the same ones.
+- Solarized's body text is a step stronger than its author's choice (base01 on light, base1 on dark), so that muted text can have the body colour and stay readable. Comments in code have Solarized's own faint colour.
+
 - Todo: make as much as possible a link, so every button goes somewhere: a file, a line, a thread, a commit, a revision or a comparison has a URL, and the page's state (a collapsed file, a filter) is in the URL where it makes sense.
 - Expanding context works as on GitHub: each hunk's header has controls for the unchanged lines above it, and a row below the last hunk for the rest of the file; each click shows 20 more lines down from the hunk above or up from the hunk below, or the whole gap when no more than 20 are left. A gap shown whole loses its header. The lines come from the new side's blob, fetched once by the page for both this and highlighting. Which gaps are open isn't kept: it's lost on reload or a new revision, and isn't in the URL.
 - The Files tab draws the diff unified (the default) or split, old side beside new, switched in its toolbar and kept in the URL as `?diff=split`. In the split view an unchanged line is on both sides and each run of deleted lines is beside the run of added lines after it, paired as for marking words; a side is blank where its run is shorter. The choice isn't remembered beyond the URL.
@@ -142,6 +157,7 @@ GET    /api/branches/:name                    BranchDetail               // the 
 GET    /api/diff?from=&to=                    Diff
 GET    /api/blobs/:blob                       the file's bytes
 GET    /api/keymap                            Keymap                     // read from git config at startup
+GET    /api/themes                            Themes                     // read from git config at startup
 ```
 
 - Resources, not verbs: a thread's state isn't patched, because a change is a draft entry until its batch is submitted, so drafting one is adding an entry and submitting is creating a batch. The CLI keeps its verbs (`resolve`, `submit`); both go through one `Core.set_state`, and any state change can carry a comment.
@@ -208,7 +224,7 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 - A language as people and queries name it, such as a code fence's info string (`ocaml`, `ts`, `sh`) or an injection's language, is found by a grammar's name or one of its aliases (`shell` is bash, `golang` is go), then its extensions, ignoring case. Aliases are with the grammars in `nix/grammars.nix`, and the build fails on a name two languages share.
 - A file is one tree-sitter layer per language: its own, and the languages its grammar's injection queries (`injections.scm`, the repository's own, where it has one) say are embedded in it: a markdown fence's code by its info string, markdown's inline content (the `markdown-inline` grammar), HTML's script and style, JavaScript's tagged templates (`html`...``), Nix's build phases as bash. The worker follows tree-sitter's conventions: `injection.language` (set, or captured text, looked up as a name people write), `injection.content`, `injection.combined` (all of a pattern's matches for a language parsed as one document) and `injection.include-children`. Without include-children an injection leaves out a node's named children, as Neovim does, whose queries markdown's are (its fence content has the fence's punctuation as anonymous children). Each injection is parsed over the whole text with `includedRanges`, so its nodes are where they are in the file, and a nested injection only within its parent's ranges; a capture is cut to its layer's ranges too, so a block quote's `>` stays markdown. Injections nest four layers deep at most (markdown, inline, HTML, a script). Where captures overlap, the deeper layer wins, then the smaller node, then for one node the last pattern or the first, as the language's `pattern_precedence` in `nix/grammars.nix` says. The last is the default: tree-sitter's own highlighter, tree-sitter-highlight (which the CLI's `highlight` and `test` use), has kept the last pattern that captures a node since v0.21.0 (it kept the first before), and Neovim and Helix do the same. Some queries still put a specific pattern before the general one that would override it: go's, json's and nix's, so these three say first. Patterns are compared by their index in the query, not by the order their captures arrive in. Captures of one pattern on one node keep their written order, the first winning, so `(comment) @comment @spell` is a comment. A language no grammar has stays as the layer around it draws it. `injection.filename` (diff's queries), `#offset!`, `injection.self` and `injection.parent` aren't followed, so diff's injections aren't shipped.
 - Languages: as many as we can. HCL and Terraform's queries are nvim-treesitter's, as tree-sitter-hcl has none. So are Haskell's, as its own are broken: an unscoped `(variable) @type` (meant to be `(type/variable) @type`) makes every variable a type where the last pattern wins, and where the first wins it hides the function and parameter captures before it; nvim-treesitter's drop it. A grammar without highlight queries of its own (dune, Common Lisp, Scheme, LaTeX, comment) waits until we take queries from elsewhere, and so does one whose queries need a predicate web-tree-sitter doesn't evaluate (Neovim's `#lua-match?`, `#has-ancestor?`, `#offset!`: Perl, Julia, Objective-C, Vue) or whose `#is?` names a local (Groovy). A `.h` file is C, not C++ or Objective-C.
-- Colours are one CSS theme (`web/src/theme.css`, GitHub's colours) by capture name (`@function`, `@type`); configurable themes later.
+- Colours are by capture name (`@function`, `@type`) in `web/src/highlight.css`, from the theme's variables (see Themes).
 - Files with no grammar are shown as plain text.
 - Later, the syntax tree can also give: the enclosing function as a hunk header, comments anchored to a function rather than lines, and diffs that ignore reformatting.
 

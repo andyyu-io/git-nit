@@ -11,12 +11,14 @@ import * as links from "./links";
 import * as live from "./live";
 import { load as loadMe, me } from "./me";
 import * as keymap from "./keymap";
+import * as theme from "./theme";
 import { KeyHelp } from "./help";
 import { AuthorAvatar, AuthorName } from "./ui";
 import "./style.css";
-import "./theme.css";
+import "./themes.css";
+import "./highlight.css";
 
-await Promise.all([live.start(), loadMe(), keymap.start()]);
+await Promise.all([live.start(), loadMe(), keymap.start(), theme.start()]);
 
 function Shell(props: ParentProps) {
   return (

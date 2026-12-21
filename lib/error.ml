@@ -66,6 +66,11 @@ type t =
   | Invalid_key of Key_action.t * key_problem
   | Key_bound_twice of Key.t * Key_action.t * Key_action.t
       (** Two actions given the same key, in the order the help lists them. *)
+  | Unknown_theme_setting of string
+      (** A variable in git config's [nit.theme] section other than [light] and
+          [dark]. *)
+  | Unknown_theme of Appearance.t * string option
+      (** The value set for the appearance, if any, which names no theme. *)
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
   | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
@@ -108,6 +113,8 @@ let kind = function
   | Unknown_key_action _ -> "unknown_key_action"
   | Invalid_key _ -> "invalid_key"
   | Key_bound_twice _ -> "key_bound_twice"
+  | Unknown_theme_setting _ -> "unknown_theme_setting"
+  | Unknown_theme _ -> "unknown_theme"
   | Invalid_port _ -> "invalid_port"
   | Port_in_use _ -> "port_in_use"
 
@@ -139,6 +146,10 @@ let pp_list pp =
   Format.pp_print_list
     ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
     pp
+
+let pp_not_a_theme ppf = function
+  | Some value -> Format.fprintf ppf "is %S, which isn't a theme" value
+  | None -> Format.pp_print_string ppf "has no value"
 
 let problem_message = function
   | No_key -> "no key is given"
@@ -237,6 +248,15 @@ let message = function
          config %a or %a"
         Key_action.pp first Key_action.pp second Key.pp key
         Key_action.pp_setting first Key_action.pp_setting second
+  | Unknown_theme_setting name ->
+      Format.asprintf "git config sets %s.%s, but the settings are %a"
+        Appearance.section name
+        (pp_list Appearance.pp_setting)
+        Appearance.all
+  | Unknown_theme (appearance, value) ->
+      Format.asprintf "git config's %a %a; the themes are %a"
+        Appearance.pp_setting appearance pp_not_a_theme value (pp_list Theme.pp)
+        Theme.all
   | Invalid_port value ->
       Format.asprintf
         "git config's %s is %S, which isn't a port from 1 to 65535" Port.setting
@@ -314,6 +334,13 @@ let fields = function
               `String (Key_action.to_string first);
               `String (Key_action.to_string second);
             ] );
+      ]
+  | Unknown_theme_setting name ->
+      [ text "setting" (Format.asprintf "%s.%s" Appearance.section name) ]
+  | Unknown_theme (appearance, value) ->
+      [
+        text "setting" (Format.asprintf "%a" Appearance.pp_setting appearance);
+        ("value", match value with Some value -> `String value | None -> `Null);
       ]
   | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
   | Port_in_use port -> [ ("port", `Int port) ]

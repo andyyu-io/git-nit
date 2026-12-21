@@ -5,6 +5,7 @@ type t = {
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
   keymap : keymap;  (** Read from git config when the server started. *)
+  themes : themes;  (** Read from git config when the server started. *)
   mutable synced_at : float option;
       (** When branches were last checked for new revisions. *)
 }
@@ -162,6 +163,7 @@ type _ request =
   | Diff : diff request
   | Blob : Blob_id.t -> string request
   | Keymap : keymap request
+  | Themes : themes request
   | Viewed : Review_id.t -> viewed_files request
   | Mark_viewed : Review_id.t * string -> viewed_files request
   | Unmark_viewed : Review_id.t * string -> viewed_files request
@@ -225,6 +227,7 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "blobs"; b ] ->
       Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
   | `GET, [ "api"; "keymap" ] -> Some (Any Keymap)
+  | `GET, [ "api"; "themes" ] -> Some (Any Themes)
   | _ -> None
 
 let status : Error.t -> Http.Status.t = function
@@ -244,8 +247,9 @@ let status : Error.t -> Http.Status.t = function
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
-  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _ | Invalid_port _
-  | Port_in_use _ ->
+  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
+  | Unknown_theme_setting _ | Unknown_theme _ | Invalid_port _ | Port_in_use _
+    ->
       `Internal_server_error
 
 (* Requests and their answers *)
@@ -375,6 +379,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       Core.diff t.env ~from ~to_
   | Blob b -> Core.blob t.env b
   | Keymap -> t.keymap
+  | Themes -> t.themes
   | Viewed rid -> Core.viewed t.env rid
   | Mark_viewed (rid, path) -> mark_viewed t.env rid path body
   | Unmark_viewed (rid, path) -> Core.unmark_viewed t.env rid path
@@ -408,6 +413,7 @@ let encode : type a. a request -> a -> response = function
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
   | Blob _ -> lasting Binary
   | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
+  | Themes -> fresh (Api_j.string_of_themes ?len:None)
   | Viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
   | Mark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
   | Unmark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
@@ -466,7 +472,7 @@ let read_body request body =
   | `Yes -> Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024 * 1024)
   | `No | `Unknown -> ""
 
-let run env ~clock ~keymap ?stop socket =
+let run env ~clock ~keymap ~themes ?stop socket =
   let p = port socket in
   let t =
     {
@@ -476,6 +482,7 @@ let run env ~clock ~keymap ?stop socket =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];
       synced_at = None;
       keymap;
+      themes;
     }
   in
   let callback _conn request body =

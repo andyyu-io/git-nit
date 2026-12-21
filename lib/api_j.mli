@@ -128,6 +128,13 @@ type thread = Api_t.thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
+type theme = Api_t.theme
+
+type themes = Api_t.themes = {
+  light: theme (** Used while the system is set to light: nit.theme.light. *);
+  dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Api_t.draft_entry_id
 
@@ -920,6 +927,46 @@ val read_thread :
 val thread_of_string :
   string -> thread
   (** Deserialize JSON data of type {!type:thread}. *)
+
+val write_theme :
+  Buffer.t -> theme -> unit
+  (** Output a JSON value of type {!type:theme}. *)
+
+val string_of_theme :
+  ?len:int -> theme -> string
+  (** Serialize a value of type {!type:theme}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_theme :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> theme
+  (** Input JSON data of type {!type:theme}. *)
+
+val theme_of_string :
+  string -> theme
+  (** Deserialize JSON data of type {!type:theme}. *)
+
+val write_themes :
+  Buffer.t -> themes -> unit
+  (** Output a JSON value of type {!type:themes}. *)
+
+val string_of_themes :
+  ?len:int -> themes -> string
+  (** Serialize a value of type {!type:themes}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_themes :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> themes
+  (** Input JSON data of type {!type:themes}. *)
+
+val themes_of_string :
+  string -> themes
+  (** Deserialize JSON data of type {!type:themes}. *)
 
 val write_draft_entry_id :
   Buffer.t -> draft_entry_id -> unit

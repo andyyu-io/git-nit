@@ -233,6 +233,14 @@ let serve_refuses_bad_keys () =
       Alcotest.check string "action" {|"help"|} (field "action" f);
       Alcotest.check string "problem" {|"unknown_modifier"|} (field "problem" f))
 
+let serve_refuses_an_unknown_theme () =
+  with_repo (fun dir ->
+      Fixtures.sh dir "git config nit.theme.dark solarised";
+      let f = failure ~as_:"you" dir [ "serve" ] in
+      Alcotest.check string "error" {|"unknown_theme"|} (field "error" f);
+      Alcotest.check string "setting" {|"nit.theme.dark"|} (field "setting" f);
+      Alcotest.check string "value" {|"solarised"|} (field "value" f))
+
 let man_page name =
   In_channel.with_open_text
     (Filename.concat (Sys.getcwd ()) (Format.asprintf "../bin/man1/%s.1" name))
@@ -570,6 +578,7 @@ let tests =
     case "a name keeps its kind" a_name_keeps_its_kind;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;
+    case "serve refuses an unknown theme" serve_refuses_an_unknown_theme;
     case "the man pages are the help" man_pages_are_the_help;
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;

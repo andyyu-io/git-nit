@@ -52,7 +52,8 @@ let with_server ?(serving = you) f =
                   let stop, stopped = Eio.Promise.create () in
                   Eio.Fiber.fork ~sw (fun () ->
                       Server.run env ~clock:(Eio.Stdenv.clock stdenv)
-                        ~keymap:(Core.keymap env) ~stop socket);
+                        ~keymap:(Core.keymap env) ~themes:(Core.themes env)
+                        ~stop socket);
                   let client = Cohttp_eio.Client.make ~https:None net in
                   let base = Server.url socket in
                   let request ?(headers = []) ?body meth path =
@@ -627,6 +628,11 @@ let the_keymap_is_served () =
           ()
       | _ -> Alcotest.fail "expected next-file on j first")
 
+let the_themes_are_served () =
+  with_server (fun s ->
+      Alcotest.check string "themes"
+        {|{"light":"github-light","dark":"github-dark"}|} (get s "/api/themes"))
+
 let viewed_files () =
   with_server (fun s ->
       sh s.dir
@@ -698,6 +704,7 @@ let tests =
     case "a commit by id" a_commit_by_id;
     case "branches by name" branches_by_name;
     case "the keymap is served" the_keymap_is_served;
+    case "the themes are served" the_themes_are_served;
     case "requesting a review" requesting_a_review;
     case "requesting for an agent" requesting_for_an_agent;
     case "requesting errors" requesting_errors;

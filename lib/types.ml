@@ -109,6 +109,34 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
+(* The colours the web UI is drawn in. *)
+module Theme = struct
+  type t = theme
+
+  let all : t list =
+    [ `Github_light; `Github_dark; `Solarized_light; `Solarized_dark ]
+
+  let to_string = enum_name (fun x -> Api_j.string_of_theme x)
+  let of_string = enum_of_name (fun s -> Api_j.theme_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+(* What the system is set to, which a theme is chosen for. *)
+module Appearance = struct
+  type t = Light | Dark
+
+  let all = [ Light; Dark ]
+  let to_string = function Light -> "light" | Dark -> "dark"
+  let of_string s = List.find_opt (fun x -> String.equal (to_string x) s) all
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+
+  (* The git config section whose variables choose the themes. *)
+  let section = "nit.theme"
+
+  (* The git config variable that chooses the appearance's theme. *)
+  let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
+end
+
 (* A TCP port the web UI is served on. *)
 module Port = struct
   type t = int
