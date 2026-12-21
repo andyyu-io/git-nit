@@ -383,6 +383,48 @@ let blobs_are_raw () =
         (s.call `GET (Format.asprintf "/api/blobs/%s" (String.make 40 'c')));
       fails 404 "no_route" (s.call `GET "/api/blobs/HEAD"))
 
+let a_commit_by_id () =
+  with_server (fun s ->
+      let r = s.fetch (Format.asprintf "/api/commits/%s" (rev s "feature")) in
+      Alcotest.check int "status" 200 r.status;
+      Alcotest.check string "subject" "change"
+        (Api_j.commit_of_string r.body).subject;
+      Alcotest.check content_type "cache"
+        (Some "public, max-age=31536000, immutable") r.cache_control;
+      fails 404 "commit_not_found"
+        (s.call `GET (Format.asprintf "/api/commits/%s" (String.make 40 'd')));
+      fails 404 "no_route" (s.call `GET "/api/commits/HEAD"))
+
+let branches_by_name () =
+  with_server (fun s ->
+      sh s.dir "git branch topic/x main";
+      let names =
+        List.map
+          (fun j -> (Api_j.branch_of_string (Yojson.Safe.to_string j)).name)
+          (Yojson.Safe.Util.to_list
+             (Yojson.Safe.from_string (get s "/api/branches")))
+      in
+      Alcotest.check
+        Alcotest.(list string)
+        "names"
+        [ "feature"; "main"; "topic/x" ]
+        (List.sort String.compare names);
+      let feature =
+        Api_j.branch_detail_of_string (get s "/api/branches/feature")
+      in
+      Alcotest.check
+        Alcotest.(option int)
+        "review" (Some 1)
+        (Option.map Review_id.to_int feature.review);
+      let topic =
+        Api_j.branch_detail_of_string (get s "/api/branches/topic/x")
+      in
+      Alcotest.check
+        Alcotest.(option int)
+        "no commits of its own" (Some 0)
+        (Option.map List.length topic.commits);
+      fails 404 "branch_not_found" (s.call `GET "/api/branches/nope"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -410,4 +452,6 @@ let tests =
     case "me is who the server acts as" me_is_who_the_server_acts_as;
     case "authors carry their kind" authors_carry_their_kind;
     case "acting as another kind conflicts" acting_as_another_kind_conflicts;
+    case "a commit by id" a_commit_by_id;
+    case "branches by name" branches_by_name;
   ]

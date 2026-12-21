@@ -29,11 +29,25 @@ val file_lines : repo -> Oid.t -> string -> string list option
 
 val commit_exists : repo -> Oid.t -> bool
 
+val commit : repo -> Oid.t -> commit option
+(** A commit, or [None] if the repository has no such commit. *)
+
+type branch_head = { name : string; head : Oid.t }
+
+val branches : repo -> branch_head list
+(** The local branches, by name. *)
+
+val count : repo -> from:Oid.t -> to_:Oid.t -> int
+(** How many commits are reachable from [to_] but not [from]. *)
+
 val blob : repo -> Blob_id.t -> string option
 (** A blob's contents, or [None] if the repository has no such blob. *)
 
 val commits : repo -> from:Oid.t -> to_:Oid.t -> commit list
 (** The commits reachable from [to_] but not [from], oldest first. *)
+
+val commits_at : repo -> Oid.t list -> commit list
+(** The commits with these ids, each once, in no particular order. *)
 
 val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines

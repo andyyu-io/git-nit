@@ -602,6 +602,7 @@ let () =
       ("cli", Cli_tests.tests);
       ("server", Server_tests.tests);
       ("diffs", Diff_tests.tests);
+      ("commits and branches", History_tests.tests);
       ("migrator", Migrator_tests.tests);
       ("query plans", Plan_tests.tests);
     ]

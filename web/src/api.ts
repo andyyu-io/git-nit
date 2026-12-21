@@ -244,6 +244,27 @@ export type Commit = {
   body: string;
 }
 
+export type BranchComparison = {
+  base: string;
+  ahead: number /*int*/;
+  behind: number /*int*/;
+}
+
+export type Branch = {
+  name: string;
+  head: Commit;
+  compared?: BranchComparison;
+  review?: ReviewId;
+}
+
+export type BranchDetail = {
+  name: string;
+  head: Commit;
+  compared?: BranchComparison;
+  review?: ReviewId;
+  commits?: Commit[];
+}
+
 export type FileStatus =
 | { kind: 'Added' /* JSON: "added" */ }
 | { kind: 'Deleted' /* JSON: "deleted" */ }
@@ -1010,6 +1031,60 @@ export function readCommit(x: any, context: any = x): Commit {
     authored_at: _atd_read_required_field('Commit', 'authored_at', readTime, x['authored_at'], x),
     subject: _atd_read_required_field('Commit', 'subject', _atd_read_string, x['subject'], x),
     body: _atd_read_required_field('Commit', 'body', _atd_read_string, x['body'], x),
+  };
+}
+
+export function writeBranchComparison(x: BranchComparison, context: any = x): any {
+  return {
+    'base': _atd_write_required_field('BranchComparison', 'base', _atd_write_string, x.base, x),
+    'ahead': _atd_write_required_field('BranchComparison', 'ahead', _atd_write_int, x.ahead, x),
+    'behind': _atd_write_required_field('BranchComparison', 'behind', _atd_write_int, x.behind, x),
+  };
+}
+
+export function readBranchComparison(x: any, context: any = x): BranchComparison {
+  return {
+    base: _atd_read_required_field('BranchComparison', 'base', _atd_read_string, x['base'], x),
+    ahead: _atd_read_required_field('BranchComparison', 'ahead', _atd_read_int, x['ahead'], x),
+    behind: _atd_read_required_field('BranchComparison', 'behind', _atd_read_int, x['behind'], x),
+  };
+}
+
+export function writeBranch(x: Branch, context: any = x): any {
+  return {
+    'name': _atd_write_required_field('Branch', 'name', _atd_write_string, x.name, x),
+    'head': _atd_write_required_field('Branch', 'head', writeCommit, x.head, x),
+    'compared': _atd_write_optional_field(writeBranchComparison, x.compared, x),
+    'review': _atd_write_optional_field(writeReviewId, x.review, x),
+  };
+}
+
+export function readBranch(x: any, context: any = x): Branch {
+  return {
+    name: _atd_read_required_field('Branch', 'name', _atd_read_string, x['name'], x),
+    head: _atd_read_required_field('Branch', 'head', readCommit, x['head'], x),
+    compared: _atd_read_optional_field(readBranchComparison, x['compared'], x),
+    review: _atd_read_optional_field(readReviewId, x['review'], x),
+  };
+}
+
+export function writeBranchDetail(x: BranchDetail, context: any = x): any {
+  return {
+    'name': _atd_write_required_field('BranchDetail', 'name', _atd_write_string, x.name, x),
+    'head': _atd_write_required_field('BranchDetail', 'head', writeCommit, x.head, x),
+    'compared': _atd_write_optional_field(writeBranchComparison, x.compared, x),
+    'review': _atd_write_optional_field(writeReviewId, x.review, x),
+    'commits': _atd_write_optional_field(_atd_write_array(writeCommit), x.commits, x),
+  };
+}
+
+export function readBranchDetail(x: any, context: any = x): BranchDetail {
+  return {
+    name: _atd_read_required_field('BranchDetail', 'name', _atd_read_string, x['name'], x),
+    head: _atd_read_required_field('BranchDetail', 'head', readCommit, x['head'], x),
+    compared: _atd_read_optional_field(readBranchComparison, x['compared'], x),
+    review: _atd_read_optional_field(readReviewId, x['review'], x),
+    commits: _atd_read_optional_field(_atd_read_array(readCommit), x['commits'], x),
   };
 }
 

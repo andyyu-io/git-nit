@@ -22,6 +22,13 @@ export function parseRange(s: string): Range | undefined {
 
 export const review = (id: A.ReviewId) => `/reviews/${id}`;
 
+export const branches = "/branches";
+
+export const branch = (name: string) => `${branches}/${name.split("/").map(encodeURIComponent).join("/")}`;
+
+/** A commit's own page, in the repository rather than a review. */
+export const commit = (oid: A.Oid) => `/commits/${oid}`;
+
 /** The review's Files tab, showing a range when given one, else its latest revision. */
 export const files = (id: A.ReviewId, range?: Range) =>
   range ? `${review(id)}/files/${rangeParam(range)}` : `${review(id)}/files`;

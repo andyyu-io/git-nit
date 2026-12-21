@@ -151,6 +151,28 @@ button {
   font-weight: 700;
 }
 
+.appbar-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.appbar-nav a {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--fg);
+  font-size: 14px;
+}
+
+.appbar-nav a:hover {
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  text-decoration: none;
+}
+
+.appbar-nav a.active {
+  font-weight: 600;
+}
+
 .live {
   margin-left: auto;
   display: inline-flex;
@@ -213,6 +235,44 @@ button {
   background: var(--subtle);
   border-bottom: 1px solid var(--border);
   border-radius: 6px 6px 0 0;
+}
+
+.box-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--subtle);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+
+/* A commit's page */
+
+.commit-header {
+  margin-bottom: 24px;
+}
+
+.commit-header-message {
+  padding: 16px;
+}
+
+.commit-header-message h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.commit-header-meta {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.commit-ids {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
 }
 
 .blank {
@@ -455,6 +515,101 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Branches */
+
+.branch-link:hover {
+  text-decoration: none;
+}
+
+.branch-link:hover .branch {
+  text-decoration: underline;
+}
+
+.branch-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.branch-list li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.branch-list li:first-child {
+  border-top: none;
+}
+
+.branch-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.branch-main .meta {
+  margin-top: 4px;
+}
+
+.branch-commit {
+  color: var(--muted);
+}
+
+.branch-review {
+  width: 96px;
+  text-align: right;
+  font-size: 13px;
+}
+
+.ahead-behind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 160px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ahead-behind > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ahead-behind .behind {
+  justify-content: flex-end;
+  padding-right: 3px;
+  border-right: 1px solid var(--border);
+}
+
+.ahead-behind .ahead {
+  padding-left: 3px;
+}
+
+.ahead-behind .bar {
+  height: 4px;
+  background: var(--border);
+}
+
+.ahead-behind .behind .bar {
+  border-radius: 2px 0 0 2px;
+}
+
+.ahead-behind .ahead .bar {
+  border-radius: 0 2px 2px 0;
+}
+
+.branch-header .page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.branch-header {
+  margin-bottom: 24px;
 }
 
 /* Review header */
@@ -921,6 +1076,14 @@ p.body {
 
 .commit-subject {
   font-weight: 600;
+}
+
+.commit-subject a {
+  color: var(--fg);
+}
+
+.commit-subject a:hover {
+  color: var(--accent);
 }
 
 .commit-body {

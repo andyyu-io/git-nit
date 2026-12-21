@@ -17,7 +17,7 @@ import { BranchIcon, CommitIcon } from "./icons";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
-import { AuthorAvatar, AuthorName, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
+import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
 type Shown = { diff: Resource<A.Diff>; files: () => ParsedFile[] | undefined };
@@ -105,8 +105,7 @@ function Header() {
       <div class="review-meta">
         <ReviewStateBadge state={r().state} />
         <span>
-          <b><AuthorName author={r().author} /></b> wants to merge into <code class="branch">{r().base}</code> from{" "}
-          <code class="branch">{r().branch}</code>
+          <b><AuthorName author={r().author} /></b> wants to merge into <BranchLink name={r().base} /> from <BranchLink name={r().branch} />
         </span>
       </div>
       <nav class="tabs">
@@ -254,11 +253,13 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
       </span>
       <span>
         <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>revision {v.n}</Link>{" "}
-        <Link href={href()} class="oid-link">
+        <Link href={links.commit(v.head)} class="oid-link">
           <code class="oid">{shortOid(v.head)}</code>
         </Link>
         <span class="muted"> on </span>
-        <code class="oid">{shortOid(v.base)}</code>
+        <Link href={links.commit(v.base)} class="oid-link">
+          <code class="oid">{shortOid(v.base)}</code>
+        </Link>
         <span class="muted" title={fullTime(v.seen_at)}>
           {" "}
           · {ago(v.seen_at)}
@@ -374,11 +375,11 @@ function Sidebar(props: { review: A.ReviewDetail }) {
       <section>
         <h3>Branches</h3>
         <div class="side-branch">
-          <BranchIcon /> <code class="branch">{r().branch}</code>
+          <BranchIcon /> <BranchLink name={r().branch} />
         </div>
         <div class="muted side-into">into</div>
         <div class="side-branch">
-          <BranchIcon /> <code class="branch">{r().base}</code>
+          <BranchIcon /> <BranchLink name={r().base} />
         </div>
       </section>
       <section>

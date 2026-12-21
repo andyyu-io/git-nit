@@ -125,6 +125,7 @@ module Time : sig
   type t
 
   val now : unit -> t
+  val compare : t -> t -> int
   val to_string : t -> string
   val of_string : string -> t
   val pp : Format.formatter -> t -> unit
@@ -134,6 +135,7 @@ end = struct
   type t = Ptime.t
 
   let now () = Ptime_clock.now ()
+  let compare = Ptime.compare
   let to_string t = Ptime.to_rfc3339 ~frac_s:6 ~tz_offset_s:0 t
 
   let of_string s =

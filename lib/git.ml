@@ -156,19 +156,70 @@ let rec parse_commits = function
   | [] | [ _ ] -> []
   | _ :: _ :: _ -> failwith "Git.commits: a record with fewer than six fields"
 
-let commits repo ~from ~to_ =
+let log repo args =
   parse_commits
     (String.split_on_char '\000'
        (ok repo.proc repo.root
+          ([
+             "log";
+             "--no-color";
+             "--no-show-signature";
+             Format.asprintf "--format=%s" commit_format;
+           ]
+          @ args @ [ "--" ])))
+
+let commits repo ~from ~to_ =
+  log repo [ "--reverse"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
+
+let commits_at repo oids =
+  match oids with
+  | [] -> []
+  | _ :: _ -> log repo ("--no-walk=unsorted" :: List.map Oid.to_string oids)
+
+let commit repo oid =
+  if commit_exists repo oid then
+    match log repo [ "-1"; Oid.to_string oid ] with
+    | [ c ] -> Some c
+    | cs ->
+        Format.kasprintf failwith "Git.commit: %d commits for %a"
+          (List.length cs) Oid.pp oid
+  else None
+
+type branch_head = { name : string; head : Oid.t }
+
+let heads_prefix = "refs/heads/"
+
+let branch_head line =
+  match String.split_on_char ' ' line with
+  | [ ref; oid ] when String.starts_with ~prefix:heads_prefix ref ->
+      {
+        name =
+          String.sub ref
+            (String.length heads_prefix)
+            (String.length ref - String.length heads_prefix);
+        head = Oid.of_string oid;
+      }
+  | _ -> Format.kasprintf failwith "Git.branches: a line %S" line
+
+let branches repo =
+  List.map branch_head
+    (lines
+       (ok repo.proc repo.root
           [
-            "log";
-            "--no-color";
-            "--no-show-signature";
-            "--reverse";
-            Format.asprintf "--format=%s" commit_format;
-            Format.asprintf "%a..%a" Oid.pp from Oid.pp to_;
-            "--";
+            "for-each-ref";
+            "--sort=refname";
+            "--format=%(refname) %(objectname)";
+            heads_prefix;
           ]))
+
+let count repo ~from ~to_ =
+  let out =
+    ok repo.proc repo.root
+      [ "rev-list"; "--count"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
+  in
+  match int_of_string_opt (first_line out) with
+  | Some n -> n
+  | None -> Format.kasprintf failwith "Git.count: %S" out
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are
