@@ -1637,3 +1637,43 @@ kbd {
   margin: 12px 0 0;
   font-size: 12px;
 }
+
+/* Threads in the diff */
+
+.thread-row {
+  padding: 8px 12px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.thread-row-split {
+  display: flex;
+  gap: 12px;
+}
+
+.thread-half {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.inline-thread {
+  max-width: 880px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.inline-thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--subtle);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.inline-thread-head + .comment {
+  border-top: none;
+}

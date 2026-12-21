@@ -64,7 +64,7 @@ function Loaded(props: { commit: A.Commit }) {
         <Show when={diff.error}>
           <p class="error">{String(diff.error)}</p>
         </Show>
-        <Show when={files()}>{(fs) => <DiffView files={fs()} />}</Show>
+        <Show when={files()}>{(fs) => <DiffView files={fs()} threads={[]} />}</Show>
       </Show>
     </>
   );

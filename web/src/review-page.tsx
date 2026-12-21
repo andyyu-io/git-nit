@@ -18,6 +18,7 @@ import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
+import { Comments } from "./threads";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
@@ -31,6 +32,8 @@ type ReviewData = {
   files: () => ParsedFile[] | undefined;
   /** What the Files tab shows: the range in its URL, or else the latest revision. */
   shown: () => Shown;
+  /** Whether the Files tab shows the latest revision, where threads are drawn and started. */
+  shownLatest: () => boolean;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -80,8 +83,9 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
   const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
   const latest = diffOf(range);
   const picked = diffOf(() => params.range);
-  const shown = () => (params.range === undefined ? latest : picked);
-  const data: ReviewData = { review: props.review, commits, ...latest, shown };
+  const shownLatest = () => params.range === undefined || params.range === range();
+  const shown = () => (shownLatest() ? latest : picked);
+  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest };
   return (
     <ReviewContext.Provider value={data}>
       <Header />
@@ -342,34 +346,7 @@ function ThreadView(props: { thread: A.Thread }) {
           )}
         </For>
       </div>
-      <For each={t.comments}>
-        {(c) => (
-          <div class="comment">
-            <AuthorAvatar author={c.author} size={24} />
-            <div class="comment-main">
-              <div>
-                <b>
-                  <AuthorName author={c.author} />
-                </b>{" "}
-                <span class="muted" title={fullTime(c.created_at)}>
-                  {ago(c.created_at)}
-                </span>
-              </div>
-              <div class="body">
-                <Markdown source={c.body} />
-              </div>
-              <Show when={c.suggestion}>
-                {(s) => (
-                  <div class="suggestion">
-                    <div class="suggestion-head">Suggested change</div>
-                    <pre>{s()}</pre>
-                  </div>
-                )}
-              </Show>
-            </div>
-          </div>
-        )}
-      </For>
+      <Comments comments={t.comments} />
     </div>
   );
 }
