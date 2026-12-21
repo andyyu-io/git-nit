@@ -52,6 +52,7 @@ import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
 import {
   Composer,
+  currentLines,
   InlineThread,
   linesLabel,
   pendingThreads,
@@ -336,7 +337,7 @@ export function Files() {
   const diff = () => shown().diff;
   const files = () => shown().files();
   /** Threads are drawn on the latest revision's diff, where their lines are. */
-  const threads = () => (shownLatest() ? review().threads.filter((t) => t.anchor.kind === "Current") : []);
+  const threads = () => (shownLatest() ? review().threads.filter((t) => currentLines(t) !== undefined) : []);
   return (
     <>
       <Show when={diff().error}>
@@ -465,7 +466,10 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
     const had = noted.get(p);
     if (had && had.from.length === from.length && had.from.every((x, i) => x === from[i])) return had.notes;
     const notes: Note[] = [
-      ...threads.map((thread): Note => ({ ...thread, row: { kind: "thread", thread, file: index } })),
+      ...threads.flatMap((thread): Note[] => {
+        const at = currentLines(thread);
+        return at ? [{ side: thread.side, line_end: at.line_end, row: { kind: "thread", thread, file: index } }] : [];
+      }),
       ...pending.map((d): Note => ({ ...d.start, row: { kind: "pending", pending: d, file: index } })),
       ...composer.map((row): Note => ({ side: row.span.side, line_end: row.span.last, row })),
     ];

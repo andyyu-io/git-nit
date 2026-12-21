@@ -42,13 +42,25 @@ export function Comments(props: { comments: A.Comment[] }) {
 /** "Line 3" or "Lines 3–5". */
 export const linesLabel = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
 
+/** Where a thread's lines are in the latest revision, unless it is outdated. */
+export function currentLines(t: A.Thread): A.LineSpan | undefined {
+  switch (t.anchor.kind) {
+    case "Current":
+      return t.anchor.value;
+    case "Outdated":
+      return undefined;
+  }
+}
+
 /** A thread as drawn in the diff, under the lines it is on. */
 export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
   const t = () => props.thread;
   return (
     <div class="inline-thread">
       <div class="inline-thread-head">
-        <span class="muted">{linesLabel(t().line_start, t().line_end)}</span>
+        <span class="muted">
+          {linesLabel(currentLines(t())?.line_start ?? t().line_start, currentLines(t())?.line_end ?? t().line_end)}
+        </span>
         <ThreadStatePill state={t().state} />
       </div>
       <Comments comments={t().comments} />
