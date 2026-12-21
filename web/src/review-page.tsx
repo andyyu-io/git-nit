@@ -19,7 +19,17 @@ import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
 import { me } from "./me";
-import { betweenRange, choices, compared, label, latestRevision, ownRange, revision, type Compared } from "./revisions";
+import {
+  betweenRange,
+  choices,
+  compared,
+  label,
+  latestRevision,
+  ownRange,
+  pushedRange,
+  revision,
+  type Compared,
+} from "./revisions";
 import { retry } from "./retry";
 import { Comments, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
@@ -433,7 +443,7 @@ function ClosedItem(props: { closed: A.Closure }) {
 function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
   const { review } = useReview();
   const v = props.revision;
-  const href = () => links.files(review().id, ownRange(v));
+  const href = () => links.files(review().id, pushedRange(review(), v));
   return (
     <div class="timeline-event">
       <span class="event-badge">

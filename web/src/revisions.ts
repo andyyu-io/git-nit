@@ -16,6 +16,11 @@ export const ownRange = (v: A.Revision): Range => ({ from: v.base, to: v.head })
 /** What changed from one revision's head to another's. */
 export const betweenRange = (from: A.Revision, to: A.Revision): Range => ({ from: from.head, to: to.head });
 
+/** What a revision's push changed: from the previous revision's head, or for
+    the first revision its own changes. */
+export const pushedRange = (r: A.ReviewDetail, v: A.Revision): Range =>
+  v.n === 1 ? ownRange(v) : betweenRange(revision(r, v.n - 1), v);
+
 /** What a range of the Files tab is to the review's revisions. */
 export type Compared =
   /** One revision's own changes, base to head. */

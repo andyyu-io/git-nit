@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "./api.ts";
-import { betweenRange, choices, compared, label, lastReviewed, ownRange } from "./revisions.ts";
+import { betweenRange, choices, compared, label, lastReviewed, ownRange, pushedRange } from "./revisions.ts";
 
 const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
 const you: A.Author = { name: "you", kind: { kind: "Person" } };
@@ -42,6 +42,12 @@ const three = [revision(1), revision(2), revision(3, "b2")];
 test("a revision's own range is base to head, and between two is head to head", () => {
   assert.deepEqual(ownRange(three[2]!), { from: "b2", to: "h3" });
   assert.deepEqual(betweenRange(three[0]!, three[2]!), { from: "h1", to: "h3" });
+});
+
+test("a pushed revision shows what its push changed, and the first its own changes", () => {
+  const r = review(three);
+  assert.deepEqual(pushedRange(r, three[0]!), { from: "b", to: "h1" });
+  assert.deepEqual(pushedRange(r, three[2]!), { from: "h2", to: "h3" });
 });
 
 test("a range is named by the revisions it compares", () => {
