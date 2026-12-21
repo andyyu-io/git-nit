@@ -7,6 +7,7 @@ import { ago, fullTime, shortOid } from "./format";
 import { BranchIcon } from "./icons";
 import { lastEvent } from "./live";
 import * as links from "./links";
+import { RequestReview } from "./request";
 import { BranchLink } from "./ui";
 
 /** Reloads when anything happens in the repository, as a review's branch moving does. */
@@ -123,6 +124,18 @@ function BranchDetail(props: { branch: A.BranchDetail }) {
           </Show>
         </div>
       </header>
+      <Show when={b().review} fallback={<RequestReview branch={b()} />}>
+        {(id) => (
+          <div class="request-review">
+            <div class="box request-compare">
+              <span>This branch is under review.</span>
+              <Link href={links.review(id())} class="button button-primary request-open">
+                View review #{id()}
+              </Link>
+            </div>
+          </div>
+        )}
+      </Show>
       <Show when={b().commits}>
         {(cs) => (
           <Show when={cs().length > 0} fallback={<p class="muted">No commits that aren't on its base.</p>}>

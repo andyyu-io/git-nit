@@ -40,12 +40,17 @@ const list =
 
 export const me = () => call("GET", "/api/me", A.readAuthor);
 
+export const authors = () => call("GET", "/api/authors", list(A.readAuthor));
+
 export const reviews = (state?: A.ReviewState) =>
   call(
     "GET",
     state ? `/api/reviews?state=${A.writeReviewState(state)}` : "/api/reviews",
     list(A.readReviewSummary),
   );
+
+export const requestReview = (request: A.ReviewRequest) =>
+  call("POST", "/api/reviews", A.readReview, A.writeReviewRequest(request));
 
 export const review = (id: A.ReviewId) =>
   call("GET", `/api/reviews/${id}`, A.readReviewDetail);
