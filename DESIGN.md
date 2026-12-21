@@ -69,7 +69,7 @@ Viewed files:
 - Viewed files are a resource of their own, `/api/reviews/:id/viewed`, rather than part of the diff, because the diff is named by commits and cached as unchanging while ticks are per person and change. The page reads them once per review, beside the diff; a new revision needs no new read, as the rows don't depend on it. A path in a URL is percent-encoded segment by segment.
 - Ticking works on a closed review too, as on GitHub. There's no CLI command for it for now.
 - `toggle-viewed` (`v`) ticks or unticks the file at the top of the screen, and keeps its header there. It's available only where the checkbox is offered.
-- A tick or untick whose request fails is tried twice more, after 250 ms and then 500 ms. If the last try fails too, the checkbox and the file go back as they were, with no message: the user's call, as it's an edge case. Until the request finishes the checkbox shows what was asked.
+- A tick or untick whose request gets no answer (the network failed) or a server error (5xx) is tried twice more, after 250 ms and then 500 ms. A client error (4xx) won't change on a retry, so it fails at once: the user's call. The page tells them apart by type (`NoAnswer`, and `ApiError` with its `fault`, in `web/src/failure.ts`), not by message. If the last try fails too, or the error isn't one to retry, the checkbox and the file go back as they were, with no message: the user's call, as it's an edge case. Until the request finishes the checkbox shows what was asked.
 
 Where it should be better:
 

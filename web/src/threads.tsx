@@ -1,6 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import type * as A from "./api";
-import { ApiError } from "./client";
+import { ApiError } from "./failure";
 import { ago, fullTime } from "./format";
 import { Markdown } from "./markdown";
 import { me } from "./me";
