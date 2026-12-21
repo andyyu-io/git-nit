@@ -7,6 +7,7 @@ import { Commits } from "./commits";
 import { Files } from "./files";
 import * as live from "./live";
 import "./style.css";
+import "./theme.css";
 
 await live.start();
 
