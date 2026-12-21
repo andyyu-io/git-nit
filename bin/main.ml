@@ -66,17 +66,42 @@ let review = Term.(const Review_id.of_int $ pos_int 0 "REVIEW")
 let thread = Term.(const Thread_no.of_int $ pos_int 1 "THREAD")
 let entry = Term.(const Draft_entry_id.of_int $ pos_int 1 "ENTRY")
 
-let body =
+let message =
   Arg.(
     value
     & opt (some string) None
     & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
 
-let required_body =
+let message_file =
   Arg.(
-    required
-    & opt (some string) None
-    & info [ "m"; "message" ] ~docv:"BODY" ~doc:"The text, as markdown.")
+    value
+    & opt (some file) None
+    & info [ "F"; "file" ] ~docv:"FILE"
+        ~doc:"Read the text from $(docv), or from stdin when it is $(b,-).")
+
+let read_file = function
+  | "-" -> In_channel.input_all stdin
+  | path -> In_channel.with_open_bin path In_channel.input_all
+
+let body =
+  Term.(
+    ret
+      (const (fun text path ->
+           match (text, path) with
+           | Some _, Some _ ->
+               `Error (true, "give the text with -m or -F, not both")
+           | Some text, None -> `Ok (Some text)
+           | None, Some path -> `Ok (Some (read_file path))
+           | None, None -> `Ok None)
+      $ message $ message_file))
+
+let required_body =
+  Term.(
+    ret
+      (const (function
+         | Some body -> `Ok body
+         | None -> `Error (true, "the text is required: give -m or -F"))
+      $ body))
 
 let suggestion =
   Arg.(

@@ -7,8 +7,10 @@ let exe = Filename.concat (Sys.getcwd ()) "../bin/main.exe"
 type result = { code : int; out : string }
 
 (* Run the CLI in [dir], as [as_] if given, else with no name in the
-   environment, and with [env]'s variables. *)
-let cli ?as_ ?(env = []) dir args =
+   environment, with [env]'s variables and [stdin] on stdin. *)
+let cli ?as_ ?(env = []) ?(stdin = "") dir args =
+  let input = Filename.temp_file "git-nit-cli" ".in" in
+  Out_channel.with_open_text input (fun oc -> output_string oc stdin);
   let file = Filename.temp_file "git-nit-cli" ".out" in
   let vars =
     (match as_ with Some a -> [ ("GIT_NIT_AUTHOR", a) ] | None -> []) @ env
@@ -22,18 +24,20 @@ let cli ?as_ ?(env = []) dir args =
   let command =
     Format.asprintf
       "cd %s && env -u GIT_NIT_AUTHOR -u GIT_NIT_AGENT \
-       GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 %s %s %s > %s 2>&1"
+       GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 %s %s %s < %s > %s \
+       2>&1"
       (Filename.quote dir) assignments (Filename.quote exe)
       (String.concat " " (List.map Filename.quote args))
-      (Filename.quote file)
+      (Filename.quote input) (Filename.quote file)
   in
   let code = Sys.command command in
+  Sys.remove input;
   let out = In_channel.with_open_text file In_channel.input_all in
   Sys.remove file;
   { code; out }
 
-let ok ?as_ ?env dir args =
-  let r = cli ?as_ ?env dir args in
+let ok ?as_ ?env ?stdin dir args =
+  let r = cli ?as_ ?env ?stdin dir args in
   if r.code <> 0 then
     Alcotest.failf "git-nit %s exited %d: %s" (String.concat " " args) r.code
       r.out;
@@ -483,6 +487,52 @@ let version_is_what_it_was_built_from () =
   with_repo (fun dir ->
       Alcotest.(check string) "version" (described ()) (ok dir [ "version" ]))
 
+let body_of dir ?stdin args =
+  (Api_j.review_of_string
+     (ok ~as_:"agent" ?stdin dir ([ "request"; "Change a" ] @ args)))
+    .body
+
+let multi_line = {|Two
+lines
+|}
+
+let a_body_from_stdin () =
+  with_repo (fun dir ->
+      Alcotest.(check string)
+        "body" multi_line
+        (body_of dir ~stdin:multi_line [ "-F"; "-" ]))
+
+let a_body_from_a_file () =
+  with_repo (fun dir ->
+      let path = Filename.concat dir "body.md" in
+      Out_channel.with_open_text path (fun oc -> output_string oc multi_line);
+      Alcotest.(check string) "body" multi_line (body_of dir [ "--file"; path ]))
+
+let a_dash_message_is_text () =
+  with_repo (fun dir ->
+      Alcotest.(check string)
+        "body" "-"
+        (body_of dir ~stdin:multi_line [ "-m"; "-" ]))
+
+let message_and_file_fail () =
+  with_repo (fun dir ->
+      let r =
+        cli ~as_:"agent" dir [ "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
+      in
+      Alcotest.check int "usage error" 124 r.code;
+      Alcotest.(check bool)
+        "says why" true
+        (Str_contains.contains r.out "not both"))
+
+let a_missing_required_body_fails () =
+  with_repo (fun dir ->
+      ignore (request ~as_:"agent" dir);
+      let r = cli ~as_:"agent" dir [ "reply"; "1"; "1" ] in
+      Alcotest.check int "usage error" 124 r.code;
+      Alcotest.(check bool)
+        "says why" true
+        (Str_contains.contains r.out "the text is required"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -533,5 +583,10 @@ let tests =
       a_stored_port_that_is_not_a_port_fails;
     case "a --port that is not a port fails"
       a_port_flag_that_is_not_a_port_fails;
+    case "-F - reads the body from stdin" a_body_from_stdin;
+    case "-F reads the body from a file" a_body_from_a_file;
+    case "-m - is the text -" a_dash_message_is_text;
+    case "-m and -F together fail" message_and_file_fail;
+    case "a required body missing fails" a_missing_required_body_fails;
     case "version is what it was built from" version_is_what_it_was_built_from;
   ]
