@@ -171,6 +171,15 @@ type thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
+type theme = [
+    `Github_light | `Github_dark | `Solarized_light | `Solarized_dark
+]
+
+type themes = {
+  light: theme (** Used while the system is set to light: nit.theme.light. *);
+  dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 

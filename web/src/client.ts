@@ -62,6 +62,8 @@ export async function blob(b: A.BlobId): Promise<string> {
 
 export const keymap = () => call("GET", "/api/keymap", A.readKeymap);
 
+export const themes = () => call("GET", "/api/themes", A.readThemes);
+
 export const latestEvent = () =>
   call("GET", "/api/events/latest", A.readEventPage);
 

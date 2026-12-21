@@ -154,6 +154,7 @@ let branch env name : branch_detail =
   }
 
 let keymap env = Keys.keymap (Git.config_section env.repo Key_action.section)
+let themes env = Themes.themes (Git.config_section env.repo Appearance.section)
 
 let stored_port env =
   match Git.config_value env.repo Port.setting with

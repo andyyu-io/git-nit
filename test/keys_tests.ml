@@ -2,33 +2,7 @@ open Git_nit
 open Types
 open Fixtures
 
-(* Run [f] with git's global config in a file of its own holding [global], so
-   the tests never read the real one. *)
-let with_global ?(global = "") f =
-  let file = Filename.temp_file "git-nit-global" ".gitconfig" in
-  write (Filename.dirname file) (Filename.basename file) global;
-  let before = Sys.getenv_opt "GIT_CONFIG_GLOBAL" in
-  Unix.putenv "GIT_CONFIG_GLOBAL" file;
-  Fun.protect
-    ~finally:(fun () ->
-      Unix.putenv "GIT_CONFIG_GLOBAL" (Option.value before ~default:"/dev/null");
-      Sys.remove file)
-    f
-
-let keymap ?global dir =
-  with_global ?global (fun () ->
-      Eio_main.run (fun stdenv ->
-          Core.with_env stdenv ~last_migration:Frozen ~dir
-            ~actor:(Named { name = Author.of_string "you"; kind = `Person })
-            Core.keymap))
-
-(* Append text to the repository's own config. *)
-let local dir text =
-  let path = Filename.concat dir ".git/config" in
-  let before = In_channel.with_open_text path In_channel.input_all in
-  Out_channel.with_open_text path (fun oc ->
-      output_string oc before;
-      output_string oc text)
+let keymap ?global dir = with_config ?global dir Core.keymap
 
 let shown (k : keymap) =
   List.map

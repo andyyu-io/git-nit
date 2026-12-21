@@ -328,9 +328,9 @@ let announce stdenv ~no_open url =
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
 
-let serve_on stdenv env ~sw ~keymap ~no_open socket =
+let serve_on stdenv env ~sw ~keymap ~themes ~no_open socket =
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
-  Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap socket
+  Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap ~themes socket
 
 let serve =
   let port =
@@ -366,13 +366,15 @@ let serve =
               Eio_main.run (fun stdenv ->
                   with_env stdenv who (fun env ->
                       let keymap = Core.keymap env in
+                      let themes = Core.themes env in
                       Eio.Switch.run (fun sw ->
                           match
                             listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
                               (Eio.Stdenv.net stdenv) env port
                           with
                           | Listening socket ->
-                              serve_on stdenv env ~sw ~keymap ~no_open socket
+                              serve_on stdenv env ~sw ~keymap ~themes ~no_open
+                                socket
                           | Served_already url -> announce stdenv ~no_open url)))))
       $ identity $ port $ no_open)
 

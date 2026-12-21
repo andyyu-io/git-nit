@@ -382,6 +382,17 @@ export type Repository = {
   common_dir: string;
 }
 
+export type Theme =
+| { kind: 'Github_light' /* JSON: "github-light" */ }
+| { kind: 'Github_dark' /* JSON: "github-dark" */ }
+| { kind: 'Solarized_light' /* JSON: "solarized-light" */ }
+| { kind: 'Solarized_dark' /* JSON: "solarized-dark" */ }
+
+export type Themes = {
+  light: Theme;
+  dark: Theme;
+}
+
 export type KeyAction =
 | { kind: 'Next_file' /* JSON: "next-file" */ }
 | { kind: 'Previous_file' /* JSON: "previous-file" */ }
@@ -1605,6 +1616,49 @@ export function writeRepository(x: Repository, context: any = x): any {
 export function readRepository(x: any, context: any = x): Repository {
   return {
     common_dir: _atd_read_required_field('Repository', 'common_dir', _atd_read_string, x['common_dir'], x),
+  };
+}
+
+export function writeTheme(x: Theme, context: any = x): any {
+  switch (x.kind) {
+    case 'Github_light':
+      return 'github-light'
+    case 'Github_dark':
+      return 'github-dark'
+    case 'Solarized_light':
+      return 'solarized-light'
+    case 'Solarized_dark':
+      return 'solarized-dark'
+  }
+}
+
+export function readTheme(x: any, context: any = x): Theme {
+  switch (x) {
+    case 'github-light':
+      return { kind: 'Github_light' }
+    case 'github-dark':
+      return { kind: 'Github_dark' }
+    case 'solarized-light':
+      return { kind: 'Solarized_light' }
+    case 'solarized-dark':
+      return { kind: 'Solarized_dark' }
+    default:
+      _atd_bad_json('Theme', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writeThemes(x: Themes, context: any = x): any {
+  return {
+    'light': _atd_write_required_field('Themes', 'light', writeTheme, x.light, x),
+    'dark': _atd_write_required_field('Themes', 'dark', writeTheme, x.dark, x),
+  };
+}
+
+export function readThemes(x: any, context: any = x): Themes {
+  return {
+    light: _atd_read_required_field('Themes', 'light', readTheme, x['light'], x),
+    dark: _atd_read_required_field('Themes', 'dark', readTheme, x['dark'], x),
   };
 }
 

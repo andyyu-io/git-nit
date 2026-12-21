@@ -151,6 +151,10 @@ val keymap : env -> keymap
 (** The web UI's keys, as git config sets them for the repository over the
     defaults. *)
 
+val themes : env -> themes
+(** The web UI's themes, as git config sets them for the repository over the
+    defaults. *)
+
 val stored_port : env -> Port.t option
 (** The port the web UI is served on, set in git config's {!Port.setting} by an
     earlier {!store_port} or by hand. Fails with {!Error.Invalid_port} if it
