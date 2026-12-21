@@ -415,3 +415,71 @@ type review_patch = {
 type serving = {
   url <doc text="Where the web UI is."> : string;
 }
+
+(* Something the web UI does from the keyboard. Its name is the one git config
+   binds a key to, as nit.keys.<name>. *)
+type key_action = [
+  | Next_file <json name="next-file"> <doc text="Scroll to the next file of the diff.">
+  | Previous_file <json name="previous-file"> <doc text="Scroll to the previous file of the diff.">
+  | Next_hunk <json name="next-hunk"> <doc text="Scroll to the next hunk of the diff.">
+  | Previous_hunk <json name="previous-hunk"> <doc text="Scroll to the previous hunk of the diff.">
+  | Toggle_file <json name="toggle-file"> <doc text="Collapse the file at the top of the screen, or expand it.">
+  | Filter_files <json name="filter-files"> <doc text="Move the cursor to the file filter.">
+  | Conversation_tab <json name="conversation-tab"> <doc text="Show the review's Conversation tab.">
+  | Commits_tab <json name="commits-tab"> <doc text="Show the review's Commits tab.">
+  | Files_tab <json name="files-tab"> <doc text="Show the review's Files changed tab.">
+  | Help <json name="help"> <doc text="Show or hide the list of keys.">
+]
+
+(* A key that types no character, by the name a binding gives it. *)
+type named_key = [
+  | Enter <json name="enter">
+  | Escape <json name="escape">
+  | Tab <json name="tab">
+  | Space <json name="space">
+  | Backspace <json name="backspace">
+  | Delete <json name="delete">
+  | Up <json name="up">
+  | Down <json name="down">
+  | Left <json name="left">
+  | Right <json name="right">
+  | Home <json name="home">
+  | End <json name="end">
+  | Page_up <json name="pageup">
+  | Page_down <json name="pagedown">
+]
+
+(* Which key is pressed, apart from the modifiers. *)
+type key_name = [
+  | Char <json name="char">
+      <doc text="The one character the key types, as the keyboard layout gives it with shift: J is shift and j, ? is shift and /.">
+      of string
+  | Named <json name="named"> <doc text="A key that types no character."> of named_key
+]
+
+(* A key with the modifiers held down with it. *)
+type key = {
+  name <doc text="The key pressed.">
+    : key_name;
+  ctrl <doc text="Whether control is held.">
+    : bool;
+  alt <doc text="Whether alt (option) is held.">
+    : bool;
+  shift <doc text="Whether shift is held. Only for named keys: a character says itself whether it needs shift.">
+    : bool;
+  meta <doc text="Whether meta (command, the Windows key) is held.">
+    : bool;
+}
+
+type key_binding = {
+  action <doc text="What the key does.">
+    : key_action;
+  key <doc text="The key that does it: the default, or the one git config sets.">
+    : key;
+}
+
+(* The web UI's keys, as git config sets them over the defaults. *)
+type keymap = {
+  bindings <doc text="One binding for every action, in the order the help lists them; no two share a key.">
+    : key_binding list;
+}

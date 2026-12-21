@@ -152,6 +152,8 @@ let branch env name : branch_detail =
         base.head;
   }
 
+let keymap env = Keys.keymap (Git.config_section env.repo Key_action.section)
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

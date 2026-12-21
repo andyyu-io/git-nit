@@ -67,6 +67,39 @@ let user_name repo =
   | Some 1 -> None
   | _ -> failed args o
 
+type config_entry = { name : string; value : string option }
+
+(* One entry of [git config -z]: the name, then a newline and the value if it
+   has one. *)
+let config_entry ~prefix text =
+  let full, value =
+    match String.index_opt text '\n' with
+    | Some i ->
+        ( String.sub text 0 i,
+          Some (String.sub text (i + 1) (String.length text - i - 1)) )
+    | None -> (text, None)
+  in
+  let n = String.length prefix in
+  if String.length full <= n || not (String.equal (String.sub full 0 n) prefix)
+  then Format.kasprintf failwith "git config listed %s, outside %s" full prefix;
+  { name = String.sub full n (String.length full - n); value }
+
+let config_section repo section =
+  let prefix = Format.asprintf "%s." section in
+  let pattern =
+    Format.asprintf "^%s"
+      (String.concat "\\." (String.split_on_char '.' prefix))
+  in
+  let args = [ "config"; "-z"; "--get-regexp"; pattern ] in
+  let o = run repo.proc repo.root args in
+  match o.code with
+  | Some 0 ->
+      List.filter_map
+        (function "" -> None | e -> Some (config_entry ~prefix e))
+        (String.split_on_char '\000' o.out)
+  | Some 1 -> []
+  | _ -> failed args o
+
 let current_branch repo =
   let args = [ "symbolic-ref"; "--short"; "-q"; "HEAD" ] in
   let o = run repo.proc repo.root args in

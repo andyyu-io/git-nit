@@ -227,6 +227,8 @@ type new_thread_request = Api_t.new_thread_request = {
     (** Replacement text for the lines, if the comment proposes one. *)
 }
 
+type named_key = Api_t.named_key
+
 (**
   A position in the repository's event log: events are numbered from 1, so 0
   is before the first.
@@ -248,6 +250,36 @@ type event = Api_t.event
 type logged_event = Api_t.logged_event = {
   seq: event_seq (** Its position in the log. *);
   event: event (** What happened. *)
+}
+
+type key_name = Api_t.key_name
+
+type key_action = Api_t.key_action
+
+type key = Api_t.key = {
+  name: key_name (** The key pressed. *);
+  ctrl: bool (** Whether control is held. *);
+  alt: bool (** Whether alt (option) is held. *);
+  shift: bool
+    (**
+      Whether shift is held. Only for named keys: a character says itself
+      whether it needs shift.
+    *);
+  meta: bool (** Whether meta (command, the Windows key) is held. *)
+}
+
+type key_binding = Api_t.key_binding = {
+  action: key_action (** What the key does. *);
+  key: key
+    (** The key that does it: the default, or the one git config sets. *)
+}
+
+type keymap = Api_t.keymap = {
+  bindings: key_binding list
+    (**
+      One binding for every action, in the order the help lists them; no two
+      share a key.
+    *)
 }
 
 type file_mode = Api_t.file_mode
@@ -1021,6 +1053,26 @@ val new_thread_request_of_string :
   string -> new_thread_request
   (** Deserialize JSON data of type {!type:new_thread_request}. *)
 
+val write_named_key :
+  Buffer.t -> named_key -> unit
+  (** Output a JSON value of type {!type:named_key}. *)
+
+val string_of_named_key :
+  ?len:int -> named_key -> string
+  (** Serialize a value of type {!type:named_key}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_named_key :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> named_key
+  (** Input JSON data of type {!type:named_key}. *)
+
+val named_key_of_string :
+  string -> named_key
+  (** Deserialize JSON data of type {!type:named_key}. *)
+
 val write_event_seq :
   Buffer.t -> event_seq -> unit
   (** Output a JSON value of type {!type:event_seq}. *)
@@ -1120,6 +1172,106 @@ val read_logged_event :
 val logged_event_of_string :
   string -> logged_event
   (** Deserialize JSON data of type {!type:logged_event}. *)
+
+val write_key_name :
+  Buffer.t -> key_name -> unit
+  (** Output a JSON value of type {!type:key_name}. *)
+
+val string_of_key_name :
+  ?len:int -> key_name -> string
+  (** Serialize a value of type {!type:key_name}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_key_name :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> key_name
+  (** Input JSON data of type {!type:key_name}. *)
+
+val key_name_of_string :
+  string -> key_name
+  (** Deserialize JSON data of type {!type:key_name}. *)
+
+val write_key_action :
+  Buffer.t -> key_action -> unit
+  (** Output a JSON value of type {!type:key_action}. *)
+
+val string_of_key_action :
+  ?len:int -> key_action -> string
+  (** Serialize a value of type {!type:key_action}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_key_action :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> key_action
+  (** Input JSON data of type {!type:key_action}. *)
+
+val key_action_of_string :
+  string -> key_action
+  (** Deserialize JSON data of type {!type:key_action}. *)
+
+val write_key :
+  Buffer.t -> key -> unit
+  (** Output a JSON value of type {!type:key}. *)
+
+val string_of_key :
+  ?len:int -> key -> string
+  (** Serialize a value of type {!type:key}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_key :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> key
+  (** Input JSON data of type {!type:key}. *)
+
+val key_of_string :
+  string -> key
+  (** Deserialize JSON data of type {!type:key}. *)
+
+val write_key_binding :
+  Buffer.t -> key_binding -> unit
+  (** Output a JSON value of type {!type:key_binding}. *)
+
+val string_of_key_binding :
+  ?len:int -> key_binding -> string
+  (** Serialize a value of type {!type:key_binding}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_key_binding :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> key_binding
+  (** Input JSON data of type {!type:key_binding}. *)
+
+val key_binding_of_string :
+  string -> key_binding
+  (** Deserialize JSON data of type {!type:key_binding}. *)
+
+val write_keymap :
+  Buffer.t -> keymap -> unit
+  (** Output a JSON value of type {!type:keymap}. *)
+
+val string_of_keymap :
+  ?len:int -> keymap -> string
+  (** Serialize a value of type {!type:keymap}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_keymap :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> keymap
+  (** Input JSON data of type {!type:keymap}. *)
+
+val keymap_of_string :
+  string -> keymap
+  (** Deserialize JSON data of type {!type:keymap}. *)
 
 val write_file_mode :
   Buffer.t -> file_mode -> unit
