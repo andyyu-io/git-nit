@@ -686,7 +686,7 @@ let a_closed_review_offers_no_moves () =
 
 (* Viewed files *)
 
-let viewed who dir rid = as_ who dir (fun env -> Core.viewed env rid)
+let viewed who dir rid = as_ who dir (fun env -> (Core.viewed env rid).paths)
 
 let mark who dir rid path =
   ignore (as_ who dir (fun env -> Core.mark_viewed env rid path))
@@ -696,7 +696,7 @@ let a_marked_file_is_viewed () =
       let rid = request dir in
       Alcotest.check strings "before" [] (viewed you dir rid);
       Alcotest.check strings "marking answers" [ "a.txt" ]
-        (as_ you dir (fun env -> Core.mark_viewed env rid "a.txt"));
+        (as_ you dir (fun env -> (Core.mark_viewed env rid "a.txt").paths));
       Alcotest.check strings "after" [ "a.txt" ] (viewed you dir rid))
 
 let marks_are_each_viewers_own () =
@@ -711,10 +711,10 @@ let unmarking_a_file () =
       let rid = request dir in
       mark you dir rid "a.txt";
       Alcotest.check strings "unmarking answers" []
-        (as_ you dir (fun env -> Core.unmark_viewed env rid "a.txt"));
+        (as_ you dir (fun env -> (Core.unmark_viewed env rid "a.txt").paths));
       Alcotest.check strings "after" [] (viewed you dir rid);
       Alcotest.check strings "unmarking again" []
-        (as_ you dir (fun env -> Core.unmark_viewed env rid "a.txt")))
+        (as_ you dir (fun env -> (Core.unmark_viewed env rid "a.txt").paths)))
 
 let a_change_to_the_file_clears_its_mark () =
   with_repo (fun dir ->

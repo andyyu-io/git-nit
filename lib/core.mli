@@ -107,17 +107,16 @@ val submit : env -> Review_id.t -> Verdict.t -> body:string option -> submitted
     blobs: a revision that changes the file clears it, and one that changes it
     back restores it. *)
 
-val viewed : env -> Review_id.t -> string list
-(** The paths of the latest revision's diff the actor has viewed, in the diff's
-    order. *)
+val viewed : env -> Review_id.t -> viewed_files
+(** The files of the latest revision's diff the actor has viewed. *)
 
-val mark_viewed : env -> Review_id.t -> string -> string list
+val mark_viewed : env -> Review_id.t -> string -> viewed_files
 (** Mark a file of the latest revision's diff viewed, by the path that names it
-    there (the new one, or the old one if it was deleted); the paths viewed now.
+    there (the new one, or the old one if it was deleted); the files viewed now.
 *)
 
-val unmark_viewed : env -> Review_id.t -> string -> string list
-(** Take back the actor's mark on a path, if they made one; the paths viewed
+val unmark_viewed : env -> Review_id.t -> string -> viewed_files
+(** Take back the actor's mark on a path, if they made one; the files viewed
     now. *)
 
 (** {1 Code} *)

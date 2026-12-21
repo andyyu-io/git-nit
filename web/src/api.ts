@@ -312,6 +312,12 @@ export type Diff = {
   files: FileDiff[];
 }
 
+export type ViewedFiles = {
+  review: ReviewId;
+  revision: RevisionNo;
+  paths: string[];
+}
+
 export type NewThreadRequest = {
   path: string;
   side: Side;
@@ -1332,6 +1338,22 @@ export function readDiff(x: any, context: any = x): Diff {
     from_: _atd_read_required_field('Diff', 'from', readOid, x['from'], x),
     to_: _atd_read_required_field('Diff', 'to', readOid, x['to'], x),
     files: _atd_read_required_field('Diff', 'files', _atd_read_array(readFileDiff), x['files'], x),
+  };
+}
+
+export function writeViewedFiles(x: ViewedFiles, context: any = x): any {
+  return {
+    'review': _atd_write_required_field('ViewedFiles', 'review', writeReviewId, x.review, x),
+    'revision': _atd_write_required_field('ViewedFiles', 'revision', writeRevisionNo, x.revision, x),
+    'paths': _atd_write_required_field('ViewedFiles', 'paths', _atd_write_array(_atd_write_string), x.paths, x),
+  };
+}
+
+export function readViewedFiles(x: any, context: any = x): ViewedFiles {
+  return {
+    review: _atd_read_required_field('ViewedFiles', 'review', readReviewId, x['review'], x),
+    revision: _atd_read_required_field('ViewedFiles', 'revision', readRevisionNo, x['revision'], x),
+    paths: _atd_read_required_field('ViewedFiles', 'paths', _atd_read_array(_atd_read_string), x['paths'], x),
   };
 }
 

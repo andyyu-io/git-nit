@@ -66,6 +66,8 @@ Viewed files:
 
 - Each person ticks files of the review's diff at the latest revision as viewed, as on GitHub; a ticked file collapses, and the tab counts "N / M files viewed". Views of one commit or an older revision don't offer it.
 - A tick keeps, per review, viewer and path (the new path, or the old one for a deleted file), the file's old and new blob ids as the review's diff has them then. A file shows as viewed only while the latest revision's diff still has those same blob ids, so a revision that changes the file clears the tick and one that reverts it brings it back. Unticking deletes the row. The server decides what is viewed; the page doesn't compare blob ids.
+- Viewed files are a resource of their own, `/api/reviews/:id/viewed`, rather than part of the diff, because the diff is named by commits and cached as unchanging while ticks are per person and change. The page reads them beside the diff and again when a new revision arrives. A path in a URL is percent-encoded segment by segment.
+- Ticking works on a closed review too, as on GitHub. There's no CLI command for it for now.
 
 Where it should be better:
 
@@ -118,6 +120,9 @@ GET    /api/reviews/:id/draft                 Draft
 POST   /api/reviews/:id/draft/entries         DraftRequest -> DraftEntry // start_thread, reply or set_state
 DELETE /api/reviews/:id/draft/entries/:entry  Draft
 POST   /api/reviews/:id/batches               BatchRequest -> Submitted  // submit the draft
+GET    /api/reviews/:id/viewed                ViewedFiles                // the files you have viewed
+PUT    /api/reviews/:id/viewed/:path          ViewedFiles                // the path may hold slashes
+DELETE /api/reviews/:id/viewed/:path          ViewedFiles
 GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
 GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first

@@ -1,6 +1,28 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
+(**
+  A revision within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type revision_no = Api_t.revision_no
+
+(** A review, unique in the repository; numbered from 1. *)
+type review_id = Api_t.review_id
+
+type viewed_files = Api_t.viewed_files = {
+  review: review_id (** The review. *);
+  revision: revision_no
+    (** The latest revision, whose diff the files are in. *);
+  paths: string list
+    (**
+      The files of that diff you have viewed, each by the path that names it
+      (the new one, or the old one if it was deleted), in the diff's order. A
+      file counts as viewed while its old and new blobs are the ones it had
+      when you marked it.
+    *)
+}
+
 type verdict = Api_t.verdict
 
 (** A moment, as RFC 3339 in UTC. *)
@@ -23,15 +45,6 @@ type thread_start = Api_t.thread_start = {
 
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Api_t.thread_no
-
-(**
-  A revision within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type revision_no = Api_t.revision_no
-
-(** A review, unique in the repository; numbered from 1. *)
-type review_id = Api_t.review_id
 
 type current_lines = Api_t.current_lines = {
   path: string
@@ -451,6 +464,66 @@ type batch_request = Api_t.batch_request = {
   body: string option (** A note on the review as a whole. *)
 }
 
+val write_revision_no :
+  Buffer.t -> revision_no -> unit
+  (** Output a JSON value of type {!type:revision_no}. *)
+
+val string_of_revision_no :
+  ?len:int -> revision_no -> string
+  (** Serialize a value of type {!type:revision_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_revision_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_no
+  (** Input JSON data of type {!type:revision_no}. *)
+
+val revision_no_of_string :
+  string -> revision_no
+  (** Deserialize JSON data of type {!type:revision_no}. *)
+
+val write_review_id :
+  Buffer.t -> review_id -> unit
+  (** Output a JSON value of type {!type:review_id}. *)
+
+val string_of_review_id :
+  ?len:int -> review_id -> string
+  (** Serialize a value of type {!type:review_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_id
+  (** Input JSON data of type {!type:review_id}. *)
+
+val review_id_of_string :
+  string -> review_id
+  (** Deserialize JSON data of type {!type:review_id}. *)
+
+val write_viewed_files :
+  Buffer.t -> viewed_files -> unit
+  (** Output a JSON value of type {!type:viewed_files}. *)
+
+val string_of_viewed_files :
+  ?len:int -> viewed_files -> string
+  (** Serialize a value of type {!type:viewed_files}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_viewed_files :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> viewed_files
+  (** Input JSON data of type {!type:viewed_files}. *)
+
+val viewed_files_of_string :
+  string -> viewed_files
+  (** Deserialize JSON data of type {!type:viewed_files}. *)
+
 val write_verdict :
   Buffer.t -> verdict -> unit
   (** Output a JSON value of type {!type:verdict}. *)
@@ -570,46 +643,6 @@ val read_thread_no :
 val thread_no_of_string :
   string -> thread_no
   (** Deserialize JSON data of type {!type:thread_no}. *)
-
-val write_revision_no :
-  Buffer.t -> revision_no -> unit
-  (** Output a JSON value of type {!type:revision_no}. *)
-
-val string_of_revision_no :
-  ?len:int -> revision_no -> string
-  (** Serialize a value of type {!type:revision_no}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_revision_no :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> revision_no
-  (** Input JSON data of type {!type:revision_no}. *)
-
-val revision_no_of_string :
-  string -> revision_no
-  (** Deserialize JSON data of type {!type:revision_no}. *)
-
-val write_review_id :
-  Buffer.t -> review_id -> unit
-  (** Output a JSON value of type {!type:review_id}. *)
-
-val string_of_review_id :
-  ?len:int -> review_id -> string
-  (** Serialize a value of type {!type:review_id}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_review_id :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_id
-  (** Input JSON data of type {!type:review_id}. *)
-
-val review_id_of_string :
-  string -> review_id
-  (** Deserialize JSON data of type {!type:review_id}. *)
 
 val write_current_lines :
   Buffer.t -> current_lines -> unit

@@ -542,9 +542,27 @@ let the_keymap_is_served () =
           ()
       | _ -> Alcotest.fail "expected next-file on j first")
 
+let viewed_files () =
+  with_server (fun s ->
+      sh s.dir
+        "mkdir -p 'my dir' && echo x > 'my dir/c d.txt' && git add -A && git \
+         commit -q -m c";
+      let paths body = (Api_j.viewed_files_of_string body).paths in
+      Alcotest.check strings "none yet" []
+        (paths (get s "/api/reviews/1/viewed"));
+      Alcotest.check strings "marked" [ "my dir/c d.txt" ]
+        (paths (ok (s.call `PUT "/api/reviews/1/viewed/my%20dir/c%20d.txt")));
+      Alcotest.check strings "read back" [ "my dir/c d.txt" ]
+        (paths (get s "/api/reviews/1/viewed"));
+      Alcotest.check strings "unmarked" []
+        (paths (ok (s.call `DELETE "/api/reviews/1/viewed/my%20dir/c%20d.txt")));
+      fails 422 "file_not_in_diff" (s.call `PUT "/api/reviews/1/viewed/b.txt");
+      fails 404 "review_not_found" (s.call `GET "/api/reviews/9/viewed"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
+    case "viewed files" viewed_files;
     case "reviews are listed" reviews_are_listed;
     case "drafting and submitting" drafting_and_submitting;
     case "events include your own" events_include_your_own;

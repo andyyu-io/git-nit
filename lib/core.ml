@@ -602,16 +602,22 @@ let latest_diff env rid =
   let latest = latest_revision env rid in
   (latest, Git.diff env.repo ~from:latest.base ~to_:latest.head)
 
-let viewed_in env rid (files : file_diff list) =
-  Rules.viewed
-    (Store.read env.store (fun tx ->
-         Store.Viewed_files.all tx rid ~viewer:env.actor.name))
-    files
+let viewed_in env rid (latest : revision) (files : file_diff list) :
+    viewed_files =
+  {
+    review = rid;
+    revision = latest.n;
+    paths =
+      Rules.viewed
+        (Store.read env.store (fun tx ->
+             Store.Viewed_files.all tx rid ~viewer:env.actor.name))
+        files;
+  }
 
 let viewed env rid =
   ignore (synced_review env rid);
-  let _, diff = latest_diff env rid in
-  viewed_in env rid diff.files
+  let latest, diff = latest_diff env rid in
+  viewed_in env rid latest diff.files
 
 let mark_viewed env rid path =
   ignore (synced_review env rid);
@@ -627,14 +633,14 @@ let mark_viewed env rid path =
   act env (fun tx ->
       Store.Viewed_files.set tx rid ~viewer:env.actor.name
         (Rules.mark file ~viewed_at));
-  viewed_in env rid diff.files
+  viewed_in env rid latest diff.files
 
 let unmark_viewed env rid path =
   ignore (synced_review env rid);
-  let _, diff = latest_diff env rid in
+  let latest, diff = latest_diff env rid in
   act env (fun tx ->
       Store.Viewed_files.delete tx rid ~viewer:env.actor.name path);
-  viewed_in env rid diff.files
+  viewed_in env rid latest diff.files
 
 (* Events *)
 

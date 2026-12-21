@@ -399,6 +399,13 @@ type diff = {
   files <doc text="Each file that differs, in git's order: by path, the new path for a rename."> : file_diff list;
 }
 
+(* The files a person has viewed in a review's diff. *)
+type viewed_files = {
+  review <doc text="The review."> : review_id;
+  revision <doc text="The latest revision, whose diff the files are in."> : revision_no;
+  paths <doc text="The files of that diff you have viewed, each by the path that names it (the new one, or the old one if it was deleted), in the diff's order. A file counts as viewed while its old and new blobs are the ones it had when you marked it."> : string list;
+}
+
 (* What the web API takes to draft a thread. *)
 type new_thread_request = {
   path <doc text="The file, relative to the repository root."> : string;
