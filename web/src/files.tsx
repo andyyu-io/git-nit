@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
+import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import {
@@ -7,6 +8,7 @@ import {
   filePath,
   gaps,
   items,
+  split,
   splitLines,
   statusLabel,
   type Expand,
@@ -16,6 +18,7 @@ import {
   type Line,
   type ParsedFile,
   type Segment,
+  type SplitItem,
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
 import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "./icons";
@@ -29,6 +32,7 @@ type Row =
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "tail"; file: number; gap: GapIndex; expand: Expand[] }
   | { kind: "line"; line: Line; file: number }
+  | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -41,6 +45,7 @@ function rowHeight(row: Row): number {
     case "tail":
       return 28;
     case "line":
+    case "pair":
       return 20;
     case "note":
       return 40;
@@ -57,10 +62,39 @@ function rowFile(row: Row): number | undefined {
     case "hunk":
     case "tail":
     case "line":
+    case "pair":
       return row.file;
     case "note":
     case "end":
       return undefined;
+  }
+}
+
+/** How the diff is drawn: one column of lines, or the old side beside the new. */
+export type DiffMode = "unified" | "split";
+
+/** The mode a link asks for with ?diff=; unified when it doesn't say. */
+function diffMode(param: string | string[] | undefined): DiffMode {
+  switch (param) {
+    case "split":
+      return "split";
+    case undefined:
+    case "unified":
+      return "unified";
+    default:
+      console.warn("unknown diff mode in the URL", param);
+      return "unified";
+  }
+}
+
+function splitRow(item: SplitItem, file: number): Row {
+  switch (item.kind) {
+    case "hunk":
+      return { ...item, file };
+    case "tail":
+      return { ...item, file };
+    case "pair":
+      return { kind: "pair", pair: item, file };
   }
 }
 
@@ -79,14 +113,24 @@ function itemRow(item: Item, file: number): Row {
     fetched, and which of its gaps are expanded. */
 type Context = { lines?: readonly string[]; expansion: Expansion };
 
-function contentRows(p: ParsedFile, index: number, context: Context): Row[] {
+function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
+  const its = items(p.hunks, context.lines, context.expansion);
+  switch (mode) {
+    case "unified":
+      return its.map((item) => itemRow(item, index));
+    case "split":
+      return split(its).map((item) => splitRow(item, index));
+  }
+}
+
+function contentRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
   const f = p.file;
   switch (f.changes.kind) {
     case "Binary":
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
       if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
-      return items(p.hunks, context.lines, context.expansion).map((item) => itemRow(item, index));
+      return textRows(p, index, context, mode);
   }
 }
 
@@ -160,7 +204,9 @@ function DiffView(props: { files: ParsedFile[] }) {
   const noExpansion: Expansion = new Map();
   /** Each file's rows, kept until what they're made from changes, so
       expanding one file doesn't rebuild the others. */
-  const built = new WeakMap<ParsedFile, { context: Context; rows: Row[] }>();
+  const [search] = useSearchParams();
+  const mode = () => diffMode(search.diff);
+  const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
   const content = (p: ParsedFile, index: number): Row[] => {
     const blob = contextBlob(p);
     const context: Context = {
@@ -168,9 +214,10 @@ function DiffView(props: { files: ParsedFile[] }) {
       expansion: expanded().get(p) ?? noExpansion,
     };
     const b = built.get(p);
-    if (b && b.context.lines === context.lines && b.context.expansion === context.expansion) return b.rows;
-    const rows = contentRows(p, index, context);
-    built.set(p, { context, rows });
+    if (b && b.mode === mode() && b.context.lines === context.lines && b.context.expansion === context.expansion)
+      return b.rows;
+    const rows = contentRows(p, index, context, mode());
+    built.set(p, { context, mode: mode(), rows });
     return rows;
   };
   const view = createMemo(() => layout(props.files, collapsed(), content));
@@ -308,11 +355,14 @@ function DiffView(props: { files: ParsedFile[] }) {
           <span>
             <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
           </span>
-          <button class="button" onClick={toggleAll}>
-            {allCollapsed() ? "Expand all" : "Collapse all"}
-          </button>
+          <span class="diff-toolbar-end">
+            <ModeSwitch mode={mode()} />
+            <button class="button" onClick={toggleAll}>
+              {allCollapsed() ? "Expand all" : "Collapse all"}
+            </button>
+          </span>
         </div>
-        <div class="diff" ref={list}>
+        <div class={`diff diff-${mode()}`} ref={list}>
           <Show when={props.files.length === 0}>
             <div class="blank">
               <h2>No changes</h2>
@@ -385,6 +435,9 @@ function RowView(props: {
       <Match when={props.row.kind === "line" && props.row}>
         {(r) => <LineView line={r().line} colours={props.colours.get(r().file)} />}
       </Match>
+      <Match when={props.row.kind === "pair" && props.row}>
+        {(r) => <PairView pair={r().pair} colours={props.colours.get(r().file)} />}
+      </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>
         {(r) => <div class={r().collapsed ? "file-end" : "file-end file-end-cap"} />}
@@ -425,6 +478,34 @@ function ExpandButtons(props: { expand: Expand[]; onExpand: (how: Expand) => voi
           </button>
         )}
       </For>
+    </span>
+  );
+}
+
+function ModeSwitch(props: { mode: DiffMode }) {
+  const location = useLocation();
+  const href = (m: DiffMode) => {
+    const q = new URLSearchParams(location.search);
+    switch (m) {
+      case "unified":
+        q.delete("diff");
+        break;
+      case "split":
+        q.set("diff", "split");
+        break;
+    }
+    const s = q.toString();
+    return s ? `${location.pathname}?${s}` : location.pathname;
+  };
+  const option = (m: DiffMode, label: string) => (
+    <Link href={href(m)} class={props.mode === m ? "segment segment-active" : "segment"}>
+      {label}
+    </Link>
+  );
+  return (
+    <span class="segmented">
+      {option("unified", "Unified")}
+      {option("split", "Split")}
     </span>
   );
 }
@@ -531,4 +612,53 @@ function LineView(props: { line: Line; colours?: FileColours }) {
         </div>
       );
   }
+}
+
+function Half(props: { line?: Line; side: "old" | "new"; colours?: FileColours }) {
+  return (
+    <Show when={props.line} fallback={<span class="half half-empty" />}>
+      {(l) => <HalfLine line={l()} side={props.side} colours={props.colours} />}
+    </Show>
+  );
+}
+
+function HalfLine(props: { line: Line; side: "old" | "new"; colours?: FileColours }) {
+  const l = props.line;
+  switch (l.type) {
+    case "normal": {
+      const [no, highlights] = props.side === "old" ? [l.old, props.colours?.old] : [l.new_, props.colours?.new_];
+      return (
+        <span class="half">
+          <span class="no">{no}</span>
+          <span class="marker" />
+          <Text text={l.text} highlights={highlights} line={no} />
+        </span>
+      );
+    }
+    case "add":
+      return (
+        <span class="half added">
+          <span class="no">{l.new_}</span>
+          <span class="marker">+</span>
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+        </span>
+      );
+    case "del":
+      return (
+        <span class="half deleted">
+          <span class="no">{l.old}</span>
+          <span class="marker">−</span>
+          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+        </span>
+      );
+  }
+}
+
+function PairView(props: { pair: Extract<SplitItem, { kind: "pair" }>; colours?: FileColours }) {
+  return (
+    <div class="line split-line">
+      <Half line={props.pair.old} side="old" colours={props.colours} />
+      <Half line={props.pair.new_} side="new" colours={props.colours} />
+    </div>
+  );
 }

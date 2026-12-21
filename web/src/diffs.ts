@@ -60,17 +60,35 @@ function markWords(del: Extract<Line, { type: "del" }>, add: Extract<Line, { typ
   add.segments = parts.filter((p) => !p.removed).map((p) => ({ text: p.value, changed: p.added }));
 }
 
+type Del = Extract<Line, { type: "del" }>;
+type Add = Extract<Line, { type: "add" }>;
+
+/** The run of deleted lines from i and the run of added lines after it, and
+    where they end; both empty when xs[i] is neither. */
+function changeRun<T>(xs: readonly T[], i: number, line: (x: T) => Line | undefined) {
+  const dels: Del[] = [];
+  const adds: Add[] = [];
+  for (; i < xs.length; i++) {
+    const l = line(xs[i]!);
+    if (l?.type !== "del") break;
+    dels.push(l);
+  }
+  for (; i < xs.length; i++) {
+    const l = line(xs[i]!);
+    if (l?.type !== "add") break;
+    adds.push(l);
+  }
+  return { dels, adds, next: i };
+}
+
 /** Pairs each run of deleted lines with the run of added lines after it, line
     by line, and marks the words that differ in each pair. */
 function pairRuns(lines: Line[]) {
   let i = 0;
   while (i < lines.length) {
-    const dels: Extract<Line, { type: "del" }>[] = [];
-    while (i < lines.length && lines[i]!.type === "del") dels.push(lines[i++] as Extract<Line, { type: "del" }>);
-    const adds: Extract<Line, { type: "add" }>[] = [];
-    while (i < lines.length && lines[i]!.type === "add") adds.push(lines[i++] as Extract<Line, { type: "add" }>);
+    const { dels, adds, next } = changeRun(lines, i, (l) => l);
     for (let k = 0; k < Math.min(dels.length, adds.length); k++) markWords(dels[k]!, adds[k]!);
-    if (dels.length === 0 && adds.length === 0) i++;
+    i = next === i ? i + 1 : next;
   }
 }
 
@@ -240,5 +258,40 @@ export function items(hunks: Hunk[], lines: readonly string[] | undefined, e: Ex
     out.push(...gapLines(g, g.size - s.bottom, g.size, lines));
     for (const line of h?.lines ?? []) out.push({ kind: "line", line });
   });
+  return out;
+}
+
+/** A row of the split view: a line of the old side beside one of the new.
+    An unchanged line is on both sides, and deleted lines are paired with added
+    ones as they are for marking words; a side is empty where a run is shorter. */
+export type SplitItem =
+  | Exclude<Item, { kind: "line" }>
+  | { kind: "pair"; old?: Extract<Line, { type: "normal" | "del" }>; new_?: Extract<Line, { type: "normal" | "add" }> };
+
+const itemLine = (item: Item): Line | undefined => (item.kind === "line" ? item.line : undefined);
+
+export function split(items: Item[]): SplitItem[] {
+  const out: SplitItem[] = [];
+  let i = 0;
+  while (i < items.length) {
+    const item = items[i]!;
+    switch (item.kind) {
+      case "hunk":
+      case "tail":
+        out.push(item);
+        i++;
+        continue;
+      case "line":
+        break;
+    }
+    if (item.line.type === "normal") {
+      out.push({ kind: "pair", old: item.line, new_: item.line });
+      i++;
+      continue;
+    }
+    const { dels, adds, next } = changeRun(items, i, itemLine);
+    for (let k = 0; k < Math.max(dels.length, adds.length); k++) out.push({ kind: "pair", old: dels[k], new_: adds[k] });
+    i = next;
+  }
   return out;
 }
