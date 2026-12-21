@@ -5,11 +5,13 @@ open Types
 val thread :
   review:Review_id.t ->
   anchor:anchor ->
+  moves:(thread_state -> thread_state list) ->
   Store.Comments.row list ->
   Store.State_changes.row list ->
   Store.Threads.row ->
   thread
-(** A thread from its own comments and state changes. *)
+(** A thread from its own comments and state changes; [moves] gives the states
+    the viewer may move it to from the state it is in. *)
 
 val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
 

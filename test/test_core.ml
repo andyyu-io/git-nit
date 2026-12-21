@@ -523,6 +523,30 @@ let json_shape () =
                 (Api_j.event_of_string (Api_j.string_of_event e) = e)
           | es -> Alcotest.failf "expected one event, got %d" (List.length es)))
 
+let moves_of who dir rid tn =
+  as_ who dir (fun env ->
+      List.map Thread_state.to_string (Core.thread env rid tn).moves)
+
+let a_thread_offers_each_role_its_moves () =
+  with_thread (fun dir rid tn ->
+      Alcotest.check strings "author on open" [ "addressed" ]
+        (moves_of agent dir rid tn);
+      Alcotest.check strings "reviewer on open" [ "resolved" ]
+        (moves_of you dir rid tn);
+      as_ agent dir (fun env ->
+          ignore (Core.set_state env rid tn `Addressed ~body:None));
+      ignore (submit agent dir rid);
+      Alcotest.check strings "author on addressed" []
+        (moves_of agent dir rid tn);
+      Alcotest.check strings "reviewer on addressed" [ "open"; "resolved" ]
+        (moves_of you dir rid tn))
+
+let a_closed_review_offers_no_moves () =
+  with_thread (fun dir rid tn ->
+      as_ agent dir (fun env -> ignore (Core.close env rid));
+      Alcotest.check strings "reviewer" [] (moves_of you dir rid tn);
+      Alcotest.check strings "author" [] (moves_of agent dir rid tn))
+
 let () =
   let case name f = Alcotest.test_case name `Quick f in
   Alcotest.run "git-nit core"
@@ -601,6 +625,12 @@ let () =
             a_change_still_valid_after_another_applies;
         ] );
       ("json", [ case "json shape" json_shape ]);
+      ( "moves",
+        [
+          case "a thread offers each role its moves"
+            a_thread_offers_each_role_its_moves;
+          case "a closed review offers no moves" a_closed_review_offers_no_moves;
+        ] );
       ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);
       ("server", Server_tests.tests);

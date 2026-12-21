@@ -50,7 +50,15 @@ import {
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
-import { Composer, InlineThread, linesLabel, PendingThreadView, type Drafting, type PendingThread } from "./threads";
+import {
+  Composer,
+  InlineThread,
+  linesLabel,
+  pendingThreads,
+  PendingThreadView,
+  type Drafting,
+  type PendingThread,
+} from "./threads";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
 
@@ -428,12 +436,9 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
         submit: async (span) => {
           const path = pathOn(props.files[span.file]!.file, span.side);
           if (path === undefined) throw new Error("the file has no lines on that side");
-          await drafting.start({
-            path,
-            side: span.side,
-            line_start: span.first,
-            line_end: span.last,
-            body: composerText(),
+          await drafting.add({
+            kind: "Start_thread",
+            value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
           });
           setComposing(undefined);
           setComposerText("");
@@ -442,6 +447,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
       }
     );
   });
+  const drafted = createMemo(() => (props.drafting ? pendingThreads(props.drafting) : []));
   const composerRows = createMemo(() => {
     const c = composing();
     return c && { kind: "composer" as const, span: c, file: c.file };
@@ -452,7 +458,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
   const notesOn = (p: ParsedFile, index: number): Note[] => {
     const on = (path: string, side: A.Side) => path === pathOn(p.file, side);
     const threads = props.threads.filter((t) => on(t.path, t.side));
-    const pending = (props.drafting?.pending ?? []).filter((d) => on(d.start.path, d.start.side));
+    const pending = drafted().filter((d) => on(d.start.path, d.start.side));
     const c = composerRows();
     const composer = c && c.file === index ? [c] : [];
     const from = [...threads, ...pending, ...composer];
@@ -799,6 +805,12 @@ function useCommenting(): () => Commenting {
   };
 }
 
+/** A published thread in the diff, with your draft on it where you can write. */
+function ThreadInDiff(props: { thread: A.Thread }) {
+  const c = useContext(CommentingContext);
+  return <InlineThread thread={props.thread} drafting={c()?.drafting} />;
+}
+
 function PendingRow(props: { pending: PendingThread }) {
   const c = useCommenting();
   return <PendingThreadView pending={props.pending} discard={(entry) => c().drafting.discard(entry)} />;
@@ -811,7 +823,7 @@ function ComposerRow(props: { span: Span }) {
       label={linesLabel(props.span.first, props.span.last)}
       text={c().text()}
       setText={(text) => c().setText(text)}
-      drafting={c().drafting.pending.length > 0}
+      drafting={c().drafting.entries.length > 0}
       cancel={() => c().cancel()}
       submit={() => c().submit(props.span)}
     />
@@ -920,7 +932,7 @@ function RowView(props: {
       <Match when={props.row.kind === "thread" && props.row}>
         {(r) => (
           <NoteRow side={r().thread.side} mode={props.mode}>
-            <InlineThread thread={r().thread} />
+            <ThreadInDiff thread={r().thread} />
           </NoteRow>
         )}
       </Match>

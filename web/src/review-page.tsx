@@ -18,7 +18,7 @@ import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
-import { Comments, type Drafting } from "./threads";
+import { Comments, ThreadFooter, type Drafting } from "./threads";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
@@ -36,8 +36,8 @@ type ReviewData = {
   shownLatest: () => boolean;
   /** What you have drafted on the review and not yet submitted. */
   draft: Resource<A.Draft>;
-  /** Your draft's new threads on the latest revision, and how to change the draft. */
-  drafting: () => Drafting;
+  /** Your draft and how to change it; absent once the review is closed. */
+  drafting: () => Drafting | undefined;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -90,15 +90,22 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
   const shownLatest = () => params.range === undefined || params.range === range();
   const shown = () => (shownLatest() ? latest : picked);
   const [draft, { mutate: setDraft }] = createResource(() => props.review().id, client.draft);
-  const drafting = createMemo((): Drafting => {
-    const id = props.review().id;
-    const at = props.review().latest_revision;
+  const drafting = createMemo((): Drafting | undefined => {
+    const r = props.review();
+    const id = r.id;
+    switch (r.state.kind) {
+      case "Closed":
+        return undefined;
+      case "Open":
+      case "Approved":
+        break;
+    }
     return {
-      pending: (draft.latest?.entries ?? []).flatMap((e) =>
-        e.action.kind === "Start_thread" && e.revision === at ? [{ entry: e.id, start: e.action.value }] : [],
-      ),
-      start: async (request) => {
-        const entry = await client.addDraftEntry(id, { kind: "Start_thread", value: request });
+      review: id,
+      latest: r.latest_revision,
+      entries: draft.latest?.entries ?? [],
+      add: async (request) => {
+        const entry = await client.addDraftEntry(id, request);
         setDraft((d) => d && { ...d, entries: [...d.entries, entry] });
       },
       discard: async (entry) => {
@@ -335,7 +342,7 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
 }
 
 function ThreadView(props: { thread: A.Thread }) {
-  const { review } = useReview();
+  const { review, drafting } = useReview();
   const t = props.thread;
   const quoted = () => t.quoted.replace(/\n$/, "").split("\n");
   const href = () =>
@@ -368,6 +375,7 @@ function ThreadView(props: { thread: A.Thread }) {
         </For>
       </div>
       <Comments comments={t.comments} />
+      <ThreadFooter thread={t} drafting={drafting()} />
     </div>
   );
 }

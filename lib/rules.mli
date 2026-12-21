@@ -30,6 +30,14 @@ val transition_action : Thread_state.t -> Error.action
 val transition_role : Thread_state.t -> role
 (** Who may move a thread into a state. *)
 
+val moves :
+  review:Store.Reviews.row ->
+  Author.t ->
+  from:Thread_state.t ->
+  Thread_state.t list
+(** The states someone may move a thread in [from] to: by its transitions and
+    their role, and none once the review is closed. *)
+
 val verdict_action : Verdict.t -> Error.action option
 (** The reviewer-only action a verdict takes, if any. *)
 
