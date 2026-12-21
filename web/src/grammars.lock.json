@@ -278,14 +278,14 @@
     "extensions": [
       "hs"
     ],
-    "highlights": "haskell/v0.24.1/highlights-fbce7eeb38a24999.scm",
-    "injections": "haskell/v0.24.1/injections-156d5d5e67ff199c.scm",
+    "highlights": "haskell/v0.24.1/highlights-5c44c544f78ba5c8.scm",
+    "injections": "haskell/v0.24.1/injections-c6bfb27560ef5b4d.scm",
     "interpreters": [
       "runghc",
       "runhaskell"
     ],
     "names": [],
-    "pattern_precedence": "first",
+    "pattern_precedence": "last",
     "wasm": "haskell/v0.24.1/parser-ea89cb1199b1ca21.wasm"
   },
   "hcl": {

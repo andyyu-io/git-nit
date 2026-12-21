@@ -17,8 +17,7 @@
 # default) or "first". tree-sitter's own highlighter (tree-sitter-highlight, which the CLI's
 # highlight and test commands use) has kept the last since v0.21.0, as Neovim and Helix do.
 # go's, json's and nix's queries still put specific patterns before the general ones that
-# would override them, and haskell's end with an unscoped (variable) @type, so they say
-# "first". It orders patterns: captures of one pattern on one node keep their written order,
+# would override them, so they say "first". It orders patterns: captures of one pattern on one node keep their written order,
 # the first winning. The build fails on another value.
 #
 # injections are the language's injection queries (which ranges of a file are in another
@@ -381,7 +380,9 @@ let
   # hcl and terraform have no queries of
   # their own; they are nvim-treesitter's, which use no Neovim-only predicates and are
   # written for the last pattern to win. terraform's say "; inherits: hcl", so hcl's are
-  # joined before them, and its injections are hcl's.
+  # joined before them, and its injections are hcl's. haskell's own highlights capture
+  # every variable as a type (an unscoped (variable) @type, which should be
+  # (type/variable)), so its queries are nvim-treesitter's too, which drop that pattern.
   # markdown-inline is markdown's inline content (paragraphs, headings), which markdown
   # injects; it has no files.
   languages = [
@@ -474,10 +475,9 @@ let
     }
     {
       name = "haskell";
-      pattern_precedence = "first";
-      injections = [ (query r.haskell "injections.scm") ];
+      injections = [ (nvimQuery "haskell" "injections.scm") ];
       grammar = fromRelease r.haskell "tree-sitter-haskell.wasm";
-      highlights = [ (query r.haskell "highlights.scm") ];
+      highlights = [ (nvimQuery "haskell" "highlights.scm") ];
       extensions = [ "hs" ];
       interpreters = [
         "runghc"
