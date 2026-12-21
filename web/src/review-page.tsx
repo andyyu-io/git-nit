@@ -18,7 +18,7 @@ import { useActions } from "./keymap";
 import * as links from "./links";
 import { eventReview, lastEvent } from "./live";
 import { Markdown } from "./markdown";
-import { Comments } from "./threads";
+import { Comments, type Drafting } from "./threads";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
@@ -34,6 +34,10 @@ type ReviewData = {
   shown: () => Shown;
   /** Whether the Files tab shows the latest revision, where threads are drawn and started. */
   shownLatest: () => boolean;
+  /** What you have drafted on the review and not yet submitted. */
+  draft: Resource<A.Draft>;
+  /** Your draft's new threads on the latest revision, and how to change the draft. */
+  drafting: () => Drafting;
 };
 
 const ReviewContext = createContext<ReviewData>();
@@ -85,7 +89,24 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail }>) {
   const picked = diffOf(() => params.range);
   const shownLatest = () => params.range === undefined || params.range === range();
   const shown = () => (shownLatest() ? latest : picked);
-  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest };
+  const [draft, { mutate: setDraft }] = createResource(() => props.review().id, client.draft);
+  const drafting = createMemo((): Drafting => {
+    const id = props.review().id;
+    const at = props.review().latest_revision;
+    return {
+      pending: (draft.latest?.entries ?? []).flatMap((e) =>
+        e.action.kind === "Start_thread" && e.revision === at ? [{ entry: e.id, start: e.action.value }] : [],
+      ),
+      start: async (request) => {
+        const entry = await client.addDraftEntry(id, { kind: "Start_thread", value: request });
+        setDraft((d) => d && { ...d, entries: [...d.entries, entry] });
+      },
+      discard: async (entry) => {
+        setDraft(await client.discardDraftEntry(id, entry));
+      },
+    };
+  });
+  const data: ReviewData = { review: props.review, commits, ...latest, shown, shownLatest, draft, drafting };
   return (
     <ReviewContext.Provider value={data}>
       <Header />

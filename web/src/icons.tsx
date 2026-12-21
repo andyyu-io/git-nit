@@ -112,6 +112,12 @@ export const FileStatusIcon = (p: { status: A.FileStatus }) => (
   </Svg>
 );
 
+export const PlusIcon = () => (
+  <Svg>
+    <path d="M8 3v10M3 8h10" />
+  </Svg>
+);
+
 export const FolderIcon =(p: { class?: string }) => (
   <Svg class={p.class}>
     <path d="M1.75 3.25h4.5l1.5 1.5h6.5v8H1.75z" />

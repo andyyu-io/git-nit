@@ -1,4 +1,18 @@
-import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+  useContext,
+  type ParentProps,
+} from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
@@ -24,16 +38,24 @@ import {
   type SplitItem,
 } from "./diffs";
 import { captureClass, highlights, type Highlights, type Run } from "./highlight";
-import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FileStatusIcon, FolderIcon } from "./icons";
+import {
+  ChevronIcon,
+  ExpandAllIcon,
+  ExpandDownIcon,
+  ExpandUpIcon,
+  FileStatusIcon,
+  FolderIcon,
+  PlusIcon,
+} from "./icons";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, type LineRef } from "./links";
 import { useReview } from "./review-page";
-import { InlineThread } from "./threads";
+import { Composer, InlineThread, linesLabel, PendingThreadView, type Drafting, type PendingThread } from "./threads";
 import { treeRows, type TreeRow } from "./tree";
 import { DiffStat } from "./ui";
 
-/** One row of the diff as it is drawn. Every row but a thread has a fixed
-    height; a thread's is measured once it is drawn. */
+/** One row of the diff as it is drawn. Threads, drafted threads and the
+    comment box are measured once drawn; every other row has a fixed height. */
 type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
@@ -41,6 +63,8 @@ type Row =
   | { kind: "line"; line: Line; file: number; path: string }
   | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number; path: string }
   | { kind: "thread"; thread: A.Thread; file: number }
+  | { kind: "pending"; pending: PendingThread; file: number }
+  | { kind: "composer"; span: Span; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -57,6 +81,10 @@ function rowHeight(row: Row): number {
       return 24;
     case "thread":
       return 56 + 72 * row.thread.comments.length;
+    case "pending":
+      return 110;
+    case "composer":
+      return 170;
     case "note":
       return 40;
     case "end":
@@ -74,6 +102,8 @@ function rowFile(row: Row): number | undefined {
     case "line":
     case "pair":
     case "thread":
+    case "pending":
+    case "composer":
       return row.file;
     case "note":
     case "end":
@@ -109,35 +139,76 @@ function splitRow(item: SplitItem, file: number, path: string): Row {
   }
 }
 
-function threadRows(threads: readonly A.Thread[], file: number): Row[] {
-  return threads.map((thread) => ({ kind: "thread", thread, file }));
+/** Lines picked on one side of a file, first to last. */
+type Span = { file: number; side: A.Side; first: number; last: number };
+
+/** Lines being picked by dragging from a line's comment button: where the
+    drag started and the line it is over now. */
+type Picking = { file: number; side: A.Side; from: number; to: number };
+
+const spanOf = (p: Picking): Span => ({
+  file: p.file,
+  side: p.side,
+  first: Math.min(p.from, p.to),
+  last: Math.max(p.from, p.to),
+});
+
+/** How lines of the diff start threads, where they can. */
+type Commenting = {
+  /** Starts picking lines at one, from its comment button. */
+  begin: (file: number, side: A.Side, line: number) => void;
+  /** The pointer is over a line, or over one half of a split line. */
+  over: (file: number, line: Line, side?: A.Side) => void;
+  /** The lines picked, or those the comment box is for. */
+  picked: () => Span | undefined;
+  text: () => string;
+  setText: (text: string) => void;
+  cancel: () => void;
+  submit: (span: Span) => Promise<void>;
+  drafting: Drafting;
+};
+
+/** Read through a function: a provider's value is read once, and whether the
+    diff can start threads, and the draft, change while it is shown. */
+const CommentingContext = createContext<() => Commenting | undefined>(() => undefined);
+
+/** Whether a line, or the half of it on one side, is among the lines picked. */
+function isPicked(span: Span | undefined, file: number, l: Line, side?: A.Side): boolean {
+  if (!span || span.file !== file || (side && side.kind !== span.side.kind)) return false;
+  const n = lineNo(l, span.side);
+  return n !== undefined && span.first <= n && n <= span.last;
 }
 
-/** The side's threads among those ending at a line. */
-const onSide = (threads: readonly A.Thread[], side: A.Side["kind"]) => threads.filter((t) => t.side.kind === side);
+/** A row drawn under the line its lines end on: a thread, a drafted thread or
+    the comment box. */
+type Note = { side: A.Side; line_end: number; row: Row };
 
-/** Rows with each thread drawn after the line it ends on. */
-function withThreads(rows: Row[], threads: readonly A.Thread[]): Row[] {
-  if (threads.length === 0) return rows;
-  return rows.flatMap((r) => [r, ...threadsAfter(r, threads)]);
+const rowsOf = (notes: readonly Note[]) => notes.map((n) => n.row);
+
+/** The side's notes among those ending at a line. */
+const onSide = (notes: readonly Note[], side: A.Side["kind"]) => notes.filter((n) => n.side.kind === side);
+
+/** Rows with each note drawn after the line it ends on. */
+function withNotes(rows: Row[], notes: readonly Note[]): Row[] {
+  if (notes.length === 0) return rows;
+  return rows.flatMap((r) => [r, ...notesAfter(r, notes)]);
 }
 
-function threadsAfter(r: Row, threads: readonly A.Thread[]): Row[] {
+function notesAfter(r: Row, notes: readonly Note[]): Row[] {
   switch (r.kind) {
     case "line":
-      return threadRows(endingAt(r.line, threads), r.file);
+      return rowsOf(endingAt(r.line, notes));
     case "pair":
-      return threadRows(
-        [
-          ...(r.pair.old ? endingAt(r.pair.old, onSide(threads, "Old")) : []),
-          ...(r.pair.new_ ? endingAt(r.pair.new_, onSide(threads, "New")) : []),
-        ],
-        r.file,
-      );
+      return rowsOf([
+        ...(r.pair.old ? endingAt(r.pair.old, onSide(notes, "Old")) : []),
+        ...(r.pair.new_ ? endingAt(r.pair.new_, onSide(notes, "New")) : []),
+      ]);
     case "file":
     case "hunk":
     case "tail":
     case "thread":
+    case "pending":
+    case "composer":
     case "note":
     case "end":
       return [];
@@ -156,8 +227,8 @@ function itemRow(item: Item, file: number, path: string): Row {
 }
 
 /** What's known of a file beyond its diff: its new side's lines, once
-    fetched, which of its gaps are expanded, and the threads on it. */
-type Context = { lines?: readonly string[]; expansion: Expansion; threads: readonly A.Thread[] };
+    fetched, which of its gaps are expanded, and what is drawn under its lines. */
+type Context = { lines?: readonly string[]; expansion: Expansion; notes: readonly Note[] };
 
 function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
   const its = items(p.hunks, context.lines, context.expansion);
@@ -177,7 +248,7 @@ function contentRows(p: ParsedFile, index: number, context: Context, mode: DiffM
       return [{ kind: "note", text: "Binary file not shown." }];
     case "Text":
       if (p.hunks.length === 0) return [{ kind: "note", text: noLinesNote(f) }];
-      return withThreads(textRows(p, index, context, mode), context.threads);
+      return withNotes(textRows(p, index, context, mode), context.notes);
   }
 }
 
@@ -234,6 +305,8 @@ function isTarget(row: Row, t: Target | undefined): boolean {
     case "hunk":
     case "tail":
     case "thread":
+    case "pending":
+    case "composer":
     case "note":
     case "end":
       return false;
@@ -251,7 +324,7 @@ function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, 
 }
 
 export function Files() {
-  const { review, shown, shownLatest } = useReview();
+  const { review, shown, shownLatest, drafting } = useReview();
   const diff = () => shown().diff;
   const files = () => shown().files();
   /** Threads are drawn on the latest revision's diff, where their lines are. */
@@ -261,7 +334,7 @@ export function Files() {
       <Show when={diff().error}>
         <p class="error">{String(diff().error)}</p>
       </Show>
-      <Show when={files()}>{(fs) => <DiffView files={fs()} threads={threads()} />}</Show>
+      <Show when={files()}>{(fs) => <DiffView files={fs()} threads={threads()} drafting={shownLatest() ? drafting() : undefined} />}</Show>
     </>
   );
 }
@@ -306,7 +379,7 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
   );
 }
 
-export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Thread[] }) {
+export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Thread[]; drafting?: Drafting }) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
   const [filter, setFilter] = createSignal("");
   const [active, setActive] = createSignal(0);
@@ -318,18 +391,87 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
   const [search] = useSearchParams();
   const mode = () => diffMode(search.diff);
   const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
-  const threadsOn = createMemo(
-    () =>
-      new Map(
-        props.files.map((p) => [p, props.threads.filter((t) => t.path === pathOn(p.file, t.side))] as const),
-      ),
-  );
+  const [picking, setPicking] = createSignal<Picking>();
+  const [composing, setComposing] = createSignal<Span>();
+  const [composerText, setComposerText] = createSignal("");
+  const finishPicking = () => {
+    const p = picking();
+    if (!p) return;
+    setPicking(undefined);
+    setComposing(spanOf(p));
+  };
+  onMount(() => {
+    window.addEventListener("mouseup", finishPicking);
+    onCleanup(() => window.removeEventListener("mouseup", finishPicking));
+  });
+  const commenting = createMemo((): Commenting | undefined => {
+    const drafting = props.drafting;
+    return (
+      drafting && {
+        begin: (file, side, line) => setPicking({ file, side, from: line, to: line }),
+        over: (file, l, side) => {
+          const p = picking();
+          if (!p || p.file !== file || (side && side.kind !== p.side.kind)) return;
+          const n = lineNo(l, p.side);
+          if (n !== undefined && n !== p.to) setPicking({ ...p, to: n });
+        },
+        picked: () => {
+          const p = picking();
+          return p ? spanOf(p) : composing();
+        },
+        text: composerText,
+        setText: setComposerText,
+        cancel: () => {
+          setComposing(undefined);
+          setComposerText("");
+        },
+        submit: async (span) => {
+          const path = pathOn(props.files[span.file]!.file, span.side);
+          if (path === undefined) throw new Error("the file has no lines on that side");
+          await drafting.start({
+            path,
+            side: span.side,
+            line_start: span.first,
+            line_end: span.last,
+            body: composerText(),
+          });
+          setComposing(undefined);
+          setComposerText("");
+        },
+        drafting,
+      }
+    );
+  });
+  const composerRows = createMemo(() => {
+    const c = composing();
+    return c && { kind: "composer" as const, span: c, file: c.file };
+  });
+  /** What each file draws under its lines, kept while the things drawn are
+      the same, so the file's rows aren't rebuilt. */
+  const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
+  const notesOn = (p: ParsedFile, index: number): Note[] => {
+    const on = (path: string, side: A.Side) => path === pathOn(p.file, side);
+    const threads = props.threads.filter((t) => on(t.path, t.side));
+    const pending = (props.drafting?.pending ?? []).filter((d) => on(d.start.path, d.start.side));
+    const c = composerRows();
+    const composer = c && c.file === index ? [c] : [];
+    const from = [...threads, ...pending, ...composer];
+    const had = noted.get(p);
+    if (had && had.from.length === from.length && had.from.every((x, i) => x === from[i])) return had.notes;
+    const notes: Note[] = [
+      ...threads.map((thread): Note => ({ ...thread, row: { kind: "thread", thread, file: index } })),
+      ...pending.map((d): Note => ({ ...d.start, row: { kind: "pending", pending: d, file: index } })),
+      ...composer.map((row): Note => ({ side: row.span.side, line_end: row.span.last, row })),
+    ];
+    noted.set(p, { from, notes });
+    return notes;
+  };
   const content = (p: ParsedFile, index: number): Row[] => {
     const blob = contextBlob(p);
     const context: Context = {
       lines: blob === undefined ? undefined : lines().get(blob),
       expansion: expanded().get(p) ?? noExpansion,
-      threads: threadsOn().get(p) ?? [],
+      notes: notesOn(p, index),
     };
     const b = built.get(p);
     if (
@@ -337,7 +479,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
       b.mode === mode() &&
       b.context.lines === context.lines &&
       b.context.expansion === context.expansion &&
-      sameThreads(b.context.threads, context.threads)
+      b.context.notes === context.notes
     )
       return b.rows;
     const rows = contentRows(p, index, context, mode());
@@ -509,6 +651,7 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
     ),
   );
   return (
+    <CommentingContext.Provider value={commenting}>
     <div class="files">
       <nav class="file-tree">
         <input
@@ -560,10 +703,10 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
                     <div
                       class="row"
                       data-index={item.index}
-                      ref={(el) => row.kind === "thread" && virtualizer.measureElement(el)}
+                      ref={(el) => measured(row) && virtualizer.measureElement(el)}
                       style={{
                         transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                        height: row.kind === "thread" ? undefined : `${item.size}px`,
+                        height: measured(row) ? undefined : `${item.size}px`,
                       }}
                     >
                       <RowView
@@ -583,7 +726,26 @@ export function DiffView(props: { files: ParsedFile[]; threads: readonly A.Threa
         </div>
       </div>
     </div>
+    </CommentingContext.Provider>
   );
+}
+
+/** Whether a row's height is measured rather than fixed. */
+function measured(row: Row): boolean {
+  switch (row.kind) {
+    case "thread":
+    case "pending":
+    case "composer":
+      return true;
+    case "file":
+    case "hunk":
+    case "tail":
+    case "line":
+    case "pair":
+    case "note":
+    case "end":
+      return false;
+  }
 }
 
 /** The virtualizer's key for a row: a thread keeps its measured height by its
@@ -592,6 +754,10 @@ function rowKey(row: Row, index: number): string | number {
   switch (row.kind) {
     case "thread":
       return `thread ${row.thread.n}`;
+    case "pending":
+      return `pending ${row.pending.entry}`;
+    case "composer":
+      return "composer";
     case "file":
     case "hunk":
     case "tail":
@@ -603,36 +769,74 @@ function rowKey(row: Row, index: number): string | number {
   }
 }
 
-/** Whether two lists hold the same thread objects, so the rows drawn from
-    one fit the other. */
-function sameThreads(a: readonly A.Thread[], b: readonly A.Thread[]): boolean {
-  return a.length === b.length && a.every((t, i) => t === b[i]);
-}
-
-/** A thread under its lines: across the row when unified, in its side's half when split. */
-function ThreadRow(props: { thread: A.Thread; mode: DiffMode }) {
+/** Something under its lines: across the row when unified, in its side's half when split. */
+function NoteRow(props: ParentProps<{ side: A.Side; mode: DiffMode }>) {
   return (
     <Switch>
       <Match when={props.mode === "unified"}>
-        <div class="thread-row">
-          <InlineThread thread={props.thread} />
-        </div>
+        <div class="thread-row">{props.children}</div>
       </Match>
       <Match when={props.mode === "split"}>
         <div class="thread-row thread-row-split">
           <div class="thread-half">
-            <Show when={props.thread.side.kind === "Old"}>
-              <InlineThread thread={props.thread} />
-            </Show>
+            <Show when={props.side.kind === "Old"}>{props.children}</Show>
           </div>
           <div class="thread-half">
-            <Show when={props.thread.side.kind === "New"}>
-              <InlineThread thread={props.thread} />
-            </Show>
+            <Show when={props.side.kind === "New"}>{props.children}</Show>
           </div>
         </div>
       </Match>
     </Switch>
+  );
+}
+
+function useCommenting(): () => Commenting {
+  const c = useContext(CommentingContext);
+  return () => {
+    const now = c();
+    if (!now) throw new Error("a drafted thread or comment box in a diff that can't start threads");
+    return now;
+  };
+}
+
+function PendingRow(props: { pending: PendingThread }) {
+  const c = useCommenting();
+  return <PendingThreadView pending={props.pending} discard={(entry) => c().drafting.discard(entry)} />;
+}
+
+function ComposerRow(props: { span: Span }) {
+  const c = useCommenting();
+  return (
+    <Composer
+      label={linesLabel(props.span.first, props.span.last)}
+      text={c().text()}
+      setText={(text) => c().setText(text)}
+      drafting={c().drafting.pending.length > 0}
+      cancel={() => c().cancel()}
+      submit={() => c().submit(props.span)}
+    />
+  );
+}
+
+/** The button on a line that starts a thread on it; drag from it to pick more lines. */
+function AddComment(props: { file: number; side: A.Side; line: number }) {
+  const c = useContext(CommentingContext);
+  return (
+    <Show when={c()}>
+      {(c) => (
+        <button
+          class="add-comment"
+          title="Comment on this line; drag to pick more"
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            c().begin(props.file, props.side, props.line);
+          }}
+        >
+          <PlusIcon />
+        </button>
+      )}
+    </Show>
   );
 }
 
@@ -692,6 +896,7 @@ function RowView(props: {
         {(r) => (
           <LineView
             line={r().line}
+            file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
             target={isTarget(r(), props.target)}
@@ -702,6 +907,7 @@ function RowView(props: {
         {(r) => (
           <PairView
             pair={r().pair}
+            file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
             target={{
@@ -712,7 +918,25 @@ function RowView(props: {
         )}
       </Match>
       <Match when={props.row.kind === "thread" && props.row}>
-        {(r) => <ThreadRow thread={r().thread} mode={props.mode} />}
+        {(r) => (
+          <NoteRow side={r().thread.side} mode={props.mode}>
+            <InlineThread thread={r().thread} />
+          </NoteRow>
+        )}
+      </Match>
+      <Match when={props.row.kind === "pending" && props.row}>
+        {(r) => (
+          <NoteRow side={r().pending.start.side} mode={props.mode}>
+            <PendingRow pending={r().pending} />
+          </NoteRow>
+        )}
+      </Match>
+      <Match when={props.row.kind === "composer" && props.row}>
+        {(r) => (
+          <NoteRow side={r().span.side} mode={props.mode}>
+            <ComposerRow span={r().span} />
+          </NoteRow>
+        )}
       </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>
@@ -871,41 +1095,58 @@ function LineNo(props: { path: string; side: LineRef["side"]; line: number }) {
 const oldSide: LineRef["side"] = { kind: "Old" };
 const newSide: LineRef["side"] = { kind: "New" };
 
-function LineView(props: { line: Line; path: string; colours?: FileColours; target: boolean }) {
+/** The side and number a unified line's comment button starts a thread on:
+    the new side, unless the line is only on the old. */
+function commentOn(l: Line): { side: A.Side; line: number } {
+  switch (l.type) {
+    case "normal":
+    case "add":
+      return { side: newSide, line: l.new_ };
+    case "del":
+      return { side: oldSide, line: l.old };
+  }
+}
+
+function LineView(props: { line: Line; file: number; path: string; colours?: FileColours; target: boolean }) {
   const l = props.line;
-  const cls = (c: string) => (props.target ? `${c} line-target` : c);
+  const c = useContext(CommentingContext);
+  const picked = () => isPicked(c()?.picked(), props.file, l);
+  const cls = (base: string) => [base, props.target && "line-target", picked() && "line-picked"].filter(Boolean).join(" ");
+  const at = commentOn(l);
+  const button = <AddComment file={props.file} side={at.side} line={at.line} />;
+  const over = () => c()?.over(props.file, l);
   switch (l.type) {
     case "normal":
       return (
-        <div class={cls("line")}>
+        <div class={cls("line")} onMouseEnter={over}>
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <LineNo path={props.path} side={newSide} line={l.new_} />
-          <span class="marker" />
+          <span class="marker">{button}</span>
           <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "add":
       return (
-        <div class={cls("line added")}>
+        <div class={cls("line added")} onMouseEnter={over}>
           <span class="no" />
           <LineNo path={props.path} side={newSide} line={l.new_} />
-          <span class="marker">+</span>
+          <span class="marker">+{button}</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
         </div>
       );
     case "del":
       return (
-        <div class={cls("line deleted")}>
+        <div class={cls("line deleted")} onMouseEnter={over}>
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="no" />
-          <span class="marker">−</span>
+          <span class="marker">−{button}</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
         </div>
       );
   }
 }
 
-type HalfProps = { side: "old" | "new"; path: string; colours?: FileColours; target: boolean };
+type HalfProps = { side: "old" | "new"; file: number; path: string; colours?: FileColours; target: boolean };
 
 function Half(props: HalfProps & { line?: Line }) {
   return (
@@ -917,32 +1158,36 @@ function Half(props: HalfProps & { line?: Line }) {
 
 function HalfLine(props: HalfProps & { line: Line }) {
   const l = props.line;
-  const cls = (c: string) => (props.target ? `${c} line-target` : c);
+  const c = useContext(CommentingContext);
+  const side = props.side === "old" ? oldSide : newSide;
+  const picked = () => isPicked(c()?.picked(), props.file, l, side);
+  const cls = (base: string) => [base, props.target && "line-target", picked() && "line-picked"].filter(Boolean).join(" ");
+  const over = () => c()?.over(props.file, l, side);
+  const no = lineNo(l, side)!;
+  const button = <AddComment file={props.file} side={side} line={no} />;
+  const highlights = () => (props.side === "old" ? props.colours?.old : props.colours?.new_);
   switch (l.type) {
-    case "normal": {
-      const [no, side, highlights] =
-        props.side === "old" ? [l.old, oldSide, props.colours?.old] : [l.new_, newSide, props.colours?.new_];
+    case "normal":
       return (
-        <span class={cls("half")}>
+        <span class={cls("half")} onMouseEnter={over}>
           <LineNo path={props.path} side={side} line={no} />
-          <span class="marker" />
-          <Text text={l.text} highlights={highlights} line={no} />
+          <span class="marker">{button}</span>
+          <Text text={l.text} highlights={highlights()} line={no} />
         </span>
       );
-    }
     case "add":
       return (
-        <span class={cls("half added")}>
+        <span class={cls("half added")} onMouseEnter={over}>
           <LineNo path={props.path} side={newSide} line={l.new_} />
-          <span class="marker">+</span>
+          <span class="marker">+{button}</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
         </span>
       );
     case "del":
       return (
-        <span class={cls("half deleted")}>
+        <span class={cls("half deleted")} onMouseEnter={over}>
           <LineNo path={props.path} side={oldSide} line={l.old} />
-          <span class="marker">−</span>
+          <span class="marker">−{button}</span>
           <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
         </span>
       );
@@ -951,14 +1196,29 @@ function HalfLine(props: HalfProps & { line: Line }) {
 
 function PairView(props: {
   pair: Extract<SplitItem, { kind: "pair" }>;
+  file: number;
   path: string;
   colours?: FileColours;
   target: { old: boolean; new_: boolean };
 }) {
   return (
     <div class="line split-line">
-      <Half line={props.pair.old} side="old" path={props.path} colours={props.colours} target={props.target.old} />
-      <Half line={props.pair.new_} side="new" path={props.path} colours={props.colours} target={props.target.new_} />
+      <Half
+        line={props.pair.old}
+        side="old"
+        file={props.file}
+        path={props.path}
+        colours={props.colours}
+        target={props.target.old}
+      />
+      <Half
+        line={props.pair.new_}
+        side="new"
+        file={props.file}
+        path={props.path}
+        colours={props.colours}
+        target={props.target.new_}
+      />
     </div>
   );
 }
