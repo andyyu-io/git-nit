@@ -219,7 +219,8 @@
   },
   "ocaml": {
     "extensions": [
-      "ml"
+      "ml",
+      "atd"
     ],
     "highlights": "ocaml/v0.26.0/highlights-0e4e33416c72feca.scm",
     "interpreters": [
