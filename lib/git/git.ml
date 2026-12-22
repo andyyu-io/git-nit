@@ -59,8 +59,9 @@ let discover proc dir =
            [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ]);
   }
 
-let config_value repo name =
-  let args = [ "config"; "--get"; name ] in
+let config_value ?file repo name =
+  let from = match file with Some f -> [ "--file"; f ] | None -> [] in
+  let args = ("config" :: from) @ [ "--get"; name ] in
   let o = run repo.proc repo.root args in
   match o.code with
   | Some 0 -> Some (first_line o.out)

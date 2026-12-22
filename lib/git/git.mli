@@ -12,9 +12,9 @@ val discover : proc -> string -> repo
 val root : repo -> string
 val common_dir : repo -> string
 
-val config_value : repo -> string -> string option
-(** A variable's value in git config, as git reads it for the repository, if it
-    is set. *)
+val config_value : ?file:string -> repo -> string -> string option
+(** A variable's value in git config, as git reads it for the repository, or in
+    [file] alone, a path from the working tree's root, if it is set. *)
 
 val set_local_config : repo -> string -> string -> unit
 (** Set a variable in the repository's own config file, which its worktrees

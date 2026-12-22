@@ -173,6 +173,18 @@ val store_port : env -> Port.t -> unit
 (** Set {!Port.setting} in the repository's own git config, so the web UI is
     served at the same address each time. *)
 
+(** {1 The index command} *)
+
+val index_command : env -> Index_command.t option
+(** The command in the working tree's {!Index_command.file}, if it sets one. *)
+
+val index_approved : env -> Index_command.t -> bool option
+(** Whether the command may run here, or [None] if nobody has said. *)
+
+val approve_index_command : env -> approved:bool -> Index_command.t
+(** Say whether the working tree's command may run, in the repository's own git
+    config, which its worktrees share; the command. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

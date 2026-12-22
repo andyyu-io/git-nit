@@ -153,6 +153,22 @@ module Port = struct
   let pp = Format.pp_print_int
 end
 
+(* The command that builds a project's code index, set in a file the project
+   commits. It runs only where someone has approved it. *)
+module Index_command = struct
+  type t = string
+
+  let file = ".git-nit.config"
+  let setting = "index.command"
+
+  (* The git config variable that says whether a command is approved, [y] or
+     [n]. *)
+  let approved_setting (command : t) =
+    Format.asprintf "nit.index-command.%s.approved" command
+
+  let pp ppf (command : t) = Format.fprintf ppf "%S" command
+end
+
 module Named_key = struct
   type t = named_key
 

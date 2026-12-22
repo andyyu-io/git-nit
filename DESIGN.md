@@ -203,6 +203,10 @@ submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
 
 close(review: ReviewId): Review                   // author or reviewer
 watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
+
+// whether .git-nit.config's index command may run (see Code navigation)
+allow(): { command: string, approved: true }
+deny(): { command: string, approved: false }
 ```
 
 On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
@@ -243,6 +247,23 @@ Not in the web UI or the database yet. It will use indexes built locally, not gu
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
 - The project has to be built first.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
+- A project says how to build its indexes with one command, in `.git-nit.config` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
+
+  ```ini
+  [index]
+      command = nix develop -c make scip
+  ```
+
+- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit allow` or `git nit deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`:
+
+  ```ini
+  [nit "index-command.nix develop -c make scip"]
+      approved = y
+  ```
+
+- So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
+- `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
+- Nothing runs the command yet.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

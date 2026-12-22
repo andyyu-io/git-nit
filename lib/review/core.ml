@@ -168,6 +168,25 @@ let repository env : repository = { common_dir = Git.common_dir env.repo }
 let store_port env port =
   Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port)
 
+let index_command env =
+  Git.config_value ~file:Index_command.file env.repo Index_command.setting
+
+let index_approved env command =
+  match Git.config_value env.repo (Index_command.approved_setting command) with
+  | None -> None
+  | Some "y" -> Some true
+  | Some "n" -> Some false
+  | Some value -> Error.fail (Invalid_index_approval (command, value))
+
+let approve_index_command env ~approved =
+  match index_command env with
+  | None -> Error.fail No_index_command
+  | Some command ->
+      Git.set_local_config env.repo
+        (Index_command.approved_setting command)
+        (if approved then "y" else "n");
+      command
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

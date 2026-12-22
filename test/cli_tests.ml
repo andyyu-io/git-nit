@@ -354,6 +354,24 @@ let a_browser_that_fails_is_a_warning () =
               Str_contains.contains (read s.stderr) "couldn't open the browser");
           Alcotest.(check bool) "serving" true (still_running s.pid)))
 
+let serve_warns_until_the_index_command_is_answered () =
+  with_repo (fun dir ->
+      write dir ".git-nit.config" {|[index]
+	command = make scip
+|};
+      let warns () =
+        with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
+            Str_contains.contains (read s.stderr) {|"make scip"|})
+      in
+      let check = Alcotest.(check bool) in
+      check "unanswered" true (warns ());
+      Alcotest.check string "allow" {|{"command":"make scip","approved":true}|}
+        (String.trim (ok ~as_:"you" dir [ "allow" ]));
+      check "allowed" false (warns ());
+      Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
+        (String.trim (ok ~as_:"you" dir [ "deny" ]));
+      check "denied" false (warns ()))
+
 let port_of url =
   match Uri.port (Uri.of_string url) with
   | Some p -> p
@@ -580,6 +598,8 @@ let tests =
     case "serve refuses bad keys" serve_refuses_bad_keys;
     case "serve refuses an unknown theme" serve_refuses_an_unknown_theme;
     case "the man pages are the help" man_pages_are_the_help;
+    case "serve warns until the index command is answered"
+      serve_warns_until_the_index_command_is_answered;
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;
     case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;
