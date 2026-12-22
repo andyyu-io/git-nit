@@ -68,28 +68,6 @@
           ];
           meta.mainProgram = "git-nit";
         };
-        lsp2scip = pkgs.rustPlatform.buildRustPackage {
-          pname = "lsp2scip";
-          version = "0-unstable";
-          src = pkgs.lib.fileset.toSource {
-            root = ./lsp2scip;
-            fileset = pkgs.lib.fileset.unions [
-              ./lsp2scip/Cargo.toml
-              ./lsp2scip/Cargo.lock
-              ./lsp2scip/src
-              ./lsp2scip/tests
-            ];
-          };
-          cargoLock.lockFile = ./lsp2scip/Cargo.lock;
-          nativeCheckInputs = [
-            pkgs.git
-            ocamlPackages.ocaml
-            ocamlPackages.dune_3
-            ocamlPackages.findlib
-            ocamlPackages.ocaml-lsp
-          ];
-          meta.mainProgram = "lsp2scip";
-        };
         # Uploads the grammars to R2 under grammars/, skipping files it already holds (a file's
         # name changes with its content). CI runs it with the bucket's S3 credentials in
         # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and R2_ENDPOINT and R2_BUCKET.
@@ -118,9 +96,7 @@
         packages.grammars = grammars;
         packages.git-nit = git-nit;
         packages.default = git-nit;
-        packages.lsp2scip = lsp2scip;
         checks.git-nit = git-nit;
-        checks.lsp2scip = lsp2scip;
 
         apps.publish-grammars = {
           type = "app";
@@ -162,10 +138,6 @@
             pkgs.sqlite
             pkgs.nodejs
             pkgs.hyperfine
-            pkgs.cargo
-            pkgs.rustc
-            pkgs.clippy
-            pkgs.rustfmt
           ];
         };
       }
