@@ -40,6 +40,7 @@ import { createFlash } from "./flash";
 import { readNames } from "./file-names";
 import { followIndex, isIndexed } from "./index-follower";
 import { IndexMark } from "./index-mark";
+import { createLineWidth } from "./line-width";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, rangeParam, withParam, type LineName, type LineRef, type Range } from "./links";
 import type { CodePage } from "./look-up";
@@ -49,16 +50,6 @@ import { useScrollMemory } from "./scroll-memory";
 import type { Viewing } from "./review-page";
 import { createViewedFiles } from "./viewed-files";
 import { currentLines, pendingThreads, type Drafting } from "./threads";
-
-/** What the diff's lines measure on screen, read from hidden lines drawn as
-    theirs are: the width a line's text has in each mode, and a character's width. */
-type Geometry = { text: Record<DiffMode, number>; ch: number };
-
-const sameGeometry = (a: Geometry | undefined, b: Geometry | undefined) =>
-  a?.text.unified === b?.text.unified && a?.text.split === b?.text.split && a?.ch === b?.ch;
-
-/** The characters the probe line holds to measure one character's width. */
-const probeLength = 64;
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
 function diffMode(param: string | string[] | undefined): DiffMode {
@@ -216,29 +207,10 @@ export function DiffView(props: {
     });
   };
   let list!: HTMLDivElement;
-  let probe!: HTMLDivElement;
-  let probeChars!: HTMLSpanElement;
-  const probeText: Partial<Record<DiffMode, HTMLSpanElement>> = {};
   const [margin, setMargin] = createSignal(0);
-  const [geometry, setGeometry] = createSignal<Geometry | undefined>(undefined, { equals: sameGeometry });
-  const readGeometry = (): Geometry => {
-    const inner = (mode: DiffMode) => {
-      const el = probeText[mode]!;
-      const style = getComputedStyle(el);
-      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    };
-    return {
-      text: { unified: inner("unified"), split: inner("split") },
-      ch: probeChars.getBoundingClientRect().width / probeLength,
-    };
-  };
-  /** The columns a line has before it wraps, once the probe is measured. */
-  const wrapWidth = createMemo(() => {
-    const g = geometry();
-    return g && Math.max(1, Math.floor(g.text[mode()] / g.ch));
-  });
+  const lineWidth = createLineWidth(mode);
   const estimate = (row: Row): number => {
-    const width = wrapWidth();
+    const width = lineWidth.columns();
     return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
   };
   const virtualizer = createWindowVirtualizer({
@@ -275,10 +247,6 @@ export function DiffView(props: {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
-    setGeometry(readGeometry());
-    const resized = new ResizeObserver(() => setGeometry(readGeometry()));
-    resized.observe(probe);
-    onCleanup(() => resized.disconnect());
   });
   /** The first row wholly on screen, if the diff is scrolled into, as of the
       last scroll: by the time lines wrap at a new width, the rows are laid out anew. */
@@ -296,7 +264,7 @@ export function DiffView(props: {
   /** When lines wrap at a new width, every height measured is wrong: forget
       them, measure the rows drawn again, and keep the row at the top in place. */
   createEffect(
-    on(wrapWidth, (_, before) => {
+    on(lineWidth.columns, (_, before) => {
       const top = before === undefined ? undefined : topRow;
       virtualizer.measure();
       for (const el of list.querySelectorAll<HTMLElement>(".row-measured")) virtualizer.measureElement(el);
@@ -470,11 +438,7 @@ export function DiffView(props: {
           </span>
         </div>
         <div class={`diff diff-${mode()}`} ref={list}>
-          <LineProbe
-            probe={(el) => (probe = el)}
-            chars={(el) => (probeChars = el)}
-            text={(mode, el) => (probeText[mode] = el)}
-          />
+          <lineWidth.Probe />
           <Show when={props.files.length === 0}>
             <div class="blank">
               <h2>No changes</h2>
@@ -516,37 +480,6 @@ export function DiffView(props: {
     </NamesContext.Provider>
     </ViewingContext.Provider>
     </CommentingContext.Provider>
-  );
-}
-
-/** Hidden lines drawn as the diff's are, unified and split, whose text the
-    diff measures to know where its lines wrap. */
-function LineProbe(props: {
-  probe: (el: HTMLDivElement) => void;
-  chars: (el: HTMLSpanElement) => void;
-  text: (mode: DiffMode, el: HTMLSpanElement) => void;
-}) {
-  return (
-    <div class="line-probe" aria-hidden="true" ref={props.probe}>
-      <div class="line">
-        <span class="no" />
-        <span class="no" />
-        <span class="marker" />
-        <span class="text" ref={(el) => props.text("unified", el)}>
-          <span class="probe-chars" ref={props.chars}>
-            {"x".repeat(probeLength)}
-          </span>
-        </span>
-      </div>
-      <div class="line split-line">
-        <span class="half">
-          <span class="no" />
-          <span class="marker" />
-          <span class="text" ref={(el) => props.text("split", el)} />
-        </span>
-        <span class="half" />
-      </div>
-    </div>
   );
 }
 
