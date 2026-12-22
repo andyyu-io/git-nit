@@ -46,45 +46,12 @@ let with_env stdenv identity f =
   let actor = match identity with Ok i -> i | Error e -> Error.fail e in
   Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ()) ~actor f
 
-(* Ends the process as a signal nobody handles does. *)
-let die_of signal =
-  Sys.set_signal signal Signal_default;
-  Unix.kill (Unix.getpid ()) signal
-
-(* Runs [f] until it returns, or until a signal to stop, which it gives after
-   [f] is cancelled and has stopped what it started. A signal that comes while
-   it does so changes nothing: git sends its own on to us, after the terminal
-   has. *)
-let until_signalled f =
-  let received = Atomic.make None in
-  let changed = Eio.Condition.create () in
-  let handle signal =
-    Atomic.set received (Some signal);
-    Eio.Condition.broadcast changed
-  in
-  let catch signal =
-    match Sys.signal signal (Signal_handle handle) with
-    | Signal_ignore -> Sys.set_signal signal Signal_ignore
-    | Signal_default | Signal_handle _ -> ()
-  in
-  List.iter catch [ Sys.sigint; Sys.sigterm; Sys.sighup ];
-  Eio.Fiber.first
-    (fun () ->
-      f ();
-      None)
-    (fun () ->
-      Some (Eio.Condition.loop_no_mutex changed (fun () -> Atomic.get received)))
-
-(* As {!run}, for an operation that starts processes it has to stop. *)
-let run_until_signalled identity f =
-  guard (fun () ->
-      Option.iter die_of
-        (Eio_main.run (fun stdenv ->
-             until_signalled (fun () -> with_env stdenv identity (f stdenv)))))
-
 (* Runs an operation as the caller in the working directory; the exit code. *)
-let run identity f =
-  guard (fun () -> Eio_main.run (fun stdenv -> with_env stdenv identity f))
+let run_stdenv identity f =
+  guard (fun () ->
+      Eio_main.run (fun stdenv -> with_env stdenv identity (f stdenv)))
+
+let run identity f = run_stdenv identity (fun _ env -> f env)
 
 let identity =
   let named =
@@ -389,9 +356,9 @@ let index =
      \\$SCIP_OUTDIR as the index of the commit checked out."
     Term.(
       const (fun who ->
-          run_until_signalled who (fun _ env ->
+          run_stdenv who (fun stdenv env ->
               let { commit; files; occurrences } : Core.indexed =
-                Core.index env ~log:Stderr
+                Core.index env ~log:(Eio.Stdenv.stderr stdenv)
               in
               print_line
                 (Yojson.Safe.to_string
@@ -447,7 +414,7 @@ let serve_on stdenv env ~sw ~keymap ~themes ~auto_index ~no_open socket =
   let clock = Eio.Stdenv.clock stdenv in
   log_serving "serving the web UI" (Server.url socket);
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
-  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index ~clock);
+  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index stdenv);
   Server.run env ~clock ~auto_index ~keymap ~themes socket
 
 let serve =
@@ -481,7 +448,7 @@ let serve =
     Term.(
       const (fun who port no_open ->
           Printexc.record_backtrace true;
-          run_until_signalled who (fun stdenv env ->
+          run_stdenv who (fun stdenv env ->
               let keymap = Core.keymap env in
               let themes = Core.themes env in
               let auto_index = Auto_index.create env in

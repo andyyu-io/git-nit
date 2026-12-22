@@ -5,23 +5,28 @@ let with_temp_dir stdenv f =
   let name = Filename.temp_dir "git-nit-index" "" in
   let dir = Eio.Path.(Eio.Stdenv.fs stdenv / name) in
   Fun.protect
-    ~finally:(fun () ->
-      Eio.Cancel.protect (fun () -> Eio.Path.rmtree ~missing_ok:true dir))
+    ~finally:(fun () -> Eio.Path.rmtree ~missing_ok:true dir)
     (fun () -> f name dir)
 
 let run_command stdenv repo command ~out_dir ~log =
+  Eio.Switch.run @@ fun sw ->
   let variable = Format.asprintf "%s=" Index_command.out_dir_variable in
   let inherited =
     List.filter
       (fun entry -> not (String.starts_with ~prefix:variable entry))
       (Array.to_list (Unix.environment ()))
   in
-  match
-    Command.run stdenv ~cwd:(Git.root repo)
+  let child =
+    Eio.Process.spawn ~sw
+      (Eio.Stdenv.process_mgr stdenv)
+      ~cwd:Eio.Path.(Eio.Stdenv.fs stdenv / Git.root repo)
+      ~stdin:(Eio.Flow.string_source "")
+      ~stdout:log ~stderr:log
       ~env:
         (Array.of_list (Format.asprintf "%s%s" variable out_dir :: inherited))
-      ~output:log command
-  with
+      [ "sh"; "-c"; command ]
+  in
+  match Eio.Process.await child with
   | `Exited 0 -> ()
   | `Exited code -> Error.fail (Index_command_failed (command, Exited code))
   | `Signaled signal ->
