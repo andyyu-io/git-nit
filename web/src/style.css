@@ -2115,6 +2115,8 @@ kbd {
   right: 0;
   z-index: 10;
   width: 420px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2123,6 +2125,17 @@ kbd {
   border-radius: 8px;
   background: var(--bg);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.submit-undrawn {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.submit-undrawn > .muted {
+  font-size: 12px;
 }
 
 .submit-title {

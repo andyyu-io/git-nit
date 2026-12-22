@@ -13,6 +13,17 @@ val thread :
 (** A thread from its own comments and state changes; [valid_transitions] gives
     the states the viewer may move it to from the state it is in. *)
 
+val draft_entry :
+  anchor:
+    (revision:Revision_no.t ->
+    side:Side.t ->
+    path:string ->
+    Line_range.t ->
+    anchor) ->
+  Store.Drafts.row ->
+  draft_entry
+(** An entry of a draft; [anchor] gives where lines of a revision are now. *)
+
 val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
 
 val touched :

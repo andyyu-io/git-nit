@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show, type JSX, type Signal } from "solid-js";
 import type * as A from "./api";
 import { MarkdownEditor } from "./editor";
+import { inHunks, type ParsedFile } from "./diffs";
 import { ApiError } from "./failure";
 import { ago, fullTime } from "./format";
 import { Markdown } from "./markdown";
@@ -44,7 +45,7 @@ export function Comments(props: { comments: A.Comment[] }) {
 export const linesLabel = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
 
 /** Where a thread's lines are in the latest revision, unless it is outdated. */
-export function currentLines(t: A.Thread): A.CurrentLines | undefined {
+export function currentLines(t: { anchor: A.Anchor }): A.CurrentLines | undefined {
   switch (t.anchor.kind) {
     case "Current":
       return t.anchor.value;
@@ -77,8 +78,6 @@ export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
     write: a closed review. */
 export type Drafting = {
   review: A.ReviewId;
-  /** The latest revision: new threads drafted on it are drawn in its diff. */
-  latest: A.RevisionNo;
   entries: readonly A.DraftEntry[];
   add: (request: A.DraftRequest) => Promise<void>;
   /** Replaces an entry's text. */
@@ -88,10 +87,37 @@ export type Drafting = {
   submit: (request: A.BatchRequest) => Promise<A.Submitted>;
 };
 
-/** The new threads of a draft that were drafted on the latest revision. */
+/** The new threads of a draft. */
 export function pendingThreads(d: Drafting): PendingThread[] {
   return d.entries.flatMap((e) =>
-    e.action.kind === "Start_thread" && e.revision === d.latest ? [{ entry: e, start: e.action.value }] : [],
+    e.action.kind === "Start_thread" ? [{ entry: e, start: e.action.value }] : [],
+  );
+}
+
+/** The new threads of a draft that the latest revision's diff doesn't draw:
+    outdated ones, and once its files are read, those whose last line isn't in
+    a hunk. */
+export function undrawnThreads(d: Drafting, files: readonly ParsedFile[] | undefined): PendingThread[] {
+  return pendingThreads(d).filter(({ start }) => {
+    const at = currentLines(start);
+    return at === undefined || (files !== undefined && !inHunks(files, at.path, start.side, at.line_end));
+  });
+}
+
+/** The lines a thread was started on, as they were then. */
+export function Quoted(props: { quoted: string; from: number }) {
+  const lines = () => props.quoted.replace(/\n$/, "").split("\n");
+  return (
+    <div class="quoted">
+      <For each={lines()}>
+        {(l, i) => (
+          <div class="quoted-line">
+            <span class="no">{props.from + i()}</span>
+            <span class="text">{l}</span>
+          </div>
+        )}
+      </For>
+    </div>
   );
 }
 
@@ -352,9 +378,31 @@ export function PendingThreadView(props: { pending: PendingThread; drafting: Dra
   return (
     <div class="inline-thread inline-thread-pending">
       <div class="inline-thread-head">
-        <span class="muted">{linesLabel(s().line_start, s().line_end)}</span>
+        <span class="muted">
+          {linesLabel(currentLines(s())?.line_start ?? s().line_start, currentLines(s())?.line_end ?? s().line_end)}
+        </span>
         <span class="pill pill-pending">Pending</span>
       </div>
+      <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
+    </div>
+  );
+}
+
+/** A thread you have drafted that the diff doesn't draw, with the lines it was drafted on. */
+export function UndrawnThreadView(props: { pending: PendingThread; drafting: Drafting }) {
+  const s = () => props.pending.start;
+  return (
+    <div class="inline-thread inline-thread-pending">
+      <div class="inline-thread-head">
+        <code class="thread-path">
+          {s().path}
+          <span class="muted">:{s().line_start === s().line_end ? s().line_start : `${s().line_start}–${s().line_end}`}</span>
+        </code>
+        <Show when={currentLines(s()) === undefined}>
+          <span class="pill pill-outdated">Outdated</span>
+        </Show>
+      </div>
+      <Quoted quoted={s().quoted} from={s().line_start} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );

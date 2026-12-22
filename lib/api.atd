@@ -200,6 +200,7 @@ type thread_start = {
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one.">
     : string option;
+  anchor <doc text="Where the lines are in the latest revision, which may be later than the one it was drafted on."> : anchor;
 }
 
 type reply = {

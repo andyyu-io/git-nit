@@ -66,6 +66,30 @@ type side = [
   | `New (** The branch head: the code as the branch makes it. *)
 ]
 
+type current_lines = {
+  path: string
+    (**
+      The file they are in: the thread's own, unless the file was renamed
+      since.
+    *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *)
+}
+
+type anchor = [
+    `Current of current_lines
+      (**
+        The thread's lines are unchanged in the latest revision, on its side;
+        this is where they are there, moved by lines added or removed above
+        them and by a rename of their file.
+      *)
+  | `Outdated
+      (**
+        A change since the thread's revision touched its lines, or that
+        revision's commit is no longer in the repository.
+      *)
+]
+
 type thread_start = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
@@ -74,7 +98,12 @@ type thread_start = {
   quoted: string (** The lines as they were when it was drafted. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
-    (** Replacement text for the lines, if the comment proposes one. *)
+    (** Replacement text for the lines, if the comment proposes one. *);
+  anchor: anchor
+    (**
+      Where the lines are in the latest revision, which may be later than the
+      one it was drafted on.
+    *)
 }
 
 (** A thread within its review; numbered from 1 in each review. *)
@@ -85,16 +114,6 @@ type thread_no = Ids.Thread_no.t
   requested, and each later number is a new head of the branch.
 *)
 type revision_no = Ids.Revision_no.t
-
-type current_lines = {
-  path: string
-    (**
-      The file they are in: the thread's own, unless the file was renamed
-      since.
-    *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
-}
 
 (** A comment, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
@@ -127,20 +146,6 @@ type comment = {
   created_at: time
     (** When it was published: when the batch it came in was submitted. *)
 }
-
-type anchor = [
-    `Current of current_lines
-      (**
-        The thread's lines are unchanged in the latest revision, on its side;
-        this is where they are there, moved by lines added or removed above
-        them and by a rename of their file.
-      *)
-  | `Outdated
-      (**
-        A change since the thread's revision touched its lines, or that
-        revision's commit is no longer in the repository.
-      *)
-]
 
 type thread = {
   review: review_id (** The review it is on. *);

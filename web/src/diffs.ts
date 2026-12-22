@@ -143,6 +143,14 @@ export function endingAt<T extends Lines>(l: Line, threads: readonly T[]): T[] {
   return threads.filter((t) => lineNo(l, t.side) === t.line_end);
 }
 
+/** Whether a hunk of the diff has a line, by its path and number on one side:
+    if not, it is in a gap, or in a file the diff doesn't have. */
+export function inHunks(files: readonly ParsedFile[], path: string, side: A.Side, line: number): boolean {
+  return files.some(
+    (p) => pathOn(p.file, side) === path && p.hunks.some((h) => h.lines.some((l) => lineNo(l, side) === line)),
+  );
+}
+
 /** The file's path on one side, if it has that side. */
 export function pathOn(f: A.FileDiff, side: A.Side): string | undefined {
   switch (side.kind) {

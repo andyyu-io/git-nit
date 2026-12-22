@@ -184,16 +184,31 @@ module Batches : sig
 end
 
 module Drafts : sig
+  type start = {
+    thread : New_thread.t;
+    quoted : string;  (** The lines as they were when it was drafted. *)
+  }
+
+  type action =
+    [ `Start_thread of start | `Reply of reply | `Set_state of state_change ]
+
+  type row = {
+    id : Draft_entry_id.t;
+    revision : Revision_no.t;  (** The latest when it was drafted. *)
+    drafted_at : Time.t;
+    action : action;
+  }
+
   val insert :
     tx ->
     Review_id.t ->
     author:Author.t ->
     revision:Revision_no.t ->
     drafted_at:Time.t ->
-    draft_action ->
+    action ->
     Draft_entry_id.t
 
-  val list : tx -> Review_id.t -> author:Author.t -> draft_entry list
+  val list : tx -> Review_id.t -> author:Author.t -> row list
   (** In the order they were drafted. *)
 
   val set_body :

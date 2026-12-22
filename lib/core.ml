@@ -243,17 +243,15 @@ let snapshot_in tx rid =
 
 let snapshot env rid = Store.read env.store (fun tx -> snapshot_in tx rid)
 
-(* For each (revision, side) threads were started on, the paths changed on
-   that side between it and the latest revision. *)
 let current path (r : Line_range.t) : anchor =
   `Current { path; line_start = r.first; line_end = r.last }
 
-(* Each thread's lines followed from its revision to the latest, through a
-   rename of their file. A thread whose revision's commit is gone is outdated:
-   there is nothing to follow. *)
-let anchors env (s : snapshot) =
+(* Follows lines from the revision a thread was started or drafted on to the
+   latest, through a rename of their file. If that revision's commit is gone
+   the thread is outdated: there is nothing to follow. *)
+let anchors env revisions =
   let latest =
-    match List.rev s.revisions with
+    match List.rev revisions with
     | r :: _ -> r
     | [] -> failwith "a review has at least one revision"
   in
@@ -272,24 +270,22 @@ let anchors env (s : snapshot) =
     memo (fun (from, to_, from_path, to_path) ->
         Git.diff_hunks env.repo ~from ~to_ ~from_path ~to_path)
   in
-  fun (t : Store.Threads.row) ->
-    let lines : Line_range.t = { first = t.first; last = t.last } in
+  fun ~revision ~side ~path lines ->
     let from =
-      side_oid t.side
+      side_oid side
         (List.find
-           (fun (r : revision) -> Revision_no.equal r.n t.revision)
-           s.revisions)
+           (fun (r : revision) -> Revision_no.equal r.n revision)
+           revisions)
     in
-    let to_ = side_oid t.side latest in
-    if Oid.equal from to_ then current t.path lines
+    let to_ = side_oid side latest in
+    if Oid.equal from to_ then current path lines
     else if not (Git.commit_exists env.repo from) then `Outdated
     else
-      let path =
-        Option.value ~default:t.path
-          (List.assoc_opt t.path (renames (from, to_)))
+      let to_path =
+        Option.value ~default:path (List.assoc_opt path (renames (from, to_)))
       in
-      match Line_map.follow (hunks (from, to_, t.path, path)) lines with
-      | Some r -> current path r
+      match Line_map.follow (hunks (from, to_, path, to_path)) lines with
+      | Some r -> current to_path r
       | None -> `Outdated
 
 let thread_views env (s : snapshot) =
@@ -297,10 +293,13 @@ let thread_views env (s : snapshot) =
   let valid_transitions from =
     Rules.valid_thread_transitions ~review:s.review env.actor.name ~from
   in
-  let anchor = anchors env s in
+  let anchor = anchors env s.revisions in
   List.map
     (fun (t : Store.Threads.row) ->
-      let anchor = anchor t in
+      let anchor =
+        anchor ~revision:t.revision ~side:t.side ~path:t.path
+          { first = t.first; last = t.last }
+      in
       Views.thread ~review:rid ~anchor ~valid_transitions
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
@@ -399,16 +398,19 @@ let close env rid =
 
 (* Drafts *)
 
-let draft_in tx rid (author : author) : draft =
-  {
-    review = rid;
-    author;
-    entries = Store.Drafts.list tx rid ~author:author.name;
-  }
+let entry_view env rid =
+  let revisions = Store.read env.store (fun tx -> Store.Revisions.all tx rid) in
+  Views.draft_entry ~anchor:(anchors env revisions)
+
+let draft_view env rid entries : draft =
+  let view = entry_view env rid in
+  { review = rid; author = env.actor; entries = List.map view entries }
 
 let draft env rid =
-  ignore (find_review env rid);
-  Store.read env.store (fun tx -> draft_in tx rid env.actor)
+  ignore (synced_review env rid);
+  draft_view env rid
+    (Store.read env.store (fun tx ->
+         Store.Drafts.list tx rid ~author:env.actor.name))
 
 let require_thread tx rid tn =
   if not (Store.Threads.exists tx rid tn) then
@@ -417,7 +419,7 @@ let require_thread tx rid tn =
 let find_entry tx rid ~author id =
   match
     List.find_opt
-      (fun (e : draft_entry) -> Draft_entry_id.equal e.id id)
+      (fun (e : Store.Drafts.row) -> Draft_entry_id.equal e.id id)
       (Store.Drafts.list tx rid ~author)
   with
   | Some e -> e
@@ -430,13 +432,14 @@ let add_entry env rid ?(check = fun _ -> ()) action =
   Rules.require_live review;
   let latest = latest_revision env rid in
   let drafted_at = Time.now () in
-  act env (fun tx ->
-      check tx;
-      let id =
-        Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
-          ~drafted_at action
-      in
-      find_entry tx rid ~author:env.actor.name id)
+  entry_view env rid
+    (act env (fun tx ->
+         check tx;
+         let id =
+           Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
+             ~drafted_at action
+         in
+         find_entry tx rid ~author:env.actor.name id))
 
 let quoted_lines env rid (nt : New_thread.t) =
   let oid = side_oid nt.side (latest_revision env rid) in
@@ -447,17 +450,7 @@ let quoted_lines env rid (nt : New_thread.t) =
 let comment env rid (nt : New_thread.t) =
   ignore (find_review env rid);
   let quoted = quoted_lines env rid nt in
-  add_entry env rid
-    (`Start_thread
-       {
-         path = nt.path;
-         side = nt.side;
-         line_start = nt.lines.first;
-         line_end = nt.lines.last;
-         quoted;
-         body = nt.body;
-         suggestion = nt.suggestion;
-       })
+  add_entry env rid (`Start_thread { thread = nt; quoted })
 
 let reply env rid tn ~body ~suggestion =
   add_entry env rid
@@ -467,7 +460,7 @@ let reply env rid tn ~body ~suggestion =
 (* The state a thread will be in once the actor's draft is applied. *)
 let drafted_state tx rid tn ~author =
   List.fold_left
-    (fun state (e : draft_entry) ->
+    (fun state (e : Store.Drafts.row) ->
       match e.action with
       | `Set_state c when Thread_no.equal c.thread tn -> c.state
       | `Set_state _ | `Start_thread _ | `Reply _ -> state)
@@ -489,18 +482,21 @@ let set_state env rid tn (to_ : Thread_state.t) ~body =
 
 let edit env rid id ~body =
   Rules.require_live (find_review env rid);
-  act env (fun tx ->
-      let author = env.actor.name in
-      if not (Store.Drafts.set_body tx rid ~author id body) then
-        Error.fail (Draft_entry_not_found (rid, id));
-      find_entry tx rid ~author id)
+  entry_view env rid
+    (act env (fun tx ->
+         let author = env.actor.name in
+         if not (Store.Drafts.set_body tx rid ~author id body) then
+           Error.fail (Draft_entry_not_found (rid, id));
+         find_entry tx rid ~author id))
 
 let discard env rid id =
   ignore (find_review env rid);
-  Store.write env.store (fun tx ->
-      if not (Store.Drafts.delete tx rid ~author:env.actor.name id) then
-        Error.fail (Draft_entry_not_found (rid, id));
-      draft_in tx rid env.actor)
+  draft_view env rid
+    (Store.write env.store (fun tx ->
+         let author = env.actor.name in
+         if not (Store.Drafts.delete tx rid ~author id) then
+           Error.fail (Draft_entry_not_found (rid, id));
+         Store.Drafts.list tx rid ~author))
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)
 
@@ -517,24 +513,25 @@ let post a tn ~body ~suggestion =
   Store.Comments.insert a.tx a.rid tn ~author:a.author.name ~body ~suggestion
     ~batch:a.bn ~created_at:a.submitted_at
 
-let apply_start_thread a (e : draft_entry) (s : thread_start) =
+let apply_start_thread a (e : Store.Drafts.row) (s : Store.Drafts.start) =
+  let t = s.thread in
   let tn = Store.Threads.next_no a.tx a.rid in
   Store.Threads.insert a.tx a.rid
     {
       n = tn;
       revision = e.revision;
-      path = s.path;
-      side = s.side;
-      first = s.line_start;
-      last = s.line_end;
+      path = t.path;
+      side = t.side;
+      first = t.lines.first;
+      last = t.lines.last;
       quoted = s.quoted;
       created_by = a.author;
       created_at = a.submitted_at;
     };
-  post a tn ~body:s.body ~suggestion:s.suggestion
+  post a tn ~body:t.body ~suggestion:t.suggestion
 
-let conflict a (e : draft_entry) (c : state_change) ~found : conflicting_change
-    =
+let conflict a (e : Store.Drafts.row) (c : state_change) ~found :
+    conflicting_change =
   match Store.State_changes.latest a.tx a.rid c.thread with
   | Some latest ->
       {
@@ -550,7 +547,7 @@ let conflict a (e : draft_entry) (c : state_change) ~found : conflicting_change
          changed"
         Thread_no.pp c.thread
 
-let apply_set_state a (e : draft_entry) (c : state_change) :
+let apply_set_state a (e : Store.Drafts.row) (c : state_change) :
     conflicting_change option =
   let found = Store.State_changes.current a.tx a.rid c.thread in
   let conflict =
@@ -566,7 +563,7 @@ let apply_set_state a (e : draft_entry) (c : state_change) :
   Option.iter (fun body -> post a c.thread ~body ~suggestion:None) c.body;
   conflict
 
-let apply_entry a (e : draft_entry) =
+let apply_entry a (e : Store.Drafts.row) =
   match e.action with
   | `Start_thread s ->
       apply_start_thread a e s;

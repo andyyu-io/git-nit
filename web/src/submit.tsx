@@ -1,8 +1,9 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import type * as A from "./api";
+import type { ParsedFile } from "./diffs";
 import { MarkdownEditor } from "./editor";
 import { threadState } from "./format";
-import { useAction, type Drafting } from "./threads";
+import { UndrawnThreadView, undrawnThreads, useAction, type Drafting } from "./threads";
 
 function verdictLabel(v: A.Verdict): string {
   switch (v.kind) {
@@ -32,8 +33,9 @@ function conflictText(c: A.ConflictingChange): string {
 }
 
 /** The "Submit review" button and its panel: a note, a verdict, and your draft
-    published as one batch. */
-export function SubmitReview(props: { drafting: Drafting; verdicts: A.Verdict[] }) {
+    published as one batch. The panel lists the drafted threads that the latest
+    revision's diff, of `files`, doesn't draw. */
+export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | undefined; verdicts: A.Verdict[] }) {
   const [open, setOpen] = createSignal(false);
   const [body, setBody] = createSignal("");
   const [verdict, setVerdict] = createSignal<A.Verdict>({ kind: "Comment" });
@@ -48,6 +50,7 @@ export function SubmitReview(props: { drafting: Drafting; verdicts: A.Verdict[] 
     onCleanup(() => document.removeEventListener("mousedown", outside));
   });
   const count = () => props.drafting.entries.length;
+  const undrawn = createMemo(() => undrawnThreads(props.drafting, props.files));
   const submit = () =>
     void action.run(async () => {
       const text = body().trim();
@@ -91,6 +94,12 @@ export function SubmitReview(props: { drafting: Drafting; verdicts: A.Verdict[] 
               </label>
             )}
           </For>
+          <Show when={undrawn().length > 0}>
+            <div class="submit-undrawn">
+              <div class="muted">These comments will be submitted too, but their lines aren't in the latest diff.</div>
+              <For each={undrawn()}>{(t) => <UndrawnThreadView pending={t} drafting={props.drafting} />}</For>
+            </div>
+          </Show>
           <Show when={conflicts().length > 0}>
             <div class="submit-conflicts">
               <For each={conflicts()}>{(c) => <div>{conflictText(c)}</div>}</For>

@@ -60,7 +60,7 @@ val close : env -> Review_id.t -> review
     has been published. Every entry is checked when it is drafted. *)
 
 val draft : env -> Review_id.t -> draft
-(** The actor's draft. *)
+(** The actor's draft, each new thread with where its lines are now. *)
 
 val comment : env -> Review_id.t -> New_thread.t -> draft_entry
 (** Draft a thread on lines of the latest revision. It gets its number when
