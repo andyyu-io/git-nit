@@ -70,12 +70,16 @@ let while_running t running f =
   t.running <- Some running;
   Fun.protect ~finally:(fun () -> t.running <- None) f
 
-let run_command t (checkout : Core.checkout) command =
+let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
+    command =
   let { commit; worktree; env } : Core.checkout = checkout in
   match
     while_running t
       { commit; at = { worktree; command } }
-      (fun () -> Core.index env ~log:(File t.log_file))
+      (fun () ->
+        Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
+          Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
+          (fun log -> Core.index env ~log))
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -87,25 +91,25 @@ let run_command t (checkout : Core.checkout) command =
         (Format.asprintf "couldn't index %a: %s; the command's output is in %s"
            Oid.pp_short commit problem.message t.log_file)
 
-let index t (checkout : Core.checkout) =
+let index t stdenv (checkout : Core.checkout) =
   if not (Hashtbl.mem t.settled checkout.commit) then
     match allowed_command t checkout.env with
     | None -> ()
     | Some _ when Core.has_index checkout.env checkout.commit ->
         settle t checkout.commit Indexed
-    | Some command -> run_command t checkout command
+    | Some command -> run_command t stdenv checkout command
 
-let index_all t =
+let index_all t stdenv =
   List.iter
     (fun (checkout : Core.checkout) ->
       or_warn t (Format.asprintf "not indexing %s" checkout.worktree) (fun () ->
-          index t checkout))
+          index t stdenv checkout))
     (Core.review_checkouts t.env)
 
-let rec run t ~clock =
-  or_warn t "not indexing" (fun () -> index_all t);
-  Eio.Time.sleep clock poll_seconds;
-  run t ~clock
+let rec run t stdenv =
+  or_warn t "not indexing" (fun () -> index_all t stdenv);
+  Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds;
+  run t stdenv
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
 let checkout_state ({ commit = _; worktree; env } : Core.checkout) : index_state

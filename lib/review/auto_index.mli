@@ -15,7 +15,7 @@ val state : t -> Oid.t -> index_state
 (** Whether a commit has an index now, whoever made it, and if not, why {!run}
     hasn't made one. Fails with {!Error.Commit_not_found}. *)
 
-val run : t -> clock:_ Eio.Time.clock -> 'a
+val run : t -> Eio_unix.Stdenv.base -> 'a
 (** Check every 2 s for heads with no index, and index them one at a time, until
     cancelled. Failures are logged as warnings, never raised.
 
