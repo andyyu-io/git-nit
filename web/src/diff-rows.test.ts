@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from "diff";
 import type * as A from "./api";
 import {
   contentRows,
+  fileAt,
   isTarget,
   isTargetHalf,
   layout,
@@ -195,4 +196,17 @@ test("the lines drawn are those of each side, whatever the mode", () => {
     assert.deepEqual([...drawn.Old].sort(), [1, 2, 3, 4]);
     assert.deepEqual([...drawn.New].sort(), [1, 2, 3, 4, 5]);
   }
+});
+
+test("the file at the top is the one there, however short", () => {
+  const tops = [0, 200, 310, 900];
+  assert.equal(fileAt(tops, 200), 1);
+  assert.equal(fileAt(tops, 308), 1);
+  assert.equal(fileAt(tops, 309.5), 2);
+  assert.equal(fileAt(tops, 5000), 3);
+});
+
+test("above the diff, the file at the top is the first", () => {
+  assert.equal(fileAt([0, 200], -300), 0);
+  assert.equal(fileAt([], 0), 0);
 });

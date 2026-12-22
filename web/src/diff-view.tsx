@@ -20,6 +20,7 @@ import {
   oldSide,
   newSide,
   contentRows,
+  fileAt,
   layout,
   sameTarget,
   isTarget,
@@ -231,18 +232,7 @@ export function DiffView(props: {
   });
   /** Where a row starts, below the top of the diff, as laid out so far. */
   const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
-  const track = () => {
-    const at = window.scrollY - margin() + 120;
-    const tops = view().fileRows.map(rowTop);
-    let lo = 0;
-    let hi = tops.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (tops[mid]! <= at) lo = mid;
-      else hi = mid - 1;
-    }
-    setActive(lo);
-  };
+  const track = () => setActive(fileAt(view().fileRows.map(rowTop), window.scrollY - margin()));
   onMount(() => {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
