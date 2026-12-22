@@ -5,7 +5,7 @@ import type * as A from "./api";
 import { blobText } from "./blobs";
 import * as client from "./client";
 import { splitLines } from "./diffs";
-import { Text } from "./files";
+import { bringIntoView, Text } from "./files";
 import { shortOid } from "./format";
 import { highlights } from "./highlight";
 import * as links from "./links";
@@ -72,7 +72,7 @@ function Lines(props: { file: Loaded }) {
   createEffect(
     on([target, margin], ([line]) => {
       if (line === undefined || line > lines().length) return;
-      requestAnimationFrame(() => virtualizer.scrollToIndex(line - 1, { align: "center" }));
+      requestAnimationFrame(() => bringIntoView(virtualizer, line - 1));
     }),
   );
   return (

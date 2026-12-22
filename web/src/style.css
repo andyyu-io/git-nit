@@ -2193,6 +2193,7 @@ kbd {
 
 .file-lines {
   position: relative;
+  box-sizing: content-box;
   border-bottom: 1px solid var(--border);
 }
 

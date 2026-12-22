@@ -13,7 +13,7 @@ import {
   useContext,
   type ParentProps,
 } from "solid-js";
-import { createWindowVirtualizer } from "@tanstack/solid-virtual";
+import { createWindowVirtualizer, type Virtualizer } from "@tanstack/solid-virtual";
 import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
 import { blobText } from "./blobs";
@@ -879,10 +879,7 @@ export function DiffView(props: {
       }
     }
     if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
-    const y = margin() + rowTop(row);
-    const bottom = y + virtualizer.measurementsCache[row]!.size;
-    const inView = y >= window.scrollY && bottom <= window.scrollY + window.innerHeight;
-    if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
+    bringIntoView(virtualizer, row);
   };
   createEffect(
     on(target, (t) => {
@@ -1026,6 +1023,13 @@ export function DiffView(props: {
     </ViewingContext.Provider>
     </CommentingContext.Provider>
   );
+}
+
+/** Scrolls a row to the middle of the window, unless all of it is on screen already. */
+export function bringIntoView(virtualizer: Virtualizer<Window, Element>, row: number) {
+  const { start, end } = virtualizer.measurementsCache[row]!;
+  const inView = start >= window.scrollY && end <= window.scrollY + window.innerHeight;
+  if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
 }
 
 /** Whether a row's height is measured rather than fixed. */
