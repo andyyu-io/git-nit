@@ -22,20 +22,20 @@ let lsp2scip dir args =
 let languages =
   [ "--language"; "ml=ocaml"; "--language"; "mli=ocaml.interface" ]
 
-let read_index dir : Scip.index =
+let read_index dir : Scip_proto.index =
   let bytes =
     In_channel.with_open_bin
       (Filename.concat dir "index.scip")
       In_channel.input_all
   in
-  Scip.decode_pb_index (Pbrt.Decoder.of_string bytes)
+  Scip_proto.decode_pb_index (Pbrt.Decoder.of_string bytes)
 
 let index dir =
   let { code; printed } = lsp2scip dir (languages @ [ "--"; "ocamllsp" ]) in
   if code <> 0 then Alcotest.failf "lsp2scip exited %d: %s" code printed;
   read_index dir
 
-let show_occurrence path (o : Scip.occurrence) =
+let show_occurrence path (o : Scip_proto.occurrence) =
   Format.asprintf "%s %s roles %ld" path
     (String.concat ":" (List.map Int32.to_string o.range))
     o.symbol_roles
@@ -47,7 +47,7 @@ let it_writes_a_scip_index () =
         "documents"
         [ "caller.ml ocaml"; "library.ml ocaml"; "library.mli ocaml.interface" ]
         (List.map
-           (fun (d : Scip.document) ->
+           (fun (d : Scip_proto.document) ->
              Format.asprintf "%s %s" d.relative_path d.language)
            index.documents);
       let greet = "lsp2scip . . . `library.ml`/`0:4`." in
@@ -60,9 +60,9 @@ let it_writes_a_scip_index () =
           "library.mli 0:4:9 roles 64";
         ]
         (List.concat_map
-           (fun (d : Scip.document) ->
+           (fun (d : Scip_proto.document) ->
              List.filter_map
-               (fun (o : Scip.occurrence) ->
+               (fun (o : Scip_proto.occurrence) ->
                  if String.equal o.symbol greet then
                    Some (show_occurrence d.relative_path o)
                  else None)
@@ -71,9 +71,9 @@ let it_writes_a_scip_index () =
       Alcotest.(check (list string))
         "greet's name" [ "greet" ]
         (List.concat_map
-           (fun (d : Scip.document) ->
+           (fun (d : Scip_proto.document) ->
              List.filter_map
-               (fun (s : Scip.symbol_information) ->
+               (fun (s : Scip_proto.symbol_information) ->
                  if String.equal s.symbol greet then Some s.display_name
                  else None)
                d.symbols)

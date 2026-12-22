@@ -13,4 +13,5 @@
   lsp
   model
   pbrt
-  scip))
+  scip
+  scip_proto))

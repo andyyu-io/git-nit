@@ -1,0 +1,21 @@
+(** Finds what a commit's index knows about a symbol. *)
+
+open Model
+open Types
+
+val locate :
+  Eio_unix.Stdenv.base ->
+  Git.repo ->
+  Oid.t ->
+  Symbol_query.t ->
+  path:string ->
+  code_position ->
+  location list
+(** Where the symbol at a position in a file is, by path, then position, each
+    once; nothing if no symbol is there. Fails with {!Error.Commit_not_indexed}
+    if the commit has no index.
+
+    A definition is where the symbol is defined, or declared if the index has no
+    definition. References are uses only, including those of symbols the indexer
+    says are referenced together. An implementation is the definition of a
+    symbol that implements this one. *)

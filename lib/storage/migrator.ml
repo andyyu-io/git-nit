@@ -123,18 +123,23 @@ let revert_edited stack migrations =
 (* The log. The runner owns this table; migrations never touch it. *)
 
 let log_schema =
-  {|CREATE TABLE IF NOT EXISTS migration_log (
+  {|
+CREATE TABLE IF NOT EXISTS migration_log (
   seq INTEGER PRIMARY KEY,
   version INTEGER NOT NULL CHECK (version > 0),
   name TEXT NOT NULL,
   direction TEXT NOT NULL CHECK (direction IN ('up', 'down')),
   checksum TEXT NOT NULL,
   down TEXT CHECK (direction = 'up' OR down IS NULL),
-  applied_at TEXT NOT NULL) STRICT;
+  applied_at TEXT NOT NULL
+) STRICT;
+
 CREATE TRIGGER IF NOT EXISTS migration_log_no_update BEFORE UPDATE ON migration_log
   BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;
+
 CREATE TRIGGER IF NOT EXISTS migration_log_no_delete BEFORE DELETE ON migration_log
-  BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;|}
+  BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;
+|}
 
 let direction_name = function Up -> "up" | Down -> "down"
 
@@ -163,20 +168,32 @@ let entry =
 let read_log_sql =
   Db.Sql.v
     Ty.(unit -->* entry)
-    "SELECT seq, version, name, direction, checksum, down, applied_at FROM \
-     migration_log ORDER BY seq"
+    {|
+      SELECT seq, version, name, direction, checksum, down, applied_at
+      FROM migration_log
+      ORDER BY seq
+    |}
 
-let read_log db = Db.collect db read_log_sql ()
+let read_log tx = Db.collect tx read_log_sql ()
 
 let record_sql =
   Db.Sql.v
     Ty.(t6 int string direction string (option string) time -->. unit)
-    "INSERT INTO migration_log (version, name, direction, checksum, down, \
-     applied_at) VALUES (?, ?, ?, ?, ?, ?)"
+    {|
+      INSERT INTO migration_log (
+        version,
+        name,
+        direction,
+        checksum,
+        down,
+        applied_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+    |}
 
-let apply db (s : step) =
-  Db.exec_script db s.sql;
-  Db.exec db record_sql
+let apply tx (s : step) =
+  Db.exec_script tx s.sql;
+  Db.exec tx record_sql
     (s.version, s.name, s.direction, s.checksum, s.down, Ids.Time.now ())
 
 let drop_last xs = List.rev (List.tl (List.rev xs))
@@ -210,32 +227,36 @@ let log_migrated ~target = function
 let log_table_sql =
   Db.Sql.v
     Ty.(unit -->? string)
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = \
-     'migration_log'"
+    {|
+      SELECT name
+      FROM sqlite_schema
+      WHERE type = 'table'
+        AND name = 'migration_log'
+    |}
 
-let pending db last ~target migrations =
-  match applied (read_log db) with
+let pending tx last ~target migrations =
+  match applied (read_log tx) with
   | Error p -> Error [ p ]
   | Ok stack -> steps last ~target migrations stack
 
-let is_current db last ~target migrations =
-  Option.is_some (Db.find_opt db log_table_sql ())
+let is_current tx last ~target migrations =
+  Option.is_some (Db.find_opt tx log_table_sql ())
   &&
-  match pending db last ~target migrations with
+  match pending tx last ~target migrations with
   | Ok [] -> true
   | Ok (_ :: _) | Error _ -> false
 
 let migrate db last ~target migrations =
-  Db.immediate db (fun () ->
-      Db.exec_script db log_schema;
-      pending db last ~target migrations
+  Db.write db (fun tx ->
+      Db.exec_script tx log_schema;
+      pending tx last ~target migrations
       |> Result.map (fun steps ->
-          List.iter (apply db) steps;
+          List.iter (apply tx) steps;
           steps))
   |> Result.map (log_migrated ~target)
 
 (* Takes the write lock only when there is something to change, so opening a
    database doesn't wait for whoever is writing to it. *)
 let run db last ~target migrations =
-  if Db.deferred db (fun () -> is_current db last ~target migrations) then Ok ()
+  if Db.read db (fun tx -> is_current tx last ~target migrations) then Ok ()
   else migrate db last ~target migrations

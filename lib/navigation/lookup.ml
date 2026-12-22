@@ -1,5 +1,4 @@
 open Model
-open Storage
 open Types
 
 let compare_position (a : code_position) (b : code_position) =
@@ -60,7 +59,7 @@ let implementations tx symbols =
        (fun symbol -> Index_store.related_to tx symbol Implements)
        symbols)
 
-let locate tx index (query : Symbol_query.t) ~path position =
+let locate_in tx index (query : Symbol_query.t) ~path position =
   let symbols = innermost (Index_store.covering tx index ~path position) in
   List.sort_uniq compare_location
     (match query with
@@ -68,3 +67,10 @@ let locate tx index (query : Symbol_query.t) ~path position =
     | Declaration -> locations tx Declaration symbols
     | References -> references tx symbols
     | Implementation -> implementations tx symbols)
+
+let locate stdenv repo commit query ~path position =
+  Index_store.with_open stdenv repo (fun store ->
+      Index_store.read store (fun tx ->
+          match Index_store.find tx commit with
+          | Some index -> locate_in tx index query ~path position
+          | None -> Error.fail (Commit_not_indexed commit)))
