@@ -168,7 +168,13 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
         setDraft((d) => d && { ...d, entries: [...d.entries, entry] });
       },
       publish: async (request) => {
-        await client.publishEntry(id, request);
+        const entry = await client.addDraftEntry(id, request);
+        try {
+          await client.submit(id, { verdict: { kind: "Comment" } });
+        } catch (e) {
+          setDraft((d) => d && { ...d, entries: [...d.entries, entry] });
+          throw e;
+        }
         props.refresh();
       },
       edit: async (entry, body) => {

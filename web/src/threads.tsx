@@ -75,7 +75,7 @@ export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
 export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
 
 /** Writes an entry on a review. */
-export type Write = (request: A.EntryRequest) => Promise<void>;
+export type Write = (request: A.DraftRequest) => Promise<void>;
 
 /** Whether you have started a review: what you write next joins it. */
 export const reviewing = (d: Drafting) => d.entries.length > 0;
@@ -87,7 +87,8 @@ export type Drafting = {
   entries: readonly A.DraftEntry[];
   /** Adds an entry to the draft. */
   add: Write;
-  /** Publishes an entry at once, leaving the draft as it is. */
+  /** Adds an entry and submits the draft at once: for when it is empty. If
+      submitting fails, the entry stays in the draft. */
   publish: Write;
   /** Replaces an entry's text. */
   edit: (entry: A.DraftEntryId, body: string) => Promise<void>;
@@ -187,8 +188,8 @@ function editText(e: A.DraftEntry) {
 const written = (text: string | undefined) => (text === undefined || text.trim() === "" ? undefined : text);
 
 /** Under a thread: your drafted replies and changes to it, and a box to write
-    more. A reply is published at once unless you have started a review, which
-    it then joins; a state change is always published at once. */
+    more. What you write is published at once unless you have started a review,
+    which it then joins. */
 export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
   return (
     <Show when={props.drafting}>
@@ -198,7 +199,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
         const [text, setText] = replyText(d().review, props.thread.n);
         const action = useAction();
         const body = () => written(text());
-        const send = (write: Write, request: A.EntryRequest) =>
+        const send = (write: Write, request: A.DraftRequest) =>
           void action.run(async () => {
             await write(request);
             setText("");
@@ -207,7 +208,8 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
           const b = body();
           if (b !== undefined) send(write, { kind: "Reply", value: { thread: props.thread.n, body: b } });
         };
-        const reply = () => replyWith(reviewing(d()) ? d().add : d().publish);
+        const write = () => (reviewing(d()) ? d().add : d().publish);
+        const reply = () => replyWith(write());
         return (
           <>
             <For each={mine()}>{(e) => <PendingEntry entry={e} drafting={d()} />}</For>
@@ -229,9 +231,9 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
                       <button
                         class="button"
                         disabled={action.busy()}
-                        title={body() ? "Publish this change with your reply" : "Publish this change"}
+                        title={`${reviewing(d()) ? "Add this change to your review" : "Publish this change"}${body() ? " with your reply" : ""}`}
                         onClick={() =>
-                          send(d().publish, { kind: "Set_state", value: { thread: props.thread.n, state, body: body() } })
+                          send(write(), { kind: "Set_state", value: { thread: props.thread.n, state, body: body() } })
                         }
                       >
                         {moveLabel(state)}

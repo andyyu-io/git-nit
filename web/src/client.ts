@@ -81,17 +81,14 @@ const draftPath = (id: A.ReviewId) => `/api/reviews/${id}/draft`;
 
 export const draft = (id: A.ReviewId) => call("GET", draftPath(id), A.readDraft);
 
-export const addDraftEntry = (id: A.ReviewId, request: A.EntryRequest) =>
-  call("POST", `${draftPath(id)}/entries`, A.readDraftEntry, A.writeEntryRequest(request));
+export const addDraftEntry = (id: A.ReviewId, request: A.DraftRequest) =>
+  call("POST", `${draftPath(id)}/entries`, A.readDraftEntry, A.writeDraftRequest(request));
 
 export const editDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId, patch: A.DraftEntryPatch) =>
   call("PATCH", `${draftPath(id)}/entries/${entry}`, A.readDraftEntry, A.writeDraftEntryPatch(patch));
 
 export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
   call("DELETE", `${draftPath(id)}/entries/${entry}`, A.readDraft);
-
-export const publishEntry = (id: A.ReviewId, request: A.EntryRequest) =>
-  call("POST", `/api/reviews/${id}/entries`, A.readBatch, A.writeEntryRequest(request));
 
 export const submit = (id: A.ReviewId, request: A.BatchRequest) =>
   call("POST", `/api/reviews/${id}/batches`, A.readSubmitted, A.writeBatchRequest(request));

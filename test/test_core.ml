@@ -889,81 +889,6 @@ let a_change_still_valid_after_another_applies () =
         (conflicts (submit carol dir rid));
       Alcotest.check string "state" "resolved" (state_of you dir rid tn))
 
-(* Publishing one entry *)
-
-let publish who dir rid entry =
-  as_ who dir (fun env -> Core.publish env rid entry)
-
-let reply_to thread body : Core.entry =
-  `Reply { thread; body; suggestion = None }
-
-let move thread state : Core.entry = `Set_state { thread; state; body = None }
-
-let a_published_reply_is_seen_at_once () =
-  with_thread (fun dir rid tn ->
-      as_ agent dir (fun env -> ignore (Core.pending_events env rid));
-      let b = publish you dir rid (reply_to tn "and?") in
-      Alcotest.check int "a batch of its own" 2 (Batch_no.to_int b.n);
-      Alcotest.check strings "comments" [ "why?"; "and?" ]
-        (bodies agent dir rid tn);
-      as_ agent dir (fun env ->
-          Alcotest.check strings "events" [ "batch" ]
-            (kinds (Core.pending_events env rid))))
-
-let publishing_leaves_the_draft_alone () =
-  with_thread (fun dir rid tn ->
-      let drafted =
-        as_ you dir (fun env ->
-            Core.reply env rid tn ~body:"drafted" ~suggestion:None)
-      in
-      ignore (publish you dir rid (reply_to tn "published"));
-      Alcotest.check strings "comments" [ "why?"; "published" ]
-        (bodies agent dir rid tn);
-      as_ you dir (fun env ->
-          Alcotest.(check (list int))
-            "your draft"
-            [ Draft_entry_id.to_int drafted.id ]
-            (List.map
-               (fun (e : draft_entry) -> Draft_entry_id.to_int e.id)
-               (Core.draft env rid).entries)))
-
-let a_published_thread_has_its_lines () =
-  with_repo (fun dir ->
-      let rid = request dir in
-      ignore (publish you dir rid (`Start_thread (new_thread (lines 2 2))));
-      as_ agent dir (fun env ->
-          let t = Core.thread env rid (Thread_no.of_int 1) in
-          Alcotest.check string "quoted" "two changed" t.quoted))
-
-let a_published_change_starts_from_the_published_state () =
-  with_thread (fun dir rid tn ->
-      as_ you dir (fun env ->
-          ignore (Core.set_state env rid tn `Resolved ~body:None));
-      ignore (publish agent dir rid (move tn `Addressed));
-      Alcotest.check string "addressed" "addressed" (state_of you dir rid tn);
-      ignore (publish you dir rid (move tn `Open));
-      Alcotest.check string "reopened" "open" (state_of agent dir rid tn))
-
-let publishing_is_checked () =
-  with_thread (fun dir rid tn ->
-      expect_error "author_only" (fun () ->
-          publish you dir rid (move tn `Addressed));
-      expect_error "reviewer_only" (fun () ->
-          publish agent dir rid (move tn `Resolved));
-      expect_error "thread_not_found" (fun () ->
-          publish you dir rid (reply_to (Thread_no.of_int 9) "hm"));
-      expect_error "lines_out_of_range" (fun () ->
-          publish you dir rid (`Start_thread (new_thread (lines 90 90))));
-      ignore (publish you dir rid (move tn `Resolved));
-      expect_error "invalid_thread_transition" (fun () ->
-          publish agent dir rid (move tn `Addressed));
-      as_ agent dir (fun env -> ignore (Core.close env rid));
-      expect_error "review_closed" (fun () ->
-          publish you dir rid (reply_to tn "late"));
-      as_ you dir (fun env ->
-          Alcotest.check int "nothing left in the draft" 0
-            (List.length (Core.draft env rid).entries)))
-
 (* JSON *)
 
 let member k json = Yojson.Safe.Util.member k json
@@ -1299,18 +1224,6 @@ let () =
             a_change_already_made_counts_as_applied;
           case "a change still valid after another applies"
             a_change_still_valid_after_another_applies;
-        ] );
-      ( "publishing one entry",
-        [
-          case "a published reply is seen at once"
-            a_published_reply_is_seen_at_once;
-          case "publishing leaves the draft alone"
-            publishing_leaves_the_draft_alone;
-          case "a published thread has its lines"
-            a_published_thread_has_its_lines;
-          case "a published change starts from the published state"
-            a_published_change_starts_from_the_published_state;
-          case "publishing is checked" publishing_is_checked;
         ] );
       ("json", [ case "json shape" json_shape ]);
       ( "valid transitions",

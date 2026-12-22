@@ -414,7 +414,7 @@ type event_page = Api_t.event_page = {
     *)
 }
 
-type entry_request = Api_t.entry_request
+type draft_request = Api_t.draft_request
 
 type draft_entry_patch = Api_t.draft_entry_patch = {
   body: string
@@ -1733,25 +1733,25 @@ val event_page_of_string :
   string -> event_page
   (** Deserialize JSON data of type {!type:event_page}. *)
 
-val write_entry_request :
-  Buffer.t -> entry_request -> unit
-  (** Output a JSON value of type {!type:entry_request}. *)
+val write_draft_request :
+  Buffer.t -> draft_request -> unit
+  (** Output a JSON value of type {!type:draft_request}. *)
 
-val string_of_entry_request :
-  ?len:int -> entry_request -> string
-  (** Serialize a value of type {!type:entry_request}
+val string_of_draft_request :
+  ?len:int -> draft_request -> string
+  (** Serialize a value of type {!type:draft_request}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_entry_request :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> entry_request
-  (** Input JSON data of type {!type:entry_request}. *)
+val read_draft_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> draft_request
+  (** Input JSON data of type {!type:draft_request}. *)
 
-val entry_request_of_string :
-  string -> entry_request
-  (** Deserialize JSON data of type {!type:entry_request}. *)
+val draft_request_of_string :
+  string -> draft_request
+  (** Deserialize JSON data of type {!type:draft_request}. *)
 
 val write_draft_entry_patch :
   Buffer.t -> draft_entry_patch -> unit

@@ -57,23 +57,7 @@ val close : env -> Review_id.t -> review
     Each person builds a draft of entries on a review: new threads, replies and
     state changes. Only they see it. {!submit} applies the entries in order and
     publishes them as one batch; until then threads and comments show only what
-    has been published. Every entry is checked when it is drafted. {!publish}
-    writes one entry without a draft. *)
-
-type entry =
-  [ `Start_thread of New_thread.t  (** On lines of the latest revision. *)
-  | `Reply of reply
-  | `Set_state of state_change ]
-(** Something to write on a review. *)
-
-val add : env -> Review_id.t -> entry -> draft_entry
-(** Add an entry to the actor's draft. {!comment}, {!reply} and {!set_state} are
-    this for each kind of entry. *)
-
-val publish : env -> Review_id.t -> entry -> batch
-(** Publish one entry at once, as a batch of its own with no verdict, leaving
-    the actor's draft as it is. The entry is checked against what is published,
-    so a state change the thread can't make fails rather than conflicts. *)
+    has been published. Every entry is checked when it is drafted. *)
 
 val draft : env -> Review_id.t -> draft
 (** The actor's draft, each new thread with where its lines are now. *)

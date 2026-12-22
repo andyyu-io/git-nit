@@ -425,20 +425,37 @@ let find_entry tx rid ~author id =
   | Some e -> e
   | None -> Error.fail (Draft_entry_not_found (rid, id))
 
-type entry =
-  [ `Start_thread of New_thread.t
-  | `Reply of reply
-  | `Set_state of state_change ]
-
-(* The state a change is checked against: the thread's once the actor's draft
-   is applied, or its published one. *)
-type starting_from = After_draft | Published
+(* Add an entry to the actor's draft, after [check] passes in the same
+   transaction. *)
+let add_entry env rid ?(check = fun _ -> ()) action =
+  let review = synced_review env rid in
+  Rules.require_live review;
+  let latest = latest_revision env rid in
+  let drafted_at = Time.now () in
+  entry_view env rid
+    (act env (fun tx ->
+         check tx;
+         let id =
+           Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
+             ~drafted_at action
+         in
+         find_entry tx rid ~author:env.actor.name id))
 
 let quoted_lines env rid (nt : New_thread.t) =
   let oid = side_oid nt.side (latest_revision env rid) in
   match Git.file_lines env.repo oid nt.path with
   | Some lines -> Rules.quote nt.lines ~path:nt.path lines
   | None -> Error.fail (Path_not_in_revision (nt.path, oid))
+
+let comment env rid (nt : New_thread.t) =
+  ignore (find_review env rid);
+  let quoted = quoted_lines env rid nt in
+  add_entry env rid (`Start_thread { thread = nt; quoted })
+
+let reply env rid tn ~body ~suggestion =
+  add_entry env rid
+    ~check:(fun tx -> require_thread tx rid tn)
+    (`Reply { thread = tn; body; suggestion })
 
 (* The state a thread will be in once the actor's draft is applied. *)
 let drafted_state tx rid tn ~author =
@@ -450,64 +467,18 @@ let drafted_state tx rid tn ~author =
     (Store.State_changes.current tx rid tn)
     (Store.Drafts.list tx rid ~author)
 
-let require_change_role env review (c : state_change) =
-  Rules.require_role
-    (Rules.transition_role c.state)
-    (Rules.transition_action c.state)
-    ~review env.actor.name
-
-(* What an entry is stored as, with the lines a new thread quotes. *)
-let action_of env rid : entry -> Store.Drafts.action = function
-  | `Start_thread thread ->
-      `Start_thread { thread; quoted = quoted_lines env rid thread }
-  | (`Reply _ | `Set_state _) as action -> action
-
-let require_change tx env rid (c : state_change) ~starting_from =
-  require_thread tx rid c.thread;
-  let from =
-    match starting_from with
-    | After_draft -> drafted_state tx rid c.thread ~author:env.actor.name
-    | Published -> Store.State_changes.current tx rid c.thread
-  in
-  Rules.require_transition c.thread ~from ~to_:c.state
-
-let require_entry tx env rid ~starting_from : Store.Drafts.action -> unit =
-  function
-  | `Start_thread _ -> ()
-  | `Reply r -> require_thread tx rid r.thread
-  | `Set_state c -> require_change tx env rid c ~starting_from
-
-(* Check an entry and write it to the actor's draft in one transaction, which
-   [f] continues with the entry and the latest revision. *)
-let write_entry env rid (entry : entry) ~starting_from ~at f =
+let set_state env rid tn (to_ : Thread_state.t) ~body =
   let review = find_review env rid in
-  (match entry with
-  | `Set_state c -> require_change_role env review c
-  | `Start_thread _ | `Reply _ -> ());
-  let action = action_of env rid entry in
-  Rules.require_live (synced_review env rid);
-  let latest = latest_revision env rid in
-  act env (fun tx ->
-      require_entry tx env rid ~starting_from action;
-      let author = env.actor.name in
-      let id =
-        Store.Drafts.insert tx rid ~author ~revision:latest.n ~drafted_at:at
-          action
-      in
-      f tx latest (find_entry tx rid ~author id))
-
-let add env rid entry =
-  entry_view env rid
-    (write_entry env rid entry ~starting_from:After_draft ~at:(Time.now ())
-       (fun _ _ e -> e))
-
-let comment env rid nt = add env rid (`Start_thread nt)
-
-let reply env rid thread ~body ~suggestion =
-  add env rid (`Reply { thread; body; suggestion })
-
-let set_state env rid thread state ~body =
-  add env rid (`Set_state { thread; state; body })
+  Rules.require_role
+    (Rules.transition_role to_)
+    (Rules.transition_action to_)
+    ~review env.actor.name;
+  add_entry env rid
+    ~check:(fun tx ->
+      require_thread tx rid tn;
+      let from = drafted_state tx rid tn ~author:env.actor.name in
+      Rules.require_transition tn ~from ~to_)
+    (`Set_state { thread = tn; state = to_; body })
 
 let edit env rid id ~body =
   Rules.require_live (find_review env rid);
@@ -602,51 +573,6 @@ let apply_entry a (e : Store.Drafts.row) =
       None
   | `Set_state c -> apply_set_state a e c
 
-(* Record a batch and its event; what to apply its entries with. *)
-let insert_batch tx env rid (latest : revision) verdict ~body ~submitted_at =
-  let bn = Store.Batches.next_no tx rid in
-  Store.Batches.insert tx rid
-    {
-      n = bn;
-      author = env.actor;
-      verdict;
-      body;
-      revision = latest.n;
-      submitted_at;
-    };
-  Store.Events.insert tx rid (Batch_published bn) ~author:env.actor.name
-    ~occurred_at:submitted_at;
-  { tx; rid; author = env.actor; bn; submitted_at }
-
-let batch_view env rid bn =
-  List.find
-    (fun (b : batch) -> Batch_no.equal b.n bn)
-    (batch_views (snapshot env rid))
-
-(* The entry was checked in the transaction it is applied in, so nothing can
-   have overtaken it. *)
-let apply_checked a (e : Store.Drafts.row) =
-  match apply_entry a e with
-  | None -> ()
-  | Some c ->
-      Format.kasprintf failwith
-        "a change to thread %a conflicts in the transaction that checked it"
-        Thread_no.pp c.thread
-
-let publish env rid entry =
-  let submitted_at = Time.now () in
-  batch_view env rid
-    (write_entry env rid entry ~starting_from:Published ~at:submitted_at
-       (fun tx latest e ->
-         let a =
-           insert_batch tx env rid latest `Comment ~body:None ~submitted_at
-         in
-         apply_checked a e;
-         if not (Store.Drafts.delete tx rid ~author:env.actor.name e.id) then
-           Format.kasprintf failwith "entry %a went while it was published"
-             Draft_entry_id.pp e.id;
-         a.bn))
-
 let submit env rid verdict ~body =
   let review = synced_review env rid in
   Rules.require_live review;
@@ -660,15 +586,32 @@ let submit env rid verdict ~body =
         let entries = Store.Drafts.list tx rid ~author:env.actor.name in
         Rules.require_submittable rid ~entries:(List.length entries) ~body
           verdict;
-        let a = insert_batch tx env rid latest verdict ~body ~submitted_at in
+        let bn = Store.Batches.next_no tx rid in
+        Store.Batches.insert tx rid
+          {
+            n = bn;
+            author = env.actor;
+            verdict;
+            body;
+            revision = latest.n;
+            submitted_at;
+          };
+        let a = { tx; rid; author = env.actor; bn; submitted_at } in
         let conflicts = List.filter_map (apply_entry a) entries in
         Store.Drafts.clear tx rid ~author:env.actor.name;
         Option.iter
           (Store.Reviews.set_state tx rid)
           (Rules.verdict_state verdict);
-        (a.bn, conflicts))
+        Store.Events.insert tx rid (Batch_published bn) ~author:env.actor.name
+          ~occurred_at:submitted_at;
+        (bn, conflicts))
   in
-  ({ batch = batch_view env rid bn; conflicts } : submitted)
+  let batch =
+    List.find
+      (fun (b : batch) -> Batch_no.equal b.n bn)
+      (batch_views (snapshot env rid))
+  in
+  ({ batch; conflicts } : submitted)
 
 (* Viewed files *)
 

@@ -297,23 +297,6 @@ let resolving_with_a_comment () =
         "comments" [ "why?"; "thanks" ]
         (List.map (fun (c : comment) -> c.body) t.comments))
 
-let publishing_an_entry () =
-  with_published_thread (fun s ->
-      let path = "/api/reviews/1/entries" in
-      let b =
-        Api_j.batch_of_string
-          (post s path {|{"reply": {"thread": 1, "body": "and?"}}|})
-      in
-      Alcotest.check int "batch" 2 (Batch_no.to_int b.n);
-      let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
-      Alcotest.(check (list string))
-        "comments" [ "why?"; "and?" ]
-        (List.map (fun (c : comment) -> c.body) t.comments);
-      fails 400 "invalid_body" (s.call ~body:"{}" `POST path);
-      fails 403 "author_only"
-        (s.call ~body:{|{"set_state": {"thread": 1, "state": "addressed"}}|}
-           `POST path))
-
 let a_transition_to_the_same_state_changes_nothing () =
   with_published_thread (fun s ->
       ignore
@@ -702,7 +685,6 @@ let tests =
     case "other origins are refused" other_origins_are_refused;
     case "a thread by number" a_thread_by_number;
     case "resolving with a comment" resolving_with_a_comment;
-    case "publishing an entry" publishing_an_entry;
     case "a transition to the same state changes nothing"
       a_transition_to_the_same_state_changes_nothing;
     case "a closed review takes no comments" a_closed_review_takes_no_comments;

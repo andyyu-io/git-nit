@@ -528,7 +528,7 @@ type event_page = {
     *)
 }
 
-type entry_request = [
+type draft_request = [
     `Start_thread of new_thread_request
       (** Start a thread on lines of the latest revision. *)
   | `Reply of reply (** Comment on a published thread. *)
