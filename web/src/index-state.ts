@@ -135,8 +135,8 @@ export function words(state: A.IndexState): Words {
       return {
         tone: "plain",
         label: "Not indexed: no index command",
-        sentence: "No command indexes this project. Commit a .git-nit with one or, to set one in git config, run what this prints:",
-        run: "git nit index setup",
+        sentence: "No command indexes this project. Commit a .git-nit with one or, to set one in git config, run:",
+        run: 'eval "$(git nit index setup)"',
         facts: [],
       };
   }

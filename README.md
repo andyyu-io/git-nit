@@ -82,13 +82,19 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 Point at a name in a diff to highlight its uses. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. This needs an index of the code, which a command of your choice builds.
 
-1. Run `git nit index setup`. It looks for Rust, TypeScript, Go, Python and OCaml projects in the repository, and prints a `git config` command to run, such as:
+1. Set a command for the Rust, TypeScript, Go, Python and OCaml projects in the repository:
+
+   ```
+   eval "$(git nit index setup)"
+   ```
+
+   `git nit index setup` alone prints what that runs and sets nothing, so you can change it first:
 
    ```
    git config nit.index-command 'rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip'
    ```
 
-   It sets nothing itself, so change the command first if it isn't right. Run it again when you add a project.
+   Run it again when you add a project.
 
 2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
 

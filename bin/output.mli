@@ -13,6 +13,10 @@ val format : format Cmdliner.Term.t
 (** The [-o] option: without it, text when stdout is a terminal and JSON when it
     isn't. *)
 
+val format_of_shell_command : format Cmdliner.Term.t
+(** The [-o] option of a command whose text is a shell command: without it, text
+    wherever stdout goes, so that a shell can evaluate it. *)
+
 type 'a t
 (** A kind of result, and how it is printed in either format. *)
 

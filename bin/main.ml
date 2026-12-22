@@ -157,9 +157,8 @@ let logged name doc term =
 
 (* A command whose result is printed in the format asked for: its term runs it,
    given the format. *)
-let cmd name doc term =
-  logged name doc
-    Term.(const (fun format run () -> run format) $ Output.format $ term)
+let cmd ?(format = Output.format) name doc term =
+  logged name doc Term.(const (fun format run () -> run format) $ format $ term)
 
 let request =
   let title =
@@ -336,7 +335,7 @@ let deny =
     ~approved:false
 
 let index_setup =
-  cmd "setup"
+  cmd "setup" ~format:Output.format_of_shell_command
     "Print a git config command that sets nit.index-command to index the \
      projects found in this repository. It changes nothing itself."
     Term.(
