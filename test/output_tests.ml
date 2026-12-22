@@ -158,6 +158,13 @@ let a_failure_as_text () =
 |} err;
   Alcotest.(check bool) "exit code" true (status = WEXITED 1)
 
+let a_shell_never_evaluates_a_failure () =
+  with_repo @@ fun dir ->
+  let { out; err; status } = streams dir [ "index"; "setup" ] in
+  Alcotest.check string "stdout" "" out;
+  has "stderr" err "found no project";
+  Alcotest.(check bool) "exit code" true (status = WEXITED 1)
+
 external open_pty : unit -> Unix.file_descr * string = "git_nit_test_open_pty"
 
 (* What is written to a terminal until every program has closed it, which Linux
@@ -220,5 +227,6 @@ let tests =
     case "the index command's answer" the_index_command_as_text;
     case "control characters are replaced" control_characters_are_replaced;
     case "a failure goes to stderr" a_failure_as_text;
+    case "a shell never evaluates a failure" a_shell_never_evaluates_a_failure;
     case "a terminal gets text" a_terminal_gets_text;
   ]

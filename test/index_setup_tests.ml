@@ -53,9 +53,7 @@ let a_file_in_the_project_wins () =
 
 let running_what_it_prints_sets_the_command () =
   with_files [ "it's a dir/setup.py"; "Cargo.toml" ] @@ fun dir ->
-  let printed =
-    Cli_tests.ok ~as_:"you" dir [ "index"; "setup"; "-o"; "text" ]
-  in
+  let printed = Cli_tests.ok ~as_:"you" dir [ "index"; "setup" ] in
   Alcotest.(check bool)
     "sets nothing itself" true
     (Option.is_none (with_config dir Indexes.command));
@@ -71,7 +69,8 @@ let the_cli_prints_json () =
     (Format.asprintf
        {|{"command":"%s","git_config":"git config nit.index-command '%s'"}|}
        rust rust)
-    (String.trim (Cli_tests.ok ~as_:"you" dir [ "index"; "setup" ]))
+    (String.trim
+       (Cli_tests.ok ~as_:"you" dir [ "index"; "setup"; "-o"; "json" ]))
 
 let tests =
   let suggests name paths expected =

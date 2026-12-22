@@ -88,7 +88,7 @@ Point at a name in a diff to highlight its uses. Click it to see where it is def
    git config nit.index-command 'rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip'
    ```
 
-   It sets nothing itself, so change the command first if it isn't right. Run it again when you add a project.
+   It sets nothing itself, so change the command first if it isn't right. If it is, `eval "$(git nit index setup)"` runs it. Run it again when you add a project.
 
 2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
 

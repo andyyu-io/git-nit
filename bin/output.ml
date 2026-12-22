@@ -4,22 +4,29 @@ open Types
 
 type format = Text | Json
 
-let format =
+let format_option ~default ~doc =
   let given =
     Cmdliner.Arg.(
       value
       & opt (some (enum [ ("text", Text); ("json", Json) ])) None
-      & info [ "o"; "output" ] ~docv:"FORMAT"
-          ~doc:
-            "Print the result as $(docv): $(b,text), for people, or $(b,json). \
-             The default is text when stdout is a terminal and JSON when it \
-             isn't.")
+      & info [ "o"; "output" ] ~docv:"FORMAT" ~doc)
   in
-  let choose = function
-    | Some format -> format
-    | None -> if Unix.isatty Unix.stdout then Text else Json
-  in
+  let choose = function Some format -> format | None -> default () in
   Cmdliner.Term.(const choose $ given)
+
+let format =
+  format_option
+    ~default:(fun () -> if Unix.isatty Unix.stdout then Text else Json)
+    ~doc:
+      "Print the result as $(docv): $(b,text), for people, or $(b,json). The \
+       default is text when stdout is a terminal and JSON when it isn't."
+
+let format_of_shell_command =
+  format_option
+    ~default:(fun () -> Text)
+    ~doc:
+      "Print the result as $(docv): $(b,text), the default, which a shell can \
+       run, or $(b,json)."
 
 type 'a t = { json : 'a -> string; text : 'a Text.printer }
 
