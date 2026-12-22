@@ -697,7 +697,6 @@ let viewed_files () =
       fails 404 "review_not_found" (s.call `GET "/api/reviews/9/viewed"))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "viewed files" viewed_files;
     case "reviews are listed" reviews_are_listed;

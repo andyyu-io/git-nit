@@ -28,20 +28,38 @@ let accented = ("é𝒳", Library.greet greeting)
 let shadowed = let a = 1 in let a = a + 1 in a
 |}
 
+let write_project dir =
+  write dir "dune-project" "(lang dune 3.0)";
+  write dir "dune" "(library (name sample) (wrapped false))";
+  write dir "library.ml" library;
+  write dir "library.mli" interface;
+  write dir "caller.ml" caller;
+  sh dir "git add -A"
+
+let build dir = sh dir "DUNE_CACHE=disabled dune build --root ."
+
 let with_project f =
   with_repo (fun dir ->
-      write dir "dune-project" "(lang dune 3.0)";
-      write dir "dune" "(library (name sample) (wrapped false))";
-      write dir "library.ml" library;
-      write dir "library.mli" interface;
-      write dir "caller.ml" caller;
-      sh dir "git add -A";
+      write_project dir;
       f dir)
 
 let with_built_project f =
   with_project (fun dir ->
-      sh dir "DUNE_CACHE=disabled dune build --root .";
+      build dir;
       f dir)
+
+(* A built project, made once for the tests that only read it. *)
+let shared_project =
+  lazy
+    (let dir = Filename.temp_dir "git-nit-test" "" in
+     at_exit (fun () ->
+         ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))));
+     sh dir "git init -q";
+     write_project dir;
+     build dir;
+     dir)
+
+let reading_built_project f = f (Lazy.force shared_project)
 
 let index ?(server = Lsp_index.ocaml) ?(jobs = 2) ?(on_progress = ignore) dir =
   Eio_main.run @@ fun stdenv ->
@@ -68,7 +86,7 @@ let check_definition index name at definition =
     (definitions_of index at)
 
 let names_resolve_across_files_and_scopes () =
-  with_built_project (fun dir ->
+  reading_built_project (fun dir ->
       let check = check_definition (index dir) in
       let greet = site "library.ml" 0 4 in
       check "another file's value" (site "caller.ml" 0 23) greet;
@@ -81,7 +99,7 @@ let names_resolve_across_files_and_scopes () =
       check "the inner a" (site "caller.ml" 4 45) (site "caller.ml" 4 32))
 
 let a_definition_lists_its_references () =
-  with_built_project (fun dir ->
+  reading_built_project (fun dir ->
       let kind : Code_index.kind -> string = function
         | Use -> "use"
         | Declaration -> "declaration"
@@ -111,7 +129,7 @@ let definition_name (index : Code_index.t) at =
   | None -> Alcotest.failf "no definition at %s" (show at)
 
 let definitions_have_the_sources_names () =
-  with_built_project (fun dir ->
+  reading_built_project (fun dir ->
       let index = index dir in
       let check name at expected =
         Alcotest.(check (option string))
@@ -122,7 +140,7 @@ let definitions_have_the_sources_names () =
       check "a file's module" (site "library.ml" 0 0) None)
 
 let the_number_of_servers_does_not_change_the_index () =
-  with_built_project (fun dir ->
+  reading_built_project (fun dir ->
       Alcotest.(check bool) "same" true (index ~jobs:1 dir = index ~jobs:3 dir))
 
 let check_error name expected f =
@@ -148,7 +166,7 @@ let answering result =
     ]
 
 let progress_counts_every_file () =
-  with_built_project (fun dir ->
+  reading_built_project (fun dir ->
       let reported = ref [] in
       let on_progress ({ indexed; total } : Lsp_index.progress) =
         reported := Format.asprintf "%d/%d" indexed total :: !reported
@@ -189,7 +207,6 @@ let a_repository_without_the_language_is_refused () =
             "extensions" [ ".ml"; ".mli" ] extensions)
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "names resolve across files and scopes"
       names_resolve_across_files_and_scopes;

@@ -160,7 +160,6 @@ let down_restores_the_schema () =
            (at "e.db" [ 5 ])))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "rows survive down and up" rows_survive_down_and_up;
     case "a missing patchset is refused" a_missing_patchset_is_refused;

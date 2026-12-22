@@ -211,7 +211,6 @@ let a_terminal_gets_text () =
 |} (ok dir list))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "reviews" reviews_as_text;
     case "an agent is marked" an_agent_is_marked;

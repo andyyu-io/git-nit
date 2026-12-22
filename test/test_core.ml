@@ -1131,7 +1131,6 @@ let marking_in_an_unknown_review_fails () =
           as_ you dir (fun env -> Core.unmark_viewed env missing "a.txt")))
 
 let () =
-  let case name f = Alcotest.test_case name `Quick f in
   Alcotest.run "git-nit core"
     [
       ( "reviews",
@@ -1276,6 +1275,7 @@ let () =
             both_roles_may_close_until_it_is_closed;
         ] );
       ("error messages", Error_tests.tests);
+      ("test limit", Limit_tests.tests);
       ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);
       ("output", Output_tests.tests);
