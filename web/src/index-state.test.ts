@@ -24,22 +24,29 @@ test("only an index is settled for good", () => {
   assert.deepEqual(forGood, [states.Indexed]);
 });
 
-test("a project that doesn't say how to index it has no mark, and every other state has its own words", () => {
-  assert.equal(words(states.No_command), undefined);
-  const sentences = Object.values(states).flatMap((s) => words(s)?.sentence ?? []);
-  assert.equal(new Set(sentences).size, Object.keys(states).length - 1);
+test("every state has its own words", () => {
+  for (const part of ["label", "sentence"] as const) {
+    const said = Object.values(states).map((s) => words(s)[part]);
+    assert.equal(new Set(said).size, said.length);
+  }
+});
+
+test("without a command, the page says to commit .git-nit", () => {
+  const w = words(states.No_command);
+  assert.equal(w.label, "Not indexed: no .git-nit command");
+  assert.equal(w.sentence, "Commit a .git-nit with an index command to the branch.");
 });
 
 test("the states an answer changes give the command to run", () => {
-  const runs = Object.values(states).filter((s) => words(s)?.run !== undefined);
+  const runs = Object.values(states).filter((s) => words(s).run !== undefined);
   assert.deepEqual(runs, [states.Not_allowed, states.Denied]);
 });
 
 test("a failure says why and where the output is", () => {
   const w = words(states.Failed);
-  assert.deepEqual(w!.facts, [
+  assert.deepEqual(w.facts, [
     { kind: "message", name: "Error", value: "it broke" },
     { kind: "code", name: "Output", value: "/log" },
   ]);
-  assert.deepEqual(words(states.Unreadable)!.facts, [{ kind: "message", name: "Error", value: "bad config" }]);
+  assert.deepEqual(words(states.Unreadable).facts, [{ kind: "message", name: "Error", value: "bad config" }]);
 });

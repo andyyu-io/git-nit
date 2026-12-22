@@ -39,8 +39,7 @@ const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
   { kind: "code", name: "Worktree", value: worktree },
 ];
 
-/** Undefined when the project doesn't say how to index it, which needs no words. */
-export function words(state: A.IndexState): Words | undefined {
+export function words(state: A.IndexState): Words {
   switch (state.kind) {
     case "Indexed":
       return {
@@ -118,6 +117,11 @@ export function words(state: A.IndexState): Words | undefined {
         facts: [],
       };
     case "No_command":
-      return undefined;
+      return {
+        tone: "plain",
+        label: "Not indexed: no .git-nit command",
+        sentence: "Commit a .git-nit with an index command to the branch.",
+        facts: [],
+      };
   }
 }
