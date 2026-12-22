@@ -106,12 +106,13 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
     }),
   );
   const navigate = useNavigate();
+  const visit = (href: string) => navigate(href, { scroll: false });
   const page: CodePage = {
     jump: (to) => {
       if (to.commit !== props.commit || to.path !== path) return undefined;
-      return () => (target() === to.line ? reveal(to.line) : navigate(links.fileLine(to.line), { scroll: false }));
+      return () => (target() === to.line ? reveal(to.line) : visit(links.file(to.commit, path, to.line)));
     },
-    visit: (href) => navigate(href, { scroll: false }),
+    visit,
   };
   const lineClass = (line: number) =>
     ["line", target() === line && "line-target", flashed() === line && "line-flash"].filter(Boolean).join(" ");
