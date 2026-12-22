@@ -28,13 +28,13 @@ let write_index logs root output languages jobs command =
   let encoded = encode scip in
   Out_channel.with_open_bin output (fun channel ->
       Out_channel.output_string channel encoded);
-  Log.info (fun m ->
-      m "wrote the index"
-        ~tags:
-          Logs.Tag.(
-            empty |> add output_field output
-            |> add bytes_field (String.length encoded)
-            |> add Logging.duration (elapsed ())))
+  Log.info @@ fun m ->
+  m "wrote the index"
+    ~tags:
+      Logs.Tag.(
+        empty |> add output_field output
+        |> add bytes_field (String.length encoded)
+        |> add Logging.duration (elapsed ()))
 
 let run logs root output languages jobs command =
   match write_index logs root output languages jobs command with

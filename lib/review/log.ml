@@ -6,35 +6,35 @@ open Types
 include (val Logging.source "git-nit.review" ~doc:"Changes to reviews")
 
 let review =
-  Logging.field "review" ~doc:"The review." (fun id ->
-      `Int (Review_id.to_int id))
+  Logging.field "review" ~doc:"The review." @@ fun id ->
+  `Int (Review_id.to_int id)
 
 let actor =
-  Logging.field "actor" ~doc:"Who did it." (fun name ->
-      `String (Author.to_string name))
+  Logging.field "actor" ~doc:"Who did it." @@ fun name ->
+  `String (Author.to_string name)
 
 let branch = Logging.string "branch" ~doc:"The branch under review."
 let base = Logging.string "base" ~doc:"The branch it would merge into."
 
 let head =
-  Logging.field "head" ~doc:"The branch's commit." (fun oid ->
-      `String (Oid.to_string oid))
+  Logging.field "head" ~doc:"The branch's commit." @@ fun oid ->
+  `String (Oid.to_string oid)
 
 let patchset =
-  Logging.field "patchset" ~doc:"A patchset of the review." (fun n ->
-      `Int (Patchset_no.to_int n))
+  Logging.field "patchset" ~doc:"A patchset of the review." @@ fun n ->
+  `Int (Patchset_no.to_int n)
 
 let batch =
-  Logging.field "batch" ~doc:"A batch of the review." (fun n ->
-      `Int (Batch_no.to_int n))
+  Logging.field "batch" ~doc:"A batch of the review." @@ fun n ->
+  `Int (Batch_no.to_int n)
 
 let verdict =
-  Logging.field "verdict" ~doc:"What the batch says of the review." (fun v ->
-      `String (Verdict.to_string v))
+  Logging.field "verdict" ~doc:"What the batch says of the review." @@ fun v ->
+  `String (Verdict.to_string v)
 
 let entry =
-  Logging.field "entry" ~doc:"An entry in the actor's draft." (fun id ->
-      `Int (Draft_entry_id.to_int id))
+  Logging.field "entry" ~doc:"An entry in the actor's draft." @@ fun id ->
+  `Int (Draft_entry_id.to_int id)
 
 let entries = Logging.int "entries" ~doc:"How many entries the draft had."
 
@@ -47,8 +47,8 @@ let database = Logging.string "database" ~doc:"The file reviews are kept in."
 let command = Logging.string "command" ~doc:"The project's index command."
 
 let commit =
-  Logging.field "commit" ~doc:"The commit indexed." (fun oid ->
-      `String (Oid.to_string oid))
+  Logging.field "commit" ~doc:"The commit indexed." @@ fun oid ->
+  `String (Oid.to_string oid)
 
 let files = Logging.int "files" ~doc:"How many files the index covers."
 

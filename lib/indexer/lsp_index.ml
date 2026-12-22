@@ -17,8 +17,8 @@ let definitions_field = Logging.int "definitions" ~doc:"How many were found."
 let references_field = Logging.int "references" ~doc:"How many were found."
 
 let command_field =
-  Logging.field "command" ~doc:"The language server's command." (fun words ->
-      `List (List.map (fun word -> `String word) words))
+  Logging.field "command" ~doc:"The language server's command." @@ fun words ->
+  `List (List.map (fun word -> `String word) words)
 
 type language = { extension : string; id : string }
 type server = { command : string list; languages : language list }
@@ -248,24 +248,24 @@ let files project : file list =
   |> List.sort (fun (a : file) (b : file) -> String.compare a.path b.path)
 
 let log_started project ~command ~jobs =
-  Log.info (fun m ->
-      m "indexing the repository"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add files_field (Hashtbl.length project.sources)
-            |> add jobs_field jobs |> add command_field command))
+  Log.info @@ fun m ->
+  m "indexing the repository"
+    ~tags:
+      Logs.Tag.(
+        empty
+        |> add files_field (Hashtbl.length project.sources)
+        |> add jobs_field jobs |> add command_field command)
 
 let log_indexed index elapsed =
-  Log.info (fun m ->
-      m "indexed the repository"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add files_field (List.length index.files)
-            |> add definitions_field (List.length index.definitions)
-            |> add references_field (List.length index.references)
-            |> add Logging.duration elapsed))
+  Log.info @@ fun m ->
+  m "indexed the repository"
+    ~tags:
+      Logs.Tag.(
+        empty
+        |> add files_field (List.length index.files)
+        |> add definitions_field (List.length index.definitions)
+        |> add references_field (List.length index.references)
+        |> add Logging.duration elapsed)
 
 let index proc ~clock repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in

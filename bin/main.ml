@@ -37,9 +37,9 @@ let with_env stdenv identity f =
 (* Runs an operation, which prints with the function it is given, as the caller
    in the working directory; the exit code. *)
 let run_printing output identity f format =
-  guard format (fun () ->
-      Eio_main.run (fun stdenv ->
-          with_env stdenv identity (f stdenv (Output.print format output))))
+  guard format @@ fun () ->
+  Eio_main.run @@ fun stdenv ->
+  with_env stdenv identity (f stdenv (Output.print format output))
 
 (* Runs an operation and prints its result. *)
 let run output identity f =
@@ -181,10 +181,10 @@ let request =
   cmd "request" "Open a review of a branch, by default the one checked out."
     Term.(
       const (fun who title body base head ->
-          run Output.review who (fun env ->
-              Core.request env ?head ~title
-                ~body:(Option.value body ~default:"")
-                ~base ()))
+          run Output.review who @@ fun env ->
+          Core.request env ?head ~title
+            ~body:(Option.value body ~default:"")
+            ~base ())
       $ identity $ title $ body $ base $ head)
 
 let list =
@@ -231,16 +231,16 @@ let comment =
   cmd "comment" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
-          run Output.draft_entry who (fun env ->
-              Core.comment env rid { path; side; lines; body; suggestion }))
+          run Output.draft_entry who @@ fun env ->
+          Core.comment env rid { path; side; lines; body; suggestion })
       $ identity $ review $ path $ range $ required_body $ side $ suggestion)
 
 let reply =
   cmd "reply" "Draft a comment on a thread."
     Term.(
       const (fun who rid tn body suggestion ->
-          run Output.draft_entry who (fun env ->
-              Core.reply env rid tn ~body ~suggestion))
+          run Output.draft_entry who @@ fun env ->
+          Core.reply env rid tn ~body ~suggestion)
       $ identity $ review $ thread $ required_body $ suggestion)
 
 (* A command that drafts moving a thread to [state]. *)
@@ -248,8 +248,8 @@ let state_command name doc state =
   cmd name doc
     Term.(
       const (fun who rid tn body ->
-          run Output.draft_entry who (fun env ->
-              Core.set_state env rid tn state ~body))
+          run Output.draft_entry who @@ fun env ->
+          Core.set_state env rid tn state ~body)
       $ identity $ review $ thread $ body)
 
 let addressed =
@@ -287,8 +287,8 @@ let submit =
   cmd "submit" "Publish your draft as one batch."
     Term.(
       const (fun who rid verdict body ->
-          run Output.submitted who (fun env ->
-              Core.submit env rid verdict ~body))
+          run Output.submitted who @@ fun env ->
+          Core.submit env rid verdict ~body)
       $ identity $ review $ verdict $ body)
 
 let close =
@@ -309,8 +309,8 @@ let watch =
     Term.(
       const (fun who rid once ->
           let mode : Core.watch_mode = if once then Once else Follow in
-          run_printing Output.event who (fun _ print env ->
-              Core.watch env rid mode print))
+          run_printing Output.event who @@ fun _ print env ->
+          Core.watch env rid mode print)
       $ identity $ review $ once)
 
 (* A command that says whether the project's index command may run, and prints
@@ -319,9 +319,9 @@ let index_approval name doc ~approved =
   cmd name doc
     Term.(
       const (fun who ->
-          run Output.index_approval who (fun env : Text.index_approval ->
-              let command = Core.approve_index_command env ~approved in
-              { command; approved }))
+          run Output.index_approval who @@ fun env : Text.index_approval ->
+          let command = Core.approve_index_command env ~approved in
+          { command; approved })
       $ identity)
 
 let allow =
@@ -339,11 +339,11 @@ let index =
      \\$SCIP_OUTDIR as the index of the commit checked out."
     Term.(
       const (fun who ->
-          run_printing Output.indexed who (fun stdenv print env ->
-              print
-                (Core.index env
-                   (Core.require_index_command env)
-                   ~log:(Eio.Stdenv.stderr stdenv))))
+          run_printing Output.indexed who @@ fun stdenv print env ->
+          print
+            (Core.index env
+               (Core.require_index_command env)
+               ~log:(Eio.Stdenv.stderr stdenv)))
       $ identity)
 
 (* The command that opens a URL in the browser here. *)
@@ -360,9 +360,9 @@ let browser_command proc =
 let open_browser proc ~out url =
   try Eio.Process.run proc ~stdout:out [ browser_command proc; url ]
   with Eio.Io _ as e ->
-    Log.warn (fun m ->
-        m "couldn't open the browser"
-          ~tags:Logs.Tag.(empty |> add url_field url |> add Logging.error e))
+    Log.warn @@ fun m ->
+    m "couldn't open the browser"
+      ~tags:Logs.Tag.(empty |> add url_field url |> add Logging.error e)
 
 (* A socket on the port given, else the one git config stores, else a free
    one, which it then stores; or the URL of this repository's server already
@@ -446,21 +446,21 @@ let serve =
     Term.(
       const (fun who port no_open poll_seconds ->
           Printexc.record_backtrace true;
-          run_printing Output.serving who (fun stdenv print env ->
-              let keymap = Core.keymap env in
-              let themes = Core.themes env in
-              let auto_index = Auto_index.create env in
-              Eio.Switch.run (fun sw ->
-                  match
-                    listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
-                      (Eio.Stdenv.net stdenv) env port
-                  with
-                  | Listening socket ->
-                      serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index
-                        ~poll_seconds ~no_open socket
-                  | Served_already url ->
-                      log_serving "already served by another process" url;
-                      announce stdenv ~print ~no_open url)))
+          run_printing Output.serving who @@ fun stdenv print env ->
+          let keymap = Core.keymap env in
+          let themes = Core.themes env in
+          let auto_index = Auto_index.create env in
+          Eio.Switch.run @@ fun sw ->
+          match
+            listen ~sw ~clock:(Eio.Stdenv.clock stdenv) (Eio.Stdenv.net stdenv)
+              env port
+          with
+          | Listening socket ->
+              serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index
+                ~poll_seconds ~no_open socket
+          | Served_already url ->
+              log_serving "already served by another process" url;
+              announce stdenv ~print ~no_open url)
       $ identity $ port $ no_open $ poll_seconds)
 
 let version =

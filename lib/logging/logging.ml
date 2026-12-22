@@ -36,12 +36,12 @@ let string name ~doc = field name ~doc (fun s -> `String s)
 let int name ~doc = field name ~doc (fun n -> `Int n)
 
 let duration =
-  field "duration_us" ~doc:"How long it took, in microseconds." (fun span ->
-      `Int (Float.to_int (Mtime.Span.to_float_ns span /. 1e3)))
+  field "duration_us" ~doc:"How long it took, in microseconds." @@ fun span ->
+  `Int (Float.to_int (Mtime.Span.to_float_ns span /. 1e3))
 
 let error =
-  field "error" ~doc:"The exception it failed with." (fun e ->
-      `String (Printexc.to_string e))
+  field "error" ~doc:"The exception it failed with." @@ fun e ->
+  `String (Printexc.to_string e)
 
 let stopwatch () =
   let counter = Mtime_clock.counter () in

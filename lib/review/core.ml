@@ -39,11 +39,9 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
             empty
             |> add Log.root (Git.root repo)
             |> add Log.database database |> add Log.actor actor.name));
-  Fun.protect
-    ~finally:(fun () -> Store.close store)
-    (fun () ->
-      let clock = Eio.Stdenv.clock stdenv in
-      f { repo; store; actor; clock; stdenv })
+  Fun.protect ~finally:(fun () -> Store.close store) @@ fun () ->
+  let clock = Eio.Stdenv.clock stdenv in
+  f { repo; store; actor; clock; stdenv }
 
 (* Record the kind the actor acts as the first time their name acts; fail if
    it acted as the other kind before. *)
@@ -57,9 +55,9 @@ let claim_kind tx (actor : author) =
 
 (* A write that records something the actor did. *)
 let act env f =
-  Store.write env.store (fun tx ->
-      claim_kind tx env.actor;
-      f tx)
+  Store.write env.store @@ fun tx ->
+  claim_kind tx env.actor;
+  f tx
 
 (* The fields of something the actor did to a review. *)
 let done_to rid env =
@@ -105,8 +103,8 @@ type base = { name : string; heads : Git.base_heads option }
 let review_and_base env name =
   let review =
     Store.read env.store (fun tx ->
-        Option.bind (Store.Reviews.live_on_branch tx name) (fun rid ->
-            Store.Reviews.find tx rid))
+        Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
+        Store.Reviews.find tx rid)
   in
   let base =
     match review with
@@ -186,9 +184,8 @@ let repository env : repository = { common_dir = Git.common_dir env.repo }
 
 let store_port env port =
   Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port);
-  Log.info (fun m ->
-      m "stored the port in git config"
-        ~tags:Logs.Tag.(empty |> add Log.port port))
+  Log.info @@ fun m ->
+  m "stored the port in git config" ~tags:Logs.Tag.(empty |> add Log.port port)
 
 let index_command env =
   Git.config_value ~source:(File Index_command.file) env.repo
@@ -268,16 +265,16 @@ type checkout = {
 
 let checkouts env =
   let checkouts = Git.checkouts env.repo in
-  Store.read env.store (fun tx ->
-      List.map
-        (fun ({ head; branch; repo } : Git.checkout) ->
-          {
-            commit = head;
-            review = Option.bind branch (Store.Reviews.live_on_branch tx);
-            worktree = Git.root repo;
-            env = { env with repo };
-          })
-        checkouts)
+  Store.read env.store @@ fun tx ->
+  List.map
+    (fun ({ head; branch; repo } : Git.checkout) ->
+      {
+        commit = head;
+        review = Option.bind branch (Store.Reviews.live_on_branch tx);
+        worktree = Git.root repo;
+        env = { env with repo };
+      })
+    checkouts
 
 let has_changes env = Git.has_changes env.repo
 
@@ -327,13 +324,13 @@ let record_patchset env (review : Store.Reviews.row) head =
   in
   Option.iter
     (fun (next : patchset) ->
-      Log.info (fun m ->
-          m "recorded a new patchset"
-            ~tags:
-              Logs.Tag.(
-                empty |> add Log.review review.id
-                |> add Log.branch review.branch
-                |> add Log.patchset next.n |> add Log.head head)))
+      Log.info @@ fun m ->
+      m "recorded a new patchset"
+        ~tags:
+          Logs.Tag.(
+            empty |> add Log.review review.id
+            |> add Log.branch review.branch
+            |> add Log.patchset next.n |> add Log.head head))
     recorded;
   Option.is_some recorded
 
@@ -572,13 +569,13 @@ let find_entry tx rid ~author id =
   | None -> Error.fail (Draft_entry_not_found (rid, id))
 
 let log_drafted env rid (e : Store.Drafts.row) =
-  Log.info (fun m ->
-      m "%s"
-        (match e.action with
-        | `Start_thread _ -> "drafted a thread"
-        | `Reply _ -> "drafted a reply"
-        | `Set_state _ -> "drafted a state change")
-        ~tags:(Logs.Tag.add Log.entry e.id (done_to rid env)))
+  Log.info @@ fun m ->
+  m "%s"
+    (match e.action with
+    | `Start_thread _ -> "drafted a thread"
+    | `Reply _ -> "drafted a reply"
+    | `Set_state _ -> "drafted a state change")
+    ~tags:(Logs.Tag.add Log.entry e.id (done_to rid env))
 
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)

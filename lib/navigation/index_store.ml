@@ -116,10 +116,10 @@ let insert_document db index globals
     relationships
 
 let replace t commit documents =
-  Db.write t (fun db ->
-      Db.exec db delete_sql commit;
-      let index = Db.find db insert_index_sql (commit, Time.now ()) in
-      List.iter (insert_document db index (Hashtbl.create 1024)) documents)
+  Db.write t @@ fun db ->
+  Db.exec db delete_sql commit;
+  let index = Db.find db insert_index_sql (commit, Time.now ()) in
+  List.iter (insert_document db index (Hashtbl.create 1024)) documents
 
 type tx = Db.tx
 type index = { id : int; created_at : Time.t }
