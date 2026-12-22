@@ -21,3 +21,9 @@ val locate :
     definition. References are uses only, including those of symbols the indexer
     says are referenced together. An implementation is the definition of a
     symbol that implements this one. *)
+
+val names :
+  Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:string -> code_range list
+(** The names in a file that a query of {!locate} finds something for, by
+    position, each once. Fails with {!Error.Commit_not_indexed} if the commit
+    has no index. *)

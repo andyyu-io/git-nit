@@ -55,6 +55,9 @@ export function commitRange(c: A.Commit): Range | undefined {
   return parent === undefined ? undefined : { from: parent, to: c.oid };
 }
 
+/** The fragment that names a line on the page it is drawn on, a diff's or a file's. */
+export type LineName = string;
+
 /** A line of a diff by its side and number, as in `L12` (old) or `R12` (new). */
 export type LineRef = { side: A.Side; line: number };
 

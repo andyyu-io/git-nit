@@ -145,3 +145,22 @@ export const CopyIcon = (p: { class?: string }) => (
     <path d="M10.75 5.25v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h2" />
   </Svg>
 );
+
+export const BackIcon = () => (
+  <Svg>
+    <path d="M13 8H3.5M7 4.25 3.25 8 7 11.75" />
+  </Svg>
+);
+
+export const CloseIcon = () => (
+  <Svg>
+    <path d="m4 4 8 8M12 4l-8 8" />
+  </Svg>
+);
+
+/** To a line of the same page. */
+export const JumpIcon = () => (
+  <Svg size={14}>
+    <path d="M8 2.75v7M5 7l3 3 3-3M3.5 13.25h9" />
+  </Svg>
+);

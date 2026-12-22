@@ -283,6 +283,8 @@ let live_branch_at env commit =
 let locate env commit query ~path position =
   Lookup.locate env.stdenv env.repo commit query ~path position
 
+let names env commit ~path = Lookup.names env.stdenv env.repo commit ~path
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

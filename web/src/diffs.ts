@@ -291,6 +291,31 @@ export function expansions(g: Gap, s: Shown, i: GapIndex, hunks: number): Expand
   return ["down", "up"];
 }
 
+/** One step of expanding a file: which gap, and how. */
+export type Step = { gap: GapIndex; how: Expand };
+
+/** The step that shows a line the diff leaves out, if one is enough. Before the
+    new side's lines are known, the gap below the last hunk may have any. */
+export function stepTo(p: ParsedFile, lines: readonly string[] | undefined, e: Expansion, side: A.Side, line: number): Step | undefined {
+  const known = gaps(p.hunks, lines);
+  const last = p.hunks[p.hunks.length - 1];
+  if (!lines && last) {
+    known.push({ old: last.old.start + last.old.count, new_: last.new_.start + last.new_.count, size: Infinity });
+  }
+  const from = (g: Gap) => (side.kind === "Old" ? g.old : g.new_);
+  const gap = known.findIndex((g) => from(g) <= line && line < from(g) + g.size);
+  const g = known[gap];
+  if (!g) return undefined;
+  const s = shownOf(e, gap);
+  const above = line - from(g) - s.top;
+  const below = g.size - s.bottom - 1 - (line - from(g));
+  const reach = { down: above, up: below, all: Math.min(above, below) };
+  const how = expansions(g, s, gap, p.hunks.length)
+    .filter((h) => reach[h] >= 0 && reach[h] < expandStep)
+    .sort((a, b) => reach[a] - reach[b])[0];
+  return how && { gap, how };
+}
+
 /** A row of a file's diff: a hunk's header, which carries the controls for
     the gap above it; the controls for the gap below the last hunk; or a line. */
 export type Item =

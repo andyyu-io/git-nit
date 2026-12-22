@@ -399,6 +399,44 @@ let a_definition_may_be_elsewhere () =
         [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
         (definition (3, 0)))
 
+let names_are_what_has_an_answer () =
+  with_repo (fun dir ->
+      ignore
+        (index_documents dir
+           [
+             document "a.txt"
+               [
+                 occurrence ~role:Definition "defined" (1, 4, 7);
+                 occurrence "defined" (1, 0, 3);
+                 occurrence "library" (1, 0, 3);
+                 occurrence ~role:Declaration "declared" (0, 0, 3);
+                 occurrence ~role:Definition "whole file" (0, 0, 0);
+                 occurrence "wide" (1, 0, 11);
+               ];
+             document "a.txt" [ occurrence "library" (1, 0, 3) ];
+             document "b.txt" [ occurrence "library" (0, 0, 3) ];
+           ]);
+      let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
+      let names path = with_config dir (fun env -> Core.names env head ~path) in
+      strings "in order, each once"
+        [ "0:0-3"; "1:0-3"; "1:0-11"; "1:4-7" ]
+        (List.map
+           (fun ({ start; end_ } : code_range) ->
+             Format.asprintf "%d:%d-%d" start.line start.character
+               end_.character)
+           (names "a.txt"));
+      List.iter
+        (fun ({ start; end_ = _ } : code_range) ->
+          let found =
+            List.concat_map
+              (fun query ->
+                locate dir query "a.txt" (start.line, start.character))
+              Symbol_query.[ Definition; Declaration; References ]
+          in
+          Alcotest.(check bool) "has an answer" true (found <> []))
+        (names "a.txt");
+      Alcotest.(check int) "none" 0 (List.length (names "none.txt")))
+
 let only_an_indexed_commit_answers () =
   with_repo (fun dir ->
       ignore
@@ -578,9 +616,17 @@ let the_web_api_answers () =
       let at ?(query = "path=a.txt&line=0&character=1") question =
         Format.asprintf "/api/commits/%s/%s?%s" (rev s "feature") question query
       in
+      let names path =
+        Format.asprintf "/api/commits/%s/names/%s" (rev s "feature") path
+      in
       fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
+      fails 404 "commit_not_indexed" (s.call `GET (names "a.txt"));
       set_server_command s;
       s.as_ you answer_and_index;
+      Alcotest.check string "names"
+        {|[{"start":{"line":0,"character":0},"end":{"line":0,"character":3}},{"start":{"line":1,"character":0},"end":{"line":1,"character":3}}]|}
+        (get s (names "a.txt"));
+      Alcotest.check string "a file without names" "[]" (get s (names "b.txt"));
       let location line =
         Format.asprintf
           {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}
@@ -631,6 +677,7 @@ let tests =
     case "the four questions" the_four_questions;
     case "which symbol is at a position" which_symbol_is_at_a_position;
     case "a definition may be elsewhere" a_definition_may_be_elsewhere;
+    case "names are what has an answer" names_are_what_has_an_answer;
     case "only an indexed commit answers" only_an_indexed_commit_answers;
     case "an invalid file fails" an_invalid_file_fails;
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;

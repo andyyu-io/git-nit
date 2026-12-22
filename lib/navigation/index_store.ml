@@ -179,6 +179,21 @@ let covering_sql =
 let covering db index ~path ({ line; character } : code_position) =
   Db.collect db covering_sql (index, path, line, character, character)
 
+let ranges_sql =
+  Db.Sql.v
+    Ty.(t2 int string -->* range)
+    {|
+      SELECT line, start_character, end_character
+      FROM documents
+      JOIN occurrences ON occurrences.document = documents.id
+      WHERE code_index = ?
+        AND path = ?
+        AND start_character < end_character
+      ORDER BY documents.id, line, start_character, end_character
+    |}
+
+let ranges db index ~path = Db.collect db ranges_sql (index, path)
+
 let location =
   Ty.(
     product (fun path range -> Ok ({ path; range } : location))

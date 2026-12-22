@@ -15,7 +15,6 @@ import { load as loadRepository, repository } from "./repository";
 import * as keymap from "./keymap";
 import * as theme from "./theme";
 import { KeyHelp } from "./help";
-import { NamesPanel } from "./names-panel";
 import { AuthorAvatar, AuthorName } from "./ui";
 import "./style.css";
 import "./themes.css";
@@ -51,7 +50,6 @@ function Shell(props: ParentProps) {
         </span>
       </header>
       {props.children}
-      <NamesPanel />
       <KeyHelp />
     </>
   );

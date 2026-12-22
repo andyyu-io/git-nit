@@ -14,6 +14,7 @@ import {
   pathOn,
   split,
   splitLines,
+  stepTo,
   type Expansion,
   type Hunk,
   type Item,
@@ -110,6 +111,32 @@ test("expanding down shows a step below the hunk above, then the rest in one", (
     "  33 33",
     ...Array.from({ length: 36 }, (_, i) => `  ${34 + i} ${34 + i}`),
   ]);
+});
+
+test("a line is one step away when a step from a hunk shows it", () => {
+  const [parsed] = parse({
+    from_: "0",
+    to_: "1",
+    files: [{ status: { kind: "Modified" }, changes: { kind: "Text", value: "" } }],
+  });
+  const file = { ...parsed!, hunks: twoHunks };
+  const to = (line: number, lines: readonly string[] | undefined = after, e = none) =>
+    stepTo(file, lines, e, { kind: "New" }, line);
+  assert.equal(to(30), undefined);
+  assert.equal(to(6), undefined);
+  assert.deepEqual(to(7), { gap: 0, how: "up" });
+  assert.deepEqual(to(26), { gap: 0, how: "up" });
+  assert.deepEqual(to(34), { gap: 1, how: "down" });
+  assert.deepEqual(to(66), { gap: 1, how: "up" });
+  assert.deepEqual(to(93), { gap: 2, how: "down" });
+  assert.equal(to(94), undefined);
+  assert.equal(to(101), undefined);
+  assert.deepEqual(to(93, undefined), { gap: 2, how: "down" });
+  assert.equal(to(94, undefined), undefined);
+  const once = expand(none, 0, gaps(twoHunks, after)[0]!, "up");
+  assert.deepEqual(to(6, after, once), { gap: 0, how: "all" });
+  assert.equal(to(7, after, once), undefined);
+  assert.deepEqual(stepTo(file, after, none, { kind: "Old" }, 34), { gap: 1, how: "down" });
 });
 
 test("expanding up shows lines just above the hunk, below its header", () => {

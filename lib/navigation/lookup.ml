@@ -73,9 +73,19 @@ let is_indexed stdenv repo commit =
       Index_store.read store (fun tx ->
           Option.is_some (Index_store.find tx commit)))
 
-let locate stdenv repo commit query ~path position =
+(* Looks in a commit's index, which it must have. *)
+let in_index stdenv repo commit look =
   Index_store.with_open stdenv repo (fun store ->
       Index_store.read store (fun tx ->
           match Index_store.find tx commit with
-          | Some index -> locate_in tx index query ~path position
+          | Some index -> look tx index
           | None -> Error.fail (Commit_not_indexed commit)))
+
+let locate stdenv repo commit query ~path position =
+  in_index stdenv repo commit (fun tx index ->
+      locate_in tx index query ~path position)
+
+(* Every occurrence is a name: a query for its own role finds it. *)
+let names stdenv repo commit ~path =
+  in_index stdenv repo commit (fun tx index ->
+      List.sort_uniq compare_range (Index_store.ranges tx index ~path))

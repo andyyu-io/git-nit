@@ -1,18 +1,25 @@
-import { createEffect, createMemo, createResource, createSignal, For, on, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, Match, on, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
-import { A as Link, useLocation, useParams } from "@solidjs/router";
+import { A as Link, useLocation, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import * as client from "./client";
 import { splitLines } from "./diffs";
-import { bringIntoView, Text } from "./files";
+import { createFlash } from "./flash";
+import { readNames } from "./file-names";
+import { bringIntoView } from "./files";
 import { shortOid } from "./format";
 import { highlights } from "./highlight";
 import * as links from "./links";
-import { followIndex } from "./index-follower";
+import { followIndex, isIndexed } from "./index-follower";
 import { IndexMark } from "./index-mark";
-import { showName } from "./names-panel";
+import type { CodePage } from "./look-up";
+import { withAfter } from "./names";
+import { createPeek, peekHeight } from "./peek";
+import { PeekView } from "./peek-view";
+import { pointing } from "./pointing";
 import { useScrollMemory } from "./scroll-memory";
+import { Text } from "./text";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -27,6 +34,10 @@ export function FilePage() {
     },
   );
   const index = followIndex(() => params.oid!);
+  createEffect(() => {
+    const f = file.error ? undefined : file();
+    if (f && isIndexed(index(), params.oid!)) void readNames(params.oid!, f.version.path);
+  });
   return (
     <main class="page file-page">
       <Show when={file.error}>
@@ -57,18 +68,45 @@ export function FilePage() {
 
 const lineHeight = 24;
 
+/** A line, by its number from 1, or the peek under one. */
+type Row = number | "peek";
+
 function Lines(props: { commit: A.Oid; file: Loaded }) {
+  const path = props.file.version.path;
   const location = useLocation();
   const lines = createMemo(() => splitLines(props.file.text));
   const [colours] = createResource(() => props.file.version, highlights);
   const target = () => links.parseFileLine(location.hash);
   let list!: HTMLDivElement;
+  const lineRows = createMemo((): readonly Row[] => lines().map((_, i) => i + 1));
+  const rowOf = (name: links.LineName): Row | undefined => {
+    const line = links.parseFileLine(name);
+    return line !== undefined && line <= lines().length ? line : undefined;
+  };
+  const peek = createPeek<Row>({
+    page: () => page,
+    rows: () => rows(),
+    rowOf,
+    below: () => rows()[rows().indexOf("peek") + 1],
+    element: (index) => list.querySelector<HTMLElement>(`:scope > [data-index="${index}"]`) ?? undefined,
+  });
+  /** The number of a line is also where the row after it goes. */
+  const rows = createMemo((): readonly Row[] => {
+    const name = peek.line();
+    const under = name === undefined ? undefined : rowOf(name);
+    return typeof under === "number" ? withAfter(lineRows(), under - 1, "peek") : lineRows();
+  });
+  const indexOf = (line: number) => rows().indexOf(line);
   const [margin, setMargin] = createSignal(0);
   const virtualizer = createWindowVirtualizer({
     get count() {
-      return lines().length;
+      return rows().length;
     },
-    estimateSize: () => lineHeight,
+    estimateSize: (i) => (rows()[i] === "peek" ? peekHeight : lineHeight),
+    get getItemKey() {
+      const all = rows();
+      return (i: number) => all[i]!;
+    },
     get scrollMargin() {
       return margin();
     },
@@ -76,46 +114,75 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
   });
   onMount(() => setMargin(list.getBoundingClientRect().top + window.scrollY));
   const memory = useScrollMemory({
-    what: () => links.file(props.commit, props.file.version.path),
+    what: () => links.file(props.commit, path),
     virtualizer,
     margin,
-    rows: lines,
-    keyOf: (i) => i,
-    folds: () => undefined,
-    fold: () => {},
+    rows,
+    keyOf: (i) => rows()[i]!,
+    folds: peek.saved,
+    fold: peek.restore,
   });
+  const { flashed, flash } = createFlash<number>();
+  const reveal = (line: number) => {
+    bringIntoView(virtualizer, indexOf(line));
+    flash(line);
+  };
   createEffect(
     on([target, margin], ([line]) => {
       if (line === undefined || line > lines().length) return;
-      requestAnimationFrame(() => memory.returning() || bringIntoView(virtualizer, line - 1));
+      requestAnimationFrame(() => memory.returning() || reveal(line));
     }),
+  );
+  const navigate = useNavigate();
+  const visit = (href: string) => navigate(href, { scroll: false });
+  const page: CodePage = {
+    jump: (to) => {
+      if (to.commit !== props.commit || to.path !== path) return undefined;
+      return () => (target() === to.line ? reveal(to.line) : visit(links.file(to.commit, path, to.line)));
+    },
+    visit,
+  };
+  const lineClass = (line: number) =>
+    ["line", target() === line && "line-target", flashed() === line && "line-flash"].filter(Boolean).join(" ");
+  const lineView = (line: number) => (
+    <div class={lineClass(line)}>
+      <a class="no" href={links.fileLine(line)} bool:noscroll={true}>
+        {line}
+      </a>
+      <Text
+        text={lines()[line - 1]!}
+        highlights={colours()}
+        line={line}
+        open={peek.nameIn(links.fileLine(line))}
+        pointing={pointing(
+          () => ({ commit: props.commit, path, line }),
+          (e, at) => peek.click(e, at, links.fileLine(line)),
+        )}
+      />
+    </div>
   );
   return (
     <div ref={list} class="file-lines" style={{ height: `${virtualizer.getTotalSize()}px` }}>
       <For each={virtualizer.getVirtualItems()}>
-        {(item) => {
-          const line = item.index + 1;
-          return (
-            <div
-              ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
-              data-index={item.index}
-              class="file-line"
-              style={{ transform: `translateY(${item.start - margin()}px)` }}
-            >
-              <div class={target() === line ? "line line-target" : "line"}>
-                <a class="no" href={links.fileLine(line)} bool:noscroll={true}>
-                  {line}
-                </a>
-                <Text
-                  text={lines()[item.index]!}
-                  highlights={colours()}
-                  line={line}
-                  onClick={(e) => void showName(e, { commit: props.commit, path: props.file.version.path, line })}
-                />
+        {(item) => (
+          <Show when={rows()[item.index]} keyed>
+            {(row) => (
+              <div
+                ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
+                data-index={item.index}
+                class="file-line"
+                style={{ transform: `translateY(${item.start - margin()}px)` }}
+              >
+                <Switch>
+                  <Match when={row === "peek"}>
+                    <PeekView peek={peek} />
+                  </Match>
+                  <Match when={typeof row === "number" && row}>{(line) => lineView(line())}</Match>
+                </Switch>
               </div>
-            </div>
-          );
-        }}
+            )}
+          </Show>
+        )}
       </For>
     </div>
   );
