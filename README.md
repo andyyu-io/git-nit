@@ -81,6 +81,7 @@ Or it passes `--as claude --agent` to each command instead, as in `git nit show 
 - Nobody sees what a command drafts until `git nit submit`. The other verdicts are `comment`, the default, and `approve`.
 - Commands print JSON. `git nit --help` lists them all.
 - The base branch is `main` unless you give `--base`.
+- Click a name in the code to see where it is defined and used, after `git nit index` has indexed the commit. The project says how in `.git-nit`: see [Code navigation](DESIGN.md#code-navigation).
 - Keys and themes are set in git config: see [Keys](DESIGN.md#keys) and [Themes](DESIGN.md#themes).
 
 To work on git-nit itself, start with [AGENTS.md](AGENTS.md). [DESIGN.md](DESIGN.md) says why it is the way it is.

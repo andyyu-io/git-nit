@@ -245,7 +245,7 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Code navigation
 
-The server answers where a name is defined and used; the web UI doesn't ask yet. It uses indexes built locally, not guesses at names with tree-sitter.
+Click a name in a diff or on a file's page to see where it is defined and used. This uses indexes built locally, not guesses at names with tree-sitter.
 
 - For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
 - It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
@@ -291,6 +291,10 @@ The server answers where a name is defined and used; the web UI doesn't ask yet.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
 - A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
+- Clicking a name opens a panel by it, with its definition, declaration, implementations and references, whichever there are. Each is a line of source and a link to the file's page, never to the diff, even for a line the diff has.
+- In a diff, a deleted line and the left half of the split view are asked about at the commit the diff is from, by the file's old path; every other line at the commit it is to.
+- The panel opens once all four answers are in, and reads the source of the files it lists after that. A commit with no index, or a name with no answers, opens nothing and says nothing.
+- The page finds the character clicked from the browser's caret position, so names aren't elements of their own and don't look like links. A click that selects text, or with a modifier key, doesn't ask.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art
