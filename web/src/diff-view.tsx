@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
-import { blobText } from "./blobs";
 import { bringIntoView } from "./bring-into-view";
 import { createCollapsedFiles } from "./collapsed-files";
 import {
@@ -36,20 +35,8 @@ import {
   type Target,
 } from "./diff-rows";
 import { FileTree } from "./file-tree";
-import {
-  expand,
-  filePath,
-  gaps,
-  lineNo,
-  pathOn,
-  splitLines,
-  stepTo,
-  type Expand,
-  type Expansion,
-  type GapIndex,
-  type ParsedFile,
-  type Step,
-} from "./diffs";
+import { filePath, lineNo, pathOn, type ParsedFile } from "./diffs";
+import { createExpansions, type SavedExpansion } from "./expansions";
 import { highlights } from "./highlight";
 import { createFlash } from "./flash";
 import { readNames } from "./file-names";
@@ -109,7 +96,7 @@ function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): S
 }
 
 /** What of a diff is folded and unfolded, by path, and the peek open in it. */
-type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[]; peek?: SavedPeek };
+type Folds = { collapsed: string[]; expanded: SavedExpansion[]; peek?: SavedPeek };
 
 export function DiffView(props: {
   files: ParsedFile[];
@@ -121,9 +108,7 @@ export function DiffView(props: {
 }) {
   const collapsed = createCollapsedFiles(() => props.files);
   const [active, setActive] = createSignal(0);
-  const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
-  const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
-  const noExpansion: Expansion = new Map();
+  const expansions = createExpansions(() => props.files);
   /** Each file's rows, kept until what they're made from changes, so
       expanding one file doesn't rebuild the others. */
   const [search] = useSearchParams();
@@ -217,12 +202,7 @@ export function DiffView(props: {
     return notes;
   };
   const content = (p: ParsedFile, index: number): Row[] => {
-    const blob = contextBlob(p);
-    const context: Context = {
-      lines: blob === undefined ? undefined : lines().get(blob),
-      expansion: expanded().get(p) ?? noExpansion,
-      notes: notesOn(p, index),
-    };
+    const context: Context = { ...expansions.of(p), notes: notesOn(p, index) };
     const b = built.get(p);
     if (
       b &&
@@ -278,38 +258,6 @@ export function DiffView(props: {
     return under < 0 ? rows : withAfter(rows, under, row);
   };
   const view = createMemo(() => layout(props.files, collapsed.indexes(), withPeek));
-  const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
-  /** The lines of the file's new side, fetched once; undefined when it has
-      no gaps to expand or its text can't be fetched. */
-  const linesOf = (p: ParsedFile): Promise<readonly string[] | undefined> => {
-    const blob = contextBlob(p);
-    if (!blob) return Promise.resolve(undefined);
-    let l = loading.get(blob);
-    if (!l) {
-      l = blobText(blob).then(
-        (text) => {
-          const ls = splitLines(text);
-          setLines((m) => new Map(m).set(blob, ls));
-          return ls;
-        },
-        (err: unknown) => {
-          console.warn("no text to expand", blob, err);
-          loading.delete(blob);
-          return undefined;
-        },
-      );
-      loading.set(blob, l);
-    }
-    return l;
-  };
-  const expandGap = async (index: number, gap: GapIndex, how: Expand) => {
-    const p = props.files[index]!;
-    const ls = await linesOf(p);
-    if (!ls) return;
-    const g = gaps(p.hunks, ls)[gap];
-    if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
-    setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
-  };
   const oldIndex = followIndex(() => props.range.from, "follow");
   const newIndex = followIndex(() => props.range.to, "view");
   /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
@@ -421,7 +369,7 @@ export function DiffView(props: {
       const index = row && rowFile(row);
       if (index === undefined) continue;
       colour(index);
-      void linesOf(props.files[index]!);
+      expansions.load(index);
       const { old, new_ } = props.files[index]!.file;
       if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
       if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
@@ -479,25 +427,13 @@ export function DiffView(props: {
     keyOf: (i) => rowKey(view().rows[i]!, i),
     folds: () => ({
       collapsed: collapsed.saved(),
-      expanded: props.files.flatMap((p) => {
-        const gaps = expanded().get(p);
-        return gaps ? [{ path: filePath(p.file), gaps }] : [];
-      }),
+      expanded: expansions.saved(),
       peek: peek.saved(),
     }),
-    fold: ({ collapsed: shut, expanded, peek: saved }) => {
-      const files = props.files;
-      setExpanded((m) => {
-        const next = new Map(m);
-        for (const p of files) next.delete(p);
-        return next;
-      });
-      collapsed.restore(shut);
-      for (const { path, gaps } of expanded) {
-        const p = files.find((p) => filePath(p.file) === path);
-        if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
-      }
-      peek.restore(saved);
+    fold: (folds) => {
+      expansions.restore(folds.expanded);
+      collapsed.restore(folds.collapsed);
+      peek.restore(folds.peek);
     },
   });
   collapsed.start(() => fileViewing()?.viewed);
@@ -510,21 +446,10 @@ export function DiffView(props: {
     undefined,
     { equals: sameTarget },
   );
-  /** The step that shows a line of a file that its rows don't, if one does. */
-  const hiddenStep = (index: number, { side, line }: LineRef): Step | undefined => {
-    const p = props.files[index]!;
-    const blob = contextBlob(p);
-    return blob === undefined
-      ? undefined
-      : stepTo(p, lines().get(blob), expanded().get(p) ?? noExpansion, side, line);
-  };
   /** Draws a line that is in a collapsed file, or one step from a hunk. */
   const unfold = async (index: number, line: LineRef) => {
     collapsed.set(index, false);
-    if (isDrawn(index, line)) return;
-    await linesOf(props.files[index]!);
-    const step = hiddenStep(index, line);
-    if (step) await expandGap(index, step.gap, step.how);
+    if (!isDrawn(index, line)) await expansions.show(index, line);
   };
   const reveal = async (t: Target) => {
     if (t.line) await unfold(t.file, t.line);
@@ -572,7 +497,7 @@ export function DiffView(props: {
       const side = sideAt(commit);
       if (!side) return undefined;
       const at = { side, line };
-      const canShow = (i: number) => isDrawn(i, at) || hiddenStep(i, at) !== undefined;
+      const canShow = (i: number) => isDrawn(i, at) || expansions.canShow(i, at);
       const file = props.files.findIndex((p, i) => pathOn(p.file, side) === path && canShow(i));
       return file < 0 ? undefined : () => jump({ file, line: at }, at);
     },
@@ -661,7 +586,7 @@ export function DiffView(props: {
                       <RowView
                         row={row}
                         toggle={collapsed.toggle}
-                        expand={expandGap}
+                        expand={expansions.expand}
                         colours={colours()}
                         target={target()}
                         flashed={flashed()}
@@ -721,14 +646,6 @@ function after(rows: number[], tops: number[], at: number): number | undefined {
 /** The last of the rows that starts above a position, by the rows' offsets. */
 function before(rows: number[], tops: number[], at: number): number | undefined {
   return rows.filter((r) => tops[r]! < at - 1).pop();
-}
-
-/** The blob whose lines fill a file's gaps: its new side, where it has an old
-    side too and so can have unchanged lines the diff leaves out. */
-function contextBlob(p: ParsedFile): A.BlobId | undefined {
-  const f = p.file;
-  if (f.changes.kind === "Binary" || p.hunks.length === 0 || !f.old || !f.new_) return undefined;
-  return f.new_.blob;
 }
 
 function ModeSwitch(props: { mode: DiffMode }) {
