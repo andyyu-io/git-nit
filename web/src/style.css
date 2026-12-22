@@ -2226,7 +2226,7 @@ kbd {
 }
 
 ::highlight(name-hover) {
-  text-decoration: underline;
+  background-color: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 
 ::highlight(name-open) {

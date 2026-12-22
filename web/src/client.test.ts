@@ -64,7 +64,14 @@ test("a name is located at an indexed commit, through a path that needs escaping
       (e) => e instanceof ApiError && e.status === 404 && e.code === "commit_not_indexed",
     );
 
-    assert.deepEqual(await client.names(indexed, uses), [use.range]);
+    const inUses = await client.names(indexed, uses);
+    const [name] = inUses.names;
+    assert.deepEqual(inUses.names, [{ range: use.range, symbols: name!.symbols }]);
+    assert.equal(name!.symbols.length, 1);
+    assert.deepEqual(await client.names(indexed, "f.ml"), {
+      indexed_at: inUses.indexed_at,
+      names: [{ range: f.range, symbols: name!.symbols }],
+    });
     await assert.rejects(client.names(later, uses), (e) => e instanceof ApiError && e.code === "commit_not_indexed");
     assert.deepEqual(await client.indexState(indexed), { kind: "Indexed" });
     assert.deepEqual(await client.indexState(later), { kind: "Not_followed" });

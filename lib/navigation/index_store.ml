@@ -55,7 +55,7 @@ let insert_document_sql =
 
 let insert_symbol_sql =
   Db.Sql.v
-    Ty.(t2 int string -->! int)
+    Ty.(t2 int string -->! symbol_id)
     {|
       INSERT INTO symbols (code_index, name)
       VALUES (?, ?)
@@ -64,7 +64,7 @@ let insert_symbol_sql =
 
 let insert_occurrence_sql =
   Db.Sql.v
-    Ty.(t6 int int int int int role -->. unit)
+    Ty.(t6 int int int int symbol_id role -->. unit)
     {|
       INSERT INTO occurrences (
         document,
@@ -80,7 +80,7 @@ let insert_occurrence_sql =
 (* Two indexers' documents may give a pair of global symbols one relationship. *)
 let insert_relationship_sql =
   Db.Sql.v
-    Ty.(t3 int relation int -->. unit)
+    Ty.(t3 symbol_id relation symbol_id -->. unit)
     {|
       INSERT INTO relationships (symbol, relation, other)
       VALUES (?, ?, ?)
@@ -100,7 +100,7 @@ let insert_document db index globals
     ({ path; occurrences; relationships } : Scip.document) =
   let document = Db.find db insert_document_sql (index, path) in
   let locals = Hashtbl.create 64 in
-  let id : Scip.symbol -> int = function
+  let id : Scip.symbol -> Symbol_id.t = function
     | Global name -> symbol_id db index globals name
     | Local name -> symbol_id db index locals name
   in
@@ -122,23 +122,30 @@ let replace t commit documents =
       List.iter (insert_document db index (Hashtbl.create 1024)) documents)
 
 type tx = Db.tx
-type index = int
-type symbol_id = int
+type index = { id : int; created_at : Time.t }
 
 let read = Db.read
+let created_at index = index.created_at
+
+let index =
+  Ty.(
+    product (fun id created_at -> Ok { id; created_at })
+    @@ proj int (fun index -> index.id)
+    @@ proj time (fun index -> index.created_at)
+    @@ proj_end)
 
 let find_sql =
   Db.Sql.v
-    Ty.(oid -->? int)
+    Ty.(oid -->? index)
     {|
-      SELECT id
+      SELECT id, created_at
       FROM code_indexes
       WHERE commit_oid = ?
     |}
 
 let find db commit = Db.find_opt db find_sql commit
 
-type found = { id : symbol_id; at : code_range }
+type found = { id : Symbol_id.t; at : code_range }
 
 (* An occurrence's columns: its line, then where it starts and ends there. *)
 let range =
@@ -157,7 +164,7 @@ let range =
 let found =
   Ty.(
     product (fun id at -> Ok { id; at })
-    @@ proj int (fun f -> f.id)
+    @@ proj symbol_id (fun (f : found) -> f.id)
     @@ proj range (fun f -> f.at)
     @@ proj_end)
 
@@ -176,23 +183,23 @@ let covering_sql =
       ORDER BY documents.id, start_character, end_character, symbol
     |}
 
-let covering db index ~path ({ line; character } : code_position) =
-  Db.collect db covering_sql (index, path, line, character, character)
+let covering db (index : index) ~path ({ line; character } : code_position) =
+  Db.collect db covering_sql (index.id, path, line, character, character)
 
-let ranges_sql =
+let all_sql =
   Db.Sql.v
-    Ty.(t2 int string -->* range)
+    Ty.(t2 int string -->* found)
     {|
-      SELECT line, start_character, end_character
+      SELECT symbol, line, start_character, end_character
       FROM documents
       JOIN occurrences ON occurrences.document = documents.id
       WHERE code_index = ?
         AND path = ?
         AND start_character < end_character
-      ORDER BY documents.id, line, start_character, end_character
+      ORDER BY documents.id, line, start_character, end_character, symbol
     |}
 
-let ranges db index ~path = Db.collect db ranges_sql (index, path)
+let all db (index : index) ~path = Db.collect db all_sql (index.id, path)
 
 let location =
   Ty.(
@@ -203,7 +210,7 @@ let location =
 
 let locations_sql =
   Db.Sql.v
-    Ty.(t2 int role -->* location)
+    Ty.(t2 symbol_id role -->* location)
     {|
       SELECT path, line, start_character, end_character
       FROM occurrences
@@ -221,7 +228,7 @@ let locations db symbol role = Db.collect db locations_sql (symbol, role)
 
 let others_sql =
   Db.Sql.v
-    Ty.(t2 int relation -->* int)
+    Ty.(t2 symbol_id relation -->* symbol_id)
     {|
       SELECT other
       FROM relationships
@@ -234,7 +241,7 @@ let others db symbol relation = Db.collect db others_sql (symbol, relation)
 
 let related_to_sql =
   Db.Sql.v
-    Ty.(t2 int relation -->* int)
+    Ty.(t2 symbol_id relation -->* symbol_id)
     {|
       SELECT symbol
       FROM relationships

@@ -14,6 +14,8 @@ type comment_id <doc text="A comment, unique in the repository."> =
   int wrap <ocaml module="Ids.Comment_id">
 type draft_entry_id <doc text="An entry in someone's draft, unique in the repository."> =
   int wrap <ocaml module="Ids.Draft_entry_id">
+type symbol_id <doc text="A symbol in one code index: files read from the same index give the same symbol the same number, and another index, even a later one of the same commit, numbers its own."> =
+  int wrap <ocaml module="Ids.Symbol_id">
 type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type blob_id <doc text="A git blob id, in full: a file's contents."> =
@@ -598,6 +600,21 @@ type location = {
   path <doc text="From the repository's root.">
     : string;
   range : code_range;
+}
+
+(* A name in a file that a code index knows. *)
+type known_name = {
+  range : code_range;
+  symbols <doc text="What it is a name of, by number, each once: often one symbol, or several, such as a type and a value.">
+    : symbol_id list;
+}
+
+(* The names in a file of a commit, from its code index. *)
+type file_names = {
+  indexed_at <doc text="When the commit was indexed, which tells the index from a later one of the same commit.">
+    : time;
+  names <doc text="By position, each range once.">
+    : known_name list;
 }
 
 (* What went wrong, as an error the web API answers with says it. *)

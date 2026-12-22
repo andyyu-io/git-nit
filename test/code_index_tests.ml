@@ -399,6 +399,10 @@ let a_definition_may_be_elsewhere () =
         [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
         (definition (3, 0)))
 
+let file_names dir path =
+  let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
+  with_config dir (fun env -> Core.names env head ~path)
+
 let names_are_what_has_an_answer () =
   with_repo (fun dir ->
       ignore
@@ -416,17 +420,16 @@ let names_are_what_has_an_answer () =
              document "a.txt" [ occurrence "library" (1, 0, 3) ];
              document "b.txt" [ occurrence "library" (0, 0, 3) ];
            ]);
-      let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
-      let names path = with_config dir (fun env -> Core.names env head ~path) in
+      let names path = (file_names dir path).names in
       strings "in order, each once"
         [ "0:0-3"; "1:0-3"; "1:0-11"; "1:4-7" ]
         (List.map
-           (fun ({ start; end_ } : code_range) ->
+           (fun ({ range = { start; end_ }; symbols = _ } : known_name) ->
              Format.asprintf "%d:%d-%d" start.line start.character
                end_.character)
            (names "a.txt"));
       List.iter
-        (fun ({ start; end_ = _ } : code_range) ->
+        (fun ({ range = { start; end_ = _ }; symbols = _ } : known_name) ->
           let found =
             List.concat_map
               (fun query ->
@@ -436,6 +439,47 @@ let names_are_what_has_an_answer () =
           Alcotest.(check bool) "has an answer" true (found <> []))
         (names "a.txt");
       Alcotest.(check int) "none" 0 (List.length (names "none.txt")))
+
+let names_share_symbols () =
+  with_repo (fun dir ->
+      let documents =
+        [
+          document "a.txt"
+            [
+              occurrence ~role:Definition "x" (0, 0, 1);
+              occurrence ~role:Definition "local 1" (0, 2, 3);
+              occurrence "x" (1, 0, 1);
+              occurrence ~role:Declaration "x" (1, 0, 1);
+              occurrence ~role:Definition "type" (1, 0, 1);
+              occurrence "local 1" (1, 2, 3);
+            ];
+          document "b.txt"
+            [ occurrence "x" (0, 0, 1); occurrence "local 1" (0, 2, 3) ];
+        ]
+      in
+      ignore (index_documents dir documents);
+      let a = file_names dir "a.txt" and b = file_names dir "b.txt" in
+      let same_time what expected (a : file_names) (b : file_names) =
+        Alcotest.(check bool)
+          what expected
+          (Time.compare a.indexed_at b.indexed_at = 0)
+      in
+      same_time "one index" true a b;
+      (match
+         List.map
+           (fun (n : known_name) -> List.map Symbol_id.to_int n.symbols)
+           (a.names @ b.names)
+       with
+      | [ [ x ]; [ local ]; both; [ local' ]; [ x' ]; [ other_local ] ] ->
+          Alcotest.(check int) "x in another file" x x';
+          Alcotest.(check int) "a local in its file" local local';
+          Alcotest.(check bool)
+            "a local of another file" false (local = other_local);
+          Alcotest.(check int) "each symbol once" 2 (List.length both);
+          Alcotest.(check bool) "x is one of them" true (List.mem x both)
+      | _ -> Alcotest.fail "expected six names, one of them of two symbols");
+      ignore (index_documents dir documents);
+      same_time "indexed again" false a (file_names dir "a.txt"))
 
 let only_an_indexed_commit_answers () =
   with_repo (fun dir ->
@@ -623,10 +667,21 @@ let the_web_api_answers () =
       fails 404 "commit_not_indexed" (s.call `GET (names "a.txt"));
       set_server_command s;
       s.as_ you answer_and_index;
+      let answer = get s (names "a.txt") in
+      let { indexed_at; names = known } = Api_j.file_names_of_string answer in
+      let symbol =
+        match known with
+        | { range = _; symbols = [ symbol ] } :: _ -> symbol
+        | _ -> Alcotest.fail "expected a name of one symbol"
+      in
       Alcotest.check string "names"
-        {|[{"start":{"line":0,"character":0},"end":{"line":0,"character":3}},{"start":{"line":1,"character":0},"end":{"line":1,"character":3}}]|}
-        (get s (names "a.txt"));
-      Alcotest.check string "a file without names" "[]" (get s (names "b.txt"));
+        (Format.asprintf
+           {|{"indexed_at":"%a","names":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":3}},"symbols":[%a]},{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":3}},"symbols":[%a]}]}|}
+           Time.pp indexed_at Symbol_id.pp symbol Symbol_id.pp symbol)
+        answer;
+      Alcotest.check string "a file without names"
+        (Format.asprintf {|{"indexed_at":"%a","names":[]}|} Time.pp indexed_at)
+        (get s (names "b.txt"));
       let location line =
         Format.asprintf
           {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}
@@ -678,6 +733,7 @@ let tests =
     case "which symbol is at a position" which_symbol_is_at_a_position;
     case "a definition may be elsewhere" a_definition_may_be_elsewhere;
     case "names are what has an answer" names_are_what_has_an_answer;
+    case "names share symbols" names_share_symbols;
     case "only an indexed commit answers" only_an_indexed_commit_answers;
     case "an invalid file fails" an_invalid_file_fails;
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;

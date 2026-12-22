@@ -10,10 +10,12 @@ import {
   moveTo,
   nameAt,
   namesByLine,
+  namesOf,
   onlyDefinition,
   pieceAt,
   scrollIntoList,
   scrollToShow,
+  sameSymbols,
   sections,
   splitPath,
   withAfter,
@@ -25,6 +27,11 @@ const range = (line: number, start: number, end: number, endLine = line): A.Code
   end_: { line: endLine, character: end },
 });
 
+const fileNames = (names: A.KnownName[], { commit = "c", indexed_at = "t" } = {}) =>
+  namesByLine(commit, { indexed_at, names });
+
+const known = (range: A.CodeRange, ...symbols: A.SymbolId[]): A.KnownName => ({ range, symbols });
+
 const at = (path: string, line: number, character = 0): A.Location => ({
   path,
   range: range(line, character, character + 1),
@@ -33,24 +40,57 @@ const at = (path: string, line: number, character = 0): A.Location => ({
 const elsewhere = { path: "z.ml", line: 1, character: 0 };
 
 test("the name at a character is the innermost the index has there", () => {
-  const names = namesByLine([range(0, 2, 5), range(0, 2, 11), range(0, 6, 11), range(1, 0, 3)]);
-  const first = names.get(1)!;
-  assert.deepEqual(nameAt(first, 2), { start: 2, end: 5 });
-  assert.deepEqual(nameAt(first, 4), { start: 2, end: 5 });
-  assert.deepEqual(nameAt(first, 5), { start: 2, end: 11 });
-  assert.deepEqual(nameAt(first, 10), { start: 6, end: 11 });
+  const { lines } = fileNames([
+    known(range(0, 2, 5), 1),
+    known(range(0, 2, 11), 2),
+    known(range(0, 6, 11), 3),
+    known(range(1, 0, 3), 1, 2),
+  ]);
+  const first = lines.get(1)!;
+  assert.deepEqual(nameAt(first, 2), { start: 2, end: 5, symbols: [1] });
+  assert.deepEqual(nameAt(first, 4), { start: 2, end: 5, symbols: [1] });
+  assert.deepEqual(nameAt(first, 5), { start: 2, end: 11, symbols: [2] });
+  assert.deepEqual(nameAt(first, 10), { start: 6, end: 11, symbols: [3] });
   assert.equal(nameAt(first, 1), undefined);
   assert.equal(nameAt(first, 11), undefined);
-  assert.deepEqual(names.get(2), [{ start: 0, end: 3 }]);
-  assert.equal(names.get(3), undefined);
+  assert.deepEqual(lines.get(2), [{ start: 0, end: 3, symbols: [1, 2] }]);
+  assert.equal(lines.get(3), undefined);
 });
 
 test("a name over several lines is on each of them", () => {
-  const names = namesByLine([range(3, 8, 0, 5)]);
-  assert.deepEqual([...names], [
-    [4, [{ start: 8, end: Infinity }]],
-    [5, [{ start: 0, end: Infinity }]],
+  const { lines } = fileNames([known(range(3, 8, 0, 5), 1)]);
+  assert.deepEqual([...lines], [
+    [4, [{ start: 8, end: Infinity, symbols: [1] }]],
+    [5, [{ start: 0, end: Infinity, symbols: [1] }]],
   ]);
+});
+
+test("names are of the same thing when they share a symbol", () => {
+  const names = fileNames([
+    known(range(0, 0, 1), 1),
+    known(range(0, 2, 3), 2),
+    known(range(0, 4, 5), 1, 3),
+    known(range(1, 0, 1), 3),
+  ]);
+  const starts = (line: number, ...symbols: A.SymbolId[]) =>
+    namesOf(names, line, { index: names.index, symbols }).map((n) => n.start);
+  assert.deepEqual(starts(1, 1), [0, 4]);
+  assert.deepEqual(starts(1, 2, 3), [2, 4]);
+  assert.deepEqual(starts(2, 1), []);
+  assert.deepEqual(starts(3, 1), []);
+});
+
+test("a symbol of another index is another symbol", () => {
+  const names = fileNames([known(range(0, 0, 1), 1)]);
+  const of = (index: { commit?: string; indexed_at?: string }) => ({ index: fileNames([], index).index, symbols: [1] });
+  assert.equal(namesOf(names, 1, of({})).length, 1);
+  assert.equal(namesOf(names, 1, of({ indexed_at: "later" })).length, 0);
+  assert.equal(namesOf(names, 1, of({ commit: "d" })).length, 0);
+  assert.ok(sameSymbols(of({}), of({})));
+  assert.ok(!sameSymbols(of({}), of({ indexed_at: "later" })));
+  assert.ok(!sameSymbols(of({}), { ...of({}), symbols: [1, 2] }));
+  assert.ok(!sameSymbols(of({}), undefined));
+  assert.ok(sameSymbols(undefined, undefined));
 });
 
 test("an offset in a piece of a line is one in the line, and back", () => {

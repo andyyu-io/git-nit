@@ -1,15 +1,15 @@
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, For, onCleanup, Show } from "solid-js";
 import type { Segment } from "./diffs";
 import type { Highlights } from "./highlight";
 import { DrawnLine } from "./drawn-line";
-import type { Name } from "./names";
+import type { Name, Spot } from "./names";
 import { pieces } from "./pieces";
-import { mark } from "./pointing";
+import { hoveredOn, mark, markHovered, undrawn } from "./pointing";
 
 type MouseHandler = (e: MouseEvent & { currentTarget: HTMLElement }) => void;
 
-/** What the pointer does over a line's text. */
-export type Pointing = { move: MouseHandler; out: MouseHandler; click: MouseHandler };
+/** The line a text is of, and what the pointer does over it. */
+export type Pointing = { spot: () => Spot; move: MouseHandler; out: MouseHandler; click: MouseHandler };
 
 /** A line's text, coloured, with its changed words or a name in it marked. */
 export function Text(props: {
@@ -23,14 +23,23 @@ export function Text(props: {
 }) {
   let element!: HTMLSpanElement;
   const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
-  /** Again whenever the text is drawn anew, as the mark is on its nodes. */
-  createEffect(() => {
-    const open = props.open;
-    if (!open) return;
+  /** Read again whenever the text is drawn anew, as marks are on its nodes. */
+  const drawn = () => {
+    props.text;
     runs();
     props.segments;
-    mark("name-open", new DrawnLine(element).range(open));
+    return new DrawnLine(element);
+  };
+  createEffect(() => {
+    if (props.open) mark("name-open", drawn().range(props.open));
   });
+  createEffect(() => {
+    const names = props.pointing ? hoveredOn(props.pointing.spot()) : [];
+    if (names.length === 0) return;
+    const line = drawn();
+    onCleanup(markHovered(names.map((name) => line.range(name))));
+  });
+  onCleanup(() => undrawn(element));
   return (
     <span
       ref={element}

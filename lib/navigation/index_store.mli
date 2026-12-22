@@ -35,24 +35,22 @@ type index
 (** One commit's index. *)
 
 val find : tx -> Oid.t -> index option
+val created_at : index -> Time.t
 
-type symbol_id
-(** A symbol of one index. *)
-
-type found = { id : symbol_id; at : code_range }
+type found = { id : Symbol_id.t; at : code_range }
+(** An occurrence, and the symbol it is of. *)
 
 val covering : tx -> index -> path:string -> code_position -> found list
 (** The occurrences in a file whose ranges have the character at a position. *)
 
-val ranges : tx -> index -> path:string -> code_range list
-(** The ranges of a file's occurrences that have a character, once for each
-    symbol and role. *)
+val all : tx -> index -> path:string -> found list
+(** A file's occurrences that have a character, once for each role. *)
 
-val locations : tx -> symbol_id -> Symbol_role.t -> location list
+val locations : tx -> Symbol_id.t -> Symbol_role.t -> location list
 (** Where a symbol occurs in a role. *)
 
-val others : tx -> symbol_id -> Symbol_relation.t -> symbol_id list
+val others : tx -> Symbol_id.t -> Symbol_relation.t -> Symbol_id.t list
 (** The symbols this one has the relation to. *)
 
-val related_to : tx -> symbol_id -> Symbol_relation.t -> symbol_id list
+val related_to : tx -> Symbol_id.t -> Symbol_relation.t -> Symbol_id.t list
 (** The symbols that have the relation to this one. *)

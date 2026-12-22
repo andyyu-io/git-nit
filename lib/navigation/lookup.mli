@@ -23,7 +23,7 @@ val locate :
     symbol that implements this one. *)
 
 val names :
-  Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:string -> code_range list
+  Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:string -> file_names
 (** The names in a file that a query of {!locate} finds something for, by
-    position, each once. Fails with {!Error.Commit_not_indexed} if the commit
-    has no index. *)
+    position, each once, with every symbol that has an occurrence there. Fails
+    with {!Error.Commit_not_indexed} if the commit has no index. *)
