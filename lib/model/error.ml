@@ -220,7 +220,8 @@ let server_problem_message = function
 let pp_command_end ppf = function
   | Exited code -> Format.fprintf ppf "exited with code %d" code
   | Signaled signal ->
-      Format.fprintf ppf "was killed by %s" (Sys.signal_to_string signal)
+      Format.fprintf ppf "was killed by %a" Code.string
+        (Sys.signal_to_string signal)
 
 let command_end_field = function
   | Exited code -> ("exit_code", `Int code)
@@ -237,14 +238,16 @@ let pp_scip_problem ppf = function
   | Not_scip e ->
       Format.fprintf ppf "isn't a SCIP index: %s" (Printexc.to_string e)
   | Outside_repository root ->
-      Format.fprintf ppf "indexes %S, which isn't in the repository" root
+      Format.fprintf ppf "indexes %a, which isn't in the repository" Code.string
+        root
   | No_position_encoding path ->
-      Format.fprintf ppf "doesn't say what positions in %s count" path
+      Format.fprintf ppf "doesn't say what positions in %a count" Code.string
+        path
   | Malformed_range path ->
-      Format.fprintf ppf "has a malformed range in %s" path
+      Format.fprintf ppf "has a malformed range in %a" Code.string path
   | Outside_document (path, line) ->
-      Format.fprintf ppf "has a position on line %d of %s that isn't there"
-        (line + 1) path
+      Format.fprintf ppf "has a position on line %d of %a that isn't there"
+        (line + 1) Code.string path
 
 let pp_list pp =
   Format.pp_print_list
@@ -252,21 +255,26 @@ let pp_list pp =
     pp
 
 let pp_not_a_theme ppf = function
-  | Some value -> Format.fprintf ppf "is %S, which isn't a theme" value
+  | Some value ->
+      Format.fprintf ppf "is %a, which isn't a theme" Code.string value
   | None -> Format.pp_print_string ppf "has no value"
 
 let problem_message = function
   | No_key -> "no key is given"
   | Unknown_modifier m ->
-      Format.asprintf "%S isn't a modifier; they are ctrl, alt, shift and meta"
-        m
+      Format.asprintf
+        "%a isn't a modifier; they are `ctrl`, `alt`, `shift` and `meta`"
+        Code.string m
   | Unknown_key k ->
-      Format.asprintf "%S is neither one character nor the name of a key (%a)" k
-        (pp_list Named_key.pp) Named_key.all
+      Format.asprintf "%a is neither one character nor the name of a key (%a)"
+        Code.string k
+        (pp_list (Code.pp Named_key.pp))
+        Named_key.all
   | Shift_with_character c ->
       Format.asprintf
-        "shift+%s: write the character shift types instead, such as J for \
-         shift+j or ? for shift+/"
+        "%a: write the character shift types instead, such as `J` for \
+         `shift+j` or `?` for `shift+/`"
+        (Code.pp (fun ppf -> Format.fprintf ppf "shift+%s"))
         c
 
 (* The [message] field of a failure, for people. *)
@@ -279,7 +287,8 @@ let message = function
         Draft_entry_id.pp e Review_id.pp r
   | Review_closed r -> Format.asprintf "review %a is closed" Review_id.pp r
   | Open_review_exists (b, r) ->
-      Format.asprintf "branch %s already has open review %a" b Review_id.pp r
+      Format.asprintf "branch %a already has open review %a" Code.string b
+        Review_id.pp r
   | Author_only a ->
       Format.asprintf "only the review's author may %s" (action_text a)
   | Reviewer_only a -> Format.asprintf "only a reviewer may %s" (action_text a)
@@ -297,108 +306,130 @@ let message = function
          backwards"
         Line_range.pp l
   | Lines_out_of_range (p, l, len) ->
-      Format.asprintf "lines %a are outside %s, which has %d lines"
-        Line_range.pp l p len
+      Format.asprintf "lines %a are outside %a, which has %d lines"
+        Line_range.pp l Code.string p len
   | Path_not_in_revision (p, oid) | File_not_found (p, oid) ->
-      Format.asprintf "%s doesn't exist in %a" p Oid.pp_short oid
-  | Detached_head -> "HEAD is detached; check out the branch to review"
-  | Branch_not_found b -> Format.asprintf "no branch %s" b
+      Format.asprintf "%a doesn't exist in %a" Code.string p
+        (Code.pp Oid.pp_short) oid
+  | Detached_head -> "`HEAD` is detached; check out the branch to review"
+  | Branch_not_found b -> Format.asprintf "no branch %a" Code.string b
   | No_merge_base (base, head) ->
-      Format.asprintf "%s and %a have no common ancestor" base Oid.pp_short head
+      Format.asprintf "%a and %a have no common ancestor" Code.string base
+        (Code.pp Oid.pp_short) head
   | Git_failed (args, err) ->
-      Format.asprintf "git %s failed: %s" (String.concat " " args)
+      Format.asprintf "%a failed: %s" Code.string
+        (String.concat " " ("git" :: args))
         (String.trim err)
   | Schema_mismatch problems ->
       Format.asprintf "the database doesn't match the code's migrations: %s"
         (String.concat "; " (List.map Schema_problem.message problems))
   | No_author ->
-      "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
-       user.name"
+      "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set `user.name` \
+       in git config"
   | Agent_needs_name ->
-      "an agent needs a name of its own: pass --as or set GIT_NIT_AUTHOR, \
-       rather than acting as user.name from git config"
+      "an agent needs a name of its own: pass `--as` or set `GIT_NIT_AUTHOR`, \
+       rather than acting as `user.name` from git config"
   | Author_kind_mismatch { author; acted_as; claimed } ->
       Format.asprintf
         "%a has acted as %a and can't act as %a too: act under another name"
         Author.pp author pp_kind acted_as pp_kind claimed
-  | No_route (meth, path) -> Format.asprintf "no route for %s %s" meth path
+  | No_route (meth, path) ->
+      Format.asprintf "no route for %a" Code.string
+        (Format.asprintf "%s %s" meth path)
   | Host_not_allowed (Some host) ->
-      Format.asprintf "requests for host %s aren't served here" host
-  | Host_not_allowed None -> "a request without a Host header isn't served"
+      Format.asprintf "requests for host %a aren't served here" Code.string host
+  | Host_not_allowed None -> "a request without a `Host` header isn't served"
   | Origin_not_allowed origin ->
-      Format.asprintf "requests from %s aren't allowed" origin
+      Format.asprintf "requests from %a aren't allowed" Code.string origin
   | Invalid_body reason ->
       Format.asprintf "the request body isn't what was expected: %s" reason
   | Invalid_query (name, value) ->
-      Format.asprintf "%S isn't a valid value for %s" value name
-  | Missing_query name -> Format.asprintf "the query needs %s" name
+      Format.asprintf "%a isn't a valid value for %a" Code.string value
+        Code.string name
+  | Missing_query name -> Format.asprintf "the query needs %a" Code.string name
   | Review_state_not_settable state ->
       Format.asprintf
         "a review can't be set to %a: only closed can be set, and a verdict \
          approves"
         Review_state_kind.pp state
-  | Commit_not_found oid -> Format.asprintf "no commit %a" Oid.pp oid
-  | Blob_not_found blob -> Format.asprintf "no blob %a" Blob_id.pp blob
+  | Commit_not_found oid -> Format.asprintf "no commit %a" (Code.pp Oid.pp) oid
+  | Blob_not_found blob ->
+      Format.asprintf "no blob %a" (Code.pp Blob_id.pp) blob
   | Unknown_key_action name ->
       Format.asprintf
-        "git config sets %s.%s, but no action is named %s; the actions are %a"
-        Key_action.section name name (pp_list Key_action.pp) Key_action.all
+        "git config sets %a, but no action is named %a; the actions are %a"
+        Code.string
+        (Format.asprintf "%s.%s" Key_action.section name)
+        Code.string name
+        (pp_list (Code.pp Key_action.pp))
+        Key_action.all
   | Invalid_key (action, problem) ->
       Format.asprintf "git config's %a doesn't name a key: %s"
-        Key_action.pp_setting action (problem_message problem)
+        (Code.pp Key_action.pp_setting)
+        action (problem_message problem)
   | Key_bound_twice (key, first, second) ->
       Format.asprintf
-        "%a and %a both have the key %a; give one of them another with git \
-         config %a or %a"
-        Key_action.pp first Key_action.pp second Key.pp key
-        Key_action.pp_setting first Key_action.pp_setting second
+        "%a and %a both have the key %a; give one of them another as %a or %a \
+         in git config"
+        (Code.pp Key_action.pp) first (Code.pp Key_action.pp) second
+        (Code.pp Key.pp) key
+        (Code.pp Key_action.pp_setting)
+        first
+        (Code.pp Key_action.pp_setting)
+        second
   | Unknown_theme_setting name ->
-      Format.asprintf "git config sets %s.%s, but the settings are %a"
-        Appearance.section name
-        (pp_list Appearance.pp_setting)
+      Format.asprintf "git config sets %a, but the settings are %a" Code.string
+        (Format.asprintf "%s.%s" Appearance.section name)
+        (pp_list (Code.pp Appearance.pp_setting))
         Appearance.all
   | Unknown_theme (appearance, value) ->
       Format.asprintf "git config's %a %a; the themes are %a"
-        Appearance.pp_setting appearance pp_not_a_theme value (pp_list Theme.pp)
+        (Code.pp Appearance.pp_setting)
+        appearance pp_not_a_theme value
+        (pp_list (Code.pp Theme.pp))
         Theme.all
   | Invalid_port value ->
       Format.asprintf
-        "git config's %s is %S, which isn't a port from 1 to 65535" Port.setting
-        value
+        "git config's %a is %a, which isn't a port from 1 to 65535" Code.string
+        Port.setting Code.string value
   | No_index_command ->
-      Format.asprintf "no %s in %s" Index_command.setting Index_command.file
+      Format.asprintf "no %a in %a" Code.string Index_command.setting
+        Code.string Index_command.file
   | Index_command_not_allowed command ->
-      Format.asprintf "%s wants to run %a; run git nit allow to let it"
-        Index_command.file Index_command.pp command
+      Format.asprintf "%a wants to run %a; run `git nit allow` to let it"
+        Code.string Index_command.file (Code.pp Index_command.pp) command
   | Commit_not_indexed oid ->
-      Format.asprintf "%a has no code index" Oid.pp_short oid
+      Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid
   | Uncommitted_changes ->
       "the working tree has uncommitted changes, so its index wouldn't be the \
        commit's"
   | Changed_while_indexing ->
       "the commit checked out or its files changed while indexing"
   | Index_command_failed (command, ended) ->
-      Format.asprintf "%a %a" Index_command.pp command pp_command_end ended
+      Format.asprintf "%a %a" (Code.pp Index_command.pp) command pp_command_end
+        ended
   | No_scip_files command ->
-      Format.asprintf "%a wrote no .scip files to $%s" Index_command.pp command
+      Format.asprintf "%a wrote no `.scip` files to %a"
+        (Code.pp Index_command.pp) command
+        (Code.pp (fun ppf -> Format.fprintf ppf "$%s"))
         Index_command.out_dir_variable
   | Invalid_scip_file (name, problem) ->
-      Format.asprintf "%s %a" name pp_scip_problem problem
+      Format.asprintf "%a %a" Code.string name pp_scip_problem problem
   | Invalid_index_approval (command, value) ->
-      Format.asprintf "git config's %s is %S, which is neither y nor n"
+      Format.asprintf "git config's %a is %a, which is neither `y` nor `n`"
+        Code.string
         (Index_command.approved_setting command)
-        value
+        Code.string value
   | Port_in_use port ->
       Format.asprintf
-        "port %a on 127.0.0.1 is in use, but not by git nit serve of this \
-         repository; pass --port, or set another with git config %s"
-        Port.pp port Port.setting
+        "port %a on `127.0.0.1` is in use, but not by `git nit serve` of this \
+         repository; pass `--port`, or set another as %a in git config"
+        Port.pp port Code.string Port.setting
   | Language_server_failed (program, problem) ->
-      Format.asprintf "the language server %s %s" program
+      Format.asprintf "the language server %a %s" Code.string program
         (server_problem_message problem)
   | No_files_to_index extensions ->
-      Format.asprintf "git tracks no files ending in %a"
-        (pp_list Format.pp_print_string)
+      Format.asprintf "git tracks no files ending in %a" (pp_list Code.string)
         extensions
 
 let review r = ("review", `Int (Review_id.to_int r))

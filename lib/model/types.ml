@@ -170,7 +170,7 @@ module Index_command = struct
   let approved_setting (command : t) =
     Format.asprintf "nit.index-command.%s.approved" command
 
-  let pp ppf (command : t) = Format.fprintf ppf "%S" command
+  let pp ppf (command : t) = Format.pp_print_string ppf command
 end
 
 (* What an occurrence of a symbol in code does. *)

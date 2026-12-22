@@ -153,7 +153,7 @@ let an_answer_is_picked_up () =
 	command = "%s"
 |} (writes_index dir));
       serve dir (fun s ->
-          let asked () = warnings s "run git nit allow" in
+          let asked () = warnings s "run `git nit allow`" in
           over_a_check ();
           Alcotest.(check int) "asked once" 1 (asked ());
           ignore (Cli_tests.ok ~as_:"you" dir [ "deny" ]);

@@ -1,0 +1,52 @@
+(* What failures say to people: code in a message is in backticks. *)
+
+open Model
+open Types
+
+let says name expected error () =
+  Alcotest.(check string) name expected (Error.message error)
+
+let tests =
+  let case name expected error =
+    Alcotest.test_case name `Quick (says name expected error)
+  in
+  [
+    case "a branch" "no branch `topic/x`" (Branch_not_found "topic/x");
+    case "a path and a commit" "`src/io.ml` doesn't exist in `0123456789ab`"
+      (File_not_found
+         ("src/io.ml", Oid.of_string "0123456789abcdef0123456789abcdef01234567"));
+    case "a git command" "`git merge-base main HEAD` failed: fatal: no"
+      (Git_failed ([ "merge-base"; "main"; "HEAD" ], "fatal: no\n"));
+    case "flags and variables"
+      "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set `user.name` \
+       in git config"
+      No_author;
+    case "a command that isn't allowed"
+      "`.git-nit` wants to run `echo \"a b\"`; run `git nit allow` to let it"
+      (Index_command_not_allowed {|echo "a b"|});
+    case "a command that failed" "`make scip` exited with code 2"
+      (Index_command_failed ("make scip", Exited 2));
+    case "a command that wrote nothing"
+      "`make scip` wrote no `.scip` files to `$SCIP_OUTDIR`"
+      (No_scip_files "make scip");
+    case "settings and a key"
+      "`next-file` and `help` both have the key `ctrl+j`; give one of them \
+       another as `nit.keys.next-file` or `nit.keys.help` in git config"
+      (Key_bound_twice
+         ( {
+             name = `Char "j";
+             ctrl = true;
+             alt = false;
+             shift = false;
+             meta = false;
+           },
+           `Next_file,
+           `Help ));
+    case "a key with shift"
+      "git config's `nit.keys.help` doesn't name a key: `shift+j`: write the \
+       character shift types instead, such as `J` for `shift+j` or `?` for \
+       `shift+/`"
+      (Invalid_key (`Help, Shift_with_character "j"));
+    case "a review and a thread are numbers" "review 1 has no thread 2"
+      (Thread_not_found (Review_id.of_int 1, Thread_no.of_int 2));
+  ]
