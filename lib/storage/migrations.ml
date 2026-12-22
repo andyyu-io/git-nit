@@ -3,7 +3,7 @@
    a fixed number of digits, so ordering them as text orders them in time;
    rows with the same time keep the order they were written in. *)
 
-let all : Migrator.migration list =
+let all : Database.Migrator.migration list =
   [
     {
       version = 1;

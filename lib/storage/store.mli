@@ -7,6 +7,7 @@
     fibers. A callback should only make store calls, no git, since it holds the
     lock until it returns. *)
 
+open Database
 open Model
 open Types
 
