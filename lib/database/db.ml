@@ -1,4 +1,4 @@
-module Log = (val Logging.source "git-nit.storage" ~doc:"The database")
+module Log = (val Logging.source "git-nit.database" ~doc:"The database")
 
 module Sql = struct
   type ('a, 'b, 'm) t = {
