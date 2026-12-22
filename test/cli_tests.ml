@@ -356,7 +356,7 @@ let a_browser_that_fails_is_a_warning () =
 
 let serve_warns_until_the_index_command_is_answered () =
   with_repo (fun dir ->
-      write dir ".git-nit.config" {|[index]
+      write dir ".git-nit" {|[index]
 	command = make scip
 |};
       let warns () =

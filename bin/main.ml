@@ -316,12 +316,12 @@ let index_approval name doc ~approved =
       $ identity)
 
 let allow =
-  index_approval "allow"
-    "Let the command in .git-nit.config index this repository." ~approved:true
+  index_approval "allow" "Let the command in .git-nit index this repository."
+    ~approved:true
 
 let deny =
   index_approval "deny"
-    "Don't run the command in .git-nit.config, and don't warn about it."
+    "Don't run the command in .git-nit, and don't warn about it."
     ~approved:false
 
 (* Warns of an index command nobody has allowed or denied. *)

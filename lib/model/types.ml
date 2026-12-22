@@ -158,7 +158,7 @@ end
 module Index_command = struct
   type t = string
 
-  let file = ".git-nit.config"
+  let file = ".git-nit"
   let setting = "index.command"
 
   (* The git config variable that says whether a command is approved, [y] or

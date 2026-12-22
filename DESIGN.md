@@ -204,7 +204,7 @@ submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
 close(review: ReviewId): Review                   // author or reviewer
 watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
 
-// whether .git-nit.config's index command may run (see Code navigation)
+// whether .git-nit's index command may run (see Code navigation)
 allow(): { command: string, approved: true }
 deny(): { command: string, approved: false }
 ```
@@ -247,7 +247,7 @@ Not in the web UI or the database yet. It will use indexes built locally, not gu
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
 - The project has to be built first.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
-- A project says how to build its indexes with one command, in `.git-nit.config` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
+- A project says how to build its indexes with one command, in `.git-nit` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
 
   ```ini
   [index]
