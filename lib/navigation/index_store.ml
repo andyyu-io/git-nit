@@ -1,5 +1,6 @@
 open Model
 open Types
+open Storage
 
 type t = Db.t
 

@@ -12,6 +12,7 @@
   logging
   logs
   model
+  navigation
   pbrt
   review
   scip

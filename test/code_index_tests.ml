@@ -1,4 +1,5 @@
 open Model
+open Navigation
 open Review
 open Storage
 open Types
