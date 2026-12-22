@@ -55,12 +55,10 @@ test("a failure says why and where the output is", () => {
   assert.deepEqual(words(states.Unreadable).facts, [{ kind: "message", name: "Error", value: "bad config" }]);
 });
 
-test("indexing says since when, and the last line printed once there is one", () => {
+test("indexing says since when, and which command and where", () => {
   const w = words(states.Indexing);
   assert.equal(w.since, indexing.started_at);
   assert.deepEqual(w.facts.map((f) => f.name), ["Command", "Worktree"]);
-  const printed = words({ kind: "Indexing", value: { ...indexing, last_line: "12/77 files" } });
-  assert.deepEqual(printed.facts.at(-1), { kind: "code", name: "Output", value: "12/77 files" });
 });
 
 test("a commit no branch is at may never be checked out, so it isn't asked about", () => {

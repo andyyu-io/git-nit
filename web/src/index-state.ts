@@ -48,10 +48,9 @@ const sourceFacts = ({ command, source }: A.IndexCommandSource): Fact[] => [
   { kind: "code", name: "Worktree", value: source },
 ];
 
-const indexingFacts = ({ command, worktree, last_line }: A.Indexing): Fact[] => [
+const indexingFacts = ({ command, worktree }: A.Indexing): Fact[] => [
   { kind: "code", name: "Command", value: command },
   { kind: "code", name: "Worktree", value: worktree },
-  ...(last_line === undefined ? [] : [{ kind: "code", name: "Output", value: last_line } as const]),
 ];
 
 export function words(state: A.IndexState): Words {

@@ -79,12 +79,12 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
     command =
   let { commit; review = _; worktree; env } : Core.checkout = checkout in
   match
-    Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
-      Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
-      (fun log ->
-        while_running t
-          { commit; at = { worktree; command }; started_at = Time.now () }
-          (fun () -> Core.index env command ~log))
+    while_running t
+      { commit; at = { worktree; command }; started_at = Time.now () }
+      (fun () ->
+        Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
+          Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
+          (fun log -> Core.index env command ~log))
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -185,19 +185,13 @@ let waiting_state t ~viewed commit : index_state =
         (`Not_checked_out { branch = Core.branch_at t.env commit })
   | [] -> not_waiting t commit `Not_followed
 
-let indexing_state t ({ commit = _; at; started_at } : running) : index_state =
-  `Indexing
-    {
-      worktree = at.worktree;
-      command = at.command;
-      started_at;
-      last_line = Last_line.of_file t.log_file;
-    }
+let indexing_state ({ commit = _; at; started_at } : running) : index_state =
+  `Indexing { worktree = at.worktree; command = at.command; started_at }
 
 let unindexed_state t ~viewed commit : index_state =
   match (t.running, Hashtbl.find_opt t.settled commit) with
   | Some running, _ when Oid.equal running.commit commit ->
-      indexing_state t running
+      indexing_state running
   | _, Some (Failed problem) -> `Failed { problem; log_file = t.log_file }
   | _, (Some Indexed | None) -> (
       match waiting_state t ~viewed commit with

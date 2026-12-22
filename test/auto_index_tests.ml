@@ -229,9 +229,8 @@ let index_state body = Api_j.index_state_of_string body
 (* The variant's name, and what it says about where to look or what failed. *)
 let describe : index_state -> string = function
   | `Indexed -> "indexed"
-  | `Indexing { worktree; command = _; started_at = _; last_line } ->
-      Format.asprintf "indexing %s%s" worktree
-        (Option.fold last_line ~none:"" ~some:(Format.asprintf ": %s"))
+  | `Indexing { worktree; command = _; started_at = _ } ->
+      Format.asprintf "indexing %s" worktree
   | `Queued at -> Format.asprintf "queued %s" at.worktree
   | `Uncommitted_changes at ->
       Format.asprintf "uncommitted_changes %s" at.worktree
@@ -521,45 +520,6 @@ let another_origin_can_not_view () =
         (Format.asprintf "queued %s" (Unix.realpath s.dir))
         (state (s.call `POST path)))
 
-let the_state_has_the_last_line_printed () =
-  with_review (fun dir ->
-      Code_index_tests.set_command dir
-        (Format.asprintf
-           "while ! test -e %s; do sleep 0.05; done; echo 1/2 files; while ! \
-            test -e %s; do sleep 0.05; done; exit 1"
-           (scratch dir "print") (scratch dir "go"));
-      serve dir (fun s ->
-          let indexing = Format.asprintf "indexing %s" (Unix.realpath dir) in
-          let eventually state =
-            Cli_tests.eventually state (fun () ->
-                String.equal state (served_state s dir))
-          in
-          eventually indexing;
-          write dir ".git/print" "";
-          eventually (Format.asprintf "%s: 1/2 files" indexing);
-          write dir ".git/go" ""))
-
-let the_last_line_is_fit_to_show () =
-  let check what output expected =
-    Alcotest.(check (option string)) what expected (Last_line.of_output output)
-  in
-  check "nothing" "" None;
-  check "blank lines" "\n \r\n" None;
-  check "a line being written" "one\ntwo" (Some "two");
-  check "blank lines after" "one\r\n\n  \n" (Some "one");
-  check "a line redrawn" "1/3 files\r2/3 files" (Some "2/3 files");
-  check "a line cleared" "2/3 files\r\027[K" (Some "2/3 files");
-  check "colours" "\027[1;31mred\027[0m\tline" (Some "red line");
-  check "a title and a link"
-    "\027]0;title\007a \027]8;;http://x\027\\link\027]8;;\027\\" (Some "a link");
-  check "a character set" "\027(Btext" (Some "text");
-  check "an escape cut off" "text\027[3" (Some "text");
-  check "control characters" "a\bb\000\194\155c" (Some "abc");
-  check "not UTF-8" "a\255b" (Some "a\239\191\189b");
-  check "a long line"
-    (String.concat "" (List.init 300 (fun _ -> "é")))
-    (Some (String.concat "" (List.init 200 (fun _ -> "é") @ [ "…" ])))
-
 let tests =
   [
     case "a review's heads are indexed" a_reviews_heads_are_indexed;
@@ -592,7 +552,4 @@ let tests =
       a_failed_commit_is_not_rerun_when_viewed;
     case "viewing doesn't allow the command" viewing_does_not_allow_the_command;
     case "another origin can't view" another_origin_can_not_view;
-    case "the state has the last line printed"
-      the_state_has_the_last_line_printed;
-    case "the last line is fit to show" the_last_line_is_fit_to_show;
   ]

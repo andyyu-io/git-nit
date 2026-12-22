@@ -639,8 +639,6 @@ type indexing = {
     : string;
   command : string;
   started_at : time;
-  ?last_line <doc text="What the command printed last, for people: one line, cut short if long. Absent until it prints.">
-    : string option;
 }
 
 (* A commit no worktree has checked out. *)

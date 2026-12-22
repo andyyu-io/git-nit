@@ -421,12 +421,7 @@ type keymap = Api_t.keymap = {
 type indexing = Api_t.indexing = {
   worktree: string (** Its root, as an absolute path. *);
   command: string;
-  started_at: time;
-  last_line: string option
-    (**
-      What the command printed last, for people: one line, cut short if long.
-      Absent until it prints.
-    *)
+  started_at: time
 }
 
 type index_failure = Api_t.index_failure = {

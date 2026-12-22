@@ -489,7 +489,6 @@ export type Indexing = {
   worktree: string;
   command: string;
   started_at: Time;
-  last_line?: string;
 }
 
 export type NotCheckedOut = {
@@ -2057,7 +2056,6 @@ export function writeIndexing(x: Indexing, context: any = x): any {
     'worktree': _atd_write_required_field('Indexing', 'worktree', _atd_write_string, x.worktree, x),
     'command': _atd_write_required_field('Indexing', 'command', _atd_write_string, x.command, x),
     'started_at': _atd_write_required_field('Indexing', 'started_at', writeTime, x.started_at, x),
-    'last_line': _atd_write_optional_field(_atd_write_string, x.last_line, x),
   };
 }
 
@@ -2066,7 +2064,6 @@ export function readIndexing(x: any, context: any = x): Indexing {
     worktree: _atd_read_required_field('Indexing', 'worktree', _atd_read_string, x['worktree'], x),
     command: _atd_read_required_field('Indexing', 'command', _atd_read_string, x['command'], x),
     started_at: _atd_read_required_field('Indexing', 'started_at', readTime, x['started_at'], x),
-    last_line: _atd_read_optional_field(_atd_read_string, x['last_line'], x),
   };
 }
 
