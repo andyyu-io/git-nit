@@ -1151,8 +1151,9 @@ function textKey(row: Extract<Row, { kind: "line" | "pair" }>): string {
 }
 
 /** The virtualizer's key for a row: a measured row keeps its height by its
-    own key wherever it moves, as files above it collapse or expand; other
-    rows are never measured. */
+    own key wherever it moves, as files above it collapse or expand. Going back
+    finds the row that was at the top by it too, so only rows too small to
+    matter there go by their place. */
 function rowKey(row: Row, index: number): string | number {
   switch (row.kind) {
     case "thread":
@@ -1165,8 +1166,10 @@ function rowKey(row: Row, index: number): string | number {
     case "pair":
       return textKey(row);
     case "file":
+      return `file ${row.index}`;
     case "hunk":
     case "tail":
+      return `${row.kind} ${row.file} ${row.gap}`;
     case "note":
     case "end":
       return index;
