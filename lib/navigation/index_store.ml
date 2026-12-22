@@ -22,6 +22,7 @@ let with_open (stdenv : Eio_unix.Stdenv.base) repo f =
   in
   Fun.protect ~finally:(fun () -> close store) (fun () -> f store)
 
+let symbol_id = Ty.id Symbol_id.of_int Symbol_id.to_int
 let role = Ty.named "symbol role" Symbol_role.of_string Symbol_role.to_string
 
 let relation =
@@ -88,7 +89,7 @@ let insert_relationship_sql =
     |}
 
 (* The id a name has in [ids], inserting its symbol the first time. *)
-let symbol_id db index ids name =
+let find_or_insert_symbol db index ids name =
   match Hashtbl.find_opt ids name with
   | Some id -> id
   | None ->
@@ -101,8 +102,8 @@ let insert_document db index globals
   let document = Db.find db insert_document_sql (index, path) in
   let locals = Hashtbl.create 64 in
   let id : Scip.symbol -> Symbol_id.t = function
-    | Global name -> symbol_id db index globals name
-    | Local name -> symbol_id db index locals name
+    | Global name -> find_or_insert_symbol db index globals name
+    | Local name -> find_or_insert_symbol db index locals name
   in
   List.iter
     (fun ({ line; start_character; end_character; symbol; role } :

@@ -20,6 +20,14 @@ let close = Db.close
 let read = Db.read
 let write = Db.write
 let data_version = Db.data_version
+let review_id = Ty.id Review_id.of_int Review_id.to_int
+let thread_no = Ty.id Thread_no.of_int Thread_no.to_int
+let patchset_no = Ty.id Patchset_no.of_int Patchset_no.to_int
+let batch_no = Ty.id Batch_no.of_int Batch_no.to_int
+let comment_id = Ty.id Comment_id.of_int Comment_id.to_int
+let draft_entry_id = Ty.id Draft_entry_id.of_int Draft_entry_id.to_int
+let event_seq = Ty.id Event_seq.of_int Event_seq.to_int
+let author_name = Ty.text_as Author.of_string Author.to_string
 
 (* The domain's enums, stored by name. *)
 
@@ -365,7 +373,7 @@ module Threads = struct
   let stored =
     columns
       (fun _ _ _ _ _ _ _ _ _ -> Error "Threads.stored is only written")
-      (Ty.proj Ty.author_name (fun r -> r.created_by.name))
+      (Ty.proj author_name (fun r -> r.created_by.name))
 
   let next_no_sql = next_no_of "threads"
   let next_no db rid = Thread_no.of_int (Db.find db next_no_sql rid)
@@ -612,7 +620,7 @@ module Batches = struct
   let stored =
     columns
       (fun _ _ _ _ _ _ -> Error "Batches.stored is only written")
-      (Ty.proj Ty.author_name (fun r -> r.author.name))
+      (Ty.proj author_name (fun r -> r.author.name))
 
   let next_no_sql = next_no_of "batches"
   let next_no db rid = Batch_no.of_int (Db.find db next_no_sql rid)
