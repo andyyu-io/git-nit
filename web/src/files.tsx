@@ -51,8 +51,9 @@ import {
   PlusIcon,
 } from "./icons";
 import { useActions } from "./keymap";
-import { anchor, diffRange, parseAnchor, type LineRef, type Range } from "./links";
+import { anchor, diffRange, parseAnchor, rangeParam, type LineRef, type Range } from "./links";
 import { showName, type Spot } from "./names-panel";
+import { useScrollMemory } from "./scroll-memory";
 import { useReview, type Rebased, type Viewing } from "./review-page";
 import { fromBase } from "./revisions";
 import { shortOid } from "./format";
@@ -560,6 +561,9 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
   );
 }
 
+/** What of a diff is folded and unfolded, by path. */
+type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[] };
+
 export function DiffView(props: {
   files: ParsedFile[];
   /** The commits the files are compared between. */
@@ -879,8 +883,36 @@ export function DiffView(props: {
     const v = fileViewing();
     return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
   };
-  /** Viewed files start collapsed, once for each diff shown. */
   const collapsedViewed = new WeakSet<ParsedFile[]>();
+  const memory = useScrollMemory<Folds>({
+    what: () => `${rangeParam(props.range)} ${mode()}`,
+    virtualizer,
+    margin,
+    rows: () => view().rows,
+    keyOf: (i) => rowKey(view().rows[i]!, i),
+    folds: () => ({
+      collapsed: [...collapsed()].map((i) => filePath(props.files[i]!.file)),
+      expanded: props.files.flatMap((p) => {
+        const gaps = expanded().get(p);
+        return gaps ? [{ path: filePath(p.file), gaps }] : [];
+      }),
+    }),
+    fold: ({ collapsed, expanded }) => {
+      const files = props.files;
+      collapsedViewed.add(files);
+      setExpanded((m) => {
+        const next = new Map(m);
+        for (const p of files) next.delete(p);
+        return next;
+      });
+      setCollapsed(new Set(files.flatMap((p, i) => (collapsed.includes(filePath(p.file)) ? [i] : []))));
+      for (const { path, gaps } of expanded) {
+        const p = files.find((p) => filePath(p.file) === path);
+        if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
+      }
+    },
+  });
+  /** Viewed files start collapsed, once for each diff shown. */
   createEffect(() => {
     const v = fileViewing();
     const fs = props.files;
@@ -917,7 +949,7 @@ export function DiffView(props: {
   };
   createEffect(
     on(target, (t) => {
-      if (t) requestAnimationFrame(() => reveal(t));
+      if (t) requestAnimationFrame(() => memory.returning() || reveal(t));
     }),
   );
   let filterInput!: HTMLInputElement;
@@ -1119,8 +1151,9 @@ function textKey(row: Extract<Row, { kind: "line" | "pair" }>): string {
 }
 
 /** The virtualizer's key for a row: a measured row keeps its height by its
-    own key wherever it moves, as files above it collapse or expand; other
-    rows are never measured. */
+    own key wherever it moves, as files above it collapse or expand. Going back
+    finds the row that was at the top by it too, so only rows too small to
+    matter there go by their place. */
 function rowKey(row: Row, index: number): string | number {
   switch (row.kind) {
     case "thread":
@@ -1133,8 +1166,10 @@ function rowKey(row: Row, index: number): string | number {
     case "pair":
       return textKey(row);
     case "file":
+      return `file ${row.index}`;
     case "hunk":
     case "tail":
+      return `${row.kind} ${row.file} ${row.gap}`;
     case "note":
     case "end":
       return index;
