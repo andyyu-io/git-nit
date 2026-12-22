@@ -502,6 +502,32 @@ let a_commit_by_id () =
         (s.call `GET (Format.asprintf "/api/commits/%s" (String.make 40 'd')));
       fails 404 "no_route" (s.call `GET "/api/commits/HEAD"))
 
+let a_file_at_a_commit () =
+  with_server (fun s ->
+      sh s.dir
+        "git checkout -q main && mkdir 'a dir' && echo x > 'a dir/é#.txt' && \
+         git add -A && git commit -q -m dir";
+      let at commit path =
+        s.fetch (Format.asprintf "/api/commits/%s/files/%s" (rev s commit) path)
+      in
+      let r = at "main" "a%20dir/%C3%A9%23.txt" in
+      let file = Api_j.file_version_of_string r.body in
+      Alcotest.check string "path" "a dir/é#.txt" file.path;
+      Alcotest.check string "contents" "x\n"
+        (get s (Format.asprintf "/api/blobs/%a" Blob_id.pp file.blob));
+      Alcotest.check content_type "cache"
+        (Some "public, max-age=31536000, immutable") r.cache_control;
+      let missing commit path =
+        let r = at commit path in
+        fails 404 "file_not_found" (r.status, r.body)
+      in
+      missing "feature" "a%20dir/%C3%A9%23.txt";
+      missing "main" "a%20dir";
+      missing "main" "none.txt";
+      fails 404 "commit_not_found"
+        (s.call `GET
+           (Format.asprintf "/api/commits/%s/files/a.txt" (String.make 40 'd'))))
+
 let branches_by_name () =
   with_server (fun s ->
       sh s.dir "git branch topic/x main";
@@ -704,6 +730,7 @@ let tests =
     case "authors carry their kind" authors_carry_their_kind;
     case "acting as another kind conflicts" acting_as_another_kind_conflicts;
     case "a commit by id" a_commit_by_id;
+    case "a file at a commit" a_file_at_a_commit;
     case "branches by name" branches_by_name;
     case "the keymap is served" the_keymap_is_served;
     case "the themes are served" the_themes_are_served;

@@ -155,6 +155,7 @@ GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
 GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first
 GET    /api/commits/:oid                      Commit
+GET    /api/commits/:oid/files/:path          FileVersion                // the path may hold slashes
 GET    /api/commits/:oid/definition?path=&line=&character=       Location[]
 GET    /api/commits/:oid/declaration?path=&line=&character=      Location[]
 GET    /api/commits/:oid/references?path=&line=&character=       Location[]
@@ -255,7 +256,7 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Code navigation
 
-Not in the web UI yet. It uses indexes built locally, not guesses at names with tree-sitter.
+The server answers where a name is defined and used; the web UI doesn't ask yet. It uses indexes built locally, not guesses at names with tree-sitter.
 
 - For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
 - It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
@@ -302,6 +303,7 @@ Not in the web UI yet. It uses indexes built locally, not guesses at names with 
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
+- A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

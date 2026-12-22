@@ -6,6 +6,7 @@ import { Conversation, RevisionBar, ReviewPage } from "./review-page";
 import { Commits } from "./commits";
 import { Files } from "./files";
 import { CommitPage } from "./commit-page";
+import { FilePage } from "./file-page";
 import { BranchesPage, BranchPage } from "./branches";
 import * as links from "./links";
 import * as live from "./live";
@@ -59,6 +60,7 @@ render(
     <Router root={Shell}>
       <Route path="/" component={ReviewList} />
       <Route path="/commits/:oid" component={CommitPage} />
+      <Route path="/commits/:oid/files/*path" component={FilePage} />
       <Route path="/branches" component={BranchesPage} />
       <Route path="/branches/*name" component={BranchPage} />
       <Route path="/reviews/:id" component={ReviewPage}>
