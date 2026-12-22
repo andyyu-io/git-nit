@@ -1,3 +1,4 @@
+open Navigation
 open Storage
 
 (* Reads that must see every row: the whole migration log, in order, every
@@ -21,9 +22,10 @@ let open_both ~sw ~stdenv dir =
   let reviews = Filename.concat dir "reviews.db" in
   let indexes = Filename.concat dir "indexes.db" in
   Store.close (Store.open_ ~sw ~stdenv reviews Frozen);
-  Index_store.close (Index_store.open_ ~sw ~stdenv indexes Frozen);
+  Index_store.close (Index_store.open_ ~sw ~stdenv indexes);
   let db = Db.open_ ~sw ~stdenv reviews in
-  Db.exec_script db (Format.asprintf "ATTACH '%s' AS indexes" indexes);
+  Db.read db (fun tx ->
+      Db.exec_script tx (Format.asprintf "ATTACH '%s' AS indexes" indexes));
   db
 
 type plan = { sql : string; steps : string list }
@@ -38,10 +40,11 @@ let every_query_uses_an_index () =
           Eio.Switch.run @@ fun sw ->
           let db = open_both ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) dir in
           let plans =
-            List.map
-              (fun sql ->
-                { sql = Db.Sql.text sql; steps = Db.query_plan db sql })
-              (Db.Sql.all ())
+            Db.read db (fun tx ->
+                List.map
+                  (fun sql ->
+                    { sql = Db.Sql.text sql; steps = Db.query_plan tx sql })
+                  (Db.Sql.all ()))
           in
           Db.close db;
           let bad =

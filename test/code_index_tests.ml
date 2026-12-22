@@ -1,4 +1,5 @@
 open Model
+open Navigation
 open Review
 open Storage
 open Types
@@ -7,27 +8,27 @@ open Fixtures
 (* [git nit index], with SCIP files as indexers write them. *)
 
 let single_line line start end_ =
-  Scip.Single_line_range
-    (Scip.make_single_line_range ~line:(Int32.of_int line)
+  Scip_proto.Single_line_range
+    (Scip_proto.make_single_line_range ~line:(Int32.of_int line)
        ~start_character:(Int32.of_int start) ~end_character:(Int32.of_int end_)
        ())
 
 let occurrence ?(role = Symbol_role.Reference) symbol (line, start, end_) =
-  Scip.make_occurrence ~symbol
+  Scip_proto.make_occurrence ~symbol
     ~typed_range:(single_line line start end_)
-    ~symbol_roles:(Symbol_role.to_scip role) ()
+    ~symbol_roles:(Scip.role_bits role) ()
 
-let document ?(encoding = Scip.Utf16_code_unit_offset_from_line_start)
+let document ?(encoding = Scip_proto.Utf16_code_unit_offset_from_line_start)
     ?(symbols = []) path occurrences =
-  Scip.make_document ~relative_path:path ~occurrences ~symbols
+  Scip_proto.make_document ~relative_path:path ~occurrences ~symbols
     ~position_encoding:encoding ()
 
 let scip_index root documents =
   let encoder = Pbrt.Encoder.create () in
-  Scip.encode_pb_index
-    (Scip.make_index
+  Scip_proto.encode_pb_index
+    (Scip_proto.make_index
        ~metadata:
-         (Scip.make_metadata
+         (Scip_proto.make_metadata
             ~project_root:(Format.asprintf "file://%s" root)
             ())
        ~documents ())
@@ -81,7 +82,7 @@ let stored ?(commit = "HEAD") dir =
     (query dir
        Caqti.Templater.T.(unit -->* t4 string (t3 int int int) string string)
        (Format.asprintf
-          {|SELECT documents.path, start_line, start_character, end_character, role,
+          {|SELECT documents.path, line, start_character, end_character, role,
   symbols.name || '#' || (SELECT count(*) FROM symbols AS earlier
     WHERE earlier.code_index = symbols.code_index AND earlier.id <= symbols.id)
 FROM occurrences
@@ -89,7 +90,7 @@ JOIN documents ON documents.id = occurrences.document
 JOIN symbols ON symbols.id = occurrences.symbol
 JOIN code_indexes ON code_indexes.id = documents.code_index
 WHERE commit_oid = '%s'
-ORDER BY documents.path, documents.id, start_line, start_character|}
+ORDER BY documents.path, documents.id, line, start_character|}
           (git_out dir [ "rev-parse"; commit ])))
 
 let strings = Alcotest.(check (list string))
@@ -189,25 +190,46 @@ let a_byte_that_isn't_utf8_counts_as_one () =
 let old_ranges_are_read () =
   with_repo (fun dir ->
       let old range =
-        Scip.make_occurrence ~symbol:"x" ~range:(List.map Int32.of_int range) ()
+        Scip_proto.make_occurrence ~symbol:"x"
+          ~range:(List.map Int32.of_int range)
+          ()
       in
       ignore
         (index_documents dir
-           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 2; 3 ] ] ]);
+           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 1; 3 ] ] ]);
       strings "stored"
         [ "a.txt 0:1-2 reference x#1"; "a.txt 1:0-3 reference x#1" ]
         (stored dir))
 
+let a_name_over_several_lines_is_left_out () =
+  with_repo (fun dir ->
+      let spanning =
+        Scip_proto.make_occurrence ~symbol:"wide"
+          ~typed_range:
+            (Scip_proto.Multi_line_range
+               (Scip_proto.make_multi_line_range ~start_line:0l
+                  ~start_character:0l ~end_line:2l ~end_character:1l ()))
+          ()
+      in
+      let indexed =
+        index_documents dir
+          [ document "a.txt" [ spanning; occurrence "x" (1, 0, 1) ] ]
+      in
+      Alcotest.(check int) "occurrences" 1 indexed.occurrences;
+      strings "stored" [ "a.txt 1:0-1 reference x#1" ] (stored dir))
+
 let relationships_are_stored () =
   with_repo (fun dir ->
       let dog =
-        Scip.make_symbol_information ~symbol:"dog"
+        Scip_proto.make_symbol_information ~symbol:"dog"
           ~relationships:
             [
-              Scip.make_relationship ~symbol:"animal" ~is_implementation:true
-                ~is_reference:true ();
-              Scip.make_relationship ~symbol:"kind" ~is_type_definition:true ();
-              Scip.make_relationship ~symbol:"mixin" ~is_definition:true ();
+              Scip_proto.make_relationship ~symbol:"animal"
+                ~is_implementation:true ~is_reference:true ();
+              Scip_proto.make_relationship ~symbol:"kind"
+                ~is_type_definition:true ();
+              Scip_proto.make_relationship ~symbol:"mixin" ~is_definition:true
+                ();
             ]
           ()
       in
@@ -282,11 +304,11 @@ let it_reads_a_real_indexer () =
 let the_four_questions () =
   with_repo (fun dir ->
       let animal =
-        Scip.make_symbol_information ~symbol:"dog"
+        Scip_proto.make_symbol_information ~symbol:"dog"
           ~relationships:
             [
-              Scip.make_relationship ~symbol:"animal" ~is_implementation:true
-                ~is_reference:true ();
+              Scip_proto.make_relationship ~symbol:"animal"
+                ~is_implementation:true ~is_reference:true ();
             ]
           ()
       in
@@ -346,9 +368,12 @@ let which_symbol_is_at_a_position () =
 let a_definition_may_be_elsewhere () =
   with_repo (fun dir ->
       let mixed =
-        Scip.make_symbol_information ~symbol:"mixed"
+        Scip_proto.make_symbol_information ~symbol:"mixed"
           ~relationships:
-            [ Scip.make_relationship ~symbol:"mixin" ~is_definition:true () ]
+            [
+              Scip_proto.make_relationship ~symbol:"mixin" ~is_definition:true
+                ();
+            ]
           ()
       in
       ignore
@@ -435,8 +460,8 @@ let an_invalid_file_fails () =
             [ occurrence "x" (0, 0, 1) ];
         ];
       check "has a malformed range in a.txt"
-        [ document "a.txt" [ Scip.make_occurrence ~symbol:"x" () ] ];
-      let utf8 = Scip.Utf8_code_unit_offset_from_line_start in
+        [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];
+      let utf8 = Scip_proto.Utf8_code_unit_offset_from_line_start in
       check "line 100 of a.txt"
         [ document ~encoding:utf8 "a.txt" [ occurrence "x" (99, 0, 1) ] ];
       check "line 1 of a.txt"
@@ -456,10 +481,9 @@ let opening_doesn't_wait_for_a_write () =
       let stdenv' = (stdenv :> Caqti_eio.stdenv) in
       let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
       let writer = Db.open_ ~sw ~stdenv:stdenv' path in
-      Db.immediate writer (fun () ->
+      Db.write writer (fun (_ : Db.tx) ->
           Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 2.0 (fun () ->
-              Index_store.close
-                (Index_store.open_ ~sw ~stdenv:stdenv' path Frozen)));
+              Index_store.close (Index_store.open_ ~sw ~stdenv:stdenv' path)));
       Db.close writer)
 
 let a_new_database_can_be_opened_at_once () =
@@ -474,9 +498,30 @@ let a_new_database_can_be_opened_at_once () =
           in
           Eio.Fiber.List.iter
             (fun (_ : int) ->
-              Index_store.close (Index_store.open_ ~sw ~stdenv path Frozen))
+              Index_store.close (Index_store.open_ ~sw ~stdenv path))
             (List.init 16 Fun.id))
         (List.init 100 Fun.id))
+
+let another_schema_is_replaced () =
+  with_repo (fun dir ->
+      let x = document "a.txt" [ occurrence "x" (0, 0, 1) ] in
+      ignore (index_documents dir [ x ]);
+      Eio_main.run (fun stdenv ->
+          Eio.Switch.run @@ fun sw ->
+          let db =
+            Db.open_ ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Index_store.path ~common_dir:(Filename.concat dir ".git"))
+          in
+          Db.write db (fun tx ->
+              Db.exec_script tx
+                "ALTER TABLE documents RENAME COLUMN path TO file";
+              Db.set_user_version tx 1);
+          Db.close db);
+      sh dir "git commit -q --allow-empty -m next";
+      ignore (index_documents dir [ x ]);
+      strings "this commit" [ "a.txt 0:0-1 reference x#1" ] (stored dir);
+      strings "the one before" [] (stored ~commit:"HEAD~1" dir))
 
 let a_failed_run_keeps_the_index () =
   with_repo (fun dir ->
@@ -623,6 +668,8 @@ let tests =
     case "a byte that isn't UTF-8 counts as one"
       a_byte_that_isn't_utf8_counts_as_one;
     case "old ranges are read" old_ranges_are_read;
+    case "a name over several lines is left out"
+      a_name_over_several_lines_is_left_out;
     case "relationships are stored" relationships_are_stored;
     case "each commit has its latest index" each_commit_has_its_latest_index;
     case "it reads a real indexer" it_reads_a_real_indexer;
@@ -635,6 +682,7 @@ let tests =
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
     case "a new database can be opened at once"
       a_new_database_can_be_opened_at_once;
+    case "another schema is replaced" another_schema_is_replaced;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;
