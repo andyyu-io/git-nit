@@ -117,7 +117,7 @@ let with_global ?(global = "") f =
 let with_config ?global dir read =
   with_global ?global @@ fun () ->
   Eio_main.run @@ fun stdenv ->
-  Core.with_env stdenv ~last_migration:Frozen ~dir
+  Session.with_open stdenv ~dir
     ~actor:(Named { name = Author.of_string "you"; kind = `Person })
     read
 

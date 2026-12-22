@@ -1,0 +1,23 @@
+(** What happens on reviews, in the order it did. *)
+
+open Model
+open Types
+
+val pending : Session.t -> Review_id.t -> event list
+(** What others published on the review since the actor last looked; moves the
+    actor's cursor past it. *)
+
+val since : Session.t -> Event_seq.t -> limit:int -> event_page
+(** Up to [limit] events on any review after a position, the actor's own
+    included. Leaves the actor's read cursor alone. [limit] must be at least 1.
+*)
+
+val latest : Session.t -> event_page
+(** No events, as of the log's last position: where to start reading from. *)
+
+type mode =
+  | Follow  (** Until the review is closed. *)
+  | Once  (** Until the first non-empty set of events. *)
+
+val watch : Session.t -> Review_id.t -> mode -> (event -> unit) -> unit
+(** Hand each event to the callback as others publish it. *)

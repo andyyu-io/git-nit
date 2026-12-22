@@ -4,7 +4,7 @@ open Types
 module Log = (val Logging.source "git-nit.server" ~doc:"The web API and UI")
 
 type t = {
-  env : Core.env;
+  session : Session.t;
   auto_index : Auto_index.t;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
@@ -78,10 +78,11 @@ type 'tag bound =
 
 (* What to do when [port] is taken: show the server there if it serves this
    repository. *)
-let taken net clock env port =
+let taken net clock session port =
   match served_at net clock port with
   | Some (served : repository)
-    when String.equal served.common_dir (Core.repository env).common_dir ->
+    when String.equal served.common_dir (Repository.describe session).common_dir
+    ->
       Served_already (url_at port)
   | Some _ | None -> Error.fail (Port_in_use port)
 
@@ -91,11 +92,11 @@ let bind ~sw net port =
 
 let listen_free ~sw net = bind ~sw net 0
 
-let listen ~sw net ~clock env port =
+let listen ~sw net ~clock session port =
   match bind ~sw net port with
   | socket -> Listening socket
   | exception Eio.Io (Eio.Exn.X (Eio_unix.Unix_error (EADDRINUSE, _, _)), _) ->
-      taken net clock env port
+      taken net clock session port
 
 (* The web UI's files *)
 
@@ -331,7 +332,7 @@ let sync_if_due t =
   match t.synced_at with
   | Some at when now -. at < sync_seconds -> ()
   | Some _ | None ->
-      Core.sync_reviews t.env;
+      Reviews.sync t.session;
       t.synced_at <- Some now
 
 let events t uri =
@@ -342,7 +343,7 @@ let events t uri =
   let limit =
     Option.value (query uri "limit" positive) ~default:default_limit
   in
-  Core.events_since t.env after ~limit
+  Events.since t.session after ~limit
 
 let required uri name of_string =
   match query uri name of_string with
@@ -351,8 +352,8 @@ let required uri name of_string =
 
 let range uri = (required uri "from" Oid.of_hex, required uri "to" Oid.of_hex)
 
-let start_thread env rid (r : new_thread_request) =
-  Core.comment env rid
+let start_thread session rid (r : new_thread_request) =
+  Drafts.comment session rid
     {
       path = r.path;
       side = r.side;
@@ -361,41 +362,43 @@ let start_thread env rid (r : new_thread_request) =
       suggestion = r.suggestion;
     }
 
-let add_entry env rid body =
+let add_entry session rid body =
   match parse Api_j.draft_request_of_string body with
-  | `Start_thread r -> start_thread env rid r
+  | `Start_thread r -> start_thread session rid r
   | `Reply r ->
-      Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
-  | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
+      Drafts.reply session rid r.thread ~body:r.body ~suggestion:r.suggestion
+  | `Set_state c -> Drafts.set_state session rid c.thread c.state ~body:c.body
 
-let edit_entry env rid entry body =
+let edit_entry session rid entry body =
   let patch = parse Api_j.draft_entry_patch_of_string body in
-  Core.edit env rid entry ~body:patch.body
+  Drafts.edit session rid entry ~body:patch.body
 
-let create_review env body =
+let create_review session body =
   let r = parse Api_j.review_request_of_string body in
-  let env =
-    match r.author with Some a -> Core.acting_as env a | None -> env
+  let session =
+    match r.author with
+    | Some a -> Session.acting_as session a
+    | None -> session
   in
-  Core.request env ~head:r.branch ~title:r.title ~body:r.body
-    ~base:(Option.value r.base ~default:Core.default_base)
+  Reviews.request session ~head:r.branch ~title:r.title ~body:r.body
+    ~base:(Option.value r.base ~default:Repository.default_base)
     ()
 
-let patch_review env rid body =
+let patch_review session rid body =
   match (parse Api_j.review_patch_of_string body).state with
-  | `Closed -> Core.close env rid
+  | `Closed -> Reviews.close session rid
   | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
 
-let mark_viewed env rid path body =
+let mark_viewed session rid path body =
   let blobs = parse Api_j.file_blobs_of_string body in
-  Core.mark_viewed env rid { path; blobs }
+  Reviews.mark_viewed session rid { path; blobs }
 
-let create_batch env rid body =
+let create_batch session rid body =
   let r = parse Api_j.batch_request_of_string body in
-  Core.submit env rid r.verdict ~body:r.body
+  Drafts.submit session rid r.verdict ~body:r.body
 
 let locate t uri commit query =
-  Core.locate t.env commit query
+  Indexes.locate t.session commit query
     ~path:(required uri "path" Option.some)
     {
       line = required uri "line" from_zero;
@@ -404,44 +407,44 @@ let locate t uri commit query =
 
 let answer : type a. t -> Uri.t -> string -> a request -> a =
  fun t uri body -> function
-  | Me -> Core.actor t.env
-  | Repository -> Core.repository t.env
-  | List_authors -> Core.authors t.env
-  | Create_review -> create_review t.env body
+  | Me -> Session.actor t.session
+  | Repository -> Repository.describe t.session
+  | List_authors -> Session.authors t.session
+  | Create_review -> create_review t.session body
   | List_reviews ->
-      Core.list t.env (query uri "state" Review_state_kind.of_string)
-  | Show_review rid -> Core.show t.env rid
-  | Patch_review rid -> patch_review t.env rid body
+      Reviews.list t.session (query uri "state" Review_state_kind.of_string)
+  | Show_review rid -> Reviews.show t.session rid
+  | Patch_review rid -> patch_review t.session rid body
   | List_threads rid ->
-      Core.threads t.env rid (query uri "state" Thread_state.of_string)
-  | Show_thread (rid, tn) -> Core.thread t.env rid tn
-  | Show_draft rid -> Core.draft t.env rid
-  | Add_entry rid -> add_entry t.env rid body
-  | Edit_entry (rid, e) -> edit_entry t.env rid e body
-  | Discard (rid, e) -> Core.discard t.env rid e
-  | Create_batch rid -> create_batch t.env rid body
+      Reviews.threads t.session rid (query uri "state" Thread_state.of_string)
+  | Show_thread (rid, tn) -> Reviews.thread t.session rid tn
+  | Show_draft rid -> Drafts.show t.session rid
+  | Add_entry rid -> add_entry t.session rid body
+  | Edit_entry (rid, e) -> edit_entry t.session rid e body
+  | Discard (rid, e) -> Drafts.discard t.session rid e
+  | Create_batch rid -> create_batch t.session rid body
   | Events -> events t uri
-  | Latest_event -> Core.latest_event t.env
+  | Latest_event -> Events.latest t.session
   | Commits ->
       let from, to_ = range uri in
-      Core.commits t.env ~from ~to_
-  | Show_commit oid -> Core.commit t.env oid
-  | Show_file (commit, path) -> Core.file t.env commit path
+      Repository.commits t.session ~from ~to_
+  | Show_commit oid -> Repository.commit t.session oid
+  | Show_file (commit, path) -> Repository.file t.session commit path
   | Index_state commit -> Auto_index.state t.auto_index commit
   | View_index commit -> Auto_index.view t.auto_index commit
-  | Names (commit, path) -> Core.names t.env commit ~path
+  | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) -> locate t uri commit query
-  | List_branches -> Core.branches t.env
-  | Show_branch name -> Core.branch t.env name
+  | List_branches -> Repository.branches t.session
+  | Show_branch name -> Repository.branch t.session name
   | Diff ->
       let from, to_ = range uri in
-      Core.diff t.env ~from ~to_
-  | Blob b -> Core.blob t.env b
+      Repository.diff t.session ~from ~to_
+  | Blob b -> Repository.blob t.session b
   | Keymap -> t.keymap
   | Themes -> t.themes
-  | Viewed rid -> Core.viewed t.env rid
-  | Mark_viewed (rid, path) -> mark_viewed t.env rid path body
-  | Unmark_viewed (rid, path) -> Core.unmark_viewed t.env rid path
+  | Viewed rid -> Reviews.viewed t.session rid
+  | Mark_viewed (rid, path) -> mark_viewed t.session rid path body
+  | Unmark_viewed (rid, path) -> Reviews.unmark_viewed t.session rid path
 
 let fresh write x = json `OK (write x)
 
@@ -595,11 +598,11 @@ let answer_logged t request body =
       log_failed request e (Printexc.get_raw_backtrace ());
       raise Failed_to_answer
 
-let run env ~clock ~auto_index ~keymap ~themes ?stop socket =
+let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = port socket in
   let t =
     {
-      env;
+      session;
       auto_index;
       clock :> float Eio.Time.clock_ty Eio.Resource.t;
       hosts =

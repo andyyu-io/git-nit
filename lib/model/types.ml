@@ -296,7 +296,7 @@ module Hunk_span = struct
   }
 end
 
-(* What [Core.comment] needs to start a thread. *)
+(* What [Drafts.comment] needs to start a thread. *)
 module New_thread = struct
   type t = {
     path : string;

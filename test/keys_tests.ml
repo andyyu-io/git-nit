@@ -3,7 +3,7 @@ open Review
 open Types
 open Fixtures
 
-let keymap ?global dir = with_config ?global dir Core.keymap
+let keymap ?global dir = with_config ?global dir Settings.keymap
 
 let shown (k : keymap) =
   List.map

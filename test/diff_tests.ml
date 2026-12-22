@@ -5,7 +5,7 @@ open Fixtures
 
 let in_repo dir f =
   Eio_main.run @@ fun stdenv ->
-  Core.with_env stdenv ~last_migration:Frozen ~dir
+  Session.with_open stdenv ~dir
     ~actor:(Named { name = Author.of_string "you"; kind = `Person })
     f
 
@@ -20,8 +20,8 @@ let expect_error kind f =
 
 (* main to feature, in the fixture *)
 let diff_of dir =
-  in_repo dir @@ fun env ->
-  Core.diff env ~from:(oid dir "main") ~to_:(oid dir "feature")
+  in_repo dir @@ fun session ->
+  Repository.diff session ~from:(oid dir "main") ~to_:(oid dir "feature")
 
 let changes (f : file_diff) =
   match f.changes with
@@ -94,8 +94,9 @@ let a_missing_newline_is_marked () =
   with_repo @@ fun dir ->
   commit dir "no newline" (fun () -> write dir "b.txt" "bee\nsting");
   let d =
-    in_repo dir (fun env ->
-        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+    in_repo dir (fun session ->
+        Repository.diff session ~from:(oid dir "feature~1")
+          ~to_:(oid dir "feature"))
   in
   Alcotest.check strings "lines"
     [ "@@ -1 +1,2 @@"; " bee"; "+sting"; "\\ No newline at end of file" ]
@@ -105,8 +106,9 @@ let binary_files_have_no_lines () =
   with_repo @@ fun dir ->
   commit dir "binary" (fun () -> write dir "b.bin" "\000\001\002");
   let d =
-    in_repo dir (fun env ->
-        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+    in_repo dir (fun session ->
+        Repository.diff session ~from:(oid dir "feature~1")
+          ~to_:(oid dir "feature"))
   in
   Alcotest.check strings "changes" [ "binary" ] (changes (only_file d))
 
@@ -120,8 +122,9 @@ let hunks_name_their_function () =
   commit dir "c2" (fun () ->
       write dir "m.c" (Format.asprintf "int main() {\n%s  y;\n}\n" (body 10)));
   let d =
-    in_repo dir (fun env ->
-        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+    in_repo dir (fun session ->
+        Repository.diff session ~from:(oid dir "feature~1")
+          ~to_:(oid dir "feature"))
   in
   match changes (only_file d) with
   | header :: _ ->
@@ -133,8 +136,9 @@ let hunks_name_their_function () =
 let identical_commits_have_no_files () =
   with_repo @@ fun dir ->
   let d =
-    in_repo dir (fun env ->
-        Core.diff env ~from:(oid dir "feature") ~to_:(oid dir "feature"))
+    in_repo dir (fun session ->
+        Repository.diff session ~from:(oid dir "feature")
+          ~to_:(oid dir "feature"))
   in
   Alcotest.(check int) "files" 0 (List.length d.files)
 
@@ -142,8 +146,9 @@ let commits_oldest_first () =
   with_repo @@ fun dir ->
   commit dir "second\n\nwith a body\n" (fun () -> write dir "c.txt" "c\n");
   let cs =
-    in_repo dir (fun env ->
-        Core.commits env ~from:(oid dir "main") ~to_:(oid dir "feature"))
+    in_repo dir (fun session ->
+        Repository.commits session ~from:(oid dir "main")
+          ~to_:(oid dir "feature"))
   in
   Alcotest.check strings "subjects" [ "change"; "second" ]
     (List.map (fun (c : commit) -> c.subject) cs);
@@ -164,22 +169,24 @@ let a_blob_by_id () =
   | Some v ->
       Alcotest.(check string)
         "contents" "one\ntwo changed\nthree\nfour\n"
-        (in_repo dir (fun env -> Core.blob env v.blob))
+        (in_repo dir (fun session -> Repository.blob session v.blob))
   | None -> Alcotest.fail "expected a new side"
 
 let unknown_objects_are_errors () =
   with_repo @@ fun dir ->
   let nowhere = String.make 40 'a' in
   let tree = git_out dir [ "rev-parse"; "main^{tree}" ] in
-  in_repo dir @@ fun env ->
+  in_repo dir @@ fun session ->
   expect_error "commit_not_found" (fun () ->
-      Core.diff env ~from:(Oid.of_string nowhere) ~to_:(oid dir "main"));
+      Repository.diff session ~from:(Oid.of_string nowhere)
+        ~to_:(oid dir "main"));
   expect_error "commit_not_found" (fun () ->
-      Core.commits env ~from:(oid dir "main") ~to_:(Oid.of_string tree));
+      Repository.commits session ~from:(oid dir "main")
+        ~to_:(Oid.of_string tree));
   expect_error "blob_not_found" (fun () ->
-      Core.blob env (Blob_id.of_string nowhere));
+      Repository.blob session (Blob_id.of_string nowhere));
   expect_error "blob_not_found" @@ fun () ->
-  Core.blob env (Blob_id.of_string tree)
+  Repository.blob session (Blob_id.of_string tree)
 
 let tests =
   [

@@ -10,13 +10,13 @@ let you = Author.of_string "you"
 
 let as_ actor dir f =
   Eio_main.run @@ fun stdenv ->
-  Core.with_env stdenv ~last_migration:Frozen ~dir
+  Session.with_open stdenv ~dir
     ~actor:(Named { name = actor; kind = `Person })
     f
 
 let request dir =
-  as_ agent dir @@ fun env ->
-  (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id
+  as_ agent dir @@ fun session ->
+  (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
 let lines first last : Line_range.t = { first; last }
 let state_name s = Review_state_kind.to_string (Review_state.kind s)
@@ -52,23 +52,23 @@ let started (e : draft_entry) =
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
 let submit ?(verdict = `Comment) who dir rid =
-  as_ who dir (fun env -> Core.submit env rid verdict ~body:None)
+  as_ who dir (fun session -> Drafts.submit session rid verdict ~body:None)
 
 (* A review with one published thread, started by [you] on line 2. *)
 let with_thread f =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 2 2))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 2 2))));
   ignore (submit you dir rid);
   f dir rid (Thread_no.of_int 1)
 
 let state_of who dir rid tn =
-  as_ who dir @@ fun env ->
+  as_ who dir @@ fun session ->
   match
     List.find_opt
       (fun (t : thread) -> Thread_no.equal t.n tn)
-      (Core.threads env rid None)
+      (Reviews.threads session rid None)
   with
   | Some t -> Thread_state.to_string t.state
   | None -> Alcotest.fail "thread missing"
@@ -85,8 +85,8 @@ let conflicts (s : submitted) =
 let request_records_the_first_patchset () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir @@ fun env ->
-  let d = Core.show env rid in
+  as_ you dir @@ fun session ->
+  let d = Reviews.show session rid in
   Alcotest.check int "patchsets" 1 (List.length d.patchsets);
   Alcotest.check string "state" "open" (state_name d.state);
   Alcotest.check string "branch" "feature" d.branch
@@ -94,25 +94,26 @@ let request_records_the_first_patchset () =
 let a_batch_keeps_the_patchset_it_was_submitted_on () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 2 2))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 2 2))));
   ignore (submit you dir rid);
   sh dir "printf 'one\n' > a.txt && git commit -q -am more";
-  as_ you dir (fun env ->
+  as_ you dir (fun session ->
       ignore
-        (Core.reply env rid (Thread_no.of_int 1) ~body:"and?" ~suggestion:None));
+        (Drafts.reply session rid (Thread_no.of_int 1) ~body:"and?"
+           ~suggestion:None));
   ignore (submit you dir rid);
-  as_ you dir @@ fun env ->
-  let d = Core.show env rid in
+  as_ you dir @@ fun session ->
+  let d = Reviews.show session rid in
   Alcotest.(check (list int))
     "batch patchsets" [ 1; 2 ]
     (List.map (fun (b : batch) -> Patchset_no.to_int b.patchset) d.batches)
 
 let bases dir rid =
-  as_ you dir @@ fun env ->
+  as_ you dir @@ fun session ->
   List.map
     (fun (r : patchset) -> Oid.to_string r.base)
-    (Core.show env rid).patchsets
+    (Reviews.show session rid).patchsets
 
 let a_stale_base_uses_its_upstream () =
   with_stale_main @@ fun dir ->
@@ -149,8 +150,8 @@ let a_rebase_records_the_moved_base () =
      feature && git rebase -q main";
   let main = git_out dir [ "rev-parse"; "main" ] in
   let feature = git_out dir [ "rev-parse"; "feature" ] in
-  as_ you dir @@ fun env ->
-  let d = Core.show env rid in
+  as_ you dir @@ fun session ->
+  let d = Reviews.show session rid in
   let oids (v : patchset) =
     Format.asprintf "%a %a" Oid.pp v.base Oid.pp v.head
   in
@@ -177,16 +178,17 @@ let request_on_a_detached_head_fails () =
 let request_with_a_missing_base_fails () =
   with_repo @@ fun dir ->
   expect_error "branch_not_found" @@ fun () ->
-  as_ agent dir @@ fun env ->
-  Core.request env ~title:"t" ~body:"" ~base:"trunk" ()
+  as_ agent dir @@ fun session ->
+  Reviews.request session ~title:"t" ~body:"" ~base:"trunk" ()
 
 let request_of_another_branch () =
   with_repo @@ fun dir ->
   let feature = git_out dir [ "rev-parse"; "feature" ] in
   sh dir "git checkout -q main";
   let r =
-    as_ agent dir (fun env ->
-        Core.request env ~head:"feature" ~title:"t" ~body:"" ~base:"main" ())
+    as_ agent dir (fun session ->
+        Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main"
+          ())
   in
   Alcotest.(check string) "branch" "feature" r.branch;
   Alcotest.(check string)
@@ -197,21 +199,22 @@ let request_of_another_branch_on_a_detached_head () =
   with_repo @@ fun dir ->
   sh dir "git checkout -q --detach";
   let r =
-    as_ agent dir (fun env ->
-        Core.request env ~head:"feature" ~title:"t" ~body:"" ~base:"main" ())
+    as_ agent dir (fun session ->
+        Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main"
+          ())
   in
   Alcotest.(check string) "branch" "feature" r.branch
 
 let request_of_a_missing_branch_fails () =
   with_repo @@ fun dir ->
   expect_error "branch_not_found" @@ fun () ->
-  as_ agent dir @@ fun env ->
-  Core.request env ~head:"nope" ~title:"t" ~body:"" ~base:"main" ()
+  as_ agent dir @@ fun session ->
+  Reviews.request session ~head:"nope" ~title:"t" ~body:"" ~base:"main" ()
 
 let unknown_review_fails () =
   with_repo @@ fun dir ->
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun env -> Core.show env (Review_id.of_int 42))
+  as_ you dir (fun session -> Reviews.show session (Review_id.of_int 42))
 
 (* Drafts *)
 
@@ -219,42 +222,43 @@ let drafts_are_hidden_until_submitted () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 2 2)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 2 2)))
   in
   Alcotest.check string "quoted" "two changed" (started e).quoted;
-  as_ you dir (fun env ->
+  as_ you dir (fun session ->
       Alcotest.check int "no threads yet, even for you" 0
-        (List.length (Core.threads env rid None));
+        (List.length (Reviews.threads session rid None));
       Alcotest.check int "your draft" 1
-        (List.length (Core.draft env rid).entries));
-  as_ agent dir (fun env ->
+        (List.length (Drafts.show session rid).entries));
+  as_ agent dir (fun session ->
       Alcotest.check int "agent sees no threads" 0
-        (List.length (Core.threads env rid None));
+        (List.length (Reviews.threads session rid None));
       Alcotest.check int "agent's draft" 0
-        (List.length (Core.draft env rid).entries));
+        (List.length (Drafts.show session rid).entries));
   ignore (submit you dir rid);
-  as_ you dir (fun env ->
+  as_ you dir (fun session ->
       Alcotest.check int "draft emptied" 0
-        (List.length (Core.draft env rid).entries));
-  as_ agent dir @@ fun env ->
-  let ts = Core.threads env rid None in
+        (List.length (Drafts.show session rid).entries));
+  as_ agent dir @@ fun session ->
+  let ts = Reviews.threads session rid None in
   Alcotest.check int "agent sees the thread" 1 (List.length ts);
   Alcotest.check int "with its comment" 1 (List.length (List.hd ts).comments);
   Alcotest.check strings "events" [ "batch" ]
-    (kinds (Core.pending_events env rid));
+    (kinds (Events.pending session rid));
   Alcotest.check strings "events are seen once" []
-    (kinds (Core.pending_events env rid))
+    (kinds (Events.pending session rid))
 
 let entries_apply_in_order () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun env ->
-      ignore (Core.reply env rid tn ~body:"first" ~suggestion:None);
-      ignore (Core.set_state env rid tn `Addressed ~body:(Some "second"));
-      ignore (Core.comment env rid (new_thread (lines 1 1))));
+  as_ agent dir (fun session ->
+      ignore (Drafts.reply session rid tn ~body:"first" ~suggestion:None);
+      ignore (Drafts.set_state session rid tn `Addressed ~body:(Some "second"));
+      ignore (Drafts.comment session rid (new_thread (lines 1 1))));
   let s = submit agent dir rid in
   Alcotest.check strings "no conflicts" [] (conflicts s);
-  as_ you dir @@ fun env ->
-  match Core.threads env rid None with
+  as_ you dir @@ fun session ->
+  match Reviews.threads session rid None with
   | [ t1; t2 ] ->
       Alcotest.check strings "comments"
         [ "why?"; "first"; "second" ]
@@ -268,12 +272,12 @@ let entries_apply_in_order () =
 let own_events_are_not_reported () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 1 1))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 1 1))));
   ignore (submit you dir rid);
-  as_ you dir @@ fun env ->
+  as_ you dir @@ fun session ->
   Alcotest.check strings "events" [ "patchset" ]
-    (kinds (Core.pending_events env rid))
+    (kinds (Events.pending session rid))
 
 let nothing_to_submit_fails () =
   with_repo @@ fun dir ->
@@ -283,86 +287,89 @@ let nothing_to_submit_fails () =
 let a_body_alone_can_be_submitted () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir @@ fun env ->
-  let s = Core.submit env rid `Comment ~body:(Some "looks reasonable") in
+  as_ you dir @@ fun session ->
+  let s = Drafts.submit session rid `Comment ~body:(Some "looks reasonable") in
   Alcotest.check int "threads" 0 (List.length s.batch.threads)
 
 let discarding_an_entry () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      let e = Core.comment env rid (new_thread (lines 1 1)) in
-      ignore (Core.comment env rid (new_thread (lines 2 2)));
-      let left = Core.discard env rid e.id in
+  as_ you dir (fun session ->
+      let e = Drafts.comment session rid (new_thread (lines 1 1)) in
+      ignore (Drafts.comment session rid (new_thread (lines 2 2)));
+      let left = Drafts.discard session rid e.id in
       Alcotest.check int "left" 1 (List.length left.entries));
   ignore (submit you dir rid);
-  as_ you dir @@ fun env ->
+  as_ you dir @@ fun session ->
   Alcotest.check strings "the kept thread" [ "two changed" ]
-    (List.map (fun (t : thread) -> t.quoted) (Core.threads env rid None))
+    (List.map (fun (t : thread) -> t.quoted) (Reviews.threads session rid None))
 
 let discarding_an_unknown_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "draft_entry_not_found" @@ fun () ->
-  as_ you dir @@ fun env -> Core.discard env rid (Draft_entry_id.of_int 7)
+  as_ you dir @@ fun session ->
+  Drafts.discard session rid (Draft_entry_id.of_int 7)
 
 let discarding_someone_elses_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 1 1)))
   in
   expect_error "draft_entry_not_found" @@ fun () ->
-  as_ agent dir (fun env -> Core.discard env rid e.id)
+  as_ agent dir (fun session -> Drafts.discard session rid e.id)
 
 let replying_to_an_unknown_thread_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "thread_not_found" @@ fun () ->
-  as_ you dir @@ fun env ->
-  Core.reply env rid (Thread_no.of_int 3) ~body:"hm" ~suggestion:None
+  as_ you dir @@ fun session ->
+  Drafts.reply session rid (Thread_no.of_int 3) ~body:"hm" ~suggestion:None
 
 let replying_to_a_drafted_thread_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 1 1))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 1 1))));
   expect_error "thread_not_found" @@ fun () ->
-  as_ you dir @@ fun env ->
-  Core.reply env rid (Thread_no.of_int 1) ~body:"hm" ~suggestion:None
+  as_ you dir @@ fun session ->
+  Drafts.reply session rid (Thread_no.of_int 1) ~body:"hm" ~suggestion:None
 
 let editing_replaces_the_text_of_an_entry () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
+  as_ you dir (fun session ->
       let edit (e : draft_entry) body =
-        let edited = Core.edit env rid e.id ~body in
+        let edited = Drafts.edit session rid e.id ~body in
         Alcotest.(check bool)
           "the same entry" true
           (Draft_entry_id.equal e.id edited.id)
       in
-      edit (Core.reply env rid tn ~body:"teh" ~suggestion:None) "the";
-      edit (Core.set_state env rid tn `Resolved ~body:None) "done";
-      edit (Core.comment env rid (new_thread (lines 1 1))) "why not?");
+      edit (Drafts.reply session rid tn ~body:"teh" ~suggestion:None) "the";
+      edit (Drafts.set_state session rid tn `Resolved ~body:None) "done";
+      edit (Drafts.comment session rid (new_thread (lines 1 1))) "why not?");
   ignore (submit you dir rid);
-  as_ agent dir (fun env ->
+  as_ agent dir (fun session ->
       Alcotest.(check (list strings))
         "comments"
         [ [ "why?"; "the"; "done" ]; [ "why not?" ] ]
         (List.map
            (fun (t : thread) ->
              List.map (fun (c : comment) -> c.body) t.comments)
-           (Core.threads env rid None)));
+           (Reviews.threads session rid None)));
   Alcotest.check string "the change is still made" "resolved"
     (state_of you dir rid tn)
 
 let edit_entry who dir rid id =
-  as_ who dir (fun env -> Core.edit env rid id ~body:"x")
+  as_ who dir (fun session -> Drafts.edit session rid id ~body:"x")
 
 let editing_someone_elses_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 1 1)))
   in
   expect_error "draft_entry_not_found" @@ fun () ->
   edit_entry agent dir rid e.id
@@ -371,7 +378,8 @@ let editing_a_submitted_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 1 1)))
   in
   ignore (submit you dir rid);
   expect_error "draft_entry_not_found" @@ fun () -> edit_entry you dir rid e.id
@@ -380,21 +388,24 @@ let editing_on_a_closed_review_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 1 1)))
   in
-  as_ agent dir (fun env -> ignore (Core.close env rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" (fun () -> edit_entry you dir rid e.id)
 
 let comments_follow_publish_order () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
-      ignore (Core.reply env rid tn ~body:"drafted first" ~suggestion:None));
-  as_ agent dir (fun env ->
-      ignore (Core.reply env rid tn ~body:"published first" ~suggestion:None));
+  as_ you dir (fun session ->
+      ignore
+        (Drafts.reply session rid tn ~body:"drafted first" ~suggestion:None));
+  as_ agent dir (fun session ->
+      ignore
+        (Drafts.reply session rid tn ~body:"published first" ~suggestion:None));
   ignore (submit agent dir rid);
   ignore (submit you dir rid);
-  as_ agent dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ agent dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check strings "comments"
     [ "why?"; "published first"; "drafted first" ]
     (List.map (fun (c : comment) -> c.body) t.comments)
@@ -405,46 +416,49 @@ let backwards_range_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "invalid_line_range" @@ fun () ->
-  as_ you dir (fun env -> Core.comment env rid (new_thread (lines 3 2)))
+  as_ you dir (fun session ->
+      Drafts.comment session rid (new_thread (lines 3 2)))
 
 let line_zero_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "invalid_line_range" @@ fun () ->
-  as_ you dir (fun env -> Core.comment env rid (new_thread (lines 0 1)))
+  as_ you dir (fun session ->
+      Drafts.comment session rid (new_thread (lines 0 1)))
 
 let lines_past_the_end_fail () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "lines_out_of_range" @@ fun () ->
-  as_ you dir (fun env -> Core.comment env rid (new_thread (lines 4 5)))
+  as_ you dir (fun session ->
+      Drafts.comment session rid (new_thread (lines 4 5)))
 
 let old_side_has_the_base_file () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      let e = Core.comment env rid (new_thread ~side:`Old (lines 2 2)) in
+  as_ you dir (fun session ->
+      let e = Drafts.comment session rid (new_thread ~side:`Old (lines 2 2)) in
       Alcotest.check string "quoted" "two" (started e).quoted);
   expect_error "lines_out_of_range" @@ fun () ->
-  as_ you dir @@ fun env ->
-  Core.comment env rid (new_thread ~side:`Old (lines 4 4))
+  as_ you dir @@ fun session ->
+  Drafts.comment session rid (new_thread ~side:`Old (lines 4 4))
 
 let missing_path_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "path_not_in_patchset" @@ fun () ->
-  as_ you dir @@ fun env ->
-  Core.comment env rid (new_thread ~path:"nope.txt" (lines 1 1))
+  as_ you dir @@ fun session ->
+  Drafts.comment session rid (new_thread ~path:"nope.txt" (lines 1 1))
 
 let a_drafted_thread_keeps_its_patchset () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 2 2))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 2 2))));
   sh dir "printf 'one\n' > a.txt && git commit -q -am more";
   ignore (submit you dir rid);
-  as_ you dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ you dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check int "patchset" 1 (Patchset_no.to_int t.patchset);
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
@@ -452,12 +466,12 @@ let a_thread_survives_its_commits_being_pruned () =
   with_thread @@ fun dir rid _ ->
   let old_head = git_out dir [ "rev-parse"; "HEAD" ] in
   sh dir "git commit -q --amend -m 'change, reworded'";
-  as_ you dir (fun env -> ignore (Core.show env rid));
+  as_ you dir (fun session -> ignore (Reviews.show session rid));
   sh dir
     "git reflog expire --expire-unreachable=now --all && git gc -q --prune=now";
   sh dir (Format.asprintf "! git cat-file -e %s^{commit}" old_head);
-  as_ you dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ you dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
 let where : anchor -> string = function
@@ -465,7 +479,8 @@ let where : anchor -> string = function
   | `Outdated -> "outdated"
 
 let current_lines who dir rid =
-  as_ who dir (fun env -> where (List.hd (Core.threads env rid None)).anchor)
+  as_ who dir (fun session ->
+      where (List.hd (Reviews.threads session rid None)).anchor)
 
 let a_thread_follows_its_lines_down () =
   with_thread @@ fun dir rid _ ->
@@ -520,13 +535,13 @@ let a_deleted_file_outdates_its_threads () =
 let drafted_then push =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 2 2)));
-      ignore (Core.comment env rid (new_thread (lines 4 4))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 2 2)));
+      ignore (Drafts.comment session rid (new_thread (lines 4 4))));
   push dir;
   sh dir "git add -A && git commit -q -m next";
-  as_ you dir @@ fun env ->
-  let entries = (Core.draft env rid).entries in
+  as_ you dir @@ fun session ->
+  let entries = (Drafts.show session rid).entries in
   Alcotest.(check (list int))
     "still drafted on patchset 1" [ 1; 1 ]
     (List.map (fun (e : draft_entry) -> Patchset_no.to_int e.patchset) entries);
@@ -552,7 +567,8 @@ let editing_an_entry_keeps_where_it_is () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun env -> Core.comment env rid (new_thread (lines 2 2)))
+    as_ you dir (fun session ->
+        Drafts.comment session rid (new_thread (lines 2 2)))
   in
   Alcotest.check string "drafted" "a.txt:2-2" (where (started e).anchor);
   write dir "a.txt" {|zero
@@ -562,9 +578,9 @@ three
 four
 |};
   sh dir "git commit -q -am 'add a line above'";
-  as_ you dir @@ fun env ->
-  ignore (Core.draft env rid);
-  let edited = Core.edit env rid e.id ~body:"why not?" in
+  as_ you dir @@ fun session ->
+  ignore (Drafts.show session rid);
+  let edited = Drafts.edit session rid e.id ~body:"why not?" in
   Alcotest.check string "followed" "a.txt:3-3" (where (started edited).anchor)
 
 (* Roles and states *)
@@ -578,45 +594,47 @@ let only_reviewers_approve () =
 let only_the_author_addresses () =
   with_thread @@ fun dir rid tn ->
   expect_error "author_only" @@ fun () ->
-  as_ you dir @@ fun env -> Core.set_state env rid tn `Addressed ~body:None
+  as_ you dir @@ fun session ->
+  Drafts.set_state session rid tn `Addressed ~body:None
 
 let only_reviewers_resolve () =
   with_thread @@ fun dir rid tn ->
   expect_error "reviewer_only" @@ fun () ->
-  as_ agent dir @@ fun env -> Core.set_state env rid tn `Resolved ~body:None
+  as_ agent dir @@ fun session ->
+  Drafts.set_state session rid tn `Resolved ~body:None
 
 let state_of_review who dir rid =
-  as_ who dir (fun env -> state_name (Core.show env rid).state)
+  as_ who dir (fun session -> state_name (Reviews.show session rid).state)
 
 let the_author_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ agent dir (fun env -> Core.close env rid));
+  ignore (as_ agent dir (fun session -> Reviews.close session rid));
   Alcotest.check string "state" "closed" (state_of_review you dir rid)
 
 let a_reviewer_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun env -> Core.close env rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
   Alcotest.check string "state" "closed" (state_of_review agent dir rid);
   Alcotest.check strings "the author sees it" [ "closed" ]
-    (as_ agent dir (fun env ->
+    (as_ agent dir (fun session ->
          let seen = ref [] in
-         Core.watch env rid Once (fun e -> seen := e :: !seen);
+         Events.watch session rid Once (fun e -> seen := e :: !seen);
          kinds (List.rev !seen)))
 
 let an_approved_review_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
   ignore (submit ~verdict:`Approve you dir rid);
-  ignore (as_ agent dir (fun env -> Core.close env rid));
+  ignore (as_ agent dir (fun session -> Reviews.close session rid));
   Alcotest.check string "state" "closed" (state_of_review you dir rid)
 
 let closer who dir rid =
-  as_ who dir @@ fun env ->
+  as_ who dir @@ fun session ->
   Option.map
     (fun (c : closure) -> Author.to_string c.by.name)
-    (Review_state.closure (Core.show env rid).state)
+    (Review_state.closure (Reviews.show session rid).state)
 
 (* A time as the store keeps it, to microseconds. *)
 let stored t = Time.of_string (Time.to_string t)
@@ -626,7 +644,7 @@ let closing_records_who_and_when () =
   let rid = request dir in
   Alcotest.check (Alcotest.option string) "open" None (closer you dir rid);
   let before = stored (Time.now ()) in
-  let review = as_ you dir (fun env -> Core.close env rid) in
+  let review = as_ you dir (fun session -> Reviews.close session rid) in
   let after = Time.now () in
   (match review.state with
   | `Closed c ->
@@ -641,10 +659,10 @@ let closing_records_who_and_when () =
 let the_closed_event_says_who () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun env -> Core.close env rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
   let seen = ref [] in
-  as_ agent dir (fun env ->
-      Core.watch env rid Once (fun e -> seen := e :: !seen));
+  as_ agent dir (fun session ->
+      Events.watch session rid Once (fun e -> seen := e :: !seen));
   match !seen with
   | [ `Closed e ] ->
       Alcotest.check string "by" "you" (Author.to_string e.closed.by.name)
@@ -686,8 +704,10 @@ INSERT INTO events (review, kind, author, occurred_at)
       migrate 3;
       migrate 4;
       Db.close db);
-  as_ you dir @@ fun env ->
-  (match Review_state.closure (Core.show env (Review_id.of_int 1)).state with
+  as_ you dir @@ fun session ->
+  (match
+     Review_state.closure (Reviews.show session (Review_id.of_int 1)).state
+   with
   | Some c ->
       Alcotest.check string "by" "old" (Author.to_string c.by.name);
       Alcotest.check string "at" "2026-01-02T00:00:00.000000Z"
@@ -696,7 +716,7 @@ INSERT INTO events (review, kind, author, occurred_at)
   Alcotest.(check bool)
     "an open review has no closer" true
     (Option.is_none
-       (Review_state.closure (Core.show env (Review_id.of_int 2)).state))
+       (Review_state.closure (Reviews.show session (Review_id.of_int 2)).state))
 
 (* Run [sql] on the repository's store, as something other than git-nit
    might. *)
@@ -719,40 +739,42 @@ let expect_broken_row what f =
 let a_closed_state_needs_a_closer () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun env -> Core.close env rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
   tamper dir "UPDATE reviews SET closed_by = NULL, closed_at = NULL";
   expect_broken_row "a closed review with no closer" @@ fun () ->
-  as_ you dir (fun env -> Core.show env rid)
+  as_ you dir (fun session -> Reviews.show session rid)
 
 let an_open_state_has_no_closer () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun env -> Core.close env rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
   tamper dir "UPDATE reviews SET state = 'open'";
   expect_broken_row "an open review with a closer" @@ fun () ->
-  as_ you dir (fun env -> Core.show env rid)
+  as_ you dir (fun session -> Reviews.show session rid)
 
 let closing_twice_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ agent dir (fun env -> Core.close env rid));
+  ignore (as_ agent dir (fun session -> Reviews.close session rid));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun env -> Core.close env rid)
+  as_ you dir (fun session -> Reviews.close session rid)
 
 let closing_a_missing_review_fails () =
   with_repo @@ fun dir ->
   ignore (request dir);
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun env -> Core.close env (Review_id.of_int 2))
+  as_ you dir (fun session -> Reviews.close session (Review_id.of_int 2))
 
 let bodies who dir rid tn =
-  as_ who dir @@ fun env ->
-  List.map (fun (c : comment) -> c.body) (Core.thread env rid tn).comments
+  as_ who dir @@ fun session ->
+  List.map
+    (fun (c : comment) -> c.body)
+    (Reviews.thread session rid tn).comments
 
 let reopening_an_open_thread_changes_nothing () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Open ~body:(Some "still open")));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Open ~body:(Some "still open")));
   Alcotest.check strings "no conflicts" [] (conflicts (submit you dir rid));
   Alcotest.check string "state" "open" (state_of agent dir rid tn);
   Alcotest.check strings "comments" [ "why?"; "still open" ]
@@ -760,119 +782,122 @@ let reopening_an_open_thread_changes_nothing () =
 
 let addressing_twice_in_a_draft_changes_nothing () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun env ->
-      ignore (Core.set_state env rid tn `Addressed ~body:None);
-      ignore (Core.set_state env rid tn `Addressed ~body:None));
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None);
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
   Alcotest.check strings "no conflicts" [] (conflicts (submit agent dir rid));
   Alcotest.check string "state" "addressed" (state_of you dir rid tn)
 
 let addressing_a_resolved_thread_fails () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit you dir rid);
   expect_error "invalid_thread_transition" @@ fun () ->
-  as_ agent dir @@ fun env -> Core.set_state env rid tn `Addressed ~body:None
+  as_ agent dir @@ fun session ->
+  Drafts.set_state session rid tn `Addressed ~body:None
 
 let a_draft_can_move_a_thread_twice () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None);
-      ignore (Core.set_state env rid tn `Open ~body:(Some "on second thought")));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None);
+      ignore
+        (Drafts.set_state session rid tn `Open ~body:(Some "on second thought")));
   Alcotest.check strings "no conflicts" [] (conflicts (submit you dir rid));
   Alcotest.check string "state" "open" (state_of agent dir rid tn)
 
 let a_closed_review_takes_nothing () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ agent dir (fun env -> ignore (Core.close env rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun env -> Core.comment env rid (new_thread (lines 1 1)))
+  as_ you dir (fun session ->
+      Drafts.comment session rid (new_thread (lines 1 1)))
 
 let a_review_closed_before_submit_rejects_the_draft () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 1 1))));
-  as_ agent dir (fun env -> ignore (Core.close env rid));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 1 1))));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" (fun () -> submit you dir rid)
 
 let the_review_loop () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread (lines 2 2))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 2 2))));
   ignore (submit ~verdict:`Request_changes you dir rid);
   let tn = Thread_no.of_int 1 in
   sh dir
     "printf 'one\ntwo fixed\nthree\nfour\n' > a.txt && git commit -q -am fix";
-  as_ agent dir (fun env ->
-      let e = Core.set_state env rid tn `Addressed ~body:(Some "fixed") in
+  as_ agent dir (fun session ->
+      let e = Drafts.set_state session rid tn `Addressed ~body:(Some "fixed") in
       Alcotest.check int "addressed as of" 2 (Patchset_no.to_int e.patchset));
   Alcotest.check string "still open until submitted" "open"
     (state_of you dir rid tn);
   ignore (submit agent dir rid);
-  as_ you dir (fun env ->
+  as_ you dir (fun session ->
       Alcotest.check strings "events"
         [ "patchset"; "patchset"; "batch" ]
-        (kinds (Core.pending_events env rid));
-      let seen = List.hd (Core.threads env rid None) in
+        (kinds (Events.pending session rid));
+      let seen = List.hd (Reviews.threads session rid None) in
       Alcotest.check string "state" "addressed"
         (Thread_state.to_string seen.state);
       Alcotest.(check (option int))
         "addressed in" (Some 2)
         (Option.map Patchset_no.to_int seen.addressed_in);
       Alcotest.check string "anchor" "outdated" (anchor_name seen.anchor);
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit ~verdict:`Approve you dir rid);
-  as_ agent dir (fun env ->
+  as_ agent dir (fun session ->
       Alcotest.check string "review" "approved"
-        (state_name (Core.show env rid).state);
-      ignore (Core.close env rid));
+        (state_name (Reviews.show session rid).state);
+      ignore (Reviews.close session rid));
   Alcotest.check string "thread" "resolved" (state_of agent dir rid tn)
 
 let threads_on_unchanged_files_stay_current () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      ignore (Core.comment env rid (new_thread ~path:"b.txt" (lines 1 1))));
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread ~path:"b.txt" (lines 1 1))));
   ignore (submit you dir rid);
   sh dir "printf 'one\n' > a.txt && git commit -q -am more";
-  as_ you dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ you dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check string "anchor" "current" (anchor_name t.anchor)
 
 let watch_once_returns_waiting_events () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir @@ fun env ->
+  as_ you dir @@ fun session ->
   let seen = ref [] in
-  Core.watch env rid Once (fun e -> seen := e :: !seen);
+  Events.watch session rid Once (fun e -> seen := e :: !seen);
   Alcotest.check strings "events" [ "patchset" ] (kinds !seen)
 
 (* Submitting after someone else acted *)
 
 let an_overtaken_state_change_conflicts () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun env ->
-      ignore (Core.set_state env rid tn `Addressed ~body:(Some "done")));
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:(Some "done")));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit you dir rid);
   let s = submit agent dir rid in
   Alcotest.check strings "conflicts" [ "addressed/resolved/you" ] (conflicts s);
   Alcotest.check string "state" "resolved" (state_of you dir rid tn);
-  as_ you dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ you dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check strings "the comment was posted" [ "why?"; "done" ]
     (List.map (fun (c : comment) -> c.body) t.comments)
 
 let a_change_already_made_counts_as_applied () =
   with_thread @@ fun dir rid tn ->
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
-  as_ carol dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
+  as_ carol dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit you dir rid);
   let s = submit carol dir rid in
   Alcotest.check strings "no conflicts" [] (conflicts s);
@@ -881,13 +906,13 @@ let a_change_already_made_counts_as_applied () =
 
 let a_change_still_valid_after_another_applies () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun env ->
-      ignore (Core.set_state env rid tn `Addressed ~body:None));
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
   ignore (submit agent dir rid);
-  as_ you dir (fun env ->
-      ignore (Core.set_state env rid tn `Open ~body:(Some "not quite")));
-  as_ carol dir (fun env ->
-      ignore (Core.set_state env rid tn `Resolved ~body:None));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Open ~body:(Some "not quite")));
+  as_ carol dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit you dir rid);
   Alcotest.check strings "no conflicts" [] (conflicts (submit carol dir rid));
   Alcotest.check string "state" "resolved" (state_of you dir rid tn)
@@ -901,8 +926,8 @@ let keys json = Yojson.Safe.Util.keys json
 let json_shape () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ you dir (fun env ->
-      let e = Core.comment env rid (new_thread (lines 2 3)) in
+  as_ you dir (fun session ->
+      let e = Drafts.comment session rid (new_thread (lines 2 3)) in
       let j = Yojson.Safe.from_string (Api_j.string_of_draft_entry e) in
       Alcotest.(check (list string))
         "action is tagged by its kind" [ "start_thread" ]
@@ -911,14 +936,14 @@ let json_shape () =
       Alcotest.check string "line_end" "3" (field "line_end" start);
       Alcotest.check string "no suggestion" "null" (field "suggestion" start));
   ignore (submit you dir rid);
-  as_ agent dir @@ fun env ->
-  let t = List.hd (Core.threads env rid None) in
+  as_ agent dir @@ fun session ->
+  let t = List.hd (Reviews.threads session rid None) in
   let j = Yojson.Safe.from_string (Api_j.string_of_thread t) in
   Alcotest.check string "state" {|"open"|} (field "state" j);
   Alcotest.(check (list string))
     "anchor is tagged by its kind" [ "current" ]
     (keys (member "anchor" j));
-  match Core.pending_events env rid with
+  match Events.pending session rid with
   | [ e ] ->
       let j = Yojson.Safe.from_string (Api_j.string_of_event e) in
       Alcotest.(check (list string))
@@ -929,8 +954,9 @@ let json_shape () =
   | es -> Alcotest.failf "expected one event, got %d" (List.length es)
 
 let transitions_of who dir rid tn =
-  as_ who dir @@ fun env ->
-  List.map Thread_state.to_string (Core.thread env rid tn).valid_transitions
+  as_ who dir @@ fun session ->
+  List.map Thread_state.to_string
+    (Reviews.thread session rid tn).valid_transitions
 
 let a_thread_offers_each_role_its_transitions () =
   with_thread @@ fun dir rid tn ->
@@ -938,8 +964,8 @@ let a_thread_offers_each_role_its_transitions () =
     (transitions_of agent dir rid tn);
   Alcotest.check strings "reviewer on open" [ "resolved" ]
     (transitions_of you dir rid tn);
-  as_ agent dir (fun env ->
-      ignore (Core.set_state env rid tn `Addressed ~body:None));
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
   ignore (submit agent dir rid);
   Alcotest.check strings "author on addressed" []
     (transitions_of agent dir rid tn);
@@ -947,8 +973,8 @@ let a_thread_offers_each_role_its_transitions () =
     (transitions_of you dir rid tn)
 
 let verdicts_of who dir rid =
-  as_ who dir @@ fun env ->
-  List.map Verdict.to_string (Core.show env rid).verdicts
+  as_ who dir @@ fun session ->
+  List.map Verdict.to_string (Reviews.show session rid).verdicts
 
 let each_role_has_its_verdicts () =
   with_thread @@ fun dir rid _ ->
@@ -956,12 +982,13 @@ let each_role_has_its_verdicts () =
   Alcotest.check strings "reviewer"
     [ "comment"; "approve"; "request_changes" ]
     (verdicts_of you dir rid);
-  as_ agent dir (fun env -> ignore (Core.close env rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
   Alcotest.check strings "closed" [] (verdicts_of you dir rid)
 
 let review_transitions_of who dir rid =
-  as_ who dir @@ fun env ->
-  List.map Review_state_kind.to_string (Core.show env rid).valid_transitions
+  as_ who dir @@ fun session ->
+  List.map Review_state_kind.to_string
+    (Reviews.show session rid).valid_transitions
 
 let both_roles_may_close_until_it_is_closed () =
   with_repo @@ fun dir ->
@@ -973,7 +1000,7 @@ let both_roles_may_close_until_it_is_closed () =
   ignore (submit ~verdict:`Approve you dir rid);
   Alcotest.check strings "approved" [ "closed" ]
     (review_transitions_of you dir rid);
-  ignore (as_ you dir (fun env -> Core.close env rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
   Alcotest.check strings "closed, author" []
     (review_transitions_of agent dir rid);
   Alcotest.check strings "closed, reviewer" []
@@ -981,7 +1008,7 @@ let both_roles_may_close_until_it_is_closed () =
 
 let a_closed_review_offers_no_transitions () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun env -> ignore (Core.close env rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
   Alcotest.check strings "reviewer" [] (transitions_of you dir rid tn);
   Alcotest.check strings "author" [] (transitions_of agent dir rid tn)
 
@@ -1001,7 +1028,7 @@ let shown_file (f : viewed_file) =
 let shown_viewed (v : viewed_files) = List.map shown_file v.files
 
 let viewed who dir rid =
-  as_ who dir (fun env -> shown_viewed (Core.viewed env rid))
+  as_ who dir (fun session -> shown_viewed (Reviews.viewed session rid))
 
 let a_txt dir : viewed_file =
   {
@@ -1015,7 +1042,7 @@ let a_txt dir : viewed_file =
   }
 
 let mark who dir rid f =
-  as_ who dir (fun env -> shown_viewed (Core.mark_viewed env rid f))
+  as_ who dir (fun session -> shown_viewed (Reviews.mark_viewed session rid f))
 
 let a_mark_keeps_the_blobs_given () =
   with_repo @@ fun dir ->
@@ -1037,7 +1064,8 @@ let unmarking_a_file () =
   let rid = request dir in
   ignore (mark you dir rid (a_txt dir));
   let unmark () =
-    as_ you dir (fun env -> shown_viewed (Core.unmark_viewed env rid "a.txt"))
+    as_ you dir (fun session ->
+        shown_viewed (Reviews.unmark_viewed session rid "a.txt"))
   in
   Alcotest.check strings "unmarking answers" [] (unmark ());
   Alcotest.check strings "after" [] (viewed you dir rid);
@@ -1092,7 +1120,7 @@ let marking_in_an_unknown_review_fails () =
   expect_error "review_not_found" (fun () -> mark you dir missing (a_txt dir));
   expect_error "review_not_found" (fun () -> viewed you dir missing);
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun env -> Core.unmark_viewed env missing "a.txt")
+  as_ you dir (fun session -> Reviews.unmark_viewed session missing "a.txt")
 
 let () =
   Alcotest.run "git-nit core"

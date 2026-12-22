@@ -20,5 +20,5 @@ val submitted : submitted printer
 val event : event printer
 val serving : serving printer
 val index_approval : index_approval printer
-val indexed : Core.indexed printer
+val indexed : Indexes.indexed printer
 val error : Error.t printer

@@ -1,7 +1,7 @@
-(** The web API: JSON over HTTP on localhost, one route per {!Core} operation,
-    acting as the server's actor, and the web UI's files at every other path.
-    Requests must name the server's own address in [Host], and, when a browser
-    sends [Origin], come from its own pages. *)
+(** The web API: JSON over HTTP on localhost, one route per operation of
+    {!Review}, acting as the server's actor, and the web UI's files at every
+    other path. Requests must name the server's own address in [Host], and, when
+    a browser sends [Origin], come from its own pages. *)
 
 open Model
 open Review
@@ -22,12 +22,12 @@ val listen :
   sw:Eio.Switch.t ->
   [> ([> `Generic ] as 'tag) Eio.Net.ty ] Eio.Resource.t ->
   clock:_ Eio.Time.clock ->
-  Core.env ->
+  Session.t ->
   Types.Port.t ->
   'tag bound
 (** A socket on 127.0.0.1 at a port. If the port is taken, asks what holds it
     for the repository it serves, waiting up to 2 s: the URL of a git-nit server
-    of the same git common dir as [env]'s, else {!Error.Port_in_use}. *)
+    of the same git common dir as [session]'s, else {!Error.Port_in_use}. *)
 
 val port : _ Eio.Net.listening_socket -> Types.Port.t
 (** The port a socket bound to localhost listens on. *)
@@ -36,7 +36,7 @@ val url : _ Eio.Net.listening_socket -> string
 (** Where a socket bound to localhost is served. *)
 
 val run :
-  Core.env ->
+  Session.t ->
   clock:_ Eio.Time.clock ->
   auto_index:Auto_index.t ->
   keymap:Types.keymap ->
@@ -45,5 +45,5 @@ val run :
   _ Eio.Net.listening_socket ->
   unit
 (** Serve requests on a socket bound to localhost until [stop] resolves, with
-    the keys {!Core.keymap} and the themes {!Core.themes} read for the web UI.
-*)
+    the keys {!Settings.keymap} and the themes {!Settings.themes} read for the
+    web UI. *)

@@ -31,4 +31,4 @@ val submitted : submitted t
 val event : event t
 val serving : serving t
 val index_approval : Text.index_approval t
-val indexed : Core.indexed t
+val indexed : Indexes.indexed t
