@@ -1,0 +1,97 @@
+open Model
+open Review
+open Types
+
+type format = Text | Json
+
+let format =
+  let given =
+    Cmdliner.Arg.(
+      value
+      & opt (some (enum [ ("text", Text); ("json", Json) ])) None
+      & info [ "o"; "output" ] ~docv:"FORMAT"
+          ~doc:
+            "Print the result as $(docv): $(b,text), for people, or $(b,json). \
+             The default is text when stdout is a terminal and JSON when it \
+             isn't.")
+  in
+  let choose = function
+    | Some format -> format
+    | None -> if Unix.isatty Unix.stdout then Text else Json
+  in
+  Cmdliner.Term.(const choose $ given)
+
+type 'a t = { json : 'a -> string; text : 'a Text.printer }
+
+(* What people wrote can hold control characters, which a terminal would obey:
+   only new lines and tabs are kept. *)
+let printable =
+  String.map (function
+    | ('\n' | '\t') as c -> c
+    | '\000' .. '\031' | '\127' -> '?'
+    | c -> c)
+
+let rendered pp x = printable (Format.asprintf "@[<v>%a@]" pp x)
+
+let print_line channel s =
+  Out_channel.output_string channel s;
+  Out_channel.output_char channel '\n';
+  Out_channel.flush channel
+
+let print format { json; text } x =
+  print_line stdout
+    (match format with Json -> json x | Text -> rendered text x)
+
+let print_error format e =
+  match format with
+  | Json -> print_line stdout (Yojson.Safe.to_string (Error.json e))
+  | Text -> print_line stderr (rendered Text.error e)
+
+let json_list write xs =
+  let b = Buffer.create 4096 in
+  Atdgen_runtime.Oj_run.write_list write b xs;
+  Buffer.contents b
+
+let reviews =
+  { json = json_list Api_j.write_review_summary; text = Text.reviews }
+
+let review = { json = (fun r -> Api_j.string_of_review r); text = Text.review }
+
+let review_detail =
+  {
+    json = (fun r -> Api_j.string_of_review_detail r);
+    text = Text.review_detail;
+  }
+
+let threads = { json = json_list Api_j.write_thread; text = Text.threads }
+let draft = { json = (fun d -> Api_j.string_of_draft d); text = Text.draft }
+
+let draft_entry =
+  { json = (fun e -> Api_j.string_of_draft_entry e); text = Text.draft_entry }
+
+let submitted =
+  { json = (fun s -> Api_j.string_of_submitted s); text = Text.submitted }
+
+let event = { json = (fun e -> Api_j.string_of_event e); text = Text.event }
+
+let serving =
+  { json = (fun s -> Api_j.string_of_serving s); text = Text.serving }
+
+let index_approval =
+  let json ({ command; approved } : Text.index_approval) =
+    Yojson.Safe.to_string
+      (`Assoc [ ("command", `String command); ("approved", `Bool approved) ])
+  in
+  { json; text = Text.index_approval }
+
+let indexed =
+  let json ({ commit; files; occurrences } : Core.indexed) =
+    Yojson.Safe.to_string
+      (`Assoc
+         [
+           ("commit", `String (Oid.to_string commit));
+           ("files", `Int files);
+           ("occurrences", `Int occurrences);
+         ])
+  in
+  { json; text = Text.indexed }
