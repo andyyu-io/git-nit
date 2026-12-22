@@ -1,35 +1,32 @@
 open Model
 open Types
+open Storage
 
-type symbol = Global of string | Local of string
-type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
-
-type relationship = {
-  symbol : symbol;
-  relation : Symbol_relation.t;
-  other : symbol;
-}
-
-type document = {
-  path : string;
-  occurrences : occurrence list;
-  relationships : relationship list;
-}
-
-type t = Database.t
+type t = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit-index.db"
 
-let open_ ~sw ~stdenv file last =
-  Database.open_ ~sw ~stdenv file last Index_migrations.all
+let open_ ~sw ~stdenv file =
+  let db = Db.open_ ~sw ~stdenv file in
+  Index_schema.ensure db;
+  db
 
-let close = Database.close
+let close = Db.close
+
+let with_open (stdenv : Eio_unix.Stdenv.base) repo f =
+  Eio.Switch.run @@ fun sw ->
+  let store =
+    open_ ~sw
+      ~stdenv:(stdenv :> Caqti_eio.stdenv)
+      (path ~common_dir:(Git.common_dir repo))
+  in
+  Fun.protect ~finally:(fun () -> close store) (fun () -> f store)
 
 let position =
   Ty.(
-    product (fun line character -> Ok { line; character })
-    @@ proj int (fun p -> p.line)
-    @@ proj int (fun p -> p.character)
+    product (fun line character -> Ok ({ line; character } : code_position))
+    @@ proj int (fun (p : code_position) -> p.line)
+    @@ proj int (fun (p : code_position) -> p.character)
     @@ proj_end)
 
 let role = Ty.named "symbol role" Symbol_role.of_string Symbol_role.to_string
@@ -78,33 +75,34 @@ let symbol_id db index ids name =
       Hashtbl.add ids name id;
       id
 
-let insert_document db index globals { path; occurrences; relationships } =
+let insert_document db index globals
+    ({ path; occurrences; relationships } : Scip.document) =
   let document = Db.find db insert_document_sql (index, path) in
   let locals = Hashtbl.create 64 in
-  let id = function
+  let id : Scip.symbol -> int = function
     | Global name -> symbol_id db index globals name
     | Local name -> symbol_id db index locals name
   in
   List.iter
-    (fun { range = { start; end_ }; symbol; role } ->
+    (fun ({ range = { start; end_ }; symbol; role } : Scip.occurrence) ->
       Db.exec db insert_occurrence_sql (document, start, end_, id symbol, role))
     occurrences;
   List.iter
-    (fun { symbol; relation; other } ->
+    (fun ({ symbol; relation; other } : Scip.relationship) ->
       Db.exec db insert_relationship_sql (id symbol, relation, id other))
     relationships
 
 let replace t commit documents =
-  Database.write t (fun db ->
+  Db.write t (fun db ->
       Db.exec db delete_sql commit;
       let index = Db.find db insert_index_sql (commit, Time.now ()) in
       List.iter (insert_document db index (Hashtbl.create 1024)) documents)
 
-type tx = Db.t
+type tx = Db.tx
 type index = int
 type symbol_id = int
 
-let read = Database.read
+let read = Db.read
 
 let find_sql =
   Db.Sql.v Ty.(oid -->? int) "SELECT id FROM code_indexes WHERE commit_oid = ?"

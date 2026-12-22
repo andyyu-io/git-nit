@@ -185,17 +185,15 @@ val approve_index_command : env -> approved:bool -> Index_command.t
 (** Say whether the working tree's command may run, in the repository's own git
     config, which its worktrees share; the command. *)
 
-type indexed = {
+type indexed = Navigation.Indexing.indexed = {
   commit : Oid.t;
-  files : int;  (** Of the repository's, those in the index. *)
-  occurrences : int;  (** Of symbols in them. *)
+  files : int;
+  occurrences : int;
 }
 
 val index : env -> log:_ Eio.Flow.sink -> indexed
-(** Run the working tree's command, which must be allowed, and store the SCIP
-    files it writes to {!Index_command.out_dir_variable} as the index of the
-    commit checked out, in place of any it has. What the command prints goes to
-    [log]. If anything fails, nothing is stored. *)
+(** {!Navigation.Indexing.run} with the working tree's command, which must be
+    allowed. *)
 
 val locate :
   env ->
@@ -204,14 +202,7 @@ val locate :
   path:string ->
   code_position ->
   location list
-(** What a commit's index knows about the symbol at a position in a file, by
-    path, then position; nothing if there is no symbol there. Fails with
-    {!Error.Commit_not_indexed} if the commit has no index.
-
-    A definition is where the symbol is defined, or declared if the index has no
-    definition. References are uses only, including those of symbols the indexer
-    says are referenced together. An implementation is the definition of a
-    symbol that implements this one. *)
+(** {!Navigation.Lookup.locate} in this repository. *)
 
 (** {1 Events} *)
 

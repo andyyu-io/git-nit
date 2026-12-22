@@ -1,4 +1,5 @@
 open Model
+open Navigation
 open Storage
 open Types
 
@@ -8,7 +9,6 @@ type env = {
   actor : author;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   stdenv : Eio_unix.Stdenv.base;
-  last_migration : Migrator.last;
 }
 
 let git_user repo =
@@ -43,7 +43,7 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
     ~finally:(fun () -> Store.close store)
     (fun () ->
       let clock = Eio.Stdenv.clock stdenv in
-      f { repo; store; actor; clock; stdenv; last_migration })
+      f { repo; store; actor; clock; stdenv })
 
 (* Record the kind the actor acts as the first time their name acts; fail if
    it acted as the other kind before. *)
@@ -215,102 +215,17 @@ let allowed_index_command env =
       | Some true -> command
       | Some false | None -> Error.fail (Index_command_not_allowed command))
 
-let with_temp_dir env f =
-  let name = Filename.temp_dir "git-nit-index" "" in
-  let dir = Eio.Path.(Eio.Stdenv.fs env.stdenv / name) in
-  Fun.protect
-    ~finally:(fun () -> Eio.Path.rmtree ~missing_ok:true dir)
-    (fun () -> f name dir)
-
-let run_index_command env command ~out_dir ~log =
-  Eio.Switch.run @@ fun sw ->
-  let variable = Format.asprintf "%s=" Index_command.out_dir_variable in
-  let inherited =
-    List.filter
-      (fun entry -> not (String.starts_with ~prefix:variable entry))
-      (Array.to_list (Unix.environment ()))
-  in
-  let child =
-    Eio.Process.spawn ~sw
-      (Eio.Stdenv.process_mgr env.stdenv)
-      ~cwd:Eio.Path.(Eio.Stdenv.fs env.stdenv / Git.root env.repo)
-      ~stdin:(Eio.Flow.string_source "")
-      ~stdout:log ~stderr:log
-      ~env:
-        (Array.of_list (Format.asprintf "%s%s" variable out_dir :: inherited))
-      [ "sh"; "-c"; command ]
-  in
-  match Eio.Process.await child with
-  | `Exited 0 -> ()
-  | `Exited code -> Error.fail (Index_command_failed (command, Exited code))
-  | `Signaled signal ->
-      Error.fail (Index_command_failed (command, Signaled signal))
-
-(* The documents of every SCIP file in a directory. *)
-let read_scip_files env command dir =
-  let names =
-    List.filter
-      (fun name ->
-        Filename.check_suffix name ".scip" && Eio.Path.(is_file (dir / name)))
-      (Eio.Path.read_dir dir)
-  in
-  if names = [] then Error.fail (No_scip_files command);
-  let root = Git.root env.repo in
-  let tracked = Hashtbl.create 1024 in
-  List.iter
-    (fun path -> Hashtbl.replace tracked path ())
-    (Git.tracked_files env.repo);
-  let load path = Eio.Path.(load (Eio.Stdenv.fs env.stdenv / root / path)) in
-  List.concat_map
-    (fun name ->
-      Scip_reader.read ~root ~tracked:(Hashtbl.mem tracked) ~load ~name
-        (Eio.Path.load Eio.Path.(dir / name)))
-    names
-
-let with_index_store env f =
-  Eio.Switch.run @@ fun sw ->
-  let store =
-    Index_store.open_ ~sw
-      ~stdenv:(env.stdenv :> Caqti_eio.stdenv)
-      (Index_store.path ~common_dir:(Git.common_dir env.repo))
-      env.last_migration
-  in
-  Fun.protect ~finally:(fun () -> Index_store.close store) (fun () -> f store)
-
-type indexed = { commit : Oid.t; files : int; occurrences : int }
-
-let indexed commit (documents : Index_store.document list) =
-  let paths = List.map (fun (d : Index_store.document) -> d.path) documents in
-  {
-    commit;
-    files = List.length (List.sort_uniq String.compare paths);
-    occurrences =
-      List.fold_left
-        (fun total (d : Index_store.document) ->
-          total + List.length d.occurrences)
-        0 documents;
-  }
+type indexed = Indexing.indexed = {
+  commit : Oid.t;
+  files : int;
+  occurrences : int;
+}
 
 let index env ~log =
-  let command = allowed_index_command env in
-  let commit = Git.head env.repo in
-  if Git.has_changes env.repo then Error.fail Uncommitted_changes;
-  let documents =
-    with_temp_dir env (fun out_dir dir ->
-        run_index_command env command ~out_dir ~log;
-        read_scip_files env command dir)
-  in
-  if Git.has_changes env.repo || not (Oid.equal commit (Git.head env.repo)) then
-    Error.fail Changed_while_indexing;
-  with_index_store env (fun store -> Index_store.replace store commit documents);
-  indexed commit documents
+  Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
 
 let locate env commit query ~path position =
-  with_index_store env (fun store ->
-      Index_store.read store (fun tx ->
-          match Index_store.find tx commit with
-          | Some index -> Navigation.locate tx index query ~path position
-          | None -> Error.fail (Commit_not_indexed commit)))
+  Lookup.locate env.stdenv env.repo commit query ~path position
 
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with

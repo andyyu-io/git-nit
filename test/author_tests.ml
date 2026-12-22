@@ -112,13 +112,14 @@ let names_from_before_kinds_are_people () =
               (match Migrator.run db Frozen ~target:1 Migrations.all with
               | Ok () -> ()
               | Error _ -> Alcotest.fail "migrating to version 1 failed");
-              Db.exec_script db
-                (Format.asprintf
-                   {|INSERT INTO reviews (id, title, body, author, branch, base, state, created_at)
+              Db.write db (fun tx ->
+                  Db.exec_script tx
+                    (Format.asprintf
+                       {|INSERT INTO reviews (id, title, body, author, branch, base, state, created_at)
   VALUES (1, 'Old', '', 'old', 'feature', 'main', 'open', '2026-01-01T00:00:00.000000Z');
 INSERT INTO revisions (review, n, base, head, seen_at)
   VALUES (1, 1, '%s', '%s', '2026-01-01T00:00:00.000000Z');|}
-                   base head);
+                       base head));
               Db.close db));
       let old : author = { name = Author.of_string "old"; kind = `Person } in
       as_ old dir (fun env ->

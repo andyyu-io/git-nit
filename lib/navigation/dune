@@ -1,0 +1,3 @@
+(library
+ (name navigation)
+ (libraries caqti-eio eio eio.unix git logging logs model scip storage unix))

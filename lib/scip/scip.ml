@@ -1,18 +1,49 @@
 open Model
 open Types
-open Storage
+
+type symbol = Global of string | Local of string
+type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
+
+type relationship = {
+  symbol : symbol;
+  relation : Symbol_relation.t;
+  other : symbol;
+}
+
+type document = {
+  path : string;
+  occurrences : occurrence list;
+  relationships : relationship list;
+}
+
+(* The bits of an occurrence's [symbol_roles] for the first two, which the
+   schema doesn't number for the generated type. An occurrence may have others,
+   such as for a test. *)
+let definition_bit = 0x1l
+let declaration_bit = 0x40l
+
+let role_bits : Symbol_role.t -> int32 = function
+  | Definition -> definition_bit
+  | Declaration -> declaration_bit
+  | Reference -> 0l
+
+let role_of_bits bits : Symbol_role.t =
+  let has bit = not (Int32.equal (Int32.logand bits bit) 0l) in
+  if has definition_bit then Definition
+  else if has declaration_bit then Declaration
+  else Reference
 
 exception Invalid of Error.scip_problem
 
 let decode bytes =
-  match Scip.decode_pb_index (Pbrt.Decoder.of_string bytes) with
+  match Scip_proto.decode_pb_index (Pbrt.Decoder.of_string bytes) with
   | index -> index
   | exception ((Pbrt.Decoder.Failure _ | Invalid_argument _) as e) ->
       raise (Invalid (Not_scip e))
 
 (* The index's root as a prefix of paths from the repository's: [""], or a
    directory with its slash. *)
-let prefix ~root (index : Scip.index) =
+let prefix ~root (index : Scip_proto.index) =
   let uri = match index.metadata with Some m -> m.project_root | None -> "" in
   let outside = Invalid (Outside_repository uri) in
   match Unix.realpath (Uri.pct_decode (Uri.path (Uri.of_string uri))) with
@@ -26,9 +57,7 @@ let prefix ~root (index : Scip.index) =
           (String.sub directory start (String.length directory - start))
       else raise outside
 
-type encoding = Utf8 | Utf16 | Utf32
-
-let encoding (document : Scip.document) =
+let encoding (document : Scip_proto.document) : Position_encoding.t =
   match document.position_encoding with
   | Utf8_code_unit_offset_from_line_start -> Utf8
   | Utf16_code_unit_offset_from_line_start -> Utf16
@@ -36,30 +65,7 @@ let encoding (document : Scip.document) =
   | Unspecified_position_encoding ->
       raise (Invalid (No_position_encoding document.relative_path))
 
-(* How much a decoded character counts for. A byte that isn't UTF-8 decodes to
-   U+FFFD, but is still one byte. *)
-let units encoding decoded =
-  match encoding with
-  | Utf8 -> Uchar.utf_decode_length decoded
-  | Utf16 -> Uchar.utf_16_byte_length (Uchar.utf_decode_uchar decoded) / 2
-  | Utf32 -> 1
-
-(* An offset in a line of UTF-8 text, from counting in one encoding to UTF-16,
-   if there is a character there or it is the line's end. *)
-let to_utf16 encoding line offset =
-  let rec from byte ~before ~utf16 =
-    if before = offset then Some utf16
-    else if before > offset || byte >= String.length line then None
-    else
-      let decoded = String.get_utf_8_uchar line byte in
-      from
-        (byte + Uchar.utf_decode_length decoded)
-        ~before:(before + units encoding decoded)
-        ~utf16:(utf16 + units Utf16 decoded)
-  in
-  from 0 ~before:0 ~utf16:0
-
-let range (occurrence : Scip.occurrence) : code_range option =
+let range (occurrence : Scip_proto.occurrence) : code_range option =
   let range line character end_line end_character : code_range option =
     let position line character : code_position =
       { line = Int32.to_int line; character = Int32.to_int character }
@@ -79,7 +85,7 @@ let range (occurrence : Scip.occurrence) : code_range option =
   | None, [ line; start; end_line; end_ ] -> range line start end_line end_
   | None, _ -> None
 
-let symbol name : Index_store.symbol =
+let symbol name : symbol =
   if String.starts_with ~prefix:"local " name then Local name else Global name
 
 (* A position in a document counted in one encoding, in UTF-16. *)
@@ -88,13 +94,13 @@ let in_utf16 encoding ~document lines ({ line; character } : code_position) :
   let lines = Lazy.force lines in
   let found =
     if line < 0 || line >= Array.length lines then None
-    else to_utf16 encoding lines.(line) character
+    else Position_encoding.to_utf16 encoding lines.(line) character
   in
   match found with
   | Some character -> { line; character }
   | None -> raise (Invalid (Outside_document (document, line)))
 
-let occurrences ~load path (document : Scip.document) =
+let occurrences ~load path (document : Scip_proto.document) =
   let position =
     match encoding document with
     | Utf16 -> Fun.id
@@ -104,7 +110,7 @@ let occurrences ~load path (document : Scip.document) =
         in
         in_utf16 encoding ~document:document.relative_path lines
   in
-  let occurrence (o : Scip.occurrence) : Index_store.occurrence option =
+  let occurrence (o : Scip_proto.occurrence) : occurrence option =
     match (o.symbol, range o) with
     | "", _ -> None
     | _, None -> raise (Invalid (Malformed_range document.relative_path))
@@ -113,12 +119,12 @@ let occurrences ~load path (document : Scip.document) =
           {
             range = { start = position start; end_ = position end_ };
             symbol = symbol name;
-            role = Symbol_role.of_scip o.symbol_roles;
+            role = role_of_bits o.symbol_roles;
           }
   in
   List.sort_uniq compare (List.filter_map occurrence document.occurrences)
 
-let relations (r : Scip.relationship) : Symbol_relation.t list =
+let relations (r : Scip_proto.relationship) : Symbol_relation.t list =
   List.filter_map
     (fun (relation, holds) -> if holds then Some relation else None)
     [
@@ -128,24 +134,24 @@ let relations (r : Scip.relationship) : Symbol_relation.t list =
       (Has_type, r.is_type_definition);
     ]
 
-let relationships (document : Scip.document) =
-  let of_symbol (s : Scip.symbol_information) =
+let relationships (document : Scip_proto.document) =
+  let of_symbol (s : Scip_proto.symbol_information) =
     List.concat_map
-      (fun (r : Scip.relationship) ->
+      (fun (r : Scip_proto.relationship) ->
         List.map
-          (fun relation : Index_store.relationship ->
+          (fun relation : relationship ->
             { symbol = symbol s.symbol; relation; other = symbol r.symbol })
           (relations r))
       s.relationships
   in
   List.sort_uniq compare (List.concat_map of_symbol document.symbols)
 
-let read ~root ~tracked ~load ~name bytes =
+let read ~root ~tracked ~load bytes =
   let documents () =
     let index = decode bytes in
     let prefix = prefix ~root index in
     List.filter_map
-      (fun (d : Scip.document) : Index_store.document option ->
+      (fun (d : Scip_proto.document) : document option ->
         let path = Format.asprintf "%s%s" prefix d.relative_path in
         if tracked path then
           Some
@@ -157,5 +163,6 @@ let read ~root ~tracked ~load ~name bytes =
         else None)
       index.documents
   in
-  try documents ()
-  with Invalid problem -> Error.fail (Invalid_scip_file (name, problem))
+  match documents () with
+  | documents -> Ok documents
+  | exception Invalid problem -> Error problem

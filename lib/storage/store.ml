@@ -1,17 +1,23 @@
 open Model
 open Types
 
-type t = Database.t
-type tx = Db.t
+type t = Db.t
+type tx = Db.tx
 
 let path ~common_dir = Filename.concat common_dir "git-nit.db"
 
 let open_ ~sw ~stdenv file last =
-  Database.open_ ~sw ~stdenv file last Migrations.all
+  let db = Db.open_ ~sw ~stdenv file in
+  let target = List.length Migrations.all in
+  match Migrator.run db last ~target Migrations.all with
+  | Ok () -> db
+  | Error problems ->
+      Db.close db;
+      Error.fail (Schema_mismatch problems)
 
-let close = Database.close
-let read = Database.read
-let write = Database.write
+let close = Db.close
+let read = Db.read
+let write = Db.write
 let data_version = Db.data_version
 
 (* The domain's enums, stored by name. *)
