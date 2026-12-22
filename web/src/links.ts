@@ -98,3 +98,12 @@ export function parseAnchor(hash: string, paths: ReadonlySet<string>): Anchor | 
   const side: A.Side = m[2] === "L" ? { kind: "Old" } : { kind: "New" };
   return { path: m[1]!, line: { side, line: Number(m[3]) } };
 }
+
+/** The current page's URL with one query parameter set, or removed when undefined. */
+export function withParam(location: { pathname: string; search: string }, name: string, value: string | undefined): string {
+  const q = new URLSearchParams(location.search);
+  if (value === undefined) q.delete(name);
+  else q.set(name, value);
+  const s = q.toString();
+  return s ? `${location.pathname}?${s}` : location.pathname;
+}

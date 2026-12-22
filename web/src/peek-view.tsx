@@ -3,9 +3,18 @@ import { readNames } from "./file-names";
 import { BackIcon, CloseIcon } from "./icons";
 import * as links from "./links";
 import type { Answer } from "./look-up";
-import { listed, moveTo, scrollIntoList, splitPath, type Entry, type Listed, type Spot } from "./names";
+import {
+  listed,
+  moveTo,
+  peekHeight,
+  scrollIntoList,
+  splitPath,
+  type Entry,
+  type Listed,
+  type Spot,
+} from "./names";
 import { isPlain, NamesList } from "./names-list";
-import { peekHeight, type Look, type Peek } from "./peek";
+import type { Look, Peek } from "./peek";
 import { Preview } from "./preview";
 import type { Source } from "./sources";
 import { Message } from "./ui";

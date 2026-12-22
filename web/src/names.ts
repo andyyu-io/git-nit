@@ -232,6 +232,9 @@ export function moveTo(key: string, at: number, count: number): number | undefin
   }
 }
 
+/** How tall a peek is, in px: always the same, so that nothing in it moves the code around it. */
+export const peekHeight = 360;
+
 /** How far to scroll down, in px, to show all of a peek, or as much as fits
     with the line it is under still in the window. Both are from the window's top. */
 export const scrollToShow = (lineTop: number, peekBottom: number, windowHeight: number): number =>
