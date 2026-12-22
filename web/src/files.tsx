@@ -38,6 +38,8 @@ import {
   type SplitItem,
 } from "./diffs";
 import { highlights, type Highlights } from "./highlight";
+import { followIndex, isIndexed } from "./index-follower";
+import { IndexMark } from "./index-mark";
 import { pieces } from "./pieces";
 import {
   ChevronIcon,
@@ -717,6 +719,13 @@ export function DiffView(props: {
     if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
     setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
   };
+  const oldIndex = followIndex(() => props.range.from);
+  const newIndex = followIndex(() => props.range.to);
+  /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
+  const oldNote = () =>
+    isIndexed(newIndex(), props.range.to) && oldIndex() && !isIndexed(oldIndex(), props.range.from)
+      ? "Not on deleted lines, as the commit they are from isn't indexed."
+      : undefined;
   const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
   const asked = new Set<number>();
   const colour = (index: number) => {
@@ -988,8 +997,11 @@ export function DiffView(props: {
       </nav>
       <div class="diff-column">
         <div class="diff-toolbar">
-          <span>
-            <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
+          <span class="diff-toolbar-start">
+            <span>
+              <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
+            </span>
+            <IndexMark state={newIndex()?.state} note={oldNote()} />
           </span>
           <span class="diff-toolbar-end">
             <Show when={fileViewing()}>

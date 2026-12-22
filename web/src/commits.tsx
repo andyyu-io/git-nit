@@ -2,10 +2,10 @@ import { createSignal, For, Show } from "solid-js";
 import type * as A from "./api";
 import { ago, day, fullTime, shortOid } from "./format";
 import { A as Link } from "@solidjs/router";
-import { CommitIcon, CopyIcon } from "./icons";
+import { CommitIcon } from "./icons";
 import * as links from "./links";
 import { useReview } from "./review-page";
-import { Avatar } from "./ui";
+import { Avatar, CopyButton } from "./ui";
 
 type Day = { day: string; commits: A.Commit[] };
 
@@ -63,12 +63,6 @@ function CommitRow(props: { commit: A.Commit; href: string | undefined }) {
   const c = props.commit;
   const href = () => props.href;
   const [open, setOpen] = createSignal(false);
-  const [copied, setCopied] = createSignal(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(c.oid);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  };
   return (
     <li>
       <div class="commit-main">
@@ -94,9 +88,7 @@ function CommitRow(props: { commit: A.Commit; href: string | undefined }) {
         <Link href={links.commit(c.oid)} class="oid-link" title={c.oid}>
           <code class="oid">{shortOid(c.oid)}</code>
         </Link>
-        <button class="icon-button" onClick={copy} title={copied() ? "Copied" : "Copy the full id"}>
-          <CopyIcon />
-        </button>
+        <CopyButton text={c.oid} title="Copy the full id" />
       </div>
     </li>
   );
