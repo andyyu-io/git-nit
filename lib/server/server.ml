@@ -177,6 +177,7 @@ type _ request =
   | Commits : commit list request
   | Show_commit : Oid.t -> commit request
   | Show_file : Oid.t * string -> file_version request
+  | Names : Oid.t * string -> code_range list request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
@@ -243,6 +244,10 @@ let route (meth : Http.Method.t) path =
   | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as file) ->
       Option.map
         (fun c -> Any (Show_file (c, String.concat "/" file)))
+        (Oid.of_hex c)
+  | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as file) ->
+      Option.map
+        (fun c -> Any (Names (c, String.concat "/" file)))
         (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
@@ -415,6 +420,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       Core.commits t.env ~from ~to_
   | Show_commit oid -> Core.commit t.env oid
   | Show_file (commit, path) -> Core.file t.env commit path
+  | Names (commit, path) -> Core.names t.env commit ~path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Core.branches t.env
   | Show_branch name -> Core.branch t.env name
@@ -453,6 +459,7 @@ let encode : type a. a request -> a -> response = function
   | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
+  | Names _ -> fresh (json_list Api_j.write_code_range)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)

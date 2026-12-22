@@ -228,6 +228,12 @@ val locate :
     says are referenced together. An implementation is the definition of a
     symbol that implements this one. *)
 
+val names : env -> Oid.t -> path:string -> code_range list
+(** The names in a file at a commit that a query of {!locate} finds something
+    for, by position, each once: not those the index doesn't know, such as a
+    library's. Fails with {!Error.Commit_not_indexed} if the commit has no
+    index. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

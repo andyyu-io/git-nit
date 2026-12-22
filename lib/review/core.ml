@@ -336,12 +336,20 @@ let review_checkouts env =
             (Store.Reviews.live_on_branch tx branch.name))
         checkouts)
 
-let locate env commit query ~path position =
+(* Looks in a commit's index, which it must have. *)
+let in_index env commit look =
   with_index_store env (fun store ->
       Index_store.read store (fun tx ->
           match Index_store.find tx commit with
-          | Some index -> Navigation.locate tx index query ~path position
+          | Some index -> look tx index
           | None -> Error.fail (Commit_not_indexed commit)))
+
+let locate env commit query ~path position =
+  in_index env commit (fun tx index ->
+      Navigation.locate tx index query ~path position)
+
+let names env commit ~path =
+  in_index env commit (fun tx index -> Navigation.names tx index ~path)
 
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with

@@ -60,6 +60,10 @@ let implementations tx symbols =
        (fun symbol -> Index_store.related_to tx symbol Implements)
        symbols)
 
+(* Every occurrence is a name: a query for its own role finds it. *)
+let names tx index ~path =
+  List.sort_uniq compare_range (Index_store.ranges tx index ~path)
+
 let locate tx index (query : Symbol_query.t) ~path position =
   let symbols = innermost (Index_store.covering tx index ~path position) in
   List.sort_uniq compare_location

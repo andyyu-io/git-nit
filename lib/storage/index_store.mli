@@ -61,6 +61,10 @@ type found = { id : symbol_id; at : code_range }
 val covering : tx -> index -> path:string -> code_position -> found list
 (** The occurrences in a file whose ranges have the character at a position. *)
 
+val ranges : tx -> index -> path:string -> code_range list
+(** The ranges of a file's occurrences that have a character, once for each
+    symbol and role. *)
+
 val locations : tx -> symbol_id -> Symbol_role.t -> location list
 (** Where a symbol occurs in a role. *)
 
