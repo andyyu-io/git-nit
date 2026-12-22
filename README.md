@@ -10,7 +10,18 @@ You need Nix. From a checkout of this repository:
 nix profile add .
 ```
 
-This puts `git-nit` on your `PATH`, so it runs as `git nit` in any repository. There is nothing to set up: reviews are kept in the repository's `.git`, and all its worktrees share them.
+Or build it with dune, in the dev shell:
+
+```
+nix develop
+npm --prefix web ci
+dune build
+dune install
+```
+
+`dune install` puts it in your opam switch. If you don't use opam, add `--prefix ~/.local`.
+
+With `git-nit` on your `PATH`, it runs as `git nit` in any repository. There is nothing to set up: reviews are kept in the repository's `.git`, and all its worktrees share them.
 
 ## Review an agent's work
 
