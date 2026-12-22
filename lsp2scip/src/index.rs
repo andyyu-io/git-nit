@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
+use lsp_types::Position;
 use protobuf::{EnumOrUnknown, MessageField};
 use scip::types::{
     Document, Index, Metadata, Occurrence, PositionEncoding, SymbolInformation, SymbolRole,
     TextEncoding, ToolInfo,
 };
 
-use crate::client::{Encoding, Position};
+use crate::client::Encoding;
 use crate::project::{FileId, Project};
 use crate::resolve::{Declaration, Identifier, Resolution, Resolved, Site};
 

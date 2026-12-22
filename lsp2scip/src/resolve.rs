@@ -4,8 +4,11 @@ use std::sync::Mutex;
 use std::thread;
 
 use anyhow::{Context, Result};
+use lsp_server::ResponseError;
+use lsp_types::request::{GotoDeclaration, GotoDefinition};
+use lsp_types::{Location, Position, SemanticTokenType};
 
-use crate::client::{Client, Encoding, Location, Position, Refusal, Token, Wanted};
+use crate::client::{Client, Encoding, Token};
 use crate::project::{FileId, Project};
 
 /// Where something is defined, which is also what identifies it.
@@ -20,7 +23,7 @@ pub enum Resolution {
     /// In a library, or in a file git doesn't track.
     OutsideProject,
     /// Servers also answer this for a definition's own name and for builtins.
-    NoDefinition(Option<Refusal>),
+    NoDefinition(Option<ResponseError>),
 }
 
 pub struct Identifier {
@@ -107,9 +110,9 @@ fn resolve_file(
         if !names_something(&token) {
             continue;
         }
-        let resolution = match client.locate(Wanted::Definition, &source.uri, token.position)? {
+        let resolution = match client.locate::<GotoDefinition>(&source.uri, token.position)? {
             Ok(locations) => resolution(project, &locations),
-            Err(refusal) => Resolution::NoDefinition(Some(refusal)),
+            Err(error) => Resolution::NoDefinition(Some(error)),
         };
         if let Resolution::InProject(definitions) = &resolution {
             for definition in definitions.iter().filter(|site| site.file != file) {
@@ -127,7 +130,7 @@ fn resolve_file(
     }
     for (definition, position) in used_from {
         let declared = client
-            .locate(Wanted::Declaration, &source.uri, position)?
+            .locate::<GotoDeclaration>(&source.uri, position)?
             .unwrap_or_default();
         let sites = sites(project, &declared)
             .into_iter()
@@ -153,16 +156,19 @@ fn sites(project: &Project, locations: &[Location]) -> Vec<Site> {
         let file = project.find(&location.uri)?;
         Some(Site {
             file,
-            position: location.start,
+            position: location.range.start,
         })
     };
     locations.iter().filter_map(site).collect()
 }
 
-/// The token types are the protocol's standard ones.
 fn names_something(token: &Token) -> bool {
-    !matches!(
-        token.kind.as_str(),
-        "keyword" | "comment" | "string" | "number" | "regexp"
-    )
+    ![
+        SemanticTokenType::KEYWORD,
+        SemanticTokenType::COMMENT,
+        SemanticTokenType::STRING,
+        SemanticTokenType::NUMBER,
+        SemanticTokenType::REGEXP,
+    ]
+    .contains(&token.kind)
 }

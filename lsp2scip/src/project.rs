@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail};
+use lsp_types::{Position, Uri};
 use url::Url;
 
-use crate::client::{Encoding, Position};
+use crate::client::Encoding;
 
 /// Which language id the server expects for a file extension.
 #[derive(Debug, Clone)]
@@ -33,7 +34,7 @@ pub struct FileId(usize);
 
 pub struct SourceFile {
     pub path: String,
-    pub uri: Url,
+    pub uri: Uri,
     pub language: String,
     pub text: String,
 }
@@ -86,10 +87,15 @@ impl Project {
             let absolute = root.join(&path);
             let text = std::fs::read_to_string(&absolute)
                 .with_context(|| format!("could not read {path}"))?;
+            let uri = Url::from_file_path(&absolute)
+                .expect("the path is absolute")
+                .as_str()
+                .parse()
+                .with_context(|| format!("{path} has no URI"))?;
             by_path.insert(absolute.clone(), FileId(files.len()));
             files.push(SourceFile {
                 path,
-                uri: Url::from_file_path(&absolute).expect("the path is absolute"),
+                uri,
                 language: language.id.clone(),
                 text,
             });
@@ -116,8 +122,9 @@ impl Project {
         &self.files[id.0]
     }
 
-    pub fn find(&self, uri: &Url) -> Option<FileId> {
-        self.by_path.get(&uri.to_file_path().ok()?).copied()
+    pub fn find(&self, uri: &Uri) -> Option<FileId> {
+        let path = Url::parse(uri.as_str()).ok()?.to_file_path().ok()?;
+        self.by_path.get(&path).copied()
     }
 }
 

@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use anyhow::{Result, anyhow, bail};
 use clap::Parser;
+use lsp_server::ResponseError;
 
-use client::Refusal;
 use project::{Language, Project};
 use resolve::{Identifier, Resolution};
 
@@ -75,10 +75,10 @@ fn report(identifiers: &[Identifier], verbose: bool) {
         match &identifier.resolution {
             Resolution::InProject(_) => inside += 1,
             Resolution::OutsideProject => outside += 1,
-            Resolution::NoDefinition(refusal) => {
+            Resolution::NoDefinition(error) => {
                 nowhere += 1;
-                if let Some(refusal) = refusal {
-                    *reasons.entry(reason(refusal)).or_default() += 1;
+                if let Some(error) = error {
+                    *reasons.entry(reason(error)).or_default() += 1;
                 }
             }
         }
@@ -96,11 +96,11 @@ fn report(identifiers: &[Identifier], verbose: bool) {
 }
 
 fn reason(
-    Refusal {
+    ResponseError {
         code,
         message,
         data,
-    }: &Refusal,
+    }: &ResponseError,
 ) -> String {
     match data {
         Some(data) => format!("{message} {data} ({code})"),
