@@ -39,13 +39,13 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       return r.json();
     };
     const drafts = `/api/reviews/${review.id}/draft/entries`;
-    const requests: A.DraftRequest[] = [
+    const requests: A.EntryRequest[] = [
       { kind: "Start_thread", value: { path: "a.txt", side: { kind: "Old" }, line_start: 2, line_end: 2, body: "and this?" } },
       { kind: "Reply", value: { thread: 1, body: "also" } },
       { kind: "Set_state", value: { thread: 1, state: { kind: "Resolved" } } },
     ];
     for (const request of requests) {
-      const written = A.readDraftEntry(await post(drafts, A.writeDraftRequest(request)));
+      const written = A.readDraftEntry(await post(drafts, A.writeEntryRequest(request)));
       assert.equal(written.action.kind, request.kind);
       const edited = await fetch(new URL(`${drafts}/${written.id}`, server.url), {
         method: "PATCH",
@@ -56,6 +56,14 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       assert.equal(A.readDraftEntry(await edited.json()).action.value.body, "edited");
     }
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
+
+    const published = A.readBatch(
+      await post(
+        `/api/reviews/${review.id}/entries`,
+        A.writeEntryRequest({ kind: "Reply", value: { thread: 1, body: "at once" } }),
+      ),
+    );
+    assert.deepEqual(published.threads, [1]);
 
     const events = cliText(dir, "you", "watch", "--once", String(review.id));
     const kinds = events

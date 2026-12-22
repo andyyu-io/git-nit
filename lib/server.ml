@@ -154,6 +154,7 @@ type _ request =
   | Edit_entry : Review_id.t * Draft_entry_id.t -> draft_entry request
   | Discard : Review_id.t * Draft_entry_id.t -> draft request
   | Create_batch : Review_id.t -> submitted request
+  | Publish_entry : Review_id.t -> batch request
   | Events : event_page request
   | Latest_event : event_page request
   | Commits : commit list request
@@ -215,6 +216,8 @@ let route (meth : Http.Method.t) path =
       on_review r (fun r -> Any (Unmark_viewed (r, String.concat "/" file)))
   | `POST, [ "api"; "reviews"; r; "batches" ] ->
       on_review r (fun r -> Any (Create_batch r))
+  | `POST, [ "api"; "reviews"; r; "entries" ] ->
+      on_review r (fun r -> Any (Publish_entry r))
   | `GET, [ "api"; "events" ] -> Some (Any Events)
   | `GET, [ "api"; "events"; "latest" ] -> Some (Any Latest_event)
   | `GET, [ "api"; "commits" ] -> Some (Any Commits)
@@ -305,22 +308,19 @@ let required uri name of_string =
 
 let range uri = (required uri "from" Oid.of_hex, required uri "to" Oid.of_hex)
 
-let start_thread env rid (r : new_thread_request) =
-  Core.comment env rid
-    {
-      path = r.path;
-      side = r.side;
-      lines = { first = r.line_start; last = r.line_end };
-      body = r.body;
-      suggestion = r.suggestion;
-    }
+let new_thread (r : new_thread_request) : New_thread.t =
+  {
+    path = r.path;
+    side = r.side;
+    lines = { first = r.line_start; last = r.line_end };
+    body = r.body;
+    suggestion = r.suggestion;
+  }
 
-let add_entry env rid body =
-  match parse Api_j.draft_request_of_string body with
-  | `Start_thread r -> start_thread env rid r
-  | `Reply r ->
-      Core.reply env rid r.thread ~body:r.body ~suggestion:r.suggestion
-  | `Set_state c -> Core.set_state env rid c.thread c.state ~body:c.body
+let entry body : Core.entry =
+  match parse Api_j.entry_request_of_string body with
+  | `Start_thread r -> `Start_thread (new_thread r)
+  | (`Reply _ | `Set_state _) as entry -> entry
 
 let edit_entry env rid entry body =
   let patch = parse Api_j.draft_entry_patch_of_string body in
@@ -362,10 +362,11 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       Core.threads t.env rid (query uri "state" Thread_state.of_string)
   | Show_thread (rid, tn) -> Core.thread t.env rid tn
   | Show_draft rid -> Core.draft t.env rid
-  | Add_entry rid -> add_entry t.env rid body
+  | Add_entry rid -> Core.add t.env rid (entry body)
   | Edit_entry (rid, e) -> edit_entry t.env rid e body
   | Discard (rid, e) -> Core.discard t.env rid e
   | Create_batch rid -> create_batch t.env rid body
+  | Publish_entry rid -> Core.publish t.env rid (entry body)
   | Events -> events t uri
   | Latest_event -> Core.latest_event t.env
   | Commits ->
@@ -404,6 +405,7 @@ let encode : type a. a request -> a -> response = function
   | Edit_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
   | Discard _ -> fresh (Api_j.string_of_draft ?len:None)
   | Create_batch _ -> fresh (Api_j.string_of_submitted ?len:None)
+  | Publish_entry _ -> fresh (Api_j.string_of_batch ?len:None)
   | Events -> fresh (Api_j.string_of_event_page ?len:None)
   | Latest_event -> fresh (Api_j.string_of_event_page ?len:None)
   | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)

@@ -74,12 +74,21 @@ export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
 /** A thread in your draft, not yet submitted. */
 export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
 
+/** Writes an entry on a review. */
+export type Write = (request: A.EntryRequest) => Promise<void>;
+
+/** Whether you have started a review: what you write next joins it. */
+export const reviewing = (d: Drafting) => d.entries.length > 0;
+
 /** Your draft on a review, and how to change it. Absent where you can't
     write: a closed review. */
 export type Drafting = {
   review: A.ReviewId;
   entries: readonly A.DraftEntry[];
-  add: (request: A.DraftRequest) => Promise<void>;
+  /** Adds an entry to the draft. */
+  add: Write;
+  /** Publishes an entry at once, leaving the draft as it is. */
+  publish: Write;
   /** Replaces an entry's text. */
   edit: (entry: A.DraftEntryId, body: string) => Promise<void>;
   discard: (entry: A.DraftEntryId) => Promise<void>;
@@ -177,8 +186,9 @@ function editText(e: A.DraftEntry) {
 /** The text, unless it is blank. */
 const written = (text: string | undefined) => (text === undefined || text.trim() === "" ? undefined : text);
 
-/** Under a thread: your drafted replies and changes to it, and a box to draft
-    more. */
+/** Under a thread: your drafted replies and changes to it, and a box to write
+    more. A reply is published at once unless you have started a review, which
+    it then joins; a state change is always published at once. */
 export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
   return (
     <Show when={props.drafting}>
@@ -188,15 +198,16 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
         const [text, setText] = replyText(d().review, props.thread.n);
         const action = useAction();
         const body = () => written(text());
-        const draft = (request: A.DraftRequest) =>
+        const send = (write: Write, request: A.EntryRequest) =>
           void action.run(async () => {
-            await d().add(request);
+            await write(request);
             setText("");
           });
-        const reply = () => {
+        const replyWith = (write: Write) => {
           const b = body();
-          if (b !== undefined) draft({ kind: "Reply", value: { thread: props.thread.n, body: b } });
+          if (b !== undefined) send(write, { kind: "Reply", value: { thread: props.thread.n, body: b } });
         };
+        const reply = () => replyWith(reviewing(d()) ? d().add : d().publish);
         return (
           <>
             <For each={mine()}>{(e) => <PendingEntry entry={e} drafting={d()} />}</For>
@@ -211,16 +222,16 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
               />
               <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
               <div class="reply-actions">
-                <span class="muted reply-hint">⌘/Ctrl+Enter to reply.</span>
+                <span class="muted reply-hint">⌘/Ctrl+Enter to {reviewing(d()) ? "add to your review" : "reply"}.</span>
                 <Show when={!changing()}>
                   <For each={props.thread.valid_transitions}>
                     {(state) => (
                       <button
                         class="button"
                         disabled={action.busy()}
-                        title={body() ? "Draft this change with your reply" : "Draft this change"}
+                        title={body() ? "Publish this change with your reply" : "Publish this change"}
                         onClick={() =>
-                          draft({ kind: "Set_state", value: { thread: props.thread.n, state, body: body() } })
+                          send(d().publish, { kind: "Set_state", value: { thread: props.thread.n, state, body: body() } })
                         }
                       >
                         {moveLabel(state)}
@@ -228,8 +239,17 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
                     )}
                   </For>
                 </Show>
+                <Show when={!reviewing(d())}>
+                  <button
+                    class="button"
+                    disabled={action.busy() || body() === undefined}
+                    onClick={() => replyWith(d().add)}
+                  >
+                    Start a review
+                  </button>
+                </Show>
                 <button class="button button-primary" disabled={action.busy() || body() === undefined} onClick={reply}>
-                  Reply
+                  {reviewing(d()) ? "Add review comment" : "Reply"}
                 </button>
               </div>
             </div>
@@ -414,16 +434,16 @@ export function Composer(props: {
   label: string;
   text: string;
   setText: (text: string) => void;
-  /** Whether you already have a draft, which this comment joins. */
-  drafting: boolean;
+  drafting: Drafting;
   cancel: () => void;
-  submit: () => Promise<void>;
+  submit: (write: Write) => Promise<void>;
 }) {
   let area!: HTMLTextAreaElement;
   const action = useAction();
-  const submit = () => {
-    if (props.text.trim() !== "") void action.run(props.submit);
+  const submit = (write: Write) => {
+    if (props.text.trim() !== "") void action.run(() => props.submit(write));
   };
+  const add = () => submit(props.drafting.add);
   onMount(() => area.focus({ preventScroll: true }));
   return (
     <div class="inline-thread composer">
@@ -437,20 +457,29 @@ export function Composer(props: {
           placeholder="Leave a comment"
           value={props.text}
           onInput={(t) => props.setText(t)}
-          submit={submit}
+          submit={add}
         />
         <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
         <div class="composer-actions">
-          <span class="muted">Markdown. ⌘/Ctrl+Enter to add.</span>
+          <span class="muted">Markdown. ⌘/Ctrl+Enter to {reviewing(props.drafting) ? "add" : "start a review"}.</span>
           <button class="button" onClick={() => props.cancel()}>
             Cancel
           </button>
+          <Show when={!reviewing(props.drafting)}>
+            <button
+              class="button"
+              disabled={action.busy() || props.text.trim() === ""}
+              onClick={() => submit(props.drafting.publish)}
+            >
+              Add single comment
+            </button>
+          </Show>
           <button
             class="button button-primary"
             disabled={action.busy() || props.text.trim() === ""}
-            onClick={submit}
+            onClick={add}
           >
-            {props.drafting ? "Add review comment" : "Start a review"}
+            {reviewing(props.drafting) ? "Add review comment" : "Start a review"}
           </button>
         </div>
       </div>

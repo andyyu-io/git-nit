@@ -1,5 +1,6 @@
 import type * as A from "./api";
 import type { Range } from "./links";
+import { reviews } from "./timeline.ts";
 
 export function revision(r: A.ReviewDetail, n: A.RevisionNo): A.Revision {
   const rev = r.revisions.find((v) => v.n === n);
@@ -82,11 +83,12 @@ export function label(r: A.ReviewDetail, c: Compared): string {
   }
 }
 
-/** The revision the viewer's last batch was submitted on, which "since your
+/** The revision the viewer's last review was submitted on, which "since your
     last review" compares the latest with; undefined when they have submitted
-    nothing or their last batch was on the latest revision. */
+    none or their last was on the latest revision. Replying to a thread or
+    moving it isn't a review. */
 export function lastReviewed(r: A.ReviewDetail, viewer: A.Author): A.Revision | undefined {
-  const last = findLast(r.batches, (b) => b.author.name === viewer.name);
+  const last = findLast(reviews(r), (v) => v.batch.author.name === viewer.name)?.batch;
   return last && last.revision !== r.latest_revision ? revision(r, last.revision) : undefined;
 }
 

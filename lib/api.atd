@@ -452,8 +452,9 @@ type new_thread_request = {
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one."> : string option;
 }
 
-(* What the web API takes to add an entry to a draft. *)
-type draft_request = [
+(* What the web API takes to write on a review: an entry to add to a draft, or
+   to publish by itself. *)
+type entry_request = [
   | Start_thread <json name="start_thread"> <doc text="Start a thread on lines of the latest revision."> of new_thread_request
   | Reply <json name="reply"> <doc text="Comment on a published thread."> of reply
   | Set_state <json name="set_state"> <doc text="Move a thread to another state: addressed by the author, resolved or reopened by a reviewer."> of state_change

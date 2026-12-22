@@ -61,6 +61,7 @@ import {
   pendingThreads,
   PendingThreadView,
   type Drafting,
+  type Write,
   type PendingThread,
 } from "./threads";
 import { treeRows, type TreeRow } from "./tree";
@@ -266,7 +267,7 @@ type Commenting = {
   text: () => string;
   setText: (text: string) => void;
   cancel: () => void;
-  submit: (span: Span) => Promise<void>;
+  submit: (span: Span, write: Write) => Promise<void>;
   drafting: Drafting;
 };
 
@@ -586,10 +587,10 @@ export function DiffView(props: {
           setComposing(undefined);
           setComposerText("");
         },
-        submit: async (span) => {
+        submit: async (span, write) => {
           const path = pathOn(props.files[span.file]!.file, span.side);
           if (path === undefined) throw new Error("the file has no lines on that side");
-          await drafting.add({
+          await write({
             kind: "Start_thread",
             value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
           });
@@ -1176,9 +1177,9 @@ function ComposerRow(props: { span: Span }) {
       label={linesLabel(props.span.first, props.span.last)}
       text={c().text()}
       setText={(text) => c().setText(text)}
-      drafting={c().drafting.entries.length > 0}
+      drafting={c().drafting}
       cancel={() => c().cancel()}
-      submit={() => c().submit(props.span)}
+      submit={(write) => c().submit(props.span, write)}
     />
   );
 }

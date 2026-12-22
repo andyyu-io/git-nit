@@ -27,6 +27,7 @@ const batch = (n: number, author: A.Author, revision: number): A.Batch => ({
   n,
   author,
   verdict: { kind: "Comment" },
+  body: "note",
   revision,
   threads: [],
   submitted_at: "2026-01-02T00:00:00.000000Z",
@@ -97,6 +98,11 @@ test("since your last review is the revision your last batch was on", () => {
 test("since your last review isn't offered without a batch of yours or when it was on the latest revision", () => {
   assert.equal(lastReviewed(review(three, [batch(1, carol, 1)]), you), undefined);
   assert.equal(lastReviewed(review(three, [batch(1, you, 1), batch(2, you, 3)]), you), undefined);
+});
+
+test("replying after your last review doesn't move it", () => {
+  const reply = { ...batch(2, you, 3), body: undefined };
+  assert.equal(lastReviewed(review(three, [batch(1, you, 1), reply]), you)?.n, 1);
 });
 
 test("the picker offers the latest, since your last review, and since each older revision", () => {

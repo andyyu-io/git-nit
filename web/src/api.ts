@@ -353,7 +353,7 @@ export type NewThreadRequest = {
   suggestion?: string;
 }
 
-export type DraftRequest =
+export type EntryRequest =
 | { kind: 'Start_thread' /* JSON: "start_thread" */; value: NewThreadRequest }
 | { kind: 'Reply' /* JSON: "reply" */; value: Reply }
 | { kind: 'Set_state' /* JSON: "set_state" */; value: StateChange }
@@ -1530,7 +1530,7 @@ export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest
   };
 }
 
-export function writeDraftRequest(x: DraftRequest, context: any = x): any {
+export function writeEntryRequest(x: EntryRequest, context: any = x): any {
   switch (x.kind) {
     case 'Start_thread':
       return { 'start_thread': writeNewThreadRequest(x.value, x) }
@@ -1541,7 +1541,7 @@ export function writeDraftRequest(x: DraftRequest, context: any = x): any {
   }
 }
 
-export function readDraftRequest(x: any, context: any = x): DraftRequest {
+export function readEntryRequest(x: any, context: any = x): EntryRequest {
   const key = Object.keys(x)[0];
   switch (key) {
     case 'start_thread':
@@ -1551,7 +1551,7 @@ export function readDraftRequest(x: any, context: any = x): DraftRequest {
     case 'set_state':
       return { kind: 'Set_state', value: readStateChange(x['set_state'], x) }
     default:
-      _atd_bad_json('DraftRequest', x, context)
+      _atd_bad_json('EntryRequest', x, context)
       throw new Error('impossible')
   }
 }
