@@ -63,14 +63,15 @@ let index_documents ?(root = "") dir documents =
 let query dir typ sql =
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
-  let db =
-    Db.open_ ~sw
-      ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      (Index_store.path ~common_dir:(Filename.concat dir ".git"))
+  let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
+  let module Connection =
+    (val Caqti_eio.or_fail
+           (Caqti_eio_unix.connect ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Uri.make ~scheme:"sqlite3" ~path ())))
   in
-  let rows = Db.collect db (Caqti.Templater.static typ sql) () in
-  Db.close db;
-  rows
+  Caqti_eio.or_fail
+    (Connection.collect_list (Caqti.Templater.static typ sql) ())
 
 (* Every occurrence stored for a commit, by default the one checked out, with
    which symbol it is of: symbols are told apart, not only named. *)

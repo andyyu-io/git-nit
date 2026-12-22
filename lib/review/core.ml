@@ -28,12 +28,17 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
   let actor = actor_of repo actor in
   Eio.Switch.run @@ fun sw ->
+  let database = Store.path ~common_dir:(Git.common_dir repo) in
   let store =
-    Store.open_ ~sw
-      ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      (Store.path ~common_dir:(Git.common_dir repo))
-      last_migration
+    Store.open_ ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) database last_migration
   in
+  Log.debug (fun m ->
+      m "opened the repository"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add Log.root (Git.root repo)
+            |> add Log.database database |> add Log.actor actor.name));
   Fun.protect
     ~finally:(fun () -> Store.close store)
     (fun () ->
@@ -55,6 +60,10 @@ let act env f =
   Store.write env.store (fun tx ->
       claim_kind tx env.actor;
       f tx)
+
+(* The fields of something the actor did to a review. *)
+let done_to rid env =
+  Logs.Tag.(empty |> add Log.review rid |> add Log.actor env.actor.name)
 
 let require_commit env oid =
   if not (Git.commit_exists env.repo oid) then Error.fail (Commit_not_found oid)
@@ -170,7 +179,10 @@ let stored_port env =
 let repository env : repository = { common_dir = Git.common_dir env.repo }
 
 let store_port env port =
-  Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port)
+  Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port);
+  Log.info (fun m ->
+      m "stored the port in git config"
+        ~tags:Logs.Tag.(empty |> add Log.port port))
 
 let index_command env =
   Git.config_value ~file:Index_command.file env.repo Index_command.setting
@@ -189,6 +201,10 @@ let approve_index_command env ~approved =
       Git.set_local_config env.repo
         (Index_command.approved_setting command)
         (if approved then "y" else "n");
+      Log.info (fun m ->
+          m "%s the index command"
+            (if approved then "allowed" else "denied")
+            ~tags:Logs.Tag.(empty |> add Log.command command));
       command
 
 let allowed_index_command env =
@@ -306,6 +322,36 @@ let find_review env rid =
 
 let next_revision_no n = Revision_no.of_int (Revision_no.to_int n + 1)
 
+(* Record [head] as the review's next revision, unless another process has. *)
+let record_revision env (review : Store.Reviews.row) head =
+  let base = Git.merge_base env.repo ~base:review.base head in
+  let seen_at = Time.now () in
+  let recorded =
+    Store.write env.store (fun tx ->
+        let current = latest_in tx review.id in
+        if Oid.equal current.head head then None
+        else begin
+          let next : revision =
+            { n = next_revision_no current.n; base; head; seen_at }
+          in
+          Store.Revisions.insert tx review.id next;
+          Store.Events.insert tx review.id (Revision_published next.n)
+            ~author:review.author.name ~occurred_at:seen_at;
+          Some next
+        end)
+  in
+  Option.iter
+    (fun (next : revision) ->
+      Log.info (fun m ->
+          m "recorded a new revision"
+            ~tags:
+              Logs.Tag.(
+                empty |> add Log.review review.id
+                |> add Log.branch review.branch
+                |> add Log.revision next.n |> add Log.head head)))
+    recorded;
+  Option.is_some recorded
+
 (* Record a new revision if the review's branch has moved; whether it did. *)
 let sync_revisions env (review : Store.Reviews.row) =
   match review.state with
@@ -315,21 +361,7 @@ let sync_revisions env (review : Store.Reviews.row) =
       | None -> false
       | Some head when Oid.equal head (latest_revision env review.id).head ->
           false
-      | Some head ->
-          let base = Git.merge_base env.repo ~base:review.base head in
-          let seen_at = Time.now () in
-          Store.write env.store (fun tx ->
-              let current = latest_in tx review.id in
-              if Oid.equal current.head head then false
-              else begin
-                let next : revision =
-                  { n = next_revision_no current.n; base; head; seen_at }
-                in
-                Store.Revisions.insert tx review.id next;
-                Store.Events.insert tx review.id (Revision_published next.n)
-                  ~author:review.author.name ~occurred_at:seen_at;
-                true
-              end))
+      | Some head -> record_revision env review head)
 
 (* The review, after recording a revision if its branch has moved. *)
 let synced_review env rid =
@@ -473,6 +505,12 @@ let request env ?head ~title ~body ~base () =
           ~author:env.actor.name ~occurred_at:now;
         rid)
   in
+  Log.info (fun m ->
+      m "requested a review"
+        ~tags:
+          Logs.Tag.(
+            done_to rid env |> add Log.branch branch |> add Log.base base
+            |> add Log.head head));
   review_view env rid
 
 let list env state =
@@ -516,6 +554,7 @@ let close env rid =
       Store.Reviews.close tx rid { by = env.actor; at };
       Store.Events.insert tx rid Review_closed ~author:env.actor.name
         ~occurred_at:at);
+  Log.info (fun m -> m "closed the review" ~tags:(done_to rid env));
   review_view env rid
 
 (* Drafts *)
@@ -547,6 +586,15 @@ let find_entry tx rid ~author id =
   | Some e -> e
   | None -> Error.fail (Draft_entry_not_found (rid, id))
 
+let log_drafted env rid (e : Store.Drafts.row) =
+  Log.info (fun m ->
+      m "%s"
+        (match e.action with
+        | `Start_thread _ -> "drafted a thread"
+        | `Reply _ -> "drafted a reply"
+        | `Set_state _ -> "drafted a state change")
+        ~tags:(Logs.Tag.add Log.entry e.id (done_to rid env)))
+
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)
 let add_entry env rid ?(check = fun _ -> ()) action =
@@ -554,14 +602,17 @@ let add_entry env rid ?(check = fun _ -> ()) action =
   Rules.require_live review;
   let latest = latest_revision env rid in
   let drafted_at = Time.now () in
-  entry_view env rid
-    (act env (fun tx ->
-         check tx;
-         let id =
-           Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
-             ~drafted_at action
-         in
-         find_entry tx rid ~author:env.actor.name id))
+  let entry =
+    act env (fun tx ->
+        check tx;
+        let id =
+          Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
+            ~drafted_at action
+        in
+        find_entry tx rid ~author:env.actor.name id)
+  in
+  log_drafted env rid entry;
+  entry_view env rid entry
 
 let quoted_lines env rid (nt : New_thread.t) =
   let oid = side_oid nt.side (latest_revision env rid) in
@@ -604,21 +655,31 @@ let set_state env rid tn (to_ : Thread_state.t) ~body =
 
 let edit env rid id ~body =
   Rules.require_live (find_review env rid);
-  entry_view env rid
-    (act env (fun tx ->
-         let author = env.actor.name in
-         if not (Store.Drafts.set_body tx rid ~author id body) then
-           Error.fail (Draft_entry_not_found (rid, id));
-         find_entry tx rid ~author id))
+  let entry =
+    act env (fun tx ->
+        let author = env.actor.name in
+        if not (Store.Drafts.set_body tx rid ~author id body) then
+          Error.fail (Draft_entry_not_found (rid, id));
+        find_entry tx rid ~author id)
+  in
+  Log.info (fun m ->
+      m "edited a draft entry"
+        ~tags:(Logs.Tag.add Log.entry id (done_to rid env)));
+  entry_view env rid entry
 
 let discard env rid id =
   ignore (find_review env rid);
-  draft_view env rid
-    (Store.write env.store (fun tx ->
-         let author = env.actor.name in
-         if not (Store.Drafts.delete tx rid ~author id) then
-           Error.fail (Draft_entry_not_found (rid, id));
-         Store.Drafts.list tx rid ~author))
+  let left =
+    Store.write env.store (fun tx ->
+        let author = env.actor.name in
+        if not (Store.Drafts.delete tx rid ~author id) then
+          Error.fail (Draft_entry_not_found (rid, id));
+        Store.Drafts.list tx rid ~author)
+  in
+  Log.info (fun m ->
+      m "discarded a draft entry"
+        ~tags:(Logs.Tag.add Log.entry id (done_to rid env)));
+  draft_view env rid left
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)
 
@@ -703,7 +764,7 @@ let submit env rid verdict ~body =
     (Rules.verdict_action verdict);
   let latest = latest_revision env rid in
   let submitted_at = Time.now () in
-  let bn, conflicts =
+  let bn, entries, conflicts =
     act env (fun tx ->
         let entries = Store.Drafts.list tx rid ~author:env.actor.name in
         Rules.require_submittable rid ~entries:(List.length entries) ~body
@@ -726,8 +787,15 @@ let submit env rid verdict ~body =
           (Rules.verdict_state verdict);
         Store.Events.insert tx rid (Batch_published bn) ~author:env.actor.name
           ~occurred_at:submitted_at;
-        (bn, conflicts))
+        (bn, List.length entries, conflicts))
   in
+  Log.info (fun m ->
+      m "submitted a batch"
+        ~tags:
+          Logs.Tag.(
+            done_to rid env |> add Log.batch bn |> add Log.verdict verdict
+            |> add Log.entries entries
+            |> add Log.conflicts (List.length conflicts)));
   let batch =
     List.find
       (fun (b : batch) -> Batch_no.equal b.n bn)
@@ -759,12 +827,18 @@ let mark_viewed env rid (f : viewed_file) =
   act env (fun tx ->
       Store.Viewed_files.set tx rid ~viewer:env.actor.name
         { path = f.path; blobs = f.blobs; viewed_at });
+  Log.debug (fun m ->
+      m "marked a file viewed"
+        ~tags:(Logs.Tag.add Log.path f.path (done_to rid env)));
   viewed_in env rid
 
 let unmark_viewed env rid path =
   ignore (find_review env rid);
   act env (fun tx ->
       Store.Viewed_files.delete tx rid ~viewer:env.actor.name path);
+  Log.debug (fun m ->
+      m "unmarked a viewed file"
+        ~tags:(Logs.Tag.add Log.path path (done_to rid env)));
   viewed_in env rid
 
 (* Events *)
@@ -872,8 +946,13 @@ let watch env rid mode emit =
     end
     else begin
       let events = pending_events env rid in
+      Log.debug (fun m ->
+          m "read new events"
+            ~tags:
+              (Logs.Tag.add Log.events (List.length events) (done_to rid env)));
       List.iter emit events;
       if not (finished events) then go (Some version) (tick + 1)
     end
   in
+  Log.info (fun m -> m "watching the review" ~tags:(done_to rid env));
   go None 0
