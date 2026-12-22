@@ -194,10 +194,21 @@ let index_command env =
   Git.config_value ~source:(File Index_command.file) env.repo
     Index_command.setting
 
+let index_command_or ~fallback env =
+  let has_file =
+    Sys.file_exists (Filename.concat (Git.root env.repo) Index_command.file)
+  in
+  let source = if has_file then env else fallback in
+  Option.map
+    (fun command : index_command_source ->
+      { source = Git.root source.repo; command })
+    (index_command source)
+
 let index_command_at env commit =
-  Option.bind (Git.file env.repo commit Index_command.file)
-    (fun (file : file_version) ->
-      Git.config_value ~source:(Blob file.blob) env.repo Index_command.setting)
+  match Git.file env.repo commit Index_command.file with
+  | None -> index_command env
+  | Some file ->
+      Git.config_value ~source:(Blob file.blob) env.repo Index_command.setting
 
 let index_approved env command =
   match Git.config_value env.repo (Index_command.approved_setting command) with
@@ -206,26 +217,26 @@ let index_approved env command =
   | Some "n" -> Some false
   | Some value -> Error.fail (Invalid_index_approval (command, value))
 
-let approve_index_command env ~approved =
+let require_index_command env =
   match index_command env with
+  | Some command -> command
   | None -> Error.fail No_index_command
-  | Some command ->
-      Git.set_local_config env.repo
-        (Index_command.approved_setting command)
-        (if approved then "y" else "n");
-      Log.info (fun m ->
-          m "%s the index command"
-            (if approved then "allowed" else "denied")
-            ~tags:Logs.Tag.(empty |> add Log.command command));
-      command
 
-let allowed_index_command env =
-  match index_command env with
-  | None -> Error.fail No_index_command
-  | Some command -> (
-      match index_approved env command with
-      | Some true -> command
-      | Some false | None -> Error.fail (Index_command_not_allowed command))
+let approve_index_command env ~approved =
+  let command = require_index_command env in
+  Git.set_local_config env.repo
+    (Index_command.approved_setting command)
+    (if approved then "y" else "n");
+  Log.info (fun m ->
+      m "%s the index command"
+        (if approved then "allowed" else "denied")
+        ~tags:Logs.Tag.(empty |> add Log.command command));
+  command
+
+let require_allowed env command =
+  match index_approved env command with
+  | Some true -> ()
+  | Some false | None -> Error.fail (Index_command_not_allowed command)
 
 type indexed = Indexing.indexed = {
   commit : Oid.t;
@@ -233,10 +244,9 @@ type indexed = Indexing.indexed = {
   occurrences : int;
 }
 
-let index env ~log =
-  let indexed =
-    Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
-  in
+let index env command ~log =
+  require_allowed env command;
+  let indexed = Indexing.run env.stdenv env.repo command ~log in
   Log.info (fun m ->
       m "indexed a commit"
         ~tags:

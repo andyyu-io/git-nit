@@ -422,6 +422,15 @@ type index_failure = Api_t.index_failure = {
     *)
 }
 
+type index_command_source = Api_t.index_command_source = {
+  source: string
+    (**
+      The root of the worktree whose .git-nit it is, as an absolute path:
+      where to answer whether it may run.
+    *);
+  command: string (** What index.command says to run. *)
+}
+
 type index_checkout = Api_t.index_checkout = {
   worktree: string (** Its root, as an absolute path. *);
   command: string (** What index.command says to run. *)
@@ -1813,6 +1822,26 @@ val read_index_failure :
 val index_failure_of_string :
   string -> index_failure
   (** Deserialize JSON data of type {!type:index_failure}. *)
+
+val write_index_command_source :
+  Buffer.t -> index_command_source -> unit
+  (** Output a JSON value of type {!type:index_command_source}. *)
+
+val string_of_index_command_source :
+  ?len:int -> index_command_source -> string
+  (** Serialize a value of type {!type:index_command_source}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_command_source :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_command_source
+  (** Input JSON data of type {!type:index_command_source}. *)
+
+val index_command_source_of_string :
+  string -> index_command_source
+  (** Deserialize JSON data of type {!type:index_command_source}. *)
 
 val write_index_checkout :
   Buffer.t -> index_checkout -> unit

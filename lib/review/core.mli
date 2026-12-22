@@ -181,8 +181,16 @@ val store_port : env -> Port.t -> unit
 val index_command : env -> Index_command.t option
 (** The command in the working tree's {!Index_command.file}, if it sets one. *)
 
+val require_index_command : env -> Index_command.t
+(** As {!index_command}, but fails with {!Error.No_index_command}. *)
+
+val index_command_or : fallback:env -> env -> index_command_source option
+(** The command in the working tree's {!Index_command.file}, or in [fallback]'s
+    if the working tree has no such file. *)
+
 val index_command_at : env -> Oid.t -> Index_command.t option
-(** The command in a commit's {!Index_command.file}, if it sets one. *)
+(** The command in a commit's {!Index_command.file}, or in the working tree's if
+    the commit has no such file. *)
 
 val index_approved : env -> Index_command.t -> bool option
 (** Whether the command may run here, or [None] if nobody has said. *)
@@ -197,8 +205,8 @@ type indexed = Navigation.Indexing.indexed = {
   occurrences : int;
 }
 
-val index : env -> log:_ Eio.Flow.sink -> indexed
-(** {!Navigation.Indexing.run} with the working tree's command, which must be
+val index : env -> Index_command.t -> log:_ Eio.Flow.sink -> indexed
+(** {!Navigation.Indexing.run} in the working tree with a command, which must be
     allowed. *)
 
 val has_index : env -> Oid.t -> bool
