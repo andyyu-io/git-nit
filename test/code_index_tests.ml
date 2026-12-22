@@ -425,6 +425,22 @@ let opening_doesn't_wait_for_a_write () =
                 (Index_store.open_ ~sw ~stdenv:stdenv' path Frozen)));
       Db.close writer)
 
+let a_new_database_can_be_opened_at_once () =
+  with_repo (fun dir ->
+      Eio_main.run @@ fun stdenv ->
+      Eio.Switch.run @@ fun sw ->
+      let stdenv = (stdenv :> Caqti_eio.stdenv) in
+      List.iter
+        (fun round ->
+          let path =
+            Filename.concat dir (Format.asprintf ".git/new-%d.db" round)
+          in
+          Eio.Fiber.List.iter
+            (fun (_ : int) ->
+              Index_store.close (Index_store.open_ ~sw ~stdenv path Frozen))
+            (List.init 16 Fun.id))
+        (List.init 100 Fun.id))
+
 let a_failed_run_keeps_the_index () =
   with_repo (fun dir ->
       let good = document "a.txt" [ occurrence "x" (0, 0, 1) ] in
@@ -565,6 +581,8 @@ let tests =
     case "only an indexed commit answers" only_an_indexed_commit_answers;
     case "an invalid file fails" an_invalid_file_fails;
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
+    case "a new database can be opened at once"
+      a_new_database_can_be_opened_at_once;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;
