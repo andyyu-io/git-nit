@@ -39,8 +39,6 @@ type scip_problem =
   | Not_scip of exn  (** The decoder's error. *)
   | Outside_repository of string
       (** Its root, which isn't in the repository. *)
-  | No_position_encoding of string
-      (** A document that doesn't say what its positions count. *)
   | Malformed_range of string  (** In this document. *)
   | Outside_document of string * int
       (** A position that isn't in this document, on this line, from 0. *)
@@ -230,7 +228,6 @@ let command_end_field = function
 let scip_problem_code = function
   | Not_scip _ -> "not_scip"
   | Outside_repository _ -> "outside_repository"
-  | No_position_encoding _ -> "no_position_encoding"
   | Malformed_range _ -> "malformed_range"
   | Outside_document _ -> "outside_document"
 
@@ -240,9 +237,6 @@ let pp_scip_problem ppf = function
   | Outside_repository root ->
       Format.fprintf ppf "indexes %a, which isn't in the repository" Code.string
         root
-  | No_position_encoding path ->
-      Format.fprintf ppf "doesn't say what positions in %a count" Code.string
-        path
   | Malformed_range path ->
       Format.fprintf ppf "has a malformed range in %a" Code.string path
   | Outside_document (path, line) ->

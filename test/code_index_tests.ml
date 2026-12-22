@@ -174,6 +174,7 @@ let positions_are_in_utf16 () =
       in
       z Utf8_code_unit_offset_from_line_start 6;
       z Utf16_code_unit_offset_from_line_start 3;
+      z Unspecified_position_encoding 3;
       z Utf32_code_unit_offset_from_line_start 2)
 
 let a_byte_that_isn't_utf8_counts_as_one () =
@@ -499,11 +500,6 @@ let an_invalid_file_fails () =
         expect_error "invalid_scip_file" text (fun () ->
             index_documents dir documents)
       in
-      check "doesn't say what positions in `a.txt` count"
-        [
-          document ~encoding:Unspecified_position_encoding "a.txt"
-            [ occurrence "x" (0, 0, 1) ];
-        ];
       check "has a malformed range in `a.txt`"
         [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];
       let utf8 = Scip_proto.Utf8_code_unit_offset_from_line_start in
