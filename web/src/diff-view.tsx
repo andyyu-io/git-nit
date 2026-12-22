@@ -2,15 +2,14 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
-import { blobText } from "./blobs";
 import { bringIntoView } from "./bring-into-view";
+import { createCollapsedFiles } from "./collapsed-files";
+import { createCommenting } from "./commenting";
 import {
   CommentingContext,
   ViewingContext,
   NamesContext,
   RowView,
-  type Commenting,
-  type FileViewing,
   type Names,
   type FileColours,
 } from "./diff-row-view";
@@ -29,31 +28,19 @@ import {
   rowKey,
   type Row,
   type DiffMode,
-  type Span,
   type Note,
   type Context,
   type Target,
 } from "./diff-rows";
 import { FileTree } from "./file-tree";
-import {
-  expand,
-  filePath,
-  gaps,
-  lineNo,
-  pathOn,
-  splitLines,
-  stepTo,
-  type Expand,
-  type Expansion,
-  type GapIndex,
-  type ParsedFile,
-  type Step,
-} from "./diffs";
+import { filePath, pathOn, type ParsedFile } from "./diffs";
+import { createExpansions, type SavedExpansion } from "./expansions";
 import { highlights } from "./highlight";
 import { createFlash } from "./flash";
 import { readNames } from "./file-names";
 import { followIndex, isIndexed } from "./index-follower";
 import { IndexMark } from "./index-mark";
+import { createLineWidth } from "./line-width";
 import { useActions } from "./keymap";
 import { anchor, parseAnchor, rangeParam, withParam, type LineName, type LineRef, type Range } from "./links";
 import type { CodePage } from "./look-up";
@@ -61,17 +48,8 @@ import { withAfter, type Spot } from "./names";
 import { createPeek, type SavedPeek } from "./peek";
 import { useScrollMemory } from "./scroll-memory";
 import type { Viewing } from "./review-page";
+import { createViewedFiles } from "./viewed-files";
 import { currentLines, pendingThreads, type Drafting } from "./threads";
-
-/** What the diff's lines measure on screen, read from hidden lines drawn as
-    theirs are: the width a line's text has in each mode, and a character's width. */
-type Geometry = { text: Record<DiffMode, number>; ch: number };
-
-const sameGeometry = (a: Geometry | undefined, b: Geometry | undefined) =>
-  a?.text.unified === b?.text.unified && a?.text.split === b?.text.split && a?.ch === b?.ch;
-
-/** The characters the probe line holds to measure one character's width. */
-const probeLength = 64;
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
 function diffMode(param: string | string[] | undefined): DiffMode {
@@ -87,17 +65,6 @@ function diffMode(param: string | string[] | undefined): DiffMode {
   }
 }
 
-/** Lines being picked by dragging from a line's comment button: where the
-    drag started and the line it is over now. */
-type Picking = { file: number; side: A.Side; from: number; to: number };
-
-const spanOf = (p: Picking): Span => ({
-  file: p.file,
-  side: p.side,
-  first: Math.min(p.from, p.to),
-  last: Math.max(p.from, p.to),
-});
-
 function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
   switch (side.kind) {
     case "Old":
@@ -108,7 +75,7 @@ function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): S
 }
 
 /** What of a diff is folded and unfolded, by path, and the peek open in it. */
-type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[]; peek?: SavedPeek };
+type Folds = { collapsed: string[]; expanded: SavedExpansion[]; peek?: SavedPeek };
 
 export function DiffView(props: {
   files: ParsedFile[];
@@ -118,69 +85,19 @@ export function DiffView(props: {
   drafting?: Drafting;
   viewing?: Viewing;
 }) {
-  const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
+  const collapsed = createCollapsedFiles(() => props.files);
   const [active, setActive] = createSignal(0);
-  const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
-  const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
-  const noExpansion: Expansion = new Map();
+  const expansions = createExpansions(() => props.files);
   /** Each file's rows, kept until what they're made from changes, so
       expanding one file doesn't rebuild the others. */
   const [search] = useSearchParams();
   const mode = () => diffMode(search.diff);
   const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
-  const [picking, setPicking] = createSignal<Picking>();
-  const [composing, setComposing] = createSignal<Span>();
-  const [composerText, setComposerText] = createSignal("");
-  const finishPicking = () => {
-    const p = picking();
-    if (!p) return;
-    setPicking(undefined);
-    setComposing(spanOf(p));
-  };
-  onMount(() => {
-    window.addEventListener("mouseup", finishPicking);
-    onCleanup(() => window.removeEventListener("mouseup", finishPicking));
-  });
-  const commenting = createMemo((): Commenting | undefined => {
-    const drafting = props.drafting;
-    return (
-      drafting && {
-        begin: (file, side, line) => setPicking({ file, side, from: line, to: line }),
-        over: (file, l, side) => {
-          const p = picking();
-          if (!p || p.file !== file || (side && side.kind !== p.side.kind)) return;
-          const n = lineNo(l, p.side);
-          if (n !== undefined && n !== p.to) setPicking({ ...p, to: n });
-        },
-        picked: () => {
-          const p = picking();
-          return p ? spanOf(p) : composing();
-        },
-        text: composerText,
-        setText: setComposerText,
-        cancel: () => {
-          setComposing(undefined);
-          setComposerText("");
-        },
-        submit: async (span, write) => {
-          const path = pathOn(props.files[span.file]!.file, span.side);
-          if (path === undefined) throw new Error("the file has no lines on that side");
-          await write({
-            kind: "Start_thread",
-            value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
-          });
-          setComposing(undefined);
-          setComposerText("");
-        },
-        drafting,
-      }
-    );
-  });
+  const { commenting, box } = createCommenting(
+    () => props.files,
+    () => props.drafting,
+  );
   const drafted = createMemo(() => (props.drafting ? pendingThreads(props.drafting) : []));
-  const composerRows = createMemo(() => {
-    const c = composing();
-    return c && { kind: "composer" as const, span: c, file: c.file };
-  });
   /** What each file draws under its lines, kept while the things drawn are
       the same, so the file's rows aren't rebuilt. */
   const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
@@ -194,7 +111,7 @@ export function DiffView(props: {
       const at = currentLines(d.start);
       return at !== undefined && on(at.path, d.start.side);
     });
-    const c = composerRows();
+    const c = box();
     const composer = c && c.file === index ? [c] : [];
     const from = [...threads, ...pending, ...composer];
     const had = noted.get(p);
@@ -216,12 +133,7 @@ export function DiffView(props: {
     return notes;
   };
   const content = (p: ParsedFile, index: number): Row[] => {
-    const blob = contextBlob(p);
-    const context: Context = {
-      lines: blob === undefined ? undefined : lines().get(blob),
-      expansion: expanded().get(p) ?? noExpansion,
-      notes: notesOn(p, index),
-    };
+    const context: Context = { ...expansions.of(p), notes: notesOn(p, index) };
     const b = built.get(p);
     if (
       b &&
@@ -276,39 +188,7 @@ export function DiffView(props: {
     const under = rows.findIndex((r) => isTarget(r, at));
     return under < 0 ? rows : withAfter(rows, under, row);
   };
-  const view = createMemo(() => layout(props.files, collapsed(), withPeek));
-  const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
-  /** The lines of the file's new side, fetched once; undefined when it has
-      no gaps to expand or its text can't be fetched. */
-  const linesOf = (p: ParsedFile): Promise<readonly string[] | undefined> => {
-    const blob = contextBlob(p);
-    if (!blob) return Promise.resolve(undefined);
-    let l = loading.get(blob);
-    if (!l) {
-      l = blobText(blob).then(
-        (text) => {
-          const ls = splitLines(text);
-          setLines((m) => new Map(m).set(blob, ls));
-          return ls;
-        },
-        (err: unknown) => {
-          console.warn("no text to expand", blob, err);
-          loading.delete(blob);
-          return undefined;
-        },
-      );
-      loading.set(blob, l);
-    }
-    return l;
-  };
-  const expandGap = async (index: number, gap: GapIndex, how: Expand) => {
-    const p = props.files[index]!;
-    const ls = await linesOf(p);
-    if (!ls) return;
-    const g = gaps(p.hunks, ls)[gap];
-    if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
-    setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
-  };
+  const view = createMemo(() => layout(props.files, collapsed.indexes(), withPeek));
   const oldIndex = followIndex(() => props.range.from, "follow");
   const newIndex = followIndex(() => props.range.to, "view");
   /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
@@ -327,29 +207,10 @@ export function DiffView(props: {
     });
   };
   let list!: HTMLDivElement;
-  let probe!: HTMLDivElement;
-  let probeChars!: HTMLSpanElement;
-  const probeText: Partial<Record<DiffMode, HTMLSpanElement>> = {};
   const [margin, setMargin] = createSignal(0);
-  const [geometry, setGeometry] = createSignal<Geometry | undefined>(undefined, { equals: sameGeometry });
-  const readGeometry = (): Geometry => {
-    const inner = (mode: DiffMode) => {
-      const el = probeText[mode]!;
-      const style = getComputedStyle(el);
-      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    };
-    return {
-      text: { unified: inner("unified"), split: inner("split") },
-      ch: probeChars.getBoundingClientRect().width / probeLength,
-    };
-  };
-  /** The columns a line has before it wraps, once the probe is measured. */
-  const wrapWidth = createMemo(() => {
-    const g = geometry();
-    return g && Math.max(1, Math.floor(g.text[mode()] / g.ch));
-  });
+  const lineWidth = createLineWidth(mode);
   const estimate = (row: Row): number => {
-    const width = wrapWidth();
+    const width = lineWidth.columns();
     return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
   };
   const virtualizer = createWindowVirtualizer({
@@ -386,10 +247,6 @@ export function DiffView(props: {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", track));
-    setGeometry(readGeometry());
-    const resized = new ResizeObserver(() => setGeometry(readGeometry()));
-    resized.observe(probe);
-    onCleanup(() => resized.disconnect());
   });
   /** The first row wholly on screen, if the diff is scrolled into, as of the
       last scroll: by the time lines wrap at a new width, the rows are laid out anew. */
@@ -407,7 +264,7 @@ export function DiffView(props: {
   /** When lines wrap at a new width, every height measured is wrong: forget
       them, measure the rows drawn again, and keep the row at the top in place. */
   createEffect(
-    on(wrapWidth, (_, before) => {
+    on(lineWidth.columns, (_, before) => {
       const top = before === undefined ? undefined : topRow;
       virtualizer.measure();
       for (const el of list.querySelectorAll<HTMLElement>(".row-measured")) virtualizer.measureElement(el);
@@ -420,59 +277,17 @@ export function DiffView(props: {
       const index = row && rowFile(row);
       if (index === undefined) continue;
       colour(index);
-      void linesOf(props.files[index]!);
+      expansions.load(index);
       const { old, new_ } = props.files[index]!.file;
       if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
       if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
     }
   });
-  const toggle = (index: number) =>
-    setCollapsed((c) => {
-      const next = new Set(c);
-      if (!next.delete(index)) next.add(index);
-      return next;
-    });
-  const setCollapsedOne = (index: number, shut: boolean) =>
-    setCollapsed((c) => {
-      const next = new Set(c);
-      if (shut) next.add(index);
-      else next.delete(index);
-      return next;
-    });
-  /** Files ticked or unticked whose request hasn't finished, by path: they show as asked until it does. */
-  const [ticking, setTicking] = createSignal<ReadonlyMap<string, boolean>>(new Map());
-  const settle = (path: string) =>
-    setTicking((t) => {
-      const next = new Map(t);
-      next.delete(path);
-      return next;
-    });
-  const fileViewing = createMemo((): FileViewing | undefined => {
-    const v = props.viewing;
-    const file = (index: number) => props.files[index]!.file;
-    const path = (index: number) => filePath(file(index));
-    return (
-      v && {
-        viewed: (index) => ticking().get(path(index)) ?? v.viewed(file(index)),
-        set: (index, viewed) => {
-          const p = path(index);
-          setTicking((t) => new Map(t).set(p, viewed));
-          setCollapsedOne(index, viewed);
-          v.set(file(index), viewed)
-            .catch((err: unknown) => {
-              console.error("couldn't mark the file", p, err);
-              setCollapsedOne(index, !viewed);
-            })
-            .finally(() => settle(p));
-        },
-      }
-    );
-  });
-  const viewedCount = () => {
-    const v = fileViewing();
-    return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
-  };
-  const collapsedViewed = new WeakSet<ParsedFile[]>();
+  const viewed = createViewedFiles(
+    () => props.files,
+    () => props.viewing,
+    collapsed.set,
+  );
   /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
   createEffect(
     on(
@@ -491,63 +306,30 @@ export function DiffView(props: {
     rows: () => view().rows,
     keyOf: (i) => rowKey(view().rows[i]!, i),
     folds: () => ({
-      collapsed: [...collapsed()].map((i) => filePath(props.files[i]!.file)),
-      expanded: props.files.flatMap((p) => {
-        const gaps = expanded().get(p);
-        return gaps ? [{ path: filePath(p.file), gaps }] : [];
-      }),
+      collapsed: collapsed.saved(),
+      expanded: expansions.saved(),
       peek: peek.saved(),
     }),
-    fold: ({ collapsed, expanded, peek: saved }) => {
-      const files = props.files;
-      collapsedViewed.add(files);
-      setExpanded((m) => {
-        const next = new Map(m);
-        for (const p of files) next.delete(p);
-        return next;
-      });
-      setCollapsed(new Set(files.flatMap((p, i) => (collapsed.includes(filePath(p.file)) ? [i] : []))));
-      for (const { path, gaps } of expanded) {
-        const p = files.find((p) => filePath(p.file) === path);
-        if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
-      }
-      peek.restore(saved);
+    fold: (folds) => {
+      expansions.restore(folds.expanded);
+      collapsed.restore(folds.collapsed);
+      peek.restore(folds.peek);
     },
   });
-  /** Viewed files start collapsed, once for each diff shown. */
-  createEffect(() => {
-    const v = fileViewing();
-    const fs = props.files;
-    if (!v || collapsedViewed.has(fs)) return;
-    collapsedViewed.add(fs);
-    setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
-  });
+  collapsed.start(() => viewed.ticks()?.viewed);
   const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf: Names["nameOf"] = (index, side, line) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
-  const allCollapsed = () => collapsed().size === props.files.length;
-  const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
   const target = createMemo(
     () => targetOf(location.hash),
     undefined,
     { equals: sameTarget },
   );
-  /** The step that shows a line of a file that its rows don't, if one does. */
-  const hiddenStep = (index: number, { side, line }: LineRef): Step | undefined => {
-    const p = props.files[index]!;
-    const blob = contextBlob(p);
-    return blob === undefined
-      ? undefined
-      : stepTo(p, lines().get(blob), expanded().get(p) ?? noExpansion, side, line);
-  };
   /** Draws a line that is in a collapsed file, or one step from a hunk. */
   const unfold = async (index: number, line: LineRef) => {
-    setCollapsedOne(index, false);
-    if (isDrawn(index, line)) return;
-    await linesOf(props.files[index]!);
-    const step = hiddenStep(index, line);
-    if (step) await expandGap(index, step.gap, step.how);
+    collapsed.set(index, false);
+    if (!isDrawn(index, line)) await expansions.show(index, line);
   };
   const reveal = async (t: Target) => {
     if (t.line) await unfold(t.file, t.line);
@@ -595,7 +377,7 @@ export function DiffView(props: {
       const side = sideAt(commit);
       if (!side) return undefined;
       const at = { side, line };
-      const canShow = (i: number) => isDrawn(i, at) || hiddenStep(i, at) !== undefined;
+      const canShow = (i: number) => isDrawn(i, at) || expansions.canShow(i, at);
       const file = props.files.findIndex((p, i) => pathOn(p.file, side) === path && canShow(i));
       return file < 0 ? undefined : () => jump({ file, line: at }, at);
     },
@@ -614,11 +396,11 @@ export function DiffView(props: {
     scrollToRow(view().fileRows[index]);
   };
   const toggleViewed = (index: number) => {
-    const v = fileViewing();
+    const v = viewed.ticks();
     if (!v) throw new Error("toggle-viewed on a diff that doesn't offer ticking files viewed");
     v.set(index, !v.viewed(index));
   };
-  const offersViewing = createMemo(() => fileViewing() !== undefined);
+  const offersViewing = createMemo(() => viewed.ticks() !== undefined);
   createEffect(() => {
     if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
   });
@@ -627,11 +409,11 @@ export function DiffView(props: {
     Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
     Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
-    Toggle_file: () => atCurrent(toggle),
+    Toggle_file: () => atCurrent(collapsed.toggle),
   });
   return (
     <CommentingContext.Provider value={commenting}>
-    <ViewingContext.Provider value={fileViewing}>
+    <ViewingContext.Provider value={viewed.ticks}>
     <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
     <div class="files">
       <FileTree files={props.files} active={active()} />
@@ -644,23 +426,19 @@ export function DiffView(props: {
             <IndexMark state={newIndex()?.state} note={oldNote()} />
           </span>
           <span class="diff-toolbar-end">
-            <Show when={fileViewing()}>
+            <Show when={viewed.ticks()}>
               <span class="viewed-count">
-                <b>{viewedCount()}</b> / {props.files.length} files viewed
+                <b>{viewed.count()}</b> / {props.files.length} files viewed
               </span>
             </Show>
             <ModeSwitch mode={mode()} />
-            <button class="button" onClick={toggleAll}>
-              {allCollapsed() ? "Expand all" : "Collapse all"}
+            <button class="button" onClick={collapsed.toggleAll}>
+              {collapsed.all() ? "Expand all" : "Collapse all"}
             </button>
           </span>
         </div>
         <div class={`diff diff-${mode()}`} ref={list}>
-          <LineProbe
-            probe={(el) => (probe = el)}
-            chars={(el) => (probeChars = el)}
-            text={(mode, el) => (probeText[mode] = el)}
-          />
+          <lineWidth.Probe />
           <Show when={props.files.length === 0}>
             <div class="blank">
               <h2>No changes</h2>
@@ -683,8 +461,8 @@ export function DiffView(props: {
                     >
                       <RowView
                         row={row}
-                        toggle={toggle}
-                        expand={expandGap}
+                        toggle={collapsed.toggle}
+                        expand={expansions.expand}
                         colours={colours()}
                         target={target()}
                         flashed={flashed()}
@@ -705,37 +483,6 @@ export function DiffView(props: {
   );
 }
 
-/** Hidden lines drawn as the diff's are, unified and split, whose text the
-    diff measures to know where its lines wrap. */
-function LineProbe(props: {
-  probe: (el: HTMLDivElement) => void;
-  chars: (el: HTMLSpanElement) => void;
-  text: (mode: DiffMode, el: HTMLSpanElement) => void;
-}) {
-  return (
-    <div class="line-probe" aria-hidden="true" ref={props.probe}>
-      <div class="line">
-        <span class="no" />
-        <span class="no" />
-        <span class="marker" />
-        <span class="text" ref={(el) => props.text("unified", el)}>
-          <span class="probe-chars" ref={props.chars}>
-            {"x".repeat(probeLength)}
-          </span>
-        </span>
-      </div>
-      <div class="line split-line">
-        <span class="half">
-          <span class="no" />
-          <span class="marker" />
-          <span class="text" ref={(el) => props.text("split", el)} />
-        </span>
-        <span class="half" />
-      </div>
-    </div>
-  );
-}
-
 /** The first of the rows that starts below a position, by the rows' offsets. */
 function after(rows: number[], tops: number[], at: number): number | undefined {
   return rows.find((r) => tops[r]! > at + 1);
@@ -744,14 +491,6 @@ function after(rows: number[], tops: number[], at: number): number | undefined {
 /** The last of the rows that starts above a position, by the rows' offsets. */
 function before(rows: number[], tops: number[], at: number): number | undefined {
   return rows.filter((r) => tops[r]! < at - 1).pop();
-}
-
-/** The blob whose lines fill a file's gaps: its new side, where it has an old
-    side too and so can have unchanged lines the diff leaves out. */
-function contextBlob(p: ParsedFile): A.BlobId | undefined {
-  const f = p.file;
-  if (f.changes.kind === "Binary" || p.hunks.length === 0 || !f.old || !f.new_) return undefined;
-  return f.new_.blob;
 }
 
 function ModeSwitch(props: { mode: DiffMode }) {
