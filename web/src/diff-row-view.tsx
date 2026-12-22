@@ -22,7 +22,7 @@ import {
   type SplitItem,
 } from "./diffs";
 import type { Highlights } from "./highlight";
-import { ChevronIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, PlusIcon } from "./icons";
+import { ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, PlusIcon } from "./icons";
 import { anchor, type LineName, type LineRef } from "./links";
 import type { Spot } from "./names";
 import type { Peek } from "./peek";
@@ -38,7 +38,7 @@ import {
   type Write,
   type PendingThread,
 } from "./threads";
-import { DiffStat } from "./ui";
+import { CollapseButton, DiffStat } from "./ui";
 
 /** How lines of the diff start threads, where they can. */
 export type Commenting = {
@@ -318,13 +318,7 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
   const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
   return (
     <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
-      <button
-        class={props.collapsed ? "collapse collapse-closed" : "collapse"}
-        onClick={() => props.toggle()}
-        title={props.collapsed ? "Expand" : "Collapse"}
-      >
-        <ChevronIcon />
-      </button>
+      <CollapseButton collapsed={props.collapsed} toggle={props.toggle} />
       <span class={`status-chip status-${f().status.kind.toLowerCase()}`}>{statusLabel(f().status)}</span>
       <code class="file-path">
         <Show when={renamed()}>

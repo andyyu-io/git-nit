@@ -1,12 +1,13 @@
 import { createSignal, For, onMount, Show, type JSX, type Signal } from "solid-js";
 import type * as A from "./api";
 import { MarkdownEditor } from "./editor";
+import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
 import { inHunks, type ParsedFile } from "./diffs";
 import { ApiError } from "./failure";
 import { ago, fullTime } from "./format";
 import { Markdown } from "./markdown";
 import { me } from "./me";
-import { AuthorAvatar, AuthorName, Message, ThreadStatePill } from "./ui";
+import { AuthorAvatar, AuthorName, CollapseButton, Message, ThreadStatePill } from "./ui";
 
 export function Comments(props: { comments: A.Comment[] }) {
   return (
@@ -54,19 +55,26 @@ export function currentLines(t: { anchor: A.Anchor }): A.CurrentLines | undefine
   }
 }
 
+export const ThreadCollapseButton = (props: { thread: A.Thread }) => (
+  <CollapseButton collapsed={isCollapsed(props.thread)} toggle={() => toggleCollapsed(props.thread)} />
+);
+
 /** A thread as drawn in the diff, under the lines it is on. */
 export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
   const t = () => props.thread;
   return (
-    <div class="inline-thread">
+    <div class="inline-thread" classList={{ "thread-collapsed": isCollapsed(t()) }}>
       <div class="inline-thread-head">
+        <ThreadCollapseButton thread={t()} />
         <span class="muted">
           {linesLabel(currentLines(t())?.line_start ?? t().line_start, currentLines(t())?.line_end ?? t().line_end)}
         </span>
         <ThreadStatePill state={t().state} />
       </div>
-      <Comments comments={t().comments} />
-      <ThreadFooter thread={t()} drafting={props.drafting} />
+      <Show when={!isCollapsed(t())}>
+        <Comments comments={t().comments} />
+        <ThreadFooter thread={t()} drafting={props.drafting} />
+      </Show>
     </div>
   );
 }
