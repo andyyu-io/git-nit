@@ -234,7 +234,8 @@ let run_index_command env command ~out_dir ~log =
 let read_scip_files env command dir =
   let names =
     List.filter
-      (fun name -> Filename.check_suffix name ".scip")
+      (fun name ->
+        Filename.check_suffix name ".scip" && Eio.Path.(is_file (dir / name)))
       (Eio.Path.read_dir dir)
   in
   if names = [] then Error.fail (No_scip_files command);
