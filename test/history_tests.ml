@@ -92,6 +92,28 @@ let without_a_base_there_is_no_comparison () =
       Alcotest.check (Alcotest.option strings) "commits" None
         (Option.map subjects b.commits))
 
+let branch_named dir name =
+  List.find (fun (b : branch) -> b.name = name) (as_you dir Core.branches)
+
+let a_stale_base_counts_its_upstream () =
+  with_stale_main (fun dir ->
+      let b = as_you dir (fun env -> Core.branch env "feature") in
+      Alcotest.check (Alcotest.option strings) "commits" (Some [ "change" ])
+        (Option.map subjects b.commits);
+      Alcotest.check string "feature" "feature main +1 -0"
+        (summary (branch_named dir "feature"));
+      Alcotest.check string "main" "main main +0 -1"
+        (summary (branch_named dir "main")))
+
+let unpushed_commits_are_on_the_base () =
+  with_repo (fun dir ->
+      push_main dir;
+      sh dir
+        "git checkout -q main && git commit -q --allow-empty -m unpushed && \
+         git checkout -q feature && git rebase -q main";
+      Alcotest.check string "feature" "feature main +1 -0"
+        (summary (branch_named dir "feature")))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -104,4 +126,6 @@ let tests =
     case "an unknown branch fails" an_unknown_branch_fails;
     case "without a base there is no comparison"
       without_a_base_there_is_no_comparison;
+    case "a stale base counts its upstream" a_stale_base_counts_its_upstream;
+    case "unpushed commits are on the base" unpushed_commits_are_on_the_base;
   ]

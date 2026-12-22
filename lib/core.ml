@@ -78,7 +78,7 @@ let commit env oid =
 let default_base = "main"
 
 (* A branch's base and where the base branch points, if it exists. *)
-type base = { name : string; head : Oid.t option }
+type base = { name : string; heads : Git.base_heads option }
 
 (* The live review on a branch and the base it compares with. *)
 let review_and_base env name =
@@ -93,17 +93,17 @@ let review_and_base env name =
     | None -> default_base
   in
   ( Option.map (fun (r : Store.Reviews.row) -> r.id) review,
-    { name = base; head = Git.resolve_branch env.repo base } )
+    { name = base; heads = Git.base_heads env.repo base } )
 
 let comparison env base (head : Oid.t) : branch_comparison option =
   Option.map
-    (fun base_head ->
+    (fun heads ->
       {
         base = base.name;
-        ahead = Git.count env.repo ~from:base_head ~to_:head;
-        behind = Git.count env.repo ~from:head ~to_:base_head;
+        ahead = Git.count_ahead env.repo heads head;
+        behind = Git.count_behind env.repo heads head;
       })
-    base.head
+    base.heads
 
 let find_commit (commits : commit list) oid =
   match List.find_opt (fun (c : commit) -> Oid.equal c.oid oid) commits with
@@ -147,10 +147,7 @@ let branch env name : branch_detail =
     head = commit env head;
     compared = comparison env base head;
     review;
-    commits =
-      Option.map
-        (fun base_head -> Git.commits env.repo ~from:base_head ~to_:head)
-        base.head;
+    commits = Option.map (fun heads -> Git.ahead env.repo heads head) base.heads;
   }
 
 let keymap env = Keys.keymap (Git.config_section env.repo Key_action.section)
