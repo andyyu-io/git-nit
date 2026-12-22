@@ -9,6 +9,7 @@
   caqti-eio
   caqti-eio.unix
   cohttp-eio
+  database
   eio_main
   git
   indexer

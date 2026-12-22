@@ -1,4 +1,5 @@
 open Navigation
+open Database
 open Storage
 
 (* Reads that must see every row: the whole migration log, in order, every

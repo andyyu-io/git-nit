@@ -1,4 +1,4 @@
-open Storage
+open Database
 
 module Log =
   (val Logging.source "git-nit.index-schema" ~doc:"The code indexes' schema")

@@ -7,7 +7,7 @@
     review's branch has moved. *)
 
 open Model
-open Storage
+open Database
 open Types
 
 type env

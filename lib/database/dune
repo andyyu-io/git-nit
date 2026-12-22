@@ -1,0 +1,12 @@
+(library
+ (name database)
+ (libraries
+  caqti
+  caqti-driver-sqlite3
+  caqti-eio
+  caqti-eio.unix
+  eio
+  logging
+  logs
+  model
+  uri))

@@ -19,16 +19,17 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
   - `logging`: `Logging` (log sources, typed fields and output). It uses none of the others, and any but `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
-  - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table).
-  - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Index_store` (the code indexes, in a database of their own). It knows nothing of reviews.
+  - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
+  - `storage`: `Store` (the reviews' queries, one submodule per table), `Migrations` (their schema).
+  - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Index_store` (the code indexes, in a database of their own). It uses `database` but not `storage`, so it knows nothing of reviews.
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), `Auto_index` (what `serve` indexes by itself, through `Core`), and what they need.
   - `server`: `Server` (the web API and UI).
-  - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
+  - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
   - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `model`.
 - `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Core` and `Auto_index` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
-- SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/storage/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
+- SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/database/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
 
 ## Code
 

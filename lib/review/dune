@@ -1,3 +1,13 @@
 (library
  (name review)
- (libraries caqti-eio eio eio.unix git logging logs model navigation storage))
+ (libraries
+  caqti-eio
+  database
+  eio
+  eio.unix
+  git
+  logging
+  logs
+  model
+  navigation
+  storage))

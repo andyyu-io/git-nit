@@ -1,5 +1,6 @@
 open Model
 open Review
+open Database
 open Storage
 open Types
 open Fixtures

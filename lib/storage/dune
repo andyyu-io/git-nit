@@ -1,13 +1,3 @@
 (library
  (name storage)
- (libraries
-  caqti
-  caqti-driver-sqlite3
-  caqti-eio
-  caqti-eio.unix
-  eio
-  logging
-  logs
-  model
-  uri
-  yojson))
+ (libraries caqti-eio database eio model))
