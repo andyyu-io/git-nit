@@ -17,6 +17,9 @@ async function call<T>(
   return read(await response.json());
 }
 
+/** A path or a branch as part of a URL's path, its slashes kept. */
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
 const list =
   <T>(read: (x: unknown) => T) =>
   (json: unknown): T[] =>
@@ -49,13 +52,13 @@ export const commits = (from: A.Oid, to: A.Oid) =>
 export const branches = () => call("GET", "/api/branches", list(A.readBranch));
 
 export const branch = (name: string) =>
-  call("GET", `/api/branches/${name.split("/").map(encodeURIComponent).join("/")}`, A.readBranchDetail);
+  call("GET", `/api/branches/${encodePath(name)}`, A.readBranchDetail);
 
 export const commit = (oid: A.Oid) => call("GET", `/api/commits/${oid}`, A.readCommit);
 
 /** A file at a commit. */
 export const file = (oid: A.Oid, path: string) =>
-  call("GET", `/api/commits/${oid}/files/${path.split("/").map(encodeURIComponent).join("/")}`, A.readFileVersion);
+  call("GET", `/api/commits/${oid}/files/${encodePath(path)}`, A.readFileVersion);
 
 /** What to ask of the name at a position, as an editor asks a language server. */
 export type SymbolQuery = "definition" | "declaration" | "references" | "implementation";
@@ -65,6 +68,9 @@ export const locate = (oid: A.Oid, query: SymbolQuery, path: string, { line, cha
   const at = new URLSearchParams({ path, line: String(line), character: String(character) });
   return call("GET", `/api/commits/${oid}/${query}?${at}`, list(A.readLocation));
 };
+
+/** Whether a commit has an index to look names up in. */
+export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index`, A.readIndexState);
 
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
@@ -109,7 +115,7 @@ export const submit = (id: A.ReviewId, request: A.BatchRequest) =>
   call("POST", `/api/reviews/${id}/batches`, A.readSubmitted, A.writeBatchRequest(request));
 
 const viewedPath = (id: A.ReviewId, path?: string) =>
-  `/api/reviews/${id}/viewed${path === undefined ? "" : `/${path.split("/").map(encodeURIComponent).join("/")}`}`;
+  `/api/reviews/${id}/viewed${path === undefined ? "" : `/${encodePath(path)}`}`;
 
 export const viewed = (id: A.ReviewId) => call("GET", viewedPath(id), A.readViewedFiles);
 

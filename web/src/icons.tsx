@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import type * as A from "./api";
+import type { Look } from "./index-state";
 
 function Svg(props: { class?: string; size?: number; children: JSX.Element }) {
   return (
@@ -143,5 +144,31 @@ export const CopyIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <rect x="5.25" y="5.25" width="8" height="8.5" rx="1.25" />
     <path d="M10.75 5.25v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h2" />
+  </Svg>
+);
+
+function lookMark(look: Look): JSX.Element {
+  switch (look) {
+    case "ready":
+      return undefined;
+    case "busy":
+      return <circle class="busy-dot" cx="8" cy="8" r="1.5" fill="currentColor" stroke="none" />;
+    case "waiting":
+      return <path d="M6.6 8h.01M9.4 8h.01" stroke-width="1.75" />;
+    case "warning":
+      return <path d="M8 5.25v3M8 10.75h.01" />;
+    case "error":
+      return <path d="m6.6 6.6 2.8 2.8M9.4 6.6 6.6 9.4" />;
+    case "off":
+      return <path d="M3 13.5 13 2.5" />;
+  }
+}
+
+/** Braces, as VS Code marks what it knows of a language, with how a commit's index looks. */
+export const BracesIcon = (p: { look: Look }) => (
+  <Svg>
+    <path d="M5.25 2.25h-.5a1.5 1.5 0 0 0-1.5 1.5v2.5L1.75 8l1.5 1.75v2.5a1.5 1.5 0 0 0 1.5 1.5h.5" />
+    <path d="M10.75 2.25h.5a1.5 1.5 0 0 1 1.5 1.5v2.5L14.25 8l-1.5 1.75v2.5a1.5 1.5 0 0 1-1.5 1.5h-.5" />
+    {lookMark(p.look)}
   </Svg>
 );

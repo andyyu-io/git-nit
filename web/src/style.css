@@ -1428,6 +1428,8 @@ p.body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
   color: var(--muted);
 }
@@ -2267,4 +2269,136 @@ kbd {
   overflow: hidden;
   white-space: pre;
   text-overflow: ellipsis;
+}
+
+/* Whether names can be clicked */
+
+.diff-toolbar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.file-page-header .index-mark {
+  align-self: center;
+}
+
+.index-mark {
+  position: relative;
+  display: inline-flex;
+}
+
+.index-button {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: default;
+}
+
+.index-button:hover {
+  background: var(--subtle);
+}
+
+.index-button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.index-off,
+.index-waiting {
+  color: color-mix(in srgb, var(--muted) 75%, transparent);
+}
+
+.index-warning {
+  color: var(--addressed);
+}
+
+.index-error {
+  color: var(--closed);
+}
+
+.busy-dot {
+  animation: busy 1.6s ease-in-out infinite;
+}
+
+@keyframes busy {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.index-details {
+  position: absolute;
+  top: 100%;
+  left: -8px;
+  z-index: 15;
+  visibility: hidden;
+  padding-top: 4px;
+}
+
+.index-details-shown {
+  visibility: visible;
+  transition: visibility 0s 0.15s;
+}
+
+@media (max-width: 700px) {
+  .diff-toolbar-start,
+  .file-page-header {
+    position: relative;
+  }
+
+  .index-mark {
+    position: static;
+  }
+
+  .index-details {
+    left: 0;
+  }
+}
+
+.index-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+  color: var(--fg);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.index-run {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 10px;
+  border-radius: 6px;
+  background: var(--subtle);
+}
+
+.index-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.index-facts dd {
+  margin: 0;
+  font-family: var(--mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-dot {
+    animation: none;
+  }
 }
