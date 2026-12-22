@@ -1,5 +1,6 @@
 (** The git operations git-nit needs, run through the [git] command. *)
 
+open Model
 open Types
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t

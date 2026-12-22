@@ -1,0 +1,11 @@
+(library
+ (name storage)
+ (libraries
+  caqti
+  caqti-driver-sqlite3
+  caqti-eio
+  caqti-eio.unix
+  eio
+  model
+  uri
+  yojson))

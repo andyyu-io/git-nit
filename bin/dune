@@ -1,7 +1,16 @@
 (executable
  (name main)
  (public_name git-nit)
- (libraries git_nit cmdliner eio_main yojson atdgen-runtime logs logs.fmt))
+ (libraries
+  atdgen-runtime
+  cmdliner
+  eio_main
+  logs
+  logs.fmt
+  model
+  review
+  server
+  yojson))
 
 (rule
  (target built_from.ml)

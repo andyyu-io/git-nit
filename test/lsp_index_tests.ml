@@ -1,4 +1,5 @@
-open Git_nit
+open Model
+open Indexer
 open Fixtures
 
 (* Small dune projects, indexed with the real ocamllsp. *)

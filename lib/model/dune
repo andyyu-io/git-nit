@@ -1,0 +1,27 @@
+(library
+ (name model)
+ (libraries atdgen-runtime eio ptime ptime.clock.os yojson))
+
+(rule
+ (targets api.ts)
+ (deps api.atd)
+ (action
+  (run atdts %{deps})))
+
+(rule
+ (targets api_t.ml api_t.mli)
+ (deps api.atd)
+ (mode
+  (promote
+   (only api_t.ml)))
+ (action
+  (run atdgen -t %{deps})))
+
+(rule
+ (targets api_j.ml api_j.mli)
+ (deps api.atd)
+ (mode
+  (promote
+   (only api_j.mli)))
+ (action
+  (run atdgen -j %{deps})))

@@ -7,7 +7,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 ## Decisions so far
 
 - Stack: OCaml 5 for the core, the CLI and a server that runs only while the web UI is open (cohttp-eio, SQLite through Caqti); a TypeScript frontend embedded in the binary. The CLI never needs the server. Haskell was dropped because HLS can't jump to definitions in libraries; PureScript because its language server isn't maintained well enough.
-- Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
+- Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/model/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
 - Either side can author or review: an agent reviews your branch, or you review an agent's. A review has an author and reviewers; the commands below are the same for people and agents.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone. A thread whose revision's commit is gone counts as outdated.
@@ -85,7 +85,7 @@ Where it should be better:
 
 ### Keys
 
-Every key the page answers to is an action with a stable name (`next-file`, `toggle-file`, `help`; the list is `key_action` in `lib/api.atd`) and a default key. The user's call, proposed in the keyboard-shortcuts PR: they're rebound in git config, so a binding can be global or for one repository, with no config file of git-nit's own:
+Every key the page answers to is an action with a stable name (`next-file`, `toggle-file`, `help`; the list is `key_action` in `lib/model/api.atd`) and a default key. The user's call, proposed in the keyboard-shortcuts PR: they're rebound in git config, so a binding can be global or for one repository, with no config file of git-nit's own:
 
 ```ini
 [nit "keys"]
@@ -180,7 +180,7 @@ Output is JSON on stdout. A failure exits 1 and prints one object with a stable 
 
 ### Commands
 
-Written as signatures: arguments, then what is printed. The types are in `lib/api.atd`, with a doc comment on every field.
+Written as signatures: arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
 
 ```ts
 request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch

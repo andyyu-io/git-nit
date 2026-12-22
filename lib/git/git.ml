@@ -1,3 +1,4 @@
+open Model
 open Types
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t

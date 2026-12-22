@@ -1,3 +1,4 @@
+open Model
 open Code_index
 
 type language = { extension : string; id : string }

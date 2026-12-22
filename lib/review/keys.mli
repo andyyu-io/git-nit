@@ -1,6 +1,7 @@
 (** The web UI's keys: a default for every action, and git config's [nit.keys]
     section over them. Pure. *)
 
+open Model
 open Types
 
 val default : Key_action.t -> key

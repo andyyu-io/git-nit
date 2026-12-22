@@ -1,3 +1,5 @@
+open Model
+
 type migration = { version : int; name : string; up : string; down : string }
 type direction = Up | Down
 
@@ -20,77 +22,6 @@ type step = {
   down : string option;
 }
 
-type problem =
-  | Applied_out_of_order of { seq : int; version : int; current : int }
-  | Reverted_out_of_order of { seq : int; version : int; current : int }
-  | Missing_from_code of { version : int; name : string }
-  | Renamed of { version : int; applied_as : string; in_code : string }
-  | Edited of { version : int; name : string }
-  | No_such_version of { target : int; latest : int }
-
-let message = function
-  | Applied_out_of_order { seq; version; current } ->
-      Format.asprintf "log entry %d applies version %d on top of version %d" seq
-        version current
-  | Reverted_out_of_order { seq; version; current } ->
-      Format.asprintf
-        "log entry %d reverts version %d but version %d is current" seq version
-        current
-  | Missing_from_code { version; name } ->
-      Format.asprintf "version %d (%s) is applied but isn't in the code" version
-        name
-  | Renamed { version; applied_as; in_code } ->
-      Format.asprintf "version %d was applied as %s but is %s in the code"
-        version applied_as in_code
-  | Edited { version; name } ->
-      Format.asprintf "version %d (%s) was edited after it was applied" version
-        name
-  | No_such_version { target; latest } ->
-      Format.asprintf "no version %d: the versions are 0 to %d" target latest
-
-let json problem : Yojson.Safe.t =
-  let int name n = (name, `Int n) in
-  let text name s = (name, `String s) in
-  let fields =
-    match problem with
-    | Applied_out_of_order { seq; version; current } ->
-        [
-          text "problem" "applied_out_of_order";
-          int "seq" seq;
-          int "version" version;
-          int "current" current;
-        ]
-    | Reverted_out_of_order { seq; version; current } ->
-        [
-          text "problem" "reverted_out_of_order";
-          int "seq" seq;
-          int "version" version;
-          int "current" current;
-        ]
-    | Missing_from_code { version; name } ->
-        [
-          text "problem" "missing_from_code";
-          int "version" version;
-          text "name" name;
-        ]
-    | Renamed { version; applied_as; in_code } ->
-        [
-          text "problem" "renamed";
-          int "version" version;
-          text "applied_as" applied_as;
-          text "in_code" in_code;
-        ]
-    | Edited { version; name } ->
-        [ text "problem" "edited"; int "version" version; text "name" name ]
-    | No_such_version { target; latest } ->
-        [
-          text "problem" "no_such_version";
-          int "target" target;
-          int "latest" latest;
-        ]
-  in
-  `Assoc (fields @ [ text "message" (message problem) ])
-
 type last = Frozen | Mutable
 
 let checksum sql = Digest.BLAKE256.to_hex (Digest.BLAKE256.string sql)
@@ -103,12 +34,12 @@ let applied log =
         | Up, _ when e.version = current + 1 -> Ok (e :: stack)
         | Up, _ ->
             Error
-              (Applied_out_of_order
+              (Schema_problem.Applied_out_of_order
                  { seq = e.seq; version = e.version; current })
         | Down, _ :: rest when e.version = current -> Ok rest
         | Down, _ ->
             Error
-              (Reverted_out_of_order
+              (Schema_problem.Reverted_out_of_order
                  { seq = e.seq; version = e.version; current }))
   in
   Result.map List.rev (List.fold_left replay (Ok []) log)
@@ -117,12 +48,15 @@ let in_code migrations version = List.nth_opt migrations (version - 1)
 
 let problem_with migrations (e : entry) =
   match in_code migrations e.version with
-  | None -> Some (Missing_from_code { version = e.version; name = e.name })
+  | None ->
+      Some
+        (Schema_problem.Missing_from_code { version = e.version; name = e.name })
   | Some (m : migration) when not (String.equal m.name e.name) ->
       Some
-        (Renamed { version = e.version; applied_as = e.name; in_code = m.name })
+        (Schema_problem.Renamed
+           { version = e.version; applied_as = e.name; in_code = m.name })
   | Some m when not (String.equal (checksum m.up) e.checksum) ->
-      Some (Edited { version = e.version; name = e.name })
+      Some (Schema_problem.Edited { version = e.version; name = e.name })
   | Some _ -> None
 
 let problems stack migrations = List.filter_map (problem_with migrations) stack
@@ -150,7 +84,7 @@ let down_step (m : migration) =
 let plan ~current ~target migrations =
   let latest = List.length migrations in
   if target < 0 || target > latest then
-    Error (No_such_version { target; latest })
+    Error (Schema_problem.No_such_version { target; latest })
   else
     let between lo hi =
       List.filter

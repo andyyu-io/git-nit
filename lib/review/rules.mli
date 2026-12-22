@@ -1,5 +1,7 @@
 (** The rules of a review, as pure checks that raise {!Error.Error}. *)
 
+open Model
+open Storage
 open Types
 
 type role = As_author | As_reviewer

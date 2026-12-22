@@ -1,3 +1,4 @@
+open Model
 open Types
 
 let char c : key =

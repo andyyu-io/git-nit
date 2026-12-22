@@ -6,6 +6,8 @@
     at all. Any operation on a review first records a new revision if the
     review's branch has moved. *)
 
+open Model
+open Storage
 open Types
 
 type env

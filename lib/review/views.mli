@@ -1,5 +1,7 @@
 (** What callers see, assembled from stored rows. Pure. *)
 
+open Model
+open Storage
 open Types
 
 val thread :

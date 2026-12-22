@@ -1,5 +1,6 @@
 open Cmdliner
-open Git_nit
+open Model
+open Review
 open Types
 
 let print_line s =

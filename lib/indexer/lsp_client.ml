@@ -1,3 +1,5 @@
+open Model
+
 type t = {
   program : string;
   clock : float Eio.Time.clock_ty Eio.Resource.t;

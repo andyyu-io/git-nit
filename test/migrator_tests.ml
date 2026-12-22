@@ -1,4 +1,5 @@
-open Git_nit
+open Model
+open Storage
 open Migrator
 
 let m1 =
@@ -40,17 +41,18 @@ let entry ?checksum:sum ?name ?(down = `Stored) version direction : entry =
   }
 
 let seqs = List.map (fun (e : entry) -> e.seq)
-let messages = List.map message
+let messages = List.map Schema_problem.message
 let strings = Alcotest.(list string)
 let ints = Alcotest.(list int)
 
 let ok_or_fail = function
   | Ok x -> x
-  | Error p -> Alcotest.failf "unexpected problem: %s" (message p)
+  | Error p ->
+      Alcotest.failf "unexpected problem: %s" (Schema_problem.message p)
 
 let error_of = function
   | Ok _ -> Alcotest.fail "expected a problem"
-  | Error p -> message p
+  | Error p -> Schema_problem.message p
 
 let a_checksum_is_of_the_exact_sql () =
   Alcotest.(check bool)

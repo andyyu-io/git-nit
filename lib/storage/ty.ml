@@ -3,7 +3,7 @@
    [Ty.(t2 review_id thread_no -->* comment)]. *)
 
 include Caqti.Templater.T
-open Ids
+open Model.Ids
 
 let custom = Caqti.Template.Row_type.custom
 let product = Caqti.Template.Row_type.product

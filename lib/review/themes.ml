@@ -1,3 +1,4 @@
+open Model
 open Types
 
 let default : themes = { light = `Github_light; dark = `Github_dark }

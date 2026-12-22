@@ -7,6 +7,8 @@
     runner reverts it with the down it was applied with, then applies it again.
 *)
 
+open Model
+
 type migration = {
   version : int;  (** 1, 2, …: its place in the list. *)
   name : string;  (** Kept in the log, to catch a renumbered migration. *)
@@ -38,35 +40,23 @@ type step = {
   down : string option;  (** What the log keeps; see {!entry}. *)
 }
 
-type problem =
-  | Applied_out_of_order of { seq : int; version : int; current : int }
-      (** An up in the log that isn't the next version. *)
-  | Reverted_out_of_order of { seq : int; version : int; current : int }
-      (** A down in the log that isn't the current version. *)
-  | Missing_from_code of { version : int; name : string }
-  | Renamed of { version : int; applied_as : string; in_code : string }
-  | Edited of { version : int; name : string }
-  | No_such_version of { target : int; latest : int }
-
-val message : problem -> string
-
-val json : problem -> Yojson.Safe.t
-(** Its code as [problem], its facts, and its message. *)
-
 (** Whether the code's last migration may have changed since it was applied. *)
 type last = Frozen | Mutable
 
 val checksum : string -> string
 (** BLAKE2b-256 of the exact SQL, in hex. *)
 
-val applied : entry list -> (entry list, problem) result
+val applied : entry list -> (entry list, Schema_problem.t) result
 (** The ups the log leaves applied, oldest first. *)
 
-val problems : entry list -> migration list -> problem list
+val problems : entry list -> migration list -> Schema_problem.t list
 (** How the applied migrations disagree with the code. *)
 
 val plan :
-  current:int -> target:int -> migration list -> (step list, problem) result
+  current:int ->
+  target:int ->
+  migration list ->
+  (step list, Schema_problem.t) result
 (** The steps from one version to another, one version at a time. *)
 
 val revert_edited : entry list -> migration list -> step option
@@ -74,6 +64,10 @@ val revert_edited : entry list -> migration list -> step option
     applied with, if it is the code's last migration and was edited since. *)
 
 val run :
-  Db.t -> last -> target:int -> migration list -> (unit, problem list) result
+  Db.t ->
+  last ->
+  target:int ->
+  migration list ->
+  (unit, Schema_problem.t list) result
 (** Bring the database to a version in one transaction. Nothing changes if there
     is a problem. *)

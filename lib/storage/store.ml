@@ -1,3 +1,4 @@
+open Model
 open Types
 
 type t = { db : Db.t; lock : Eio.Mutex.t }

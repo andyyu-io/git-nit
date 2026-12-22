@@ -1,5 +1,6 @@
 (** Following lines of a file through a diff. Pure. *)
 
+open Model
 open Types
 
 val follow : Hunk_span.t list -> Line_range.t -> Line_range.t option

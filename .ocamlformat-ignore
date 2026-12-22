@@ -1,2 +1,2 @@
-lib/api_t.ml
-lib/api_j.mli
+lib/model/api_t.ml
+lib/model/api_j.mli

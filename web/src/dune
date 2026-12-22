@@ -2,4 +2,4 @@
  (targets api.ts)
  (mode promote)
  (action
-  (copy ../../lib/api.ts api.ts)))
+  (copy ../../lib/model/api.ts api.ts)))

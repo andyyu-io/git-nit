@@ -1,6 +1,7 @@
 (** The web UI's themes: GitHub's by default, and git config's [nit.theme]
     section over them. Pure. *)
 
+open Model
 open Types
 
 val default : themes

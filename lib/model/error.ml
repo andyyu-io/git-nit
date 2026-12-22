@@ -48,7 +48,7 @@ type t =
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
-  | Schema_mismatch of Migrator.problem list
+  | Schema_mismatch of Schema_problem.t list
   | No_author  (** No name given, and no [user.name] in git config. *)
   | Agent_needs_name
       (** An agent with no name of its own: [user.name] in git config is the
@@ -244,7 +244,7 @@ let message = function
         (String.trim err)
   | Schema_mismatch problems ->
       Format.asprintf "the database doesn't match the code's migrations: %s"
-        (String.concat "; " (List.map Migrator.message problems))
+        (String.concat "; " (List.map Schema_problem.message problems))
   | No_author ->
       "no name to act as: pass --as, set GIT_NIT_AUTHOR or set git config \
        user.name"
@@ -360,7 +360,7 @@ let fields = function
         ("args", `List (List.map (fun a -> `String a) args)); text "stderr" err;
       ]
   | Schema_mismatch problems ->
-      [ ("problems", `List (List.map Migrator.json problems)) ]
+      [ ("problems", `List (List.map Schema_problem.json problems)) ]
   | Commit_not_found oid -> [ text "commit" (Oid.to_string oid) ]
   | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]
   | Unknown_key_action name ->

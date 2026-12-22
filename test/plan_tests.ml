@@ -1,4 +1,4 @@
-open Git_nit
+open Storage
 
 (* Reads that must see every row: the whole migration log, in order, every
    author, by the name the table is keyed by, and SQLite's own catalog, which

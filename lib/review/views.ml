@@ -1,3 +1,5 @@
+open Model
+open Storage
 open Types
 
 let comment (c : Store.Comments.row) : comment =

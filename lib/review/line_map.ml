@@ -1,3 +1,4 @@
+open Model
 open Types
 
 type place = Above | Touches | Below

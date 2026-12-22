@@ -1,4 +1,5 @@
-open Git_nit
+open Model
+open Review
 open Types
 
 (* A repository with a base branch [main] and a branch [feature] that changes

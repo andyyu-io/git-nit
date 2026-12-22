@@ -3,6 +3,9 @@
     Requests must name the server's own address in [Host], and, when a browser
     sends [Origin], come from its own pages. *)
 
+open Model
+open Review
+
 type 'tag bound =
   | Listening of 'tag Eio.Net.listening_socket_ty Eio.Resource.t
   | Served_already of string

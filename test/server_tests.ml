@@ -1,4 +1,5 @@
-open Git_nit
+open Model
+open Review
 open Types
 open Fixtures
 
