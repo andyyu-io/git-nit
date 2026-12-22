@@ -190,22 +190,6 @@ module Symbol_role = struct
     | "declaration" -> Some Declaration
     | "reference" -> Some Reference
     | _ -> None
-
-  (* SCIP's bits for the first two, which the type generated from its schema
-     doesn't number. An occurrence may have others, such as for a test. *)
-  let definition_bit = 0x1l
-  let declaration_bit = 0x40l
-
-  let to_scip = function
-    | Definition -> definition_bit
-    | Declaration -> declaration_bit
-    | Reference -> 0l
-
-  let of_scip roles =
-    let has bit = not (Int32.equal (Int32.logand roles bit) 0l) in
-    if has definition_bit then Definition
-    else if has declaration_bit then Declaration
-    else Reference
 end
 
 (* How an indexer says one symbol relates to another. *)

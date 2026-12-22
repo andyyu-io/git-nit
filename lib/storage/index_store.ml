@@ -1,23 +1,6 @@
 open Model
 open Types
 
-type position = { line : int; character : int }
-type range = { start : position; end_ : position }
-type symbol = Global of string | Local of string
-type occurrence = { range : range; symbol : symbol; role : Symbol_role.t }
-
-type relationship = {
-  symbol : symbol;
-  relation : Symbol_relation.t;
-  other : symbol;
-}
-
-type document = {
-  path : string;
-  occurrences : occurrence list;
-  relationships : relationship list;
-}
-
 type t = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit-index.db"
@@ -31,9 +14,9 @@ let close = Db.close
 
 let position =
   Ty.(
-    product (fun line character -> Ok { line; character })
-    @@ proj int (fun p -> p.line)
-    @@ proj int (fun p -> p.character)
+    product (fun line character -> Ok ({ line; character } : Scip.position))
+    @@ proj int (fun (p : Scip.position) -> p.line)
+    @@ proj int (fun (p : Scip.position) -> p.character)
     @@ proj_end)
 
 let role = Ty.named "symbol role" Symbol_role.of_string Symbol_role.to_string
@@ -82,19 +65,20 @@ let symbol_id db index ids name =
       Hashtbl.add ids name id;
       id
 
-let insert_document db index globals { path; occurrences; relationships } =
+let insert_document db index globals
+    ({ path; occurrences; relationships } : Scip.document) =
   let document = Db.find db insert_document_sql (index, path) in
   let locals = Hashtbl.create 64 in
-  let id = function
+  let id : Scip.symbol -> int = function
     | Global name -> symbol_id db index globals name
     | Local name -> symbol_id db index locals name
   in
   List.iter
-    (fun { range = { start; end_ }; symbol; role } ->
+    (fun ({ range = { start; end_ }; symbol; role } : Scip.occurrence) ->
       Db.exec db insert_occurrence_sql (document, start, end_, id symbol, role))
     occurrences;
   List.iter
-    (fun { symbol; relation; other } ->
+    (fun ({ symbol; relation; other } : Scip.relationship) ->
       Db.exec db insert_relationship_sql (id symbol, relation, id other))
     relationships
 

@@ -7,27 +7,27 @@ open Fixtures
 (* [git nit index], with SCIP files as indexers write them. *)
 
 let single_line line start end_ =
-  Scip.Single_line_range
-    (Scip.make_single_line_range ~line:(Int32.of_int line)
+  Scip_proto.Single_line_range
+    (Scip_proto.make_single_line_range ~line:(Int32.of_int line)
        ~start_character:(Int32.of_int start) ~end_character:(Int32.of_int end_)
        ())
 
 let occurrence ?(role = Symbol_role.Reference) symbol (line, start, end_) =
-  Scip.make_occurrence ~symbol
+  Scip_proto.make_occurrence ~symbol
     ~typed_range:(single_line line start end_)
-    ~symbol_roles:(Symbol_role.to_scip role) ()
+    ~symbol_roles:(Scip.role_bits role) ()
 
-let document ?(encoding = Scip.Utf16_code_unit_offset_from_line_start)
+let document ?(encoding = Scip_proto.Utf16_code_unit_offset_from_line_start)
     ?(symbols = []) path occurrences =
-  Scip.make_document ~relative_path:path ~occurrences ~symbols
+  Scip_proto.make_document ~relative_path:path ~occurrences ~symbols
     ~position_encoding:encoding ()
 
 let scip_index root documents =
   let encoder = Pbrt.Encoder.create () in
-  Scip.encode_pb_index
-    (Scip.make_index
+  Scip_proto.encode_pb_index
+    (Scip_proto.make_index
        ~metadata:
-         (Scip.make_metadata
+         (Scip_proto.make_metadata
             ~project_root:(Format.asprintf "file://%s" root)
             ())
        ~documents ())
@@ -190,7 +190,9 @@ let a_byte_that_isn't_utf8_counts_as_one () =
 let old_ranges_are_read () =
   with_repo (fun dir ->
       let old range =
-        Scip.make_occurrence ~symbol:"x" ~range:(List.map Int32.of_int range) ()
+        Scip_proto.make_occurrence ~symbol:"x"
+          ~range:(List.map Int32.of_int range)
+          ()
       in
       ignore
         (index_documents dir
@@ -202,13 +204,15 @@ let old_ranges_are_read () =
 let relationships_are_stored () =
   with_repo (fun dir ->
       let dog =
-        Scip.make_symbol_information ~symbol:"dog"
+        Scip_proto.make_symbol_information ~symbol:"dog"
           ~relationships:
             [
-              Scip.make_relationship ~symbol:"animal" ~is_implementation:true
-                ~is_reference:true ();
-              Scip.make_relationship ~symbol:"kind" ~is_type_definition:true ();
-              Scip.make_relationship ~symbol:"mixin" ~is_definition:true ();
+              Scip_proto.make_relationship ~symbol:"animal"
+                ~is_implementation:true ~is_reference:true ();
+              Scip_proto.make_relationship ~symbol:"kind"
+                ~is_type_definition:true ();
+              Scip_proto.make_relationship ~symbol:"mixin" ~is_definition:true
+                ();
             ]
           ()
       in
@@ -275,8 +279,8 @@ let an_invalid_file_fails () =
             [ occurrence "x" (0, 0, 1) ];
         ];
       check "has a malformed range in a.txt"
-        [ document "a.txt" [ Scip.make_occurrence ~symbol:"x" () ] ];
-      let utf8 = Scip.Utf8_code_unit_offset_from_line_start in
+        [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];
+      let utf8 = Scip_proto.Utf8_code_unit_offset_from_line_start in
       check "line 100 of a.txt"
         [ document ~encoding:utf8 "a.txt" [ occurrence "x" (99, 0, 1) ] ];
       check "line 1 of a.txt"

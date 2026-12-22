@@ -15,6 +15,7 @@
   pbrt
   review
   scip
+  scip_proto
   server
   sqlite3
   storage

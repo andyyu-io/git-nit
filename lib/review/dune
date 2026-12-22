@@ -1,15 +1,3 @@
 (library
  (name review)
- (libraries
-  caqti-eio
-  eio
-  eio.unix
-  git
-  logging
-  logs
-  model
-  pbrt
-  scip
-  storage
-  unix
-  uri))
+ (libraries caqti-eio eio eio.unix git logging logs model scip storage unix))

@@ -262,8 +262,12 @@ let read_scip_files env command dir =
   let load path = Eio.Path.(load (Eio.Stdenv.fs env.stdenv / root / path)) in
   List.concat_map
     (fun name ->
-      Scip_reader.read ~root ~tracked:(Hashtbl.mem tracked) ~load ~name
-        (Eio.Path.load Eio.Path.(dir / name)))
+      match
+        Scip.read ~root ~tracked:(Hashtbl.mem tracked) ~load
+          (Eio.Path.load Eio.Path.(dir / name))
+      with
+      | Ok documents -> documents
+      | Error problem -> Error.fail (Invalid_scip_file (name, problem)))
     names
 
 let store_index env commit documents =
@@ -279,15 +283,14 @@ let store_index env commit documents =
 
 type indexed = { commit : Oid.t; files : int; occurrences : int }
 
-let indexed commit (documents : Index_store.document list) =
-  let paths = List.map (fun (d : Index_store.document) -> d.path) documents in
+let indexed commit (documents : Scip.document list) =
+  let paths = List.map (fun (d : Scip.document) -> d.path) documents in
   {
     commit;
     files = List.length (List.sort_uniq String.compare paths);
     occurrences =
       List.fold_left
-        (fun total (d : Index_store.document) ->
-          total + List.length d.occurrences)
+        (fun total (d : Scip.document) -> total + List.length d.occurrences)
         0 documents;
   }
 

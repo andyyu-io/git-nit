@@ -1,0 +1,44 @@
+(** SCIP files, in which indexers write where a project's symbols occur:
+    https://github.com/sourcegraph/scip. {!Scip_proto} is the format itself. *)
+
+open Model
+open Types
+
+type position = {
+  line : int;  (** From 0. *)
+  character : int;  (** In UTF-16 code units from the line's start, from 0. *)
+}
+
+type range = { start : position; end_ : position  (** Just after it. *) }
+
+type symbol =
+  | Global of string  (** The same symbol wherever the index has the name. *)
+  | Local of string  (** A symbol of the one document it is in. *)
+
+type occurrence = { range : range; symbol : symbol; role : Symbol_role.t }
+
+type relationship = {
+  symbol : symbol;
+  relation : Symbol_relation.t;
+  other : symbol;
+}
+
+type document = {
+  path : string;  (** From the repository's root. *)
+  occurrences : occurrence list;  (** Without duplicates. *)
+  relationships : relationship list;
+      (** Of the symbols it defines, without duplicates. *)
+}
+
+val read :
+  root:string ->
+  tracked:(string -> bool) ->
+  load:(string -> string) ->
+  string ->
+  (document list, Error.scip_problem) result
+(** The documents in a SCIP file with these contents, of those that are
+    [tracked] files of the repository at [root]. Tracked and loaded paths are
+    from [root]. *)
+
+val role_bits : Symbol_role.t -> int32
+(** What a SCIP occurrence with this role has as its [symbol_roles]. *)
