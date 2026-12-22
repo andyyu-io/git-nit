@@ -1,6 +1,6 @@
 # AGENTS.md
 
-git-nit is a local code review tool between people and agents, in OCaml 5 with a TypeScript frontend. The design is in DESIGN.md.
+git-nit is a local code review tool between people and agents, in OCaml 5 with a TypeScript frontend. The design is in DESIGN.md. README.md covers the main workflows for people using git-nit: a change to one of them updates it in the same pull request.
 
 ## Build and test
 
