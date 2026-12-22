@@ -1,5 +1,11 @@
 open Model
 
+module Log =
+  (val Logging.source "git-nit.lsp" ~doc:"The language server being asked")
+
+let program_field = Logging.string "program" ~doc:"The language server."
+let line_field = Logging.string "line" ~doc:"A line it wrote to stderr."
+
 type t = {
   program : string;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
@@ -51,9 +57,16 @@ let rec write_packets sink outgoing =
   | () -> write_packets sink outgoing
   | exception Eio.Io _ -> `Stop_daemon
 
-let rec discard source buffer =
-  match Eio.Flow.single_read source buffer with
-  | _ -> discard source buffer
+(* Reads everything, or a server that writes a lot would stop at a full pipe. *)
+let rec log_stderr program source =
+  match Eio.Buf_read.line source with
+  | line ->
+      Log.debug (fun m ->
+          m "the language server wrote to stderr"
+            ~tags:
+              Logs.Tag.(
+                empty |> add program_field program |> add line_field line));
+      log_stderr program source
   | exception End_of_file -> `Stop_daemon
 
 let send t packet = Eio.Stream.add t.outgoing packet
@@ -175,7 +188,8 @@ let start ~sw proc ~clock ~command ~root =
   Eio.Flow.close err_w;
   let outgoing = Eio.Stream.create max_int in
   Eio.Fiber.fork_daemon ~sw (fun () -> write_packets in_w outgoing);
-  Eio.Fiber.fork_daemon ~sw (fun () -> discard err_r (Cstruct.create 4096));
+  Eio.Fiber.fork_daemon ~sw (fun () ->
+      log_stderr program (Eio.Buf_read.of_flow ~max_size:max_int err_r));
   let t =
     {
       program;
@@ -186,7 +200,14 @@ let start ~sw proc ~clock ~command ~root =
       token_types = [||];
     }
   in
+  let elapsed = Logging.stopwatch () in
   initialize t ~root;
+  Log.debug (fun m ->
+      m "the language server is ready"
+        ~tags:
+          Logs.Tag.(
+            empty |> add program_field program
+            |> add Logging.duration (elapsed ())));
   t
 
 let open_file t ~path ~language text =

@@ -1,6 +1,19 @@
 open Model
 open Types
 
+module Log =
+  (val Logging.source "git-nit.git" ~doc:"The git commands that are run")
+
+let args_field =
+  Logging.field "args" ~doc:"What git was asked." (fun args ->
+      `List (List.map (fun arg -> `String arg) args))
+
+let code_field =
+  Logging.field "exit_code" ~doc:"Git's exit code, null if a signal ended it."
+    (function
+    | Some code -> `Int code
+    | None -> `Null)
+
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo = { proc : proc; root : string; common_dir : string }
 
@@ -13,6 +26,7 @@ let read_all source =
   Eio.Buf_read.parse_exn ~max_size:max_int Eio.Buf_read.take_all source
 
 let run proc dir args =
+  let elapsed = Logging.stopwatch () in
   Eio.Switch.run @@ fun sw ->
   let out_r, out_w = Eio_unix.pipe sw in
   let err_r, err_w = Eio_unix.pipe sw in
@@ -30,6 +44,12 @@ let run proc dir args =
     | `Exited n -> Some n
     | `Signaled _ -> None
   in
+  Log.debug (fun m ->
+      m "ran git"
+        ~tags:
+          Logs.Tag.(
+            empty |> add args_field args |> add code_field code
+            |> add Logging.duration (elapsed ())));
   { code; out; err }
 
 let failed args (o : output) = Error.fail (Git_failed (args, o.err))

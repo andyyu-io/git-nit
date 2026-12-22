@@ -1,3 +1,13 @@
 (library
  (name indexer)
- (libraries eio eio.unix git jsonrpc lsp model ppx_yojson_conv_lib yojson))
+ (libraries
+  eio
+  eio.unix
+  git
+  jsonrpc
+  logging
+  logs
+  lsp
+  model
+  ppx_yojson_conv_lib
+  yojson))

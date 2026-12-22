@@ -1,0 +1,3 @@
+(library
+ (name log_options)
+ (libraries cmdliner logging logs.cli))

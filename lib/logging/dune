@@ -1,0 +1,13 @@
+(library
+ (name logging)
+ (libraries
+  eio
+  fmt
+  fmt.tty
+  logs
+  logs.threaded
+  mtime
+  mtime.clock.os
+  ptime
+  ptime.clock.os
+  yojson))
