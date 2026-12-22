@@ -250,7 +250,7 @@ let read_scip_files env command dir =
         (Eio.Path.load Eio.Path.(dir / name)))
     names
 
-let store_index env commit documents =
+let with_index_store env f =
   Eio.Switch.run @@ fun sw ->
   let store =
     Index_store.open_ ~sw
@@ -258,9 +258,7 @@ let store_index env commit documents =
       (Index_store.path ~common_dir:(Git.common_dir env.repo))
       env.last_migration
   in
-  Fun.protect
-    ~finally:(fun () -> Index_store.close store)
-    (fun () -> Index_store.replace store commit documents)
+  Fun.protect ~finally:(fun () -> Index_store.close store) (fun () -> f store)
 
 type indexed = { commit : Oid.t; files : int; occurrences : int }
 
@@ -287,8 +285,15 @@ let index env ~log =
   in
   if Git.has_changes env.repo || not (Oid.equal commit (Git.head env.repo)) then
     Error.fail Changed_while_indexing;
-  store_index env commit documents;
+  with_index_store env (fun store -> Index_store.replace store commit documents);
   indexed commit documents
+
+let locate env commit query ~path position =
+  with_index_store env (fun store ->
+      Index_store.read store (fun tx ->
+          match Index_store.find tx commit with
+          | Some index -> Navigation.locate tx index query ~path position
+          | None -> Error.fail (Commit_not_indexed commit)))
 
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with

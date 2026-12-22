@@ -155,6 +155,10 @@ GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
 GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first
 GET    /api/commits/:oid                      Commit
+GET    /api/commits/:oid/definition?path=&line=&character=       Location[]
+GET    /api/commits/:oid/declaration?path=&line=&character=      Location[]
+GET    /api/commits/:oid/references?path=&line=&character=       Location[]
+GET    /api/commits/:oid/implementation?path=&line=&character=   Location[]
 GET    /api/branches                          Branch[]                   // newest commit first
 GET    /api/branches/:name                    BranchDetail               // the name may hold slashes
 GET    /api/diff?from=&to=                    Diff
@@ -281,6 +285,10 @@ Not in the web UI yet. It uses indexes built locally, not guesses at names with 
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
 - Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts is refused, as a guess would be wrong only on lines that aren't ASCII.
 - No old index is deleted yet.
+- The page asks as an editor asks a language server, the user's idea: the questions, the positions and the answers are the protocol's (`textDocument/definition` and so on), over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
+- The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
+- `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
+- A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

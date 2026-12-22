@@ -1,10 +1,8 @@
 open Model
 open Types
 
-type position = { line : int; character : int }
-type range = { start : position; end_ : position }
 type symbol = Global of string | Local of string
-type occurrence = { range : range; symbol : symbol; role : Symbol_role.t }
+type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
 
 type relationship = {
   symbol : symbol;
@@ -101,3 +99,75 @@ let replace t commit documents =
       Db.exec db delete_sql commit;
       let index = Db.find db insert_index_sql (commit, Time.now ()) in
       List.iter (insert_document db index (Hashtbl.create 1024)) documents)
+
+type tx = Db.t
+type index = int
+type symbol_id = int
+
+let read = Database.read
+
+let find_sql =
+  Db.Sql.v Ty.(oid -->? int) "SELECT id FROM code_indexes WHERE commit_oid = ?"
+
+let find db commit = Db.find_opt db find_sql commit
+
+type found = { id : symbol_id; at : code_range }
+
+let range =
+  Ty.(
+    product (fun start end_ -> Ok ({ start; end_ } : code_range))
+    @@ proj position (fun (r : code_range) -> r.start)
+    @@ proj position (fun (r : code_range) -> r.end_)
+    @@ proj_end)
+
+let found =
+  Ty.(
+    product (fun id at -> Ok { id; at })
+    @@ proj int (fun f -> f.id)
+    @@ proj range (fun f -> f.at)
+    @@ proj_end)
+
+let covering_sql =
+  Db.Sql.v
+    Ty.(t4 int string position position -->* found)
+    "SELECT symbol, start_line, start_character, end_line, end_character FROM \
+     documents JOIN occurrences ON occurrences.document = documents.id WHERE \
+     code_index = ? AND path = ? AND (start_line, start_character) <= (?, ?) \
+     AND (end_line, end_character) > (?, ?) ORDER BY documents.id, start_line, \
+     start_character, end_line, end_character, symbol"
+
+let covering db index ~path position =
+  Db.collect db covering_sql (index, path, position, position)
+
+let location =
+  Ty.(
+    product (fun path range -> Ok ({ path; range } : location))
+    @@ proj string (fun (l : location) -> l.path)
+    @@ proj range (fun (l : location) -> l.range)
+    @@ proj_end)
+
+let locations_sql =
+  Db.Sql.v
+    Ty.(t2 int role -->* location)
+    "SELECT path, start_line, start_character, end_line, end_character FROM \
+     occurrences JOIN documents ON documents.id = occurrences.document WHERE \
+     symbol = ? AND role = ? ORDER BY occurrences.document, start_line, \
+     start_character, end_line, end_character"
+
+let locations db symbol role = Db.collect db locations_sql (symbol, role)
+
+let others_sql =
+  Db.Sql.v
+    Ty.(t2 int relation -->* int)
+    "SELECT other FROM relationships WHERE symbol = ? AND relation = ? ORDER \
+     BY other"
+
+let others db symbol relation = Db.collect db others_sql (symbol, relation)
+
+let related_to_sql =
+  Db.Sql.v
+    Ty.(t2 int relation -->* int)
+    "SELECT symbol FROM relationships WHERE other = ? AND relation = ? ORDER \
+     BY symbol"
+
+let related_to db other relation = Db.collect db related_to_sql (other, relation)

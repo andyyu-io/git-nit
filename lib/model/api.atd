@@ -578,3 +578,24 @@ type keymap = {
   bindings <doc text="One binding for every action, in the order the help lists them; no two share a key.">
     : key_binding list;
 }
+
+(* A place in a file's text, as the language server protocol gives it. *)
+type code_position = {
+  line <doc text="From 0.">
+    : int;
+  character <doc text="In UTF-16 code units from the line's start, from 0.">
+    : int;
+}
+
+type code_range = {
+  start : code_position;
+  end_ <json name="end"> <doc text="Just after the last character.">
+    : code_position;
+}
+
+(* Where a symbol occurs in the files of a commit. *)
+type location = {
+  path <doc text="From the repository's root.">
+    : string;
+  range : code_range;
+}

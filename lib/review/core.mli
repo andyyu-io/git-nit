@@ -197,6 +197,22 @@ val index : env -> log:_ Eio.Flow.sink -> indexed
     commit checked out, in place of any it has. What the command prints goes to
     [log]. If anything fails, nothing is stored. *)
 
+val locate :
+  env ->
+  Oid.t ->
+  Symbol_query.t ->
+  path:string ->
+  code_position ->
+  location list
+(** What a commit's index knows about the symbol at a position in a file, by
+    path, then position; nothing if there is no symbol there. Fails with
+    {!Error.Commit_not_indexed} if the commit has no index.
+
+    A definition is where the symbol is defined, or declared if the index has no
+    definition. References are uses only, including those of symbols the indexer
+    says are referenced together. An implementation is the definition of a
+    symbol that implements this one. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

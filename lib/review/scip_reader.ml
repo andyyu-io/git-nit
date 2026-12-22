@@ -57,9 +57,9 @@ let to_utf16 encoding line offset =
   in
   from 0 ~before:0 ~utf16:0
 
-let range (occurrence : Scip.occurrence) : Index_store.range option =
-  let range line character end_line end_character : Index_store.range option =
-    let position line character : Index_store.position =
+let range (occurrence : Scip.occurrence) : code_range option =
+  let range line character end_line end_character : code_range option =
+    let position line character : code_position =
       { line = Int32.to_int line; character = Int32.to_int character }
     in
     Some
@@ -81,8 +81,8 @@ let symbol name : Index_store.symbol =
   if String.starts_with ~prefix:"local " name then Local name else Global name
 
 (* A position in a document counted in one encoding, in UTF-16. *)
-let in_utf16 encoding ~document lines
-    ({ line; character } : Index_store.position) : Index_store.position =
+let in_utf16 encoding ~document lines ({ line; character } : code_position) :
+    code_position =
   let lines = Lazy.force lines in
   let found =
     if line < 0 || line >= Array.length lines then None

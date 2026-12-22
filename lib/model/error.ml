@@ -104,6 +104,7 @@ type t =
           neither [y] nor [n]. *)
   | Index_command_not_allowed of Index_command.t
       (** Someone denied it, or nobody has answered. *)
+  | Commit_not_indexed of Oid.t
   | Uncommitted_changes  (** In the working tree, to files git tracks. *)
   | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
   | Index_command_failed of Index_command.t * command_end
@@ -157,6 +158,7 @@ let kind = function
   | Invalid_port _ -> "invalid_port"
   | No_index_command -> "no_index_command"
   | Index_command_not_allowed _ -> "index_command_not_allowed"
+  | Commit_not_indexed _ -> "commit_not_indexed"
   | Uncommitted_changes -> "uncommitted_changes"
   | Changed_while_indexing -> "changed_while_indexing"
   | Index_command_failed _ -> "index_command_failed"
@@ -366,6 +368,8 @@ let message = function
   | Index_command_not_allowed command ->
       Format.asprintf "%s wants to run %a; run git nit allow to let it"
         Index_command.file Index_command.pp command
+  | Commit_not_indexed oid ->
+      Format.asprintf "%a has no code index" Oid.pp_short oid
   | Uncommitted_changes ->
       "the working tree has uncommitted changes, so its index wouldn't be the \
        commit's"
@@ -446,7 +450,8 @@ let fields = function
       ]
   | Schema_mismatch problems ->
       [ ("problems", `List (List.map Schema_problem.json problems)) ]
-  | Commit_not_found oid -> [ text "commit" (Oid.to_string oid) ]
+  | Commit_not_found oid | Commit_not_indexed oid ->
+      [ text "commit" (Oid.to_string oid) ]
   | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]
   | Unknown_key_action name ->
       [ text "setting" (Format.asprintf "%s.%s" Key_action.section name) ]
