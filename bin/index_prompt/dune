@@ -1,0 +1,3 @@
+(library
+ (name index_prompt)
+ (libraries model))

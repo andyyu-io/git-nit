@@ -20,6 +20,10 @@ val set_local_config : repo -> string -> string -> unit
 (** Set a variable in the repository's own config file, which its worktrees
     share. *)
 
+val config_file_value : repo -> file:string -> string -> string option
+(** A variable's value in a file in git config's syntax, by its path from the
+    root of the working tree, if the file exists and sets it. *)
+
 val user_name : repo -> string option
 (** [user.name] from git config, if it is set. *)
 

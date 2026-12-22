@@ -70,6 +70,17 @@ let config_value repo name =
 let set_local_config repo name value =
   ignore (ok repo.proc repo.root [ "config"; "--local"; name; value ])
 
+let config_file_value repo ~file name =
+  let args = [ "config"; "-z"; "--file"; file; "--get"; name ] in
+  let o = run repo.proc repo.root args in
+  match o.code with
+  | Some 0 -> (
+      match String.split_on_char '\000' o.out with
+      | [ value; "" ] -> Some value
+      | _ -> Format.kasprintf failwith "git config -z printed %S" o.out)
+  | Some 1 -> None
+  | _ -> failed args o
+
 let user_name repo = config_value repo "user.name"
 
 type config_entry = { name : string; value : string option }

@@ -243,6 +243,23 @@ Not in the web UI or the database yet. It will use indexes built locally, not gu
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
 - The project has to be built first.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
+- A project says how to build its indexes with one command, in `.git-nit.config` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
+
+  ```ini
+  [index]
+      command = nix develop -c make scip
+  ```
+
+- The command runs only once someone has approved it, as direnv does with an `.envrc`. The user's call: `git nit serve` asks in the terminal, and the answer is kept in the repository's own git config, which its worktrees share and a clone doesn't get. Each command has one variable, `y` or `n`, or unset if it hasn't been asked about; any other value is an error. That is instead of a list of approved commands and one of refused, which could contradict each other:
+
+  ```ini
+  [nit "index-command.nix develop -c make scip"]
+      approved = y
+  ```
+
+- The command is the variable's subsection, as a URL is in git's own `url.<base>.insteadOf`, so changing it asks again and changing the rest of the file doesn't, and branches with different commands each keep their answer. Approving `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
+- Without a terminal `serve` doesn't ask: it logs a warning and starts. A command that is empty or has control characters is an error, and `serve` refuses to start with it, as for keys, so what the terminal shows is all of what would run.
+- Nothing runs the command yet.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

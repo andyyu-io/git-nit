@@ -168,6 +168,28 @@ let repository env : repository = { common_dir = Git.common_dir env.repo }
 let store_port env port =
   Git.set_local_config env.repo Port.setting (Format.asprintf "%a" Port.pp port)
 
+let index_command env =
+  Option.map
+    (fun value ->
+      match Index_command.of_string value with
+      | Some command -> command
+      | None -> Error.fail (Invalid_index_command value))
+    (Git.config_file_value env.repo ~file:Index_command.file
+       Index_command.setting)
+
+let index_answer env command =
+  Option.map
+    (fun value ->
+      match Index_answer.of_string value with
+      | Some answer -> answer
+      | None -> Error.fail (Invalid_index_answer (command, value)))
+    (Git.config_value env.repo (Index_answer.setting command))
+
+let answer_index_command env command answer =
+  Git.set_local_config env.repo
+    (Index_answer.setting command)
+    (Index_answer.to_string answer)
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

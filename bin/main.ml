@@ -337,6 +337,30 @@ let announce stdenv ~no_open url =
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
 
+let command_tag =
+  Logs.Tag.def "command" ~doc:"The index command a log is about."
+    Index_command.pp
+
+(* Asks whether the project's index command may run, unless that was answered
+   before. Without a terminal to ask in, a warning says it's off. *)
+let settle_index_command env =
+  match Core.index_command env with
+  | None -> ()
+  | Some command -> (
+      match Core.index_answer env command with
+      | Some (Approve | Refuse) -> ()
+      | None when Unix.isatty Unix.stdin && Unix.isatty Unix.stderr ->
+          Option.iter
+            (Core.answer_index_command env command)
+            (Index_prompt.ask stdin Format.err_formatter command)
+      | None ->
+          Logs.warn (fun m ->
+              m
+                "%s has an index command nobody has approved: run git nit \
+                 serve in a terminal to be asked"
+                Index_command.file
+                ~tags:Logs.Tag.(empty |> add command_tag command)))
+
 let serve_on stdenv env ~sw ~keymap ~themes ~no_open socket =
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
   Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap ~themes socket
@@ -376,6 +400,7 @@ let serve =
                   with_env stdenv who (fun env ->
                       let keymap = Core.keymap env in
                       let themes = Core.themes env in
+                      settle_index_command env;
                       Eio.Switch.run (fun sw ->
                           match
                             listen ~sw ~clock:(Eio.Stdenv.clock stdenv)

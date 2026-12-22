@@ -6,11 +6,13 @@
   built_from
   cmdliner
   eio_main
+  index_prompt
   logs
   logs.fmt
   model
   review
   server
+  unix
   yojson))
 
 (rule
