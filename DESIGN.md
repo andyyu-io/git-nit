@@ -203,6 +203,10 @@ submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
 
 close(review: ReviewId): Review                   // author or reviewer
 watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
+
+// whether .git-nit.config's index command may run (see Code navigation)
+allow(): { command: string, approved: true }
+deny(): { command: string, approved: false }
 ```
 
 On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
@@ -250,15 +254,15 @@ Not in the web UI or the database yet. It will use indexes built locally, not gu
       command = nix develop -c make scip
   ```
 
-- The command runs only once someone has approved it, as direnv does with an `.envrc`. The user's call: `git nit serve` asks in the terminal, and the answer is kept in the repository's own git config, which its worktrees share and a clone doesn't get. Each command has one variable, `y` or `n`, or unset if it hasn't been asked about; any other value is an error. That is instead of a list of approved commands and one of refused, which could contradict each other:
+- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit allow` or `git nit deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`:
 
   ```ini
   [nit "index-command.nix develop -c make scip"]
       approved = y
   ```
 
-- The command is the variable's subsection, as a URL is in git's own `url.<base>.insteadOf`, so changing it asks again and changing the rest of the file doesn't, and branches with different commands each keep their answer. Approving `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
-- Without a terminal `serve` doesn't ask: it logs a warning and starts. A command that is empty or has control characters is an error, and `serve` refuses to start with it, as for keys, so what the terminal shows is all of what would run.
+- So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
+- `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
 - Nothing runs the command yet.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 

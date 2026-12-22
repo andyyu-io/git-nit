@@ -7,7 +7,6 @@
   cohttp-eio
   eio_main
   git
-  index_prompt
   indexer
   model
   pbrt

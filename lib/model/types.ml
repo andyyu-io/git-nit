@@ -153,55 +153,20 @@ module Port = struct
   let pp = Format.pp_print_int
 end
 
-(* The command that writes a project's SCIP indexes, set in a file the project
-   commits. One line of text, so what someone is asked to allow is all of what
-   runs. *)
-module Index_command : sig
-  type t
-
-  val file : string
-  (** The committed file, in git config's syntax. *)
-
-  val setting : string
-  (** The variable that holds the command in {!file}. *)
-
-  val of_string : string -> t option
-  (** [None] for a command that is empty or has control characters. *)
-
-  val to_string : t -> string
-  val equal : t -> t -> bool
-  val pp : Format.formatter -> t -> unit
-end = struct
+(* The command that builds a project's code index, set in a file the project
+   commits. It runs only where someone has approved it. *)
+module Index_command = struct
   type t = string
 
   let file = ".git-nit.config"
   let setting = "index.command"
-  let is_control c = Char.code c < 0x20 || Char.code c = 0x7f
 
-  let of_string s =
-    if String.equal (String.trim s) "" || String.exists is_control s then None
-    else Some s
+  (* The git config variable that says whether a command is approved, [y] or
+     [n]. *)
+  let approved_setting (command : t) =
+    Format.asprintf "nit.index-command.%s.approved" command
 
-  let to_string s = s
-  let equal = String.equal
-  let pp = Format.pp_print_string
-end
-
-(* An answer to whether a repository's index command may run. *)
-module Index_answer = struct
-  type t = Approve | Refuse
-
-  let to_string = function Approve -> "y" | Refuse -> "n"
-
-  let of_string = function
-    | "y" -> Some Approve
-    | "n" -> Some Refuse
-    | _ -> None
-
-  (* The git config variable that holds the answer for a command, whose text is
-     the variable's subsection. *)
-  let setting command =
-    Format.asprintf "nit.index-command.%a.approved" Index_command.pp command
+  let pp ppf (command : t) = Format.fprintf ppf "%S" command
 end
 
 module Named_key = struct

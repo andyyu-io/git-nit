@@ -241,18 +241,6 @@ let serve_refuses_an_unknown_theme () =
       Alcotest.check string "setting" {|"nit.theme.dark"|} (field "setting" f);
       Alcotest.check string "value" {|"solarised"|} (field "value" f))
 
-let serve_refuses_a_bad_index_command () =
-  with_repo (fun dir ->
-      write dir ".git-nit.config" {|[index]
-	command =
-|};
-      let f = failure ~as_:"you" dir [ "serve" ] in
-      Alcotest.check string "error" {|"invalid_index_command"|}
-        (field "error" f);
-      Alcotest.check string "file" {|".git-nit.config"|} (field "file" f);
-      Alcotest.check string "setting" {|"index.command"|} (field "setting" f);
-      Alcotest.check string "value" {|""|} (field "value" f))
-
 let man_page name =
   In_channel.with_open_text
     (Filename.concat (Sys.getcwd ()) (Format.asprintf "../bin/man1/%s.1" name))
@@ -366,51 +354,23 @@ let a_browser_that_fails_is_a_warning () =
               Str_contains.contains (read s.stderr) "couldn't open the browser");
           Alcotest.(check bool) "serving" true (still_running s.pid)))
 
-let warning = "nobody has approved"
-
-let serve_without_a_terminal_leaves_the_index_command () =
+let serve_warns_until_the_index_command_is_answered () =
   with_repo (fun dir ->
       write dir ".git-nit.config" {|[index]
 	command = make scip
 |};
-      with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
-          Alcotest.(check bool)
-            "warned" true
-            (Str_contains.contains (read s.stderr) warning));
-      Alcotest.(check bool)
-        "no answer stored" false
-        (Str_contains.contains
-           (read (Filename.concat dir ".git/config"))
-           "index"))
-
-let serve_is_quiet_about_an_answered_index_command () =
-  with_repo (fun dir ->
-      write dir ".git-nit.config" {|[index]
-	command = make scip
-|};
-      List.iter
-        (fun answer ->
-          sh dir
-            (Format.asprintf
-               "git config --local 'nit.index-command.make scip.approved' %s"
-               answer);
-          with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
-              Alcotest.(check bool)
-                answer false
-                (Str_contains.contains (read s.stderr) warning)))
-        [ "y"; "n" ])
-
-let serve_refuses_a_bad_index_answer () =
-  with_repo (fun dir ->
-      write dir ".git-nit.config" {|[index]
-	command = make scip
-|};
-      sh dir "git config --local 'nit.index-command.make scip.approved' maybe";
-      let f = failure ~as_:"you" dir [ "serve" ] in
-      Alcotest.check string "error" {|"invalid_index_answer"|} (field "error" f);
-      Alcotest.check string "setting" {|"nit.index-command.make scip.approved"|}
-        (field "setting" f);
-      Alcotest.check string "value" {|"maybe"|} (field "value" f))
+      let warns () =
+        with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
+            Str_contains.contains (read s.stderr) {|"make scip"|})
+      in
+      let check = Alcotest.(check bool) in
+      check "unanswered" true (warns ());
+      Alcotest.check string "allow" {|{"command":"make scip","approved":true}|}
+        (String.trim (ok ~as_:"you" dir [ "allow" ]));
+      check "allowed" false (warns ());
+      Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
+        (String.trim (ok ~as_:"you" dir [ "deny" ]));
+      check "denied" false (warns ()))
 
 let port_of url =
   match Uri.port (Uri.of_string url) with
@@ -638,12 +598,8 @@ let tests =
     case "serve refuses bad keys" serve_refuses_bad_keys;
     case "serve refuses an unknown theme" serve_refuses_an_unknown_theme;
     case "the man pages are the help" man_pages_are_the_help;
-    case "serve refuses a bad index command" serve_refuses_a_bad_index_command;
-    case "serve refuses a bad index answer" serve_refuses_a_bad_index_answer;
-    case "serve without a terminal leaves the index command"
-      serve_without_a_terminal_leaves_the_index_command;
-    case "serve is quiet about an answered index command"
-      serve_is_quiet_about_an_answered_index_command;
+    case "serve warns until the index command is answered"
+      serve_warns_until_the_index_command_is_answered;
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;
     case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;

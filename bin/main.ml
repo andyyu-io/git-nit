@@ -298,6 +298,46 @@ let watch =
               Core.watch env rid mode (out Api_j.string_of_event)))
       $ identity $ review $ once)
 
+(* A command that says whether the project's index command may run, and prints
+   what that covered. *)
+let index_approval name doc ~approved =
+  cmd name doc
+    Term.(
+      const (fun who ->
+          run who (fun env ->
+              let command = Core.approve_index_command env ~approved in
+              print_line
+                (Yojson.Safe.to_string
+                   (`Assoc
+                      [
+                        ("command", `String command);
+                        ("approved", `Bool approved);
+                      ]))))
+      $ identity)
+
+let allow =
+  index_approval "allow"
+    "Let the command in .git-nit.config index this repository." ~approved:true
+
+let deny =
+  index_approval "deny"
+    "Don't run the command in .git-nit.config, and don't warn about it."
+    ~approved:false
+
+(* Warns of an index command nobody has allowed or denied. *)
+let check_index_command env =
+  match Core.index_command env with
+  | None -> ()
+  | Some command -> (
+      match Core.index_approved env command with
+      | Some (true | false) -> ()
+      | None ->
+          Logs.warn (fun m ->
+              m
+                "not indexing: %s wants to run %a; run git nit allow or git \
+                 nit deny"
+                Index_command.file Index_command.pp command))
+
 let url_tag = Logs.Tag.def "url" ~doc:"The URL a log is about." Fmt.string
 
 (* The command that opens a URL in the browser here. *)
@@ -336,30 +376,6 @@ let announce stdenv ~no_open url =
     open_browser
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
-
-let command_tag =
-  Logs.Tag.def "command" ~doc:"The index command a log is about."
-    Index_command.pp
-
-(* Asks whether the project's index command may run, unless that was answered
-   before. Without a terminal to ask in, a warning says it's off. *)
-let settle_index_command env =
-  match Core.index_command env with
-  | None -> ()
-  | Some command -> (
-      match Core.index_answer env command with
-      | Some (Approve | Refuse) -> ()
-      | None when Unix.isatty Unix.stdin && Unix.isatty Unix.stderr ->
-          Option.iter
-            (Core.answer_index_command env command)
-            (Index_prompt.ask stdin Format.err_formatter command)
-      | None ->
-          Logs.warn (fun m ->
-              m
-                "%s has an index command nobody has approved: run git nit \
-                 serve in a terminal to be asked"
-                Index_command.file
-                ~tags:Logs.Tag.(empty |> add command_tag command)))
 
 let serve_on stdenv env ~sw ~keymap ~themes ~no_open socket =
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
@@ -400,7 +416,7 @@ let serve =
                   with_env stdenv who (fun env ->
                       let keymap = Core.keymap env in
                       let themes = Core.themes env in
-                      settle_index_command env;
+                      check_index_command env;
                       Eio.Switch.run (fun sw ->
                           match
                             listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
@@ -454,6 +470,8 @@ let () =
             submit;
             close;
             watch;
+            allow;
+            deny;
             serve;
             version;
           ]))

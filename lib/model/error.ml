@@ -84,12 +84,10 @@ type t =
       (** The value set for the appearance, if any, which names no theme. *)
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
-  | Invalid_index_command of string
-      (** The value of {!Index_command.setting} in {!Index_command.file}, which
-          isn't one line of text. *)
-  | Invalid_index_answer of Index_command.t * string
-      (** The value of the command's {!Index_answer.setting}, which is neither
-          answer. *)
+  | No_index_command  (** {!Index_command.file} is missing or sets none. *)
+  | Invalid_index_approval of Index_command.t * string
+      (** The value of the command's {!Index_command.approved_setting}, which is
+          neither [y] nor [n]. *)
   | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
   | Language_server_failed of string * server_problem  (** With its command. *)
   | No_files_to_index of string list
@@ -136,8 +134,8 @@ let kind = function
   | Unknown_theme_setting _ -> "unknown_theme_setting"
   | Unknown_theme _ -> "unknown_theme"
   | Invalid_port _ -> "invalid_port"
-  | Invalid_index_command _ -> "invalid_index_command"
-  | Invalid_index_answer _ -> "invalid_index_answer"
+  | No_index_command -> "no_index_command"
+  | Invalid_index_approval _ -> "invalid_index_approval"
   | Port_in_use _ -> "port_in_use"
   | Language_server_failed _ -> "language_server_failed"
   | No_files_to_index _ -> "no_files_to_index"
@@ -307,12 +305,11 @@ let message = function
       Format.asprintf
         "git config's %s is %S, which isn't a port from 1 to 65535" Port.setting
         value
-  | Invalid_index_command value ->
-      Format.asprintf "%s sets %s to %S, which isn't one line of text"
-        Index_command.file Index_command.setting value
-  | Invalid_index_answer (command, value) ->
+  | No_index_command ->
+      Format.asprintf "no %s in %s" Index_command.setting Index_command.file
+  | Invalid_index_approval (command, value) ->
       Format.asprintf "git config's %s is %S, which is neither y nor n"
-        (Index_answer.setting command)
+        (Index_command.approved_setting command)
         value
   | Port_in_use port ->
       Format.asprintf
@@ -351,7 +348,7 @@ let fields = function
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
-  | Detached_head | No_author | Agent_needs_name -> []
+  | Detached_head | No_author | Agent_needs_name | No_index_command -> []
   | Author_kind_mismatch { author; acted_as; claimed } ->
       [
         text "author" (Author.to_string author);
@@ -403,14 +400,11 @@ let fields = function
         ("value", match value with Some value -> `String value | None -> `Null);
       ]
   | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
-  | Invalid_index_command value ->
+  | Invalid_index_approval (command, value) ->
       [
-        text "file" Index_command.file;
-        text "setting" Index_command.setting;
+        text "setting" (Index_command.approved_setting command);
         text "value" value;
       ]
-  | Invalid_index_answer (command, value) ->
-      [ text "setting" (Index_answer.setting command); text "value" value ]
   | Port_in_use port -> [ ("port", `Int port) ]
   | Language_server_failed (program, problem) ->
       [ text "server" program; text "problem" (server_problem_code problem) ]

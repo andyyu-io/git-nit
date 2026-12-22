@@ -173,23 +173,17 @@ val store_port : env -> Port.t -> unit
 (** Set {!Port.setting} in the repository's own git config, so the web UI is
     served at the same address each time. *)
 
-(** {1 The index command}
-
-    A project says how to build its SCIP indexes with a command in
-    {!Index_command.file}, which it commits. The command runs only once someone
-    has approved it on this clone. *)
+(** {1 The index command} *)
 
 val index_command : env -> Index_command.t option
-(** The command in the working tree's file, if it sets one. Fails with
-    {!Error.Invalid_index_command} if it isn't one line of text. *)
+(** The command in the working tree's {!Index_command.file}, if it sets one. *)
 
-val index_answer : env -> Index_command.t -> Index_answer.t option
-(** What was answered for the command, or [None] if nobody has been asked. Fails
-    with {!Error.Invalid_index_answer} if git config holds neither answer. *)
+val index_approved : env -> Index_command.t -> bool option
+(** Whether the command may run here, or [None] if nobody has said. *)
 
-val answer_index_command : env -> Index_command.t -> Index_answer.t -> unit
-(** Remember an answer in the repository's own git config, under
-    {!Index_answer.setting}, for every worktree. *)
+val approve_index_command : env -> approved:bool -> Index_command.t
+(** Say whether the working tree's command may run, in the repository's own git
+    config, which its worktrees share; the command. *)
 
 (** {1 Events} *)
 
