@@ -5,8 +5,8 @@ module Log =
   (val Logging.source "git-nit.git" ~doc:"The git commands that are run")
 
 let args_field =
-  Logging.field "args" ~doc:"What git was asked." (fun args ->
-      `List (List.map (fun arg -> `String arg) args))
+  Logging.field "args" ~doc:"What git was asked." @@ fun args ->
+  `List (List.map (fun arg -> `String arg) args)
 
 let code_field =
   Logging.field "exit_code" ~doc:"Git's exit code, null if a signal ended it."

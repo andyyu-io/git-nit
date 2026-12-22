@@ -14,40 +14,39 @@ let github_is_the_default () =
   with_repo (fun dir -> check_themes "github-light github-dark" (themes dir))
 
 let git_config_sets_each () =
-  with_repo (fun dir ->
-      local dir
-        {|[nit "theme"]
+  with_repo @@ fun dir ->
+  local dir {|[nit "theme"]
 	light = solarized-light
 	dark = solarized-dark
 |};
-      check_themes "solarized-light solarized-dark" (themes dir))
+  check_themes "solarized-light solarized-dark" (themes dir)
 
 let one_can_be_set_alone () =
-  with_repo (fun dir ->
-      local dir {|[nit "theme"]
+  with_repo @@ fun dir ->
+  local dir {|[nit "theme"]
 	light = solarized-dark
 |};
-      check_themes "solarized-dark github-dark" (themes dir))
+  check_themes "solarized-dark github-dark" (themes dir)
 
 let the_repository_overrides_global_config () =
-  with_repo (fun dir ->
-      local dir {|[nit "theme"]
+  with_repo @@ fun dir ->
+  local dir {|[nit "theme"]
 	light = github-light
 |};
-      check_themes "github-light solarized-dark"
-        (themes dir
-           ~global:
-             {|[nit "theme"]
+  check_themes "github-light solarized-dark"
+    (themes dir
+       ~global:
+         {|[nit "theme"]
 	light = solarized-light
 	dark = solarized-dark
-|}))
+|})
 
 let expect_error text check =
-  with_repo (fun dir ->
-      local dir text;
-      match themes dir with
-      | _ -> Alcotest.fail "expected an error"
-      | exception Error.Error e -> check e)
+  with_repo @@ fun dir ->
+  local dir text;
+  match themes dir with
+  | _ -> Alcotest.fail "expected an error"
+  | exception Error.Error e -> check e
 
 let check_message expected e =
   Alcotest.(check string) "message" expected (Error.message e)

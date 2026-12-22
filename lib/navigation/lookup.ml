@@ -69,21 +69,21 @@ let locate_in tx index (query : Symbol_query.t) ~path position =
     | Implementation -> implementations tx symbols)
 
 let is_indexed stdenv repo commit =
-  Index_store.with_open stdenv repo (fun store ->
-      Index_store.read store (fun tx ->
-          Option.is_some (Index_store.find tx commit)))
+  Index_store.with_open stdenv repo @@ fun store ->
+  Index_store.read store @@ fun tx ->
+  Option.is_some (Index_store.find tx commit)
 
 (* Looks in a commit's index, which it must have. *)
 let in_index stdenv repo commit look =
-  Index_store.with_open stdenv repo (fun store ->
-      Index_store.read store (fun tx ->
-          match Index_store.find tx commit with
-          | Some index -> look tx index
-          | None -> Error.fail (Commit_not_indexed commit)))
+  Index_store.with_open stdenv repo @@ fun store ->
+  Index_store.read store @@ fun tx ->
+  match Index_store.find tx commit with
+  | Some index -> look tx index
+  | None -> Error.fail (Commit_not_indexed commit)
 
 let locate stdenv repo commit query ~path position =
-  in_index stdenv repo commit (fun tx index ->
-      locate_in tx index query ~path position)
+  in_index stdenv repo commit @@ fun tx index ->
+  locate_in tx index query ~path position
 
 module Range_map = Map.Make (struct
   type t = code_range
@@ -96,15 +96,15 @@ let known_name (range, symbols) : known_name =
 
 (* Every occurrence is a name: a query for its own role finds it. *)
 let names stdenv repo commit ~path =
-  in_index stdenv repo commit (fun tx index ->
-      let symbols =
-        List.fold_left
-          (fun symbols (f : Index_store.found) ->
-            Range_map.add_to_list f.at f.id symbols)
-          Range_map.empty
-          (Index_store.all tx index ~path)
-      in
-      {
-        indexed_at = Index_store.created_at index;
-        names = List.map known_name (Range_map.bindings symbols);
-      })
+  in_index stdenv repo commit @@ fun tx index ->
+  let symbols =
+    List.fold_left
+      (fun symbols (f : Index_store.found) ->
+        Range_map.add_to_list f.at f.id symbols)
+      Range_map.empty
+      (Index_store.all tx index ~path)
+  in
+  {
+    indexed_at = Index_store.created_at index;
+    names = List.map known_name (Range_map.bindings symbols);
+  }

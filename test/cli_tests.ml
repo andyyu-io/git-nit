@@ -58,201 +58,196 @@ let request ?as_ dir =
   Review_id.to_string review.id
 
 let the_review_loop () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      let entry =
-        Api_j.draft_entry_of_string
-          (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ])
-      in
-      Alcotest.check int "drafted on patchset 1" 1
-        (Patchset_no.to_int entry.patchset);
-      let submitted =
-        Api_j.submitted_of_string (ok ~as_:"you" dir [ "submit"; rid ])
-      in
-      Alcotest.check int "no conflicts" 0 (List.length submitted.conflicts);
-      (match
-         String.split_on_char '\n'
-           (String.trim (ok ~as_:"agent" dir [ "watch"; rid; "--once" ]))
-       with
-      | [ line ] -> (
-          match Api_j.event_of_string line with
-          | `Batch b ->
-              Alcotest.check int "one thread" 1 (List.length b.threads)
-          | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
-      | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
-      ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
-      ignore (ok ~as_:"agent" dir [ "submit"; rid ]);
-      let addressed =
-        Yojson.Safe.Util.to_list
-          (Yojson.Safe.from_string
-             (ok ~as_:"you" dir [ "threads"; rid; "--state"; "addressed" ]))
-      in
-      Alcotest.check int "one addressed thread" 1 (List.length addressed);
-      let detail =
-        Api_j.review_detail_of_string (ok ~as_:"you" dir [ "show"; rid ])
-      in
-      Alcotest.check int "two batches" 2 (List.length detail.batches))
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let entry =
+    Api_j.draft_entry_of_string
+      (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ])
+  in
+  Alcotest.check int "drafted on patchset 1" 1
+    (Patchset_no.to_int entry.patchset);
+  let submitted =
+    Api_j.submitted_of_string (ok ~as_:"you" dir [ "submit"; rid ])
+  in
+  Alcotest.check int "no conflicts" 0 (List.length submitted.conflicts);
+  (match
+     String.split_on_char '\n'
+       (String.trim (ok ~as_:"agent" dir [ "watch"; rid; "--once" ]))
+   with
+  | [ line ] -> (
+      match Api_j.event_of_string line with
+      | `Batch b -> Alcotest.check int "one thread" 1 (List.length b.threads)
+      | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
+  | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
+  ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
+  ignore (ok ~as_:"agent" dir [ "submit"; rid ]);
+  let addressed =
+    Yojson.Safe.Util.to_list
+      (Yojson.Safe.from_string
+         (ok ~as_:"you" dir [ "threads"; rid; "--state"; "addressed" ]))
+  in
+  Alcotest.check int "one addressed thread" 1 (List.length addressed);
+  let detail =
+    Api_j.review_detail_of_string (ok ~as_:"you" dir [ "show"; rid ])
+  in
+  Alcotest.check int "two batches" 2 (List.length detail.batches)
 
 let show_says_who_closed () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      ignore (ok ~as_:"you" dir [ "close"; rid ]);
-      let detail =
-        Api_j.review_detail_of_string (ok ~as_:"agent" dir [ "show"; rid ])
-      in
-      Alcotest.(check (option string))
-        "closed by" (Some "you")
-        (Option.map
-           (fun (c : closure) -> Author.to_string c.by.name)
-           (Review_state.closure detail.state)))
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  ignore (ok ~as_:"you" dir [ "close"; rid ]);
+  let detail =
+    Api_j.review_detail_of_string (ok ~as_:"agent" dir [ "show"; rid ])
+  in
+  Alcotest.(check (option string))
+    "closed by" (Some "you")
+    (Option.map
+       (fun (c : closure) -> Author.to_string c.by.name)
+       (Review_state.closure detail.state))
 
 let a_range_of_lines () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      let entry =
-        Api_j.draft_entry_of_string
-          (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "1-2"; "-m"; "why?" ])
-      in
-      match entry.action with
-      | `Start_thread s ->
-          Alcotest.check string "quoted" {|one
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let entry =
+    Api_j.draft_entry_of_string
+      (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "1-2"; "-m"; "why?" ])
+  in
+  match entry.action with
+  | `Start_thread s ->
+      Alcotest.check string "quoted" {|one
 two changed|} s.quoted
-      | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread")
+  | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
 let editing_a_draft_entry () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      let drafted args = Api_j.draft_entry_of_string (ok ~as_:"you" dir args) in
-      let e = drafted [ "comment"; rid; "a.txt"; "2"; "-m"; "wyh?" ] in
-      let entry = Draft_entry_id.to_string e.id in
-      match (drafted [ "edit"; rid; entry; "-m"; "why?" ]).action with
-      | `Start_thread s -> Alcotest.check string "body" "why?" s.body
-      | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread")
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let drafted args = Api_j.draft_entry_of_string (ok ~as_:"you" dir args) in
+  let e = drafted [ "comment"; rid; "a.txt"; "2"; "-m"; "wyh?" ] in
+  let entry = Draft_entry_id.to_string e.id in
+  match (drafted [ "edit"; rid; entry; "-m"; "why?" ]).action with
+  | `Start_thread s -> Alcotest.check string "body" "why?" s.body
+  | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
 let lines_that_are_not_numbers_fail () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      let r =
-        cli ~as_:"you" dir [ "comment"; rid; "a.txt"; "two"; "-m"; "x" ]
-      in
-      Alcotest.check int "usage error" 124 r.code)
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let r = cli ~as_:"you" dir [ "comment"; rid; "a.txt"; "two"; "-m"; "x" ] in
+  Alcotest.check int "usage error" 124 r.code
 
 let an_error_is_json_with_its_facts () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"agent" dir in
-      ignore (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ]);
-      ignore (ok ~as_:"you" dir [ "submit"; rid ]);
-      let f = failure ~as_:"agent" dir [ "resolve"; rid; "1" ] in
-      Alcotest.check string "error" {|"reviewer_only"|} (field "error" f);
-      Alcotest.check string "action" {|"resolve_thread"|} (field "action" f);
-      Alcotest.check string "message" {|"only a reviewer may resolve a thread"|}
-        (field "message" f))
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  ignore (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ]);
+  ignore (ok ~as_:"you" dir [ "submit"; rid ]);
+  let f = failure ~as_:"agent" dir [ "resolve"; rid; "1" ] in
+  Alcotest.check string "error" {|"reviewer_only"|} (field "error" f);
+  Alcotest.check string "action" {|"resolve_thread"|} (field "action" f);
+  Alcotest.check string "message" {|"only a reviewer may resolve a thread"|}
+    (field "message" f)
 
 let an_unknown_review_names_it () =
-  with_repo (fun dir ->
-      let f = failure ~as_:"you" dir [ "show"; "99" ] in
-      Alcotest.check string "error" {|"review_not_found"|} (field "error" f);
-      Alcotest.check string "review" "99" (field "review" f))
+  with_repo @@ fun dir ->
+  let f = failure ~as_:"you" dir [ "show"; "99" ] in
+  Alcotest.check string "error" {|"review_not_found"|} (field "error" f);
+  Alcotest.check string "review" "99" (field "review" f)
 
 let the_name_comes_from_git_config () =
-  with_repo (fun dir ->
-      sh dir "git config user.name Dana";
-      let review = Api_j.review_of_string (ok dir [ "request"; "Change a" ]) in
-      Alcotest.check string "author" "Dana"
-        (Author.to_string review.author.name))
+  with_repo @@ fun dir ->
+  sh dir "git config user.name Dana";
+  let review = Api_j.review_of_string (ok dir [ "request"; "Change a" ]) in
+  Alcotest.check string "author" "Dana" (Author.to_string review.author.name)
 
 let no_name_fails () =
-  with_repo (fun dir ->
-      let f = failure dir [ "list" ] in
-      Alcotest.check string "error" {|"no_author"|} (field "error" f))
+  with_repo @@ fun dir ->
+  let f = failure dir [ "list" ] in
+  Alcotest.check string "error" {|"no_author"|} (field "error" f)
 
 let an_agent_needs_a_name ?env args () =
-  with_repo (fun dir ->
-      sh dir "git config user.name Dana";
-      let f = failure ?env dir args in
-      Alcotest.check string "error" {|"agent_needs_name"|} (field "error" f))
+  with_repo @@ fun dir ->
+  sh dir "git config user.name Dana";
+  let f = failure ?env dir args in
+  Alcotest.check string "error" {|"agent_needs_name"|} (field "error" f)
 
 let an_agent_named_by_the_environment () =
-  with_repo (fun dir ->
-      sh dir "git config user.name Dana";
-      let review =
-        Api_j.review_of_string
-          (ok
-             ~env:[ ("GIT_NIT_AUTHOR", "claude"); ("GIT_NIT_AGENT", "1") ]
-             dir [ "request"; "Change a" ])
-      in
-      Alcotest.check string "author" "claude"
-        (Author.to_string review.author.name);
-      Alcotest.check string "kind" "agent"
-        (Author_kind.to_string review.author.kind))
+  with_repo @@ fun dir ->
+  sh dir "git config user.name Dana";
+  let review =
+    Api_j.review_of_string
+      (ok
+         ~env:[ ("GIT_NIT_AUTHOR", "claude"); ("GIT_NIT_AGENT", "1") ]
+         dir [ "request"; "Change a" ])
+  in
+  Alcotest.check string "author" "claude" (Author.to_string review.author.name);
+  Alcotest.check string "kind" "agent"
+    (Author_kind.to_string review.author.kind)
 
 let kind_of_requester ?env args dir =
   let review = Api_j.review_of_string (ok ~as_:"claude" ?env dir args) in
   Author_kind.to_string review.author.kind
 
 let agent_says_so () =
-  with_repo (fun dir ->
-      Alcotest.check string "--agent" "agent"
-        (kind_of_requester [ "request"; "Change a"; "--agent" ] dir))
+  with_repo @@ fun dir ->
+  Alcotest.check string "--agent" "agent"
+    (kind_of_requester [ "request"; "Change a"; "--agent" ] dir)
 
 let the_environment_says_agent () =
-  with_repo (fun dir ->
-      Alcotest.check string "GIT_NIT_AGENT=1" "agent"
-        (kind_of_requester
-           ~env:[ ("GIT_NIT_AGENT", "1") ]
-           [ "request"; "Change a" ] dir))
+  with_repo @@ fun dir ->
+  Alcotest.check string "GIT_NIT_AGENT=1" "agent"
+    (kind_of_requester
+       ~env:[ ("GIT_NIT_AGENT", "1") ]
+       [ "request"; "Change a" ] dir)
 
 let a_person_by_default () =
-  with_repo (fun dir ->
-      Alcotest.check string "no flag" "person"
-        (kind_of_requester [ "request"; "Change a" ] dir))
+  with_repo @@ fun dir ->
+  Alcotest.check string "no flag" "person"
+    (kind_of_requester [ "request"; "Change a" ] dir)
 
 let a_name_keeps_its_kind () =
-  with_repo (fun dir ->
-      let rid = request ~as_:"claude" dir in
-      let f =
-        failure ~as_:"claude" dir
-          [ "comment"; rid; "a.txt"; "2"; "-m"; "x"; "--agent" ]
-      in
-      Alcotest.check string "error" {|"author_kind_mismatch"|} (field "error" f);
-      Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
-      Alcotest.check string "claimed" {|"agent"|} (field "claimed" f))
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"claude" dir in
+  let f =
+    failure ~as_:"claude" dir
+      [ "comment"; rid; "a.txt"; "2"; "-m"; "x"; "--agent" ]
+  in
+  Alcotest.check string "error" {|"author_kind_mismatch"|} (field "error" f);
+  Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
+  Alcotest.check string "claimed" {|"agent"|} (field "claimed" f)
 
 let a_bad_agent_variable_fails () =
-  with_repo (fun dir ->
-      let r =
-        cli ~as_:"claude" ~env:[ ("GIT_NIT_AGENT", "maybe") ] dir [ "list" ]
-      in
-      Alcotest.check int "usage error" 124 r.code)
+  with_repo @@ fun dir ->
+  let r =
+    cli ~as_:"claude" ~env:[ ("GIT_NIT_AGENT", "maybe") ] dir [ "list" ]
+  in
+  Alcotest.check int "usage error" 124 r.code
 
 let a_bad_index_poll_fails () =
-  with_repo (fun dir ->
-      List.iter
-        (fun seconds ->
-          let r =
-            cli ~as_:"you" dir
-              [ "serve"; Format.asprintf "--index-poll=%s" seconds ]
-          in
-          Alcotest.check int seconds 124 r.code;
-          if not (Str_contains.contains r.out "isn't a number of seconds") then
-            Alcotest.failf "expected why in %s" r.out)
-        [ "0"; "-1"; "nan"; "inf"; "soon" ])
+  with_repo @@ fun dir ->
+  List.iter
+    (fun seconds ->
+      let r =
+        cli ~as_:"you" dir
+          [ "serve"; Format.asprintf "--index-poll=%s" seconds ]
+      in
+      Alcotest.check int seconds 124 r.code;
+      if not (Str_contains.contains r.out "isn't a number of seconds") then
+        Alcotest.failf "expected why in %s" r.out)
+    [ "0"; "-1"; "nan"; "inf"; "soon" ]
 
 let serve_refuses_bad_keys () =
-  with_repo (fun dir ->
-      Fixtures.sh dir "git config nit.keys.help hyper+h";
-      let f = failure ~as_:"you" dir [ "serve" ] in
-      Alcotest.check string "error" {|"invalid_key"|} (field "error" f);
-      Alcotest.check string "action" {|"help"|} (field "action" f);
-      Alcotest.check string "problem" {|"unknown_modifier"|} (field "problem" f))
+  with_repo @@ fun dir ->
+  Fixtures.sh dir "git config nit.keys.help hyper+h";
+  let f = failure ~as_:"you" dir [ "serve" ] in
+  Alcotest.check string "error" {|"invalid_key"|} (field "error" f);
+  Alcotest.check string "action" {|"help"|} (field "action" f);
+  Alcotest.check string "problem" {|"unknown_modifier"|} (field "problem" f)
 
 let serve_refuses_an_unknown_theme () =
-  with_repo (fun dir ->
-      Fixtures.sh dir "git config nit.theme.dark solarised";
-      let f = failure ~as_:"you" dir [ "serve" ] in
-      Alcotest.check string "error" {|"unknown_theme"|} (field "error" f);
-      Alcotest.check string "setting" {|"nit.theme.dark"|} (field "setting" f);
-      Alcotest.check string "value" {|"solarised"|} (field "value" f))
+  with_repo @@ fun dir ->
+  Fixtures.sh dir "git config nit.theme.dark solarised";
+  let f = failure ~as_:"you" dir [ "serve" ] in
+  Alcotest.check string "error" {|"unknown_theme"|} (field "error" f);
+  Alcotest.check string "setting" {|"nit.theme.dark"|} (field "setting" f);
+  Alcotest.check string "value" {|"solarised"|} (field "value" f)
 
 let man_page name =
   In_channel.with_open_text
@@ -323,15 +318,14 @@ let with_serve ~browser args dir f =
   in
   Unix.close out_w;
   let ic = Unix.in_channel_of_descr out_r in
-  Fun.protect
-    ~finally:(fun () ->
+  Fun.protect ~finally:(fun () ->
       Unix.kill pid Sys.sigterm;
       reap pid;
       close_in ic;
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote bin))))
-    (fun () ->
-      let served = Api_j.serving_of_string (input_line ic) in
-      f { url = served.url; opened; stderr; pid })
+  @@ fun () ->
+  let served = Api_j.serving_of_string (input_line ic) in
+  f { url = served.url; opened; stderr; pid }
 
 (* Waits up to 5 s for [ready]. *)
 let eventually what ready =
@@ -348,42 +342,42 @@ let read path = In_channel.with_open_text path In_channel.input_all
 let still_running pid = fst (Unix.waitpid [ WNOHANG ] pid) = 0
 
 let serve_opens_the_browser () =
-  with_repo (fun dir ->
-      with_serve ~browser:recording_browser [] dir (fun s ->
-          eventually "the browser" (fun () -> Sys.file_exists s.opened);
-          Alcotest.check string "opened at its URL" s.url (read s.opened)))
+  with_repo @@ fun dir ->
+  with_serve ~browser:recording_browser [] dir @@ fun s ->
+  eventually "the browser" (fun () -> Sys.file_exists s.opened);
+  Alcotest.check string "opened at its URL" s.url (read s.opened)
 
 let no_open_leaves_the_browser () =
-  with_repo (fun dir ->
-      with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
-          Unix.sleepf 0.5;
-          Alcotest.(check bool) "not opened" false (Sys.file_exists s.opened);
-          Alcotest.(check bool) "serving" true (still_running s.pid)))
+  with_repo @@ fun dir ->
+  with_serve ~browser:recording_browser [ "--no-open" ] dir @@ fun s ->
+  Unix.sleepf 0.5;
+  Alcotest.(check bool) "not opened" false (Sys.file_exists s.opened);
+  Alcotest.(check bool) "serving" true (still_running s.pid)
 
 let a_browser_that_fails_is_a_warning () =
-  with_repo (fun dir ->
-      with_serve ~browser:failing_browser [] dir (fun s ->
-          eventually "a warning" (fun () ->
-              Str_contains.contains (read s.stderr) "couldn't open the browser");
-          Alcotest.(check bool) "serving" true (still_running s.pid)))
+  with_repo @@ fun dir ->
+  with_serve ~browser:failing_browser [] dir @@ fun s ->
+  eventually "a warning" (fun () ->
+      Str_contains.contains (read s.stderr) "couldn't open the browser");
+  Alcotest.(check bool) "serving" true (still_running s.pid)
 
 let serve_warns_until_the_index_command_is_answered () =
-  with_repo (fun dir ->
-      write dir ".git-nit" {|[index]
+  with_repo @@ fun dir ->
+  write dir ".git-nit" {|[index]
 	command = make scip
 |};
-      let warns () =
-        with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
-            Str_contains.contains (read s.stderr) "`make scip`")
-      in
-      let check = Alcotest.(check bool) in
-      check "unanswered" true (warns ());
-      Alcotest.check string "allow" {|{"command":"make scip","approved":true}|}
-        (String.trim (ok ~as_:"you" dir [ "allow" ]));
-      check "allowed" false (warns ());
-      Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
-        (String.trim (ok ~as_:"you" dir [ "deny" ]));
-      check "denied" false (warns ()))
+  let warns () =
+    with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
+        Str_contains.contains (read s.stderr) "`make scip`")
+  in
+  let check = Alcotest.(check bool) in
+  check "unanswered" true (warns ());
+  Alcotest.check string "allow" {|{"command":"make scip","approved":true}|}
+    (String.trim (ok ~as_:"you" dir [ "allow" ]));
+  check "allowed" false (warns ());
+  Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
+    (String.trim (ok ~as_:"you" dir [ "deny" ]));
+  check "denied" false (warns ())
 
 let port_of url =
   match Uri.port (Uri.of_string url) with
@@ -395,14 +389,12 @@ let stored_port dir = git_out dir [ "config"; "--local"; "nit.port" ]
 (* A socket listening on a free port of 127.0.0.1, closed after [f]. *)
 let with_listener f =
   let socket = Unix.socket PF_INET SOCK_STREAM 0 in
-  Fun.protect
-    ~finally:(fun () -> Unix.close socket)
-    (fun () ->
-      Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
-      Unix.listen socket 1;
-      match Unix.getsockname socket with
-      | ADDR_INET (_, port) -> f port
-      | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket")
+  Fun.protect ~finally:(fun () -> Unix.close socket) @@ fun () ->
+  Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
+  Unix.listen socket 1;
+  match Unix.getsockname socket with
+  | ADDR_INET (_, port) -> f port
+  | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket"
 
 let free_port () = with_listener Fun.id
 
@@ -410,118 +402,111 @@ let serve_quietly args dir f =
   with_serve ~browser:recording_browser ("--no-open" :: args) dir f
 
 let serve_stores_the_port_it_picks () =
-  with_repo (fun dir ->
-      serve_quietly [] dir (fun s ->
-          Alcotest.check string "nit.port"
-            (string_of_int (port_of s.url))
-            (stored_port dir)))
+  with_repo @@ fun dir ->
+  serve_quietly [] dir @@ fun s ->
+  Alcotest.check string "nit.port"
+    (string_of_int (port_of s.url))
+    (stored_port dir)
 
 let serve_reuses_the_stored_port () =
-  with_repo (fun dir ->
-      let port = free_port () in
-      sh dir (Format.asprintf "git config --local nit.port %d" port);
-      serve_quietly [] dir (fun s ->
-          Alcotest.check int "port" port (port_of s.url)))
+  with_repo @@ fun dir ->
+  let port = free_port () in
+  sh dir (Format.asprintf "git config --local nit.port %d" port);
+  serve_quietly [] dir @@ fun s ->
+  Alcotest.check int "port" port (port_of s.url)
 
 let the_port_flag_wins () =
-  with_repo (fun dir ->
-      let stored = free_port () in
-      let given = free_port () in
-      sh dir (Format.asprintf "git config --local nit.port %d" stored);
-      serve_quietly
-        [ "--port"; string_of_int given ]
-        dir
-        (fun s ->
-          Alcotest.check int "port" given (port_of s.url);
-          Alcotest.check string "nit.port unchanged" (string_of_int stored)
-            (stored_port dir)))
+  with_repo @@ fun dir ->
+  let stored = free_port () in
+  let given = free_port () in
+  sh dir (Format.asprintf "git config --local nit.port %d" stored);
+  serve_quietly [ "--port"; string_of_int given ] dir @@ fun s ->
+  Alcotest.check int "port" given (port_of s.url);
+  Alcotest.check string "nit.port unchanged" (string_of_int stored)
+    (stored_port dir)
 
 let a_stored_port_in_use_fails () =
-  with_repo (fun dir ->
-      with_listener (fun port ->
-          sh dir (Format.asprintf "git config --local nit.port %d" port);
-          let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
-          Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
-          Alcotest.check string "port" (string_of_int port) (field "port" f)))
+  with_repo @@ fun dir ->
+  with_listener @@ fun port ->
+  sh dir (Format.asprintf "git config --local nit.port %d" port);
+  let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+  Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
+  Alcotest.check string "port" (string_of_int port) (field "port" f)
 
 let a_second_serve_shows_the_first () =
-  with_repo (fun dir ->
-      serve_quietly [] dir (fun first ->
-          let second =
-            Api_j.serving_of_string (ok ~as_:"you" dir [ "serve"; "--no-open" ])
-          in
-          Alcotest.check string "its URL" first.url second.url;
-          Alcotest.(check bool) "still serving" true (still_running first.pid)))
+  with_repo @@ fun dir ->
+  serve_quietly [] dir @@ fun first ->
+  let second =
+    Api_j.serving_of_string (ok ~as_:"you" dir [ "serve"; "--no-open" ])
+  in
+  Alcotest.check string "its URL" first.url second.url;
+  Alcotest.(check bool) "still serving" true (still_running first.pid)
 
 let a_serve_from_another_worktree_shows_the_first () =
-  with_repo (fun dir ->
-      let worktree = Filename.concat dir "worktree" in
-      sh dir (Format.asprintf "git worktree add -q %s main" worktree);
-      serve_quietly [] dir (fun first ->
-          let second =
-            Api_j.serving_of_string
-              (ok ~as_:"you" worktree [ "serve"; "--no-open" ])
-          in
-          Alcotest.check string "its URL" first.url second.url))
+  with_repo @@ fun dir ->
+  let worktree = Filename.concat dir "worktree" in
+  sh dir (Format.asprintf "git worktree add -q %s main" worktree);
+  serve_quietly [] dir @@ fun first ->
+  let second =
+    Api_j.serving_of_string (ok ~as_:"you" worktree [ "serve"; "--no-open" ])
+  in
+  Alcotest.check string "its URL" first.url second.url
 
 let a_second_serve_opens_the_browser () =
-  with_repo (fun dir ->
-      serve_quietly [] dir (fun first ->
-          with_serve ~browser:recording_browser [] dir (fun second ->
-              Alcotest.check string "its URL" first.url second.url;
-              eventually "the browser" (fun () -> Sys.file_exists second.opened);
-              Alcotest.check string "opened at its URL" first.url
-                (read second.opened))))
+  with_repo @@ fun dir ->
+  serve_quietly [] dir @@ fun first ->
+  with_serve ~browser:recording_browser [] dir @@ fun second ->
+  Alcotest.check string "its URL" first.url second.url;
+  eventually "the browser" (fun () -> Sys.file_exists second.opened);
+  Alcotest.check string "opened at its URL" first.url (read second.opened)
 
 let another_repositorys_serve_is_in_use () =
-  with_repo (fun other ->
-      serve_quietly [] other (fun s ->
-          with_repo (fun dir ->
-              let port = port_of s.url in
-              sh dir (Format.asprintf "git config --local nit.port %d" port);
-              let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
-              Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
-              Alcotest.check string "port" (string_of_int port) (field "port" f))))
+  with_repo @@ fun other ->
+  serve_quietly [] other @@ fun s ->
+  with_repo @@ fun dir ->
+  let port = port_of s.url in
+  sh dir (Format.asprintf "git config --local nit.port %d" port);
+  let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+  Alcotest.check string "error" {|"port_in_use"|} (field "error" f);
+  Alcotest.check string "port" (string_of_int port) (field "port" f)
 
 (* A listener on a free port of 127.0.0.1 that answers one connection with
    [reply] and closes it. *)
 let with_answering_listener reply f =
   let socket = Unix.socket PF_INET SOCK_STREAM 0 in
-  Fun.protect
-    ~finally:(fun () -> Unix.close socket)
-    (fun () ->
-      Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
-      Unix.listen socket 1;
-      let answer () =
-        let conn, _ = Unix.accept socket in
-        ignore (Unix.write_substring conn reply 0 (String.length reply));
-        Unix.close conn
-      in
-      let answering = Thread.create answer () in
-      match Unix.getsockname socket with
-      | ADDR_INET (_, port) ->
-          f port;
-          Thread.join answering
-      | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket")
+  Fun.protect ~finally:(fun () -> Unix.close socket) @@ fun () ->
+  Unix.bind socket (ADDR_INET (Unix.inet_addr_loopback, 0));
+  Unix.listen socket 1;
+  let answer () =
+    let conn, _ = Unix.accept socket in
+    ignore (Unix.write_substring conn reply 0 (String.length reply));
+    Unix.close conn
+  in
+  let answering = Thread.create answer () in
+  match Unix.getsockname socket with
+  | ADDR_INET (_, port) ->
+      f port;
+      Thread.join answering
+  | ADDR_UNIX _ -> Alcotest.fail "expected a TCP socket"
 
 let a_port_held_by_something_else_fails reply () =
-  with_repo (fun dir ->
-      with_answering_listener reply (fun port ->
-          sh dir (Format.asprintf "git config --local nit.port %d" port);
-          let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
-          Alcotest.check string "error" {|"port_in_use"|} (field "error" f)))
+  with_repo @@ fun dir ->
+  with_answering_listener reply @@ fun port ->
+  sh dir (Format.asprintf "git config --local nit.port %d" port);
+  let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+  Alcotest.check string "error" {|"port_in_use"|} (field "error" f)
 
 let a_stored_port_that_is_not_a_port_fails () =
-  with_repo (fun dir ->
-      sh dir "git config --local nit.port 70000";
-      let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
-      Alcotest.check string "error" {|"invalid_port"|} (field "error" f);
-      Alcotest.check string "value" {|"70000"|} (field "value" f))
+  with_repo @@ fun dir ->
+  sh dir "git config --local nit.port 70000";
+  let f = failure ~as_:"you" dir [ "serve"; "--no-open" ] in
+  Alcotest.check string "error" {|"invalid_port"|} (field "error" f);
+  Alcotest.check string "value" {|"70000"|} (field "value" f)
 
 let a_port_flag_that_is_not_a_port_fails () =
-  with_repo (fun dir ->
-      let r = cli ~as_:"you" dir [ "serve"; "--no-open"; "--port"; "0" ] in
-      Alcotest.check int "usage error" 124 r.code)
+  with_repo @@ fun dir ->
+  let r = cli ~as_:"you" dir [ "serve"; "--no-open"; "--port"; "0" ] in
+  Alcotest.check int "usage error" 124 r.code
 
 (* What git describe prints for this checkout, which dune test builds the
    binary from. *)
@@ -533,8 +518,8 @@ let described () =
   | _ -> Alcotest.fail "git describe failed"
 
 let version_is_what_it_was_built_from () =
-  with_repo (fun dir ->
-      Alcotest.(check string) "version" (described ()) (ok dir [ "version" ]))
+  with_repo @@ fun dir ->
+  Alcotest.(check string) "version" (described ()) (ok dir [ "version" ])
 
 let body_of dir ?stdin args =
   (Api_j.review_of_string
@@ -546,41 +531,39 @@ lines
 |}
 
 let a_body_from_stdin () =
-  with_repo (fun dir ->
-      Alcotest.(check string)
-        "body" multi_line
-        (body_of dir ~stdin:multi_line [ "-F"; "-" ]))
+  with_repo @@ fun dir ->
+  Alcotest.(check string)
+    "body" multi_line
+    (body_of dir ~stdin:multi_line [ "-F"; "-" ])
 
 let a_body_from_a_file () =
-  with_repo (fun dir ->
-      let path = Filename.concat dir "body.md" in
-      Out_channel.with_open_text path (fun oc -> output_string oc multi_line);
-      Alcotest.(check string) "body" multi_line (body_of dir [ "--file"; path ]))
+  with_repo @@ fun dir ->
+  let path = Filename.concat dir "body.md" in
+  Out_channel.with_open_text path (fun oc -> output_string oc multi_line);
+  Alcotest.(check string) "body" multi_line (body_of dir [ "--file"; path ])
 
 let a_dash_message_is_text () =
-  with_repo (fun dir ->
-      Alcotest.(check string)
-        "body" "-"
-        (body_of dir ~stdin:multi_line [ "-m"; "-" ]))
+  with_repo @@ fun dir ->
+  Alcotest.(check string)
+    "body" "-"
+    (body_of dir ~stdin:multi_line [ "-m"; "-" ])
 
 let message_and_file_fail () =
-  with_repo (fun dir ->
-      let r =
-        cli ~as_:"agent" dir [ "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
-      in
-      Alcotest.check int "usage error" 124 r.code;
-      Alcotest.(check bool)
-        "says why" true
-        (Str_contains.contains r.out "not both"))
+  with_repo @@ fun dir ->
+  let r =
+    cli ~as_:"agent" dir [ "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
+  in
+  Alcotest.check int "usage error" 124 r.code;
+  Alcotest.(check bool) "says why" true (Str_contains.contains r.out "not both")
 
 let a_missing_required_body_fails () =
-  with_repo (fun dir ->
-      ignore (request ~as_:"agent" dir);
-      let r = cli ~as_:"agent" dir [ "reply"; "1"; "1" ] in
-      Alcotest.check int "usage error" 124 r.code;
-      Alcotest.(check bool)
-        "says why" true
-        (Str_contains.contains r.out "the text is required"))
+  with_repo @@ fun dir ->
+  ignore (request ~as_:"agent" dir);
+  let r = cli ~as_:"agent" dir [ "reply"; "1"; "1" ] in
+  Alcotest.check int "usage error" 124 r.code;
+  Alcotest.(check bool)
+    "says why" true
+    (Str_contains.contains r.out "the text is required")
 
 let tests =
   [

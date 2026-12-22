@@ -4,10 +4,10 @@ open Types
 open Fixtures
 
 let as_you dir f =
-  Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:(Named { name = Author.of_string "you"; kind = `Person })
-        f)
+  Eio_main.run @@ fun stdenv ->
+  Core.with_env stdenv ~last_migration:Frozen ~dir
+    ~actor:(Named { name = Author.of_string "you"; kind = `Person })
+    f
 
 let oid dir rev = Oid.of_string (git_out dir [ "rev-parse"; rev ])
 let int = Alcotest.int
@@ -29,91 +29,89 @@ let summary (b : branch) =
 let subjects = List.map (fun (c : commit) -> c.subject)
 
 let a_commit_by_id () =
-  with_repo (fun dir ->
-      let c = as_you dir (fun env -> Core.commit env (oid dir "feature")) in
-      Alcotest.check string "subject" "change" c.subject;
-      Alcotest.check strings "parents"
-        [ git_out dir [ "rev-parse"; "main" ] ]
-        (List.map Oid.to_string c.parents))
+  with_repo @@ fun dir ->
+  let c = as_you dir (fun env -> Core.commit env (oid dir "feature")) in
+  Alcotest.check string "subject" "change" c.subject;
+  Alcotest.check strings "parents"
+    [ git_out dir [ "rev-parse"; "main" ] ]
+    (List.map Oid.to_string c.parents)
 
 let an_unknown_commit_fails () =
-  with_repo (fun dir ->
-      expect_error "commit_not_found" (fun () ->
-          as_you dir (fun env ->
-              Core.commit env (Oid.of_string (String.make 40 'a')))))
+  with_repo @@ fun dir ->
+  expect_error "commit_not_found" @@ fun () ->
+  as_you dir @@ fun env -> Core.commit env (Oid.of_string (String.make 40 'a'))
 
 let branches_are_compared_with_main () =
-  with_repo (fun dir ->
-      sh dir "git checkout -q main";
-      write dir "b.txt" "bee later\n";
-      sh dir "git commit -q -am later --date='@4102444800 +0000'";
-      Alcotest.check strings "newest first"
-        [ "main main +0 -0"; "feature main +1 -1" ]
-        (List.map summary (as_you dir Core.branches)))
+  with_repo @@ fun dir ->
+  sh dir "git checkout -q main";
+  write dir "b.txt" "bee later\n";
+  sh dir "git commit -q -am later --date='@4102444800 +0000'";
+  Alcotest.check strings "newest first"
+    [ "main main +0 -0"; "feature main +1 -1" ]
+    (List.map summary (as_you dir Core.branches))
 
 let a_reviewed_branch_is_compared_with_its_base () =
-  with_repo (fun dir ->
-      sh dir "git branch develop main~0";
-      let rid =
-        as_you dir (fun env ->
-            (Core.request env ~title:"t" ~body:"" ~base:"develop" ()).id)
-      in
-      let feature =
-        List.find
-          (fun (b : branch) -> b.name = "feature")
-          (as_you dir Core.branches)
-      in
-      Alcotest.check string "compared" "feature develop +1 -0" (summary feature);
-      Alcotest.check (Alcotest.option int) "review"
-        (Some (Review_id.to_int rid))
-        (Option.map Review_id.to_int feature.review))
+  with_repo @@ fun dir ->
+  sh dir "git branch develop main~0";
+  let rid =
+    as_you dir (fun env ->
+        (Core.request env ~title:"t" ~body:"" ~base:"develop" ()).id)
+  in
+  let feature =
+    List.find
+      (fun (b : branch) -> b.name = "feature")
+      (as_you dir Core.branches)
+  in
+  Alcotest.check string "compared" "feature develop +1 -0" (summary feature);
+  Alcotest.check (Alcotest.option int) "review"
+    (Some (Review_id.to_int rid))
+    (Option.map Review_id.to_int feature.review)
 
 let a_branch_has_its_commits () =
-  with_repo (fun dir ->
-      sh dir "git commit -q --allow-empty -m second";
-      let b = as_you dir (fun env -> Core.branch env "feature") in
-      Alcotest.check (Alcotest.option strings) "commits"
-        (Some [ "change"; "second" ])
-        (Option.map subjects b.commits);
-      Alcotest.check string "head" "second" b.head.subject;
-      Alcotest.check (Alcotest.option int) "no review" None
-        (Option.map Review_id.to_int b.review))
+  with_repo @@ fun dir ->
+  sh dir "git commit -q --allow-empty -m second";
+  let b = as_you dir (fun env -> Core.branch env "feature") in
+  Alcotest.check (Alcotest.option strings) "commits"
+    (Some [ "change"; "second" ])
+    (Option.map subjects b.commits);
+  Alcotest.check string "head" "second" b.head.subject;
+  Alcotest.check (Alcotest.option int) "no review" None
+    (Option.map Review_id.to_int b.review)
 
 let an_unknown_branch_fails () =
-  with_repo (fun dir ->
-      expect_error "branch_not_found" (fun () ->
-          as_you dir (fun env -> Core.branch env "nope")))
+  with_repo @@ fun dir ->
+  expect_error "branch_not_found" @@ fun () ->
+  as_you dir (fun env -> Core.branch env "nope")
 
 let without_a_base_there_is_no_comparison () =
-  with_repo (fun dir ->
-      sh dir "git branch -m main trunk";
-      let b = as_you dir (fun env -> Core.branch env "feature") in
-      Alcotest.check Alcotest.bool "no comparison" true
-        (Option.is_none b.compared);
-      Alcotest.check (Alcotest.option strings) "commits" None
-        (Option.map subjects b.commits))
+  with_repo @@ fun dir ->
+  sh dir "git branch -m main trunk";
+  let b = as_you dir (fun env -> Core.branch env "feature") in
+  Alcotest.check Alcotest.bool "no comparison" true (Option.is_none b.compared);
+  Alcotest.check (Alcotest.option strings) "commits" None
+    (Option.map subjects b.commits)
 
 let branch_named dir name =
   List.find (fun (b : branch) -> b.name = name) (as_you dir Core.branches)
 
 let a_stale_base_counts_its_upstream () =
-  with_stale_main (fun dir ->
-      let b = as_you dir (fun env -> Core.branch env "feature") in
-      Alcotest.check (Alcotest.option strings) "commits" (Some [ "change" ])
-        (Option.map subjects b.commits);
-      Alcotest.check string "feature" "feature main +1 -0"
-        (summary (branch_named dir "feature"));
-      Alcotest.check string "main" "main main +0 -1"
-        (summary (branch_named dir "main")))
+  with_stale_main @@ fun dir ->
+  let b = as_you dir (fun env -> Core.branch env "feature") in
+  Alcotest.check (Alcotest.option strings) "commits" (Some [ "change" ])
+    (Option.map subjects b.commits);
+  Alcotest.check string "feature" "feature main +1 -0"
+    (summary (branch_named dir "feature"));
+  Alcotest.check string "main" "main main +0 -1"
+    (summary (branch_named dir "main"))
 
 let unpushed_commits_are_on_the_base () =
-  with_repo (fun dir ->
-      push_main dir;
-      sh dir
-        "git checkout -q main && git commit -q --allow-empty -m unpushed && \
-         git checkout -q feature && git rebase -q main";
-      Alcotest.check string "feature" "feature main +1 -0"
-        (summary (branch_named dir "feature")))
+  with_repo @@ fun dir ->
+  push_main dir;
+  sh dir
+    "git checkout -q main && git commit -q --allow-empty -m unpushed && git \
+     checkout -q feature && git rebase -q main";
+  Alcotest.check string "feature" "feature main +1 -0"
+    (summary (branch_named dir "feature"))
 
 let tests =
   [

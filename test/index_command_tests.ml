@@ -8,9 +8,9 @@ let make_scip = {|[index]
 |}
 
 let with_command ?(text = make_scip) f =
-  with_repo (fun dir ->
-      write dir Index_command.file text;
-      f dir)
+  with_repo @@ fun dir ->
+  write dir Index_command.file text;
+  f dir
 
 let check_command dir expected =
   Alcotest.(check (option string))
@@ -37,40 +37,40 @@ let the_file_sets_the_command () =
   with_command (fun dir -> check_command dir (Some "make scip"))
 
 let only_the_file_sets_the_command () =
-  with_repo (fun dir ->
-      local dir make_scip;
-      check_command dir None;
-      expect_error "no_index_command" (fun () -> approve dir true))
+  with_repo @@ fun dir ->
+  local dir make_scip;
+  check_command dir None;
+  expect_error "no_index_command" (fun () -> approve dir true)
 
 let a_malformed_file_fails () =
-  with_command ~text:"[index" (fun dir ->
-      expect_error "git_failed" (fun () -> with_config dir Core.index_command))
+  with_command ~text:"[index" @@ fun dir ->
+  expect_error "git_failed" (fun () -> with_config dir Core.index_command)
 
 let an_answer_is_for_one_command () =
   with_command ~text:{|[index]
 	command = "make scip ARGS=\"a.b\"; echo '#x'"
 |}
-    (fun dir ->
-      let command = {|make scip ARGS="a.b"; echo '#x'|} in
-      check_approved dir command None;
-      approve dir true;
-      check_approved dir command (Some true);
-      check_approved dir "make scip" None;
-      approve dir false;
-      check_approved dir command (Some false))
+  @@ fun dir ->
+  let command = {|make scip ARGS="a.b"; echo '#x'|} in
+  check_approved dir command None;
+  approve dir true;
+  check_approved dir command (Some true);
+  check_approved dir "make scip" None;
+  approve dir false;
+  check_approved dir command (Some false)
 
 let worktrees_share_the_answer () =
-  with_command (fun dir ->
-      approve dir true;
-      sh dir "git worktree add -q .git/other main";
-      check_approved (Filename.concat dir ".git/other") "make scip" (Some true))
+  with_command @@ fun dir ->
+  approve dir true;
+  sh dir "git worktree add -q .git/other main";
+  check_approved (Filename.concat dir ".git/other") "make scip" (Some true)
 
 let another_answer_fails () =
-  with_repo (fun dir ->
-      local dir {|[nit "index-command.make scip"]
+  with_repo @@ fun dir ->
+  local dir {|[nit "index-command.make scip"]
 	approved = maybe
 |};
-      expect_error "invalid_index_approval" (fun () -> approved dir "make scip"))
+  expect_error "invalid_index_approval" (fun () -> approved dir "make scip")
 
 let tests =
   [

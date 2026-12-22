@@ -47,31 +47,30 @@ let git_out dir args =
   | _ -> Alcotest.failf "git %s failed" (String.concat " " args)
 
 let write dir path text =
-  Out_channel.with_open_text (Filename.concat dir path) (fun oc ->
-      output_string oc text)
+  Out_channel.with_open_text (Filename.concat dir path) @@ fun oc ->
+  output_string oc text
 
 let with_repo f =
   let dir = Filename.temp_dir "git-nit-test" "" in
-  Fun.protect
-    ~finally:(fun () ->
+  Fun.protect ~finally:(fun () ->
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
-    (fun () ->
-      sh dir "git init -q -b main";
-      write dir "a.txt" {|one
+  @@ fun () ->
+  sh dir "git init -q -b main";
+  write dir "a.txt" {|one
 two
 three
 |};
-      write dir "b.txt" {|bee
+  write dir "b.txt" {|bee
 |};
-      sh dir "git add -A && git commit -q -m base";
-      sh dir "git checkout -q -b feature";
-      write dir "a.txt" {|one
+  sh dir "git add -A && git commit -q -m base";
+  sh dir "git checkout -q -b feature";
+  write dir "a.txt" {|one
 two changed
 three
 four
 |};
-      sh dir "git commit -q -am change";
-      f dir)
+  sh dir "git commit -q -am change";
+  f dir
 
 (* Give [main] an upstream, [origin/main], in a bare repository. *)
 let push_main dir =
@@ -82,13 +81,13 @@ let push_main dir =
 (* [feature] is rebased onto a commit, "merged", that [origin/main] has and the
    local [main] doesn't. *)
 let with_stale_main f =
-  with_repo (fun dir ->
-      push_main dir;
-      sh dir
-        "git checkout -q main && echo sea > c.txt && git add c.txt && git \
-         commit -q -m merged && git push -q && git checkout -q feature && git \
-         rebase -q main && git branch -f main main~1";
-      f dir)
+  with_repo @@ fun dir ->
+  push_main dir;
+  sh dir
+    "git checkout -q main && echo sea > c.txt && git add c.txt && git commit \
+     -q -m merged && git push -q && git checkout -q feature && git rebase -q \
+     main && git branch -f main main~1";
+  f dir
 
 (* A field of a JSON object, written as JSON. *)
 let field name fields =
@@ -116,16 +115,16 @@ let with_global ?(global = "") f =
 
 (* What [read] makes of the repository's config, over a global one. *)
 let with_config ?global dir read =
-  with_global ?global (fun () ->
-      Eio_main.run (fun stdenv ->
-          Core.with_env stdenv ~last_migration:Frozen ~dir
-            ~actor:(Named { name = Author.of_string "you"; kind = `Person })
-            read))
+  with_global ?global @@ fun () ->
+  Eio_main.run @@ fun stdenv ->
+  Core.with_env stdenv ~last_migration:Frozen ~dir
+    ~actor:(Named { name = Author.of_string "you"; kind = `Person })
+    read
 
 (* Append text to the repository's own config. *)
 let local dir text =
   let path = Filename.concat dir ".git/config" in
   let before = In_channel.with_open_text path In_channel.input_all in
-  Out_channel.with_open_text path (fun oc ->
-      output_string oc before;
-      output_string oc text)
+  Out_channel.with_open_text path @@ fun oc ->
+  output_string oc before;
+  output_string oc text

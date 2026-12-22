@@ -29,8 +29,8 @@ let url_at port = Format.asprintf "http://127.0.0.1:%a/" Port.pp port
 let url socket = url_at (port socket)
 
 let port_field =
-  Logging.field "port" ~doc:"The port a log is about." (fun (p : Port.t) ->
-      `Int p)
+  Logging.field "port" ~doc:"The port a log is about." @@ fun (p : Port.t) ->
+  `Int p
 
 let request_field =
   Logging.int "request" ~doc:"The request being answered, by number."
@@ -515,9 +515,9 @@ let about request =
     |> add target_field (Http.Request.resource request))
 
 let log_refused request e =
-  Log.info (fun m ->
-      m "refused a request"
-        ~tags:Logs.Tag.(about request |> add refusal_field (Error.kind e)))
+  Log.info @@ fun m ->
+  m "refused a request"
+    ~tags:Logs.Tag.(about request |> add refusal_field (Error.kind e))
 
 (* A request that takes this long is logged at info, not debug. *)
 let slow = Mtime.Span.(1 * s)
@@ -526,30 +526,30 @@ let log_answered request (response : response) elapsed =
   let level : Logs.level =
     if Mtime.Span.is_longer elapsed ~than:slow then Info else Debug
   in
-  Log.msg level (fun m ->
-      m "answered a request"
-        ~tags:
-          Logs.Tag.(
-            about request
-            |> add status_field (Http.Status.to_int response.status)
-            |> add Logging.duration elapsed))
+  Log.msg level @@ fun m ->
+  m "answered a request"
+    ~tags:
+      Logs.Tag.(
+        about request
+        |> add status_field (Http.Status.to_int response.status)
+        |> add Logging.duration elapsed)
 
 (* Ends the connection of a request whose failure is already logged. *)
 exception Failed_to_answer
 
 let log_failed request e backtrace =
-  Log.err (fun m ->
-      m "failed to answer a request"
-        ~tags:
-          Logs.Tag.(
-            about request |> add Logging.error e
-            |> add backtrace_field (Printexc.raw_backtrace_to_string backtrace)))
+  Log.err @@ fun m ->
+  m "failed to answer a request"
+    ~tags:
+      Logs.Tag.(
+        about request |> add Logging.error e
+        |> add backtrace_field (Printexc.raw_backtrace_to_string backtrace))
 
 let log_broken_connection = function
   | Failed_to_answer -> ()
   | e ->
-      Log.warn (fun m ->
-          m "a connection failed" ~tags:Logs.Tag.(empty |> add Logging.error e))
+      Log.warn @@ fun m ->
+      m "a connection failed" ~tags:Logs.Tag.(empty |> add Logging.error e)
 
 let handle t (request : Http.Request.t) body =
   let headers = Http.Request.headers request in

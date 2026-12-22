@@ -8,10 +8,9 @@ let files_field = Logging.int "files" ~doc:"How many files there are to index."
 let seconds_between_logs = 5.
 
 let log ({ indexed; total } : Lsp_index.progress) =
-  Log.app (fun m ->
-      m "indexing files"
-        ~tags:
-          Logs.Tag.(empty |> add indexed_field indexed |> add files_field total))
+  Log.app @@ fun m ->
+  m "indexing files"
+    ~tags:Logs.Tag.(empty |> add indexed_field indexed |> add files_field total)
 
 (* Logs the first and the last, and between them at most one every
    [seconds_between_logs]. *)

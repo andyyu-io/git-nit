@@ -127,8 +127,8 @@ let request : type answer.
     | answer -> answer
     | exception Eio.Time.Timeout -> failed t.program No_answer
   in
-  understand t (fun () ->
-      Result.map (Lsp.Client_request.response_of_json request) answer)
+  understand t @@ fun () ->
+  Result.map (Lsp.Client_request.response_of_json request) answer
 
 let demand t asked =
   match request t asked with
@@ -240,24 +240,22 @@ let decode_tokens t data =
   let previous : Code_index.position ref =
     ref { Code_index.line = 0; byte = 0 }
   in
-  List.init
-    (Array.length data / 5)
-    (fun i ->
-      let number n = data.((5 * i) + n) in
-      let position : Code_index.position =
-        match number 0 with
-        | 0 -> { !previous with byte = !previous.byte + number 1 }
-        | lines -> { line = !previous.line + lines; byte = number 1 }
-      in
-      let kind = number 3 in
-      if
-        position.line < 0 || position.byte < 0
-        || number 2 < 0
-        || kind < 0
-        || kind >= Array.length t.token_types
-      then unexpected ();
-      previous := position;
-      { position; length = number 2; kind = t.token_types.(kind) })
+  List.init (Array.length data / 5) @@ fun i ->
+  let number n = data.((5 * i) + n) in
+  let position : Code_index.position =
+    match number 0 with
+    | 0 -> { !previous with byte = !previous.byte + number 1 }
+    | lines -> { line = !previous.line + lines; byte = number 1 }
+  in
+  let kind = number 3 in
+  if
+    position.line < 0 || position.byte < 0
+    || number 2 < 0
+    || kind < 0
+    || kind >= Array.length t.token_types
+  then unexpected ();
+  previous := position;
+  { position; length = number 2; kind = t.token_types.(kind) }
 
 let tokens t ~path =
   match

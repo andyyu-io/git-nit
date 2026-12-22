@@ -135,9 +135,9 @@ let open_ ~sw ~(stdenv : Caqti_eio.stdenv) path =
 let locked t f = Eio.Mutex.use_ro t.lock (fun () -> f t.tx)
 
 let close t =
-  locked t (fun tx ->
-      let module C = (val tx.conn) in
-      C.disconnect ())
+  locked t @@ fun tx ->
+  let module C = (val tx.conn) in
+  C.disconnect ()
 
 let in_transaction t begin_ f =
   locked t @@ fun tx ->
@@ -166,11 +166,9 @@ let exec_script tx script = exec_unlogged tx (script_sql script) ()
 
 (* Unbound parameters are NULL to SQLite, which is enough for a plan. *)
 let plan_sql (sql : Sql.any) =
-  Caqti.Templater.direct_gen
-    Caqti.Templater.T.(unit -->* t4 int int int string)
-    (fun _ ->
-      Caqti.Template.Query.lit
-        (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text))
+  Caqti.Templater.direct_gen Caqti.Templater.T.(unit -->* t4 int int int string)
+  @@ fun _ ->
+  Caqti.Template.Query.lit (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text)
 
 let query_plan tx sql =
   List.map

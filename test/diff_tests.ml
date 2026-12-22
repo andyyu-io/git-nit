@@ -4,10 +4,10 @@ open Types
 open Fixtures
 
 let in_repo dir f =
-  Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:(Named { name = Author.of_string "you"; kind = `Person })
-        f)
+  Eio_main.run @@ fun stdenv ->
+  Core.with_env stdenv ~last_migration:Frozen ~dir
+    ~actor:(Named { name = Author.of_string "you"; kind = `Person })
+    f
 
 let oid dir rev = Oid.of_string (git_out dir [ "rev-parse"; rev ])
 let strings = Alcotest.(list string)
@@ -20,8 +20,8 @@ let expect_error kind f =
 
 (* main to feature, in the fixture *)
 let diff_of dir =
-  in_repo dir (fun env ->
-      Core.diff env ~from:(oid dir "main") ~to_:(oid dir "feature"))
+  in_repo dir @@ fun env ->
+  Core.diff env ~from:(oid dir "main") ~to_:(oid dir "feature")
 
 let changes (f : file_diff) =
   match f.changes with
@@ -57,135 +57,129 @@ let commit dir msg change =
     (Format.asprintf "git add -A && git commit -q -m %s" (Filename.quote msg))
 
 let a_modified_file_has_hunks () =
-  with_repo (fun dir ->
-      let f = only_file (diff_of dir) in
-      Alcotest.check Alcotest.string "file" "modified a.txt a.txt" (summary f);
-      Alcotest.check strings "lines"
-        [ "@@ -1,3 +1,4 @@"; " one"; "-two"; "+two changed"; " three"; "+four" ]
-        (changes f))
+  with_repo @@ fun dir ->
+  let f = only_file (diff_of dir) in
+  Alcotest.check Alcotest.string "file" "modified a.txt a.txt" (summary f);
+  Alcotest.check strings "lines"
+    [ "@@ -1,3 +1,4 @@"; " one"; "-two"; "+two changed"; " three"; "+four" ]
+    (changes f)
 
 let added_deleted_and_renamed () =
-  with_repo (fun dir ->
-      commit dir "files" (fun () ->
-          sh dir "git mv b.txt 'moved é.txt'";
-          write dir "new file.txt" "new\n";
-          sh dir "chmod +x 'new file.txt'";
-          sh dir "git rm -q a.txt");
-      let d = diff_of dir in
-      Alcotest.check strings "files"
-        [
-          "deleted a.txt -"; "renamed b.txt moved é.txt"; "added - new file.txt";
-        ]
-        (List.map summary d.files);
-      match d.files with
-      | [ deleted; renamed; added ] ->
-          Alcotest.check strings "deleted"
-            [ "@@ -1,3 +0,0 @@"; "-one"; "-two"; "-three" ]
-            (changes deleted);
-          Alcotest.check strings "added"
-            [ "@@ -0,0 +1 @@"; "+new" ]
-            (changes added);
-          Alcotest.(check bool)
-            "executable" true
-            (match added.new_ with
-            | Some { mode = `Executable; _ } -> true
-            | Some _ | None -> false);
-          Alcotest.(check (option int))
-            "similarity" (Some 100) renamed.similarity;
-          Alcotest.check strings "no lines" [] (changes renamed)
-      | _ -> Alcotest.fail "expected three files")
+  with_repo @@ fun dir ->
+  commit dir "files" (fun () ->
+      sh dir "git mv b.txt 'moved é.txt'";
+      write dir "new file.txt" "new\n";
+      sh dir "chmod +x 'new file.txt'";
+      sh dir "git rm -q a.txt");
+  let d = diff_of dir in
+  Alcotest.check strings "files"
+    [ "deleted a.txt -"; "renamed b.txt moved é.txt"; "added - new file.txt" ]
+    (List.map summary d.files);
+  match d.files with
+  | [ deleted; renamed; added ] ->
+      Alcotest.check strings "deleted"
+        [ "@@ -1,3 +0,0 @@"; "-one"; "-two"; "-three" ]
+        (changes deleted);
+      Alcotest.check strings "added" [ "@@ -0,0 +1 @@"; "+new" ] (changes added);
+      Alcotest.(check bool)
+        "executable" true
+        (match added.new_ with
+        | Some { mode = `Executable; _ } -> true
+        | Some _ | None -> false);
+      Alcotest.(check (option int)) "similarity" (Some 100) renamed.similarity;
+      Alcotest.check strings "no lines" [] (changes renamed)
+  | _ -> Alcotest.fail "expected three files"
 
 let a_missing_newline_is_marked () =
-  with_repo (fun dir ->
-      commit dir "no newline" (fun () -> write dir "b.txt" "bee\nsting");
-      let d =
-        in_repo dir (fun env ->
-            Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
-      in
-      Alcotest.check strings "lines"
-        [ "@@ -1 +1,2 @@"; " bee"; "+sting"; "\\ No newline at end of file" ]
-        (changes (only_file d)))
+  with_repo @@ fun dir ->
+  commit dir "no newline" (fun () -> write dir "b.txt" "bee\nsting");
+  let d =
+    in_repo dir (fun env ->
+        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+  in
+  Alcotest.check strings "lines"
+    [ "@@ -1 +1,2 @@"; " bee"; "+sting"; "\\ No newline at end of file" ]
+    (changes (only_file d))
 
 let binary_files_have_no_lines () =
-  with_repo (fun dir ->
-      commit dir "binary" (fun () -> write dir "b.bin" "\000\001\002");
-      let d =
-        in_repo dir (fun env ->
-            Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
-      in
-      Alcotest.check strings "changes" [ "binary" ] (changes (only_file d)))
+  with_repo @@ fun dir ->
+  commit dir "binary" (fun () -> write dir "b.bin" "\000\001\002");
+  let d =
+    in_repo dir (fun env ->
+        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+  in
+  Alcotest.check strings "changes" [ "binary" ] (changes (only_file d))
 
 let hunks_name_their_function () =
-  with_repo (fun dir ->
-      let body n =
-        String.concat "" (List.init n (fun i -> Format.asprintf "  x%d;\n" i))
-      in
-      commit dir "c" (fun () ->
-          write dir "m.c" (Format.asprintf "int main() {\n%s}\n" (body 10)));
-      commit dir "c2" (fun () ->
-          write dir "m.c"
-            (Format.asprintf "int main() {\n%s  y;\n}\n" (body 10)));
-      let d =
-        in_repo dir (fun env ->
-            Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
-      in
-      match changes (only_file d) with
-      | header :: _ ->
-          Alcotest.(check bool)
-            "heading" true
-            (String.ends_with ~suffix:"@@ int main() {" header)
-      | [] -> Alcotest.fail "expected a hunk")
+  with_repo @@ fun dir ->
+  let body n =
+    String.concat "" (List.init n (fun i -> Format.asprintf "  x%d;\n" i))
+  in
+  commit dir "c" (fun () ->
+      write dir "m.c" (Format.asprintf "int main() {\n%s}\n" (body 10)));
+  commit dir "c2" (fun () ->
+      write dir "m.c" (Format.asprintf "int main() {\n%s  y;\n}\n" (body 10)));
+  let d =
+    in_repo dir (fun env ->
+        Core.diff env ~from:(oid dir "feature~1") ~to_:(oid dir "feature"))
+  in
+  match changes (only_file d) with
+  | header :: _ ->
+      Alcotest.(check bool)
+        "heading" true
+        (String.ends_with ~suffix:"@@ int main() {" header)
+  | [] -> Alcotest.fail "expected a hunk"
 
 let identical_commits_have_no_files () =
-  with_repo (fun dir ->
-      let d =
-        in_repo dir (fun env ->
-            Core.diff env ~from:(oid dir "feature") ~to_:(oid dir "feature"))
-      in
-      Alcotest.(check int) "files" 0 (List.length d.files))
+  with_repo @@ fun dir ->
+  let d =
+    in_repo dir (fun env ->
+        Core.diff env ~from:(oid dir "feature") ~to_:(oid dir "feature"))
+  in
+  Alcotest.(check int) "files" 0 (List.length d.files)
 
 let commits_oldest_first () =
-  with_repo (fun dir ->
-      commit dir "second\n\nwith a body\n" (fun () -> write dir "c.txt" "c\n");
-      let cs =
-        in_repo dir (fun env ->
-            Core.commits env ~from:(oid dir "main") ~to_:(oid dir "feature"))
-      in
-      Alcotest.check strings "subjects" [ "change"; "second" ]
-        (List.map (fun (c : commit) -> c.subject) cs);
-      Alcotest.check strings "bodies" [ ""; "with a body" ]
-        (List.map (fun (c : commit) -> c.body) cs);
-      match cs with
-      | [ first; second ] ->
-          Alcotest.check strings "parents"
-            [ Oid.to_string first.oid ]
-            (List.map Oid.to_string second.parents);
-          Alcotest.(check string) "author" "t" first.author
-      | _ -> Alcotest.fail "expected two commits")
+  with_repo @@ fun dir ->
+  commit dir "second\n\nwith a body\n" (fun () -> write dir "c.txt" "c\n");
+  let cs =
+    in_repo dir (fun env ->
+        Core.commits env ~from:(oid dir "main") ~to_:(oid dir "feature"))
+  in
+  Alcotest.check strings "subjects" [ "change"; "second" ]
+    (List.map (fun (c : commit) -> c.subject) cs);
+  Alcotest.check strings "bodies" [ ""; "with a body" ]
+    (List.map (fun (c : commit) -> c.body) cs);
+  match cs with
+  | [ first; second ] ->
+      Alcotest.check strings "parents"
+        [ Oid.to_string first.oid ]
+        (List.map Oid.to_string second.parents);
+      Alcotest.(check string) "author" "t" first.author
+  | _ -> Alcotest.fail "expected two commits"
 
 let a_blob_by_id () =
-  with_repo (fun dir ->
-      let f = only_file (diff_of dir) in
-      match f.new_ with
-      | Some v ->
-          Alcotest.(check string)
-            "contents" "one\ntwo changed\nthree\nfour\n"
-            (in_repo dir (fun env -> Core.blob env v.blob))
-      | None -> Alcotest.fail "expected a new side")
+  with_repo @@ fun dir ->
+  let f = only_file (diff_of dir) in
+  match f.new_ with
+  | Some v ->
+      Alcotest.(check string)
+        "contents" "one\ntwo changed\nthree\nfour\n"
+        (in_repo dir (fun env -> Core.blob env v.blob))
+  | None -> Alcotest.fail "expected a new side"
 
 let unknown_objects_are_errors () =
-  with_repo (fun dir ->
-      let nowhere = String.make 40 'a' in
-      let tree = git_out dir [ "rev-parse"; "main^{tree}" ] in
-      in_repo dir (fun env ->
-          expect_error "commit_not_found" (fun () ->
-              Core.diff env ~from:(Oid.of_string nowhere) ~to_:(oid dir "main"));
-          expect_error "commit_not_found" (fun () ->
-              Core.commits env ~from:(oid dir "main") ~to_:(Oid.of_string tree));
-          expect_error "blob_not_found" (fun () ->
-              Core.blob env (Blob_id.of_string nowhere));
-          expect_error "blob_not_found" (fun () ->
-              Core.blob env (Blob_id.of_string tree))))
+  with_repo @@ fun dir ->
+  let nowhere = String.make 40 'a' in
+  let tree = git_out dir [ "rev-parse"; "main^{tree}" ] in
+  in_repo dir @@ fun env ->
+  expect_error "commit_not_found" (fun () ->
+      Core.diff env ~from:(Oid.of_string nowhere) ~to_:(oid dir "main"));
+  expect_error "commit_not_found" (fun () ->
+      Core.commits env ~from:(oid dir "main") ~to_:(Oid.of_string tree));
+  expect_error "blob_not_found" (fun () ->
+      Core.blob env (Blob_id.of_string nowhere));
+  expect_error "blob_not_found" @@ fun () ->
+  Core.blob env (Blob_id.of_string tree)
 
 let tests =
   [
