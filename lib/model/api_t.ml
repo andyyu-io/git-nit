@@ -416,6 +416,21 @@ type logged_event = {
   event: event (** What happened. *)
 }
 
+type code_position = {
+  line: int (** From 0. *);
+  character: int (** In UTF-16 code units from the line's start, from 0. *)
+}
+
+type code_range = {
+  start: code_position;
+  end_: code_position (** Just after the last character. *)
+}
+
+type location = {
+  path: string (** From the repository's root. *);
+  range: code_range
+}
+
 type key_name = [
     `Char of string
       (**

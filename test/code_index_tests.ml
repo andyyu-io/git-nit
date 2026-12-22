@@ -83,7 +83,7 @@ let stored ?(commit = "HEAD") dir =
     (query dir
        Caqti.Templater.T.(unit -->* t4 string (t3 int int int) string string)
        (Format.asprintf
-          {|SELECT documents.path, start_line, start_character, end_character, role,
+          {|SELECT documents.path, line, start_character, end_character, role,
   symbols.name || '#' || (SELECT count(*) FROM symbols AS earlier
     WHERE earlier.code_index = symbols.code_index AND earlier.id <= symbols.id)
 FROM occurrences
@@ -91,7 +91,7 @@ JOIN documents ON documents.id = occurrences.document
 JOIN symbols ON symbols.id = occurrences.symbol
 JOIN code_indexes ON code_indexes.id = documents.code_index
 WHERE commit_oid = '%s'
-ORDER BY documents.path, documents.id, start_line, start_character|}
+ORDER BY documents.path, documents.id, line, start_character|}
           (git_out dir [ "rev-parse"; commit ])))
 
 let strings = Alcotest.(check (list string))
@@ -197,10 +197,27 @@ let old_ranges_are_read () =
       in
       ignore
         (index_documents dir
-           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 2; 3 ] ] ]);
+           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 1; 3 ] ] ]);
       strings "stored"
         [ "a.txt 0:1-2 reference x#1"; "a.txt 1:0-3 reference x#1" ]
         (stored dir))
+
+let a_name_over_several_lines_is_left_out () =
+  with_repo (fun dir ->
+      let spanning =
+        Scip_proto.make_occurrence ~symbol:"wide"
+          ~typed_range:
+            (Scip_proto.Multi_line_range
+               (Scip_proto.make_multi_line_range ~start_line:0l
+                  ~start_character:0l ~end_line:2l ~end_character:1l ()))
+          ()
+      in
+      let indexed =
+        index_documents dir
+          [ document "a.txt" [ spanning; occurrence "x" (1, 0, 1) ] ]
+      in
+      Alcotest.(check int) "occurrences" 1 indexed.occurrences;
+      strings "stored" [ "a.txt 1:0-1 reference x#1" ] (stored dir))
 
 let relationships_are_stored () =
   with_repo (fun dir ->
@@ -252,6 +269,15 @@ let each_commit_has_its_latest_index () =
         [ "a.txt 0:1-2 reference x#1" ]
         (stored ~commit:"HEAD~1" dir))
 
+let locate ?(commit = "HEAD") dir query path (line, character) =
+  let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
+  List.map
+    (fun ({ path; range = { start; end_ } } : location) ->
+      Format.asprintf "%s %d:%d-%d" path start.line start.character
+        end_.character)
+    (with_config dir (fun env ->
+         Core.locate env commit query ~path { line; character }))
+
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project (fun dir ->
       sh dir "echo _build > .gitignore && git add -A && git commit -q -m code";
@@ -266,7 +292,124 @@ let it_reads_a_real_indexer () =
         "a use after accents" true
         (List.exists
            (String.starts_with ~prefix:"caller.ml 3:31-36 reference ")
-           (stored dir)))
+           (stored dir));
+      let greet query = locate dir query "caller.ml" (3, 33) in
+      strings "definition" [ "library.ml 0:4-9" ] (greet Definition);
+      strings "declaration" [ "library.mli 0:4-9" ] (greet Declaration);
+      strings "references"
+        [ "caller.ml 0:23-28"; "caller.ml 3:31-36" ]
+        (greet References);
+      strings "definition from the declaration" [ "library.ml 0:4-9" ]
+        (locate dir Definition "library.mli" (0, 4)))
+
+let the_four_questions () =
+  with_repo (fun dir ->
+      let animal =
+        Scip_proto.make_symbol_information ~symbol:"dog"
+          ~relationships:
+            [
+              Scip_proto.make_relationship ~symbol:"animal"
+                ~is_implementation:true ~is_reference:true ();
+            ]
+          ()
+      in
+      ignore
+        (index_documents dir
+           [
+             document "a.txt" ~symbols:[ animal ]
+               [
+                 occurrence ~role:Definition "animal" (0, 0, 3);
+                 occurrence ~role:Definition "dog" (1, 0, 3);
+                 occurrence "dog" (2, 0, 5);
+               ];
+             document "b.txt"
+               [
+                 occurrence ~role:Declaration "animal" (0, 0, 1);
+                 occurrence "animal" (0, 1, 3);
+               ];
+           ]);
+      let on_animal query = locate dir query "b.txt" (0, 2) in
+      strings "definition" [ "a.txt 0:0-3" ] (on_animal Definition);
+      strings "declaration" [ "b.txt 0:0-1" ] (on_animal Declaration);
+      strings "references, of the dog's too"
+        [ "a.txt 2:0-5"; "b.txt 0:1-3" ]
+        (on_animal References);
+      strings "implementation" [ "a.txt 1:0-3" ] (on_animal Implementation);
+      strings "references of the dog, of the animal's too"
+        [ "a.txt 2:0-5"; "b.txt 0:1-3" ]
+        (locate dir References "a.txt" (1, 0));
+      strings "nothing implements the dog" []
+        (locate dir Implementation "a.txt" (1, 0)))
+
+let which_symbol_is_at_a_position () =
+  with_repo (fun dir ->
+      ignore
+        (index_documents dir
+           [
+             document "a.txt"
+               [
+                 occurrence ~role:Definition "outer" (0, 0, 1);
+                 occurrence ~role:Definition "inner" (0, 1, 2);
+                 occurrence ~role:Definition "type" (0, 2, 3);
+                 occurrence "outer" (1, 0, 9);
+                 occurrence "inner" (1, 2, 4);
+                 occurrence "type" (1, 2, 4);
+               ];
+           ]);
+      let definition at = locate dir Definition "a.txt" at in
+      strings "the outer" [ "a.txt 0:0-1" ] (definition (1, 1));
+      strings "both inner ones"
+        [ "a.txt 0:1-2"; "a.txt 0:2-3" ]
+        (definition (1, 2));
+      strings "after the inner ones" [ "a.txt 0:0-1" ] (definition (1, 4));
+      strings "after the outer" [] (definition (1, 9));
+      strings "a file that isn't indexed" []
+        (locate dir Definition "b.txt" (0, 0)))
+
+let a_definition_may_be_elsewhere () =
+  with_repo (fun dir ->
+      let mixed =
+        Scip_proto.make_symbol_information ~symbol:"mixed"
+          ~relationships:
+            [
+              Scip_proto.make_relationship ~symbol:"mixin" ~is_definition:true
+                ();
+            ]
+          ()
+      in
+      ignore
+        (index_documents dir
+           [
+             document "a.txt" ~symbols:[ mixed ]
+               [
+                 occurrence ~role:Declaration "external" (0, 0, 1);
+                 occurrence "external" (1, 0, 1);
+                 occurrence ~role:Definition "mixin" (0, 2, 3);
+                 occurrence "mixed" (1, 1, 3);
+                 occurrence "library" (2, 0, 1);
+                 occurrence "external" (3, 0, 1);
+                 occurrence "mixin" (3, 0, 1);
+               ];
+           ]);
+      let definition at = locate dir Definition "a.txt" at in
+      strings "only declared" [ "a.txt 0:0-1" ] (definition (1, 0));
+      strings "defined by another" [ "a.txt 0:2-3" ] (definition (1, 1));
+      strings "not in the repository" [] (definition (2, 0));
+      strings "one declared, one defined"
+        [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
+        (definition (3, 0)))
+
+let only_an_indexed_commit_answers () =
+  with_repo (fun dir ->
+      ignore
+        (index_documents dir
+           [ document "a.txt" [ occurrence ~role:Definition "x" (0, 0, 1) ] ]);
+      sh dir "git commit -q --allow-empty -m next";
+      strings "indexed" [ "a.txt 0:0-1" ]
+        (locate ~commit:"HEAD~1" dir Definition "a.txt" (0, 0));
+      match locate dir Definition "a.txt" (0, 0) with
+      | _ -> Alcotest.fail "expected commit_not_indexed"
+      | exception Error.Error (Commit_not_indexed _) -> ())
 
 let an_invalid_file_fails () =
   with_repo (fun dir ->
@@ -407,6 +550,46 @@ let the_commit_must_be_what_is_indexed () =
            copy)
         "changed_while_indexing")
 
+let the_web_api_answers () =
+  Server_tests.with_server (fun s ->
+      let open Server_tests in
+      let at ?(query = "path=a.txt&line=0&character=1") question =
+        Format.asprintf "/api/commits/%s/%s?%s" (rev s "feature") question query
+      in
+      fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
+      s.as_ you (fun env ->
+          let file = Filename.concat s.dir ".git/one.scip" in
+          Out_channel.with_open_bin file (fun channel ->
+              output_string channel
+                (scip_index (Unix.realpath s.dir)
+                   [
+                     document "a.txt"
+                       [
+                         occurrence ~role:Definition "x" (0, 0, 3);
+                         occurrence "x" (1, 0, 3);
+                       ];
+                   ]));
+          write s.dir Index_command.file
+            (Format.asprintf {|[index]
+	command = cp %s $SCIP_OUTDIR
+|} file);
+          ignore (Core.approve_index_command env ~approved:true);
+          ignore (Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64))));
+      let location line =
+        Format.asprintf
+          {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}
+          line line
+      in
+      Alcotest.check string "definition" (location 0) (get s (at "definition"));
+      Alcotest.check string "references" (location 1) (get s (at "references"));
+      Alcotest.check string "declaration" "[]" (get s (at "declaration"));
+      Alcotest.check string "implementation" "[]" (get s (at "implementation"));
+      fails 404 "no_route" (s.call `GET (at "hover"));
+      fails 400 "missing_query"
+        (s.call `GET (at ~query:"path=a.txt&line=0" "definition"));
+      fails 400 "invalid_query"
+        (s.call `GET (at ~query:"path=a.txt&line=-1&character=0" "definition")))
+
 let the_cli_indexes () =
   with_repo (fun dir ->
       let file = Filename.concat dir ".git/one.scip" in
@@ -434,9 +617,15 @@ let tests =
     case "a byte that isn't UTF-8 counts as one"
       a_byte_that_isn't_utf8_counts_as_one;
     case "old ranges are read" old_ranges_are_read;
+    case "a name over several lines is left out"
+      a_name_over_several_lines_is_left_out;
     case "relationships are stored" relationships_are_stored;
     case "each commit has its latest index" each_commit_has_its_latest_index;
     case "it reads a real indexer" it_reads_a_real_indexer;
+    case "the four questions" the_four_questions;
+    case "which symbol is at a position" which_symbol_is_at_a_position;
+    case "a definition may be elsewhere" a_definition_may_be_elsewhere;
+    case "only an indexed commit answers" only_an_indexed_commit_answers;
     case "an invalid file fails" an_invalid_file_fails;
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
     case "a new database can be opened at once"
@@ -446,5 +635,6 @@ let tests =
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;
     case "the commit must be what is indexed" the_commit_must_be_what_is_indexed;
+    case "the web API answers" the_web_api_answers;
     case "the CLI indexes" the_cli_indexes;
   ]

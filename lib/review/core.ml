@@ -224,6 +224,9 @@ type indexed = Indexing.indexed = {
 let index env ~log =
   Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
 
+let locate env commit query ~path position =
+  Lookup.locate env.stdenv env.repo commit query ~path position
+
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with
   | r :: _ -> r

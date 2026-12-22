@@ -56,21 +56,32 @@ module Authors = struct
   let kind_sql =
     Db.Sql.v
       Ty.(author_name -->? author_kind)
-      "SELECT kind FROM authors WHERE name = ?"
+      {|
+        SELECT kind
+        FROM authors
+        WHERE name = ?
+      |}
 
   let kind db name = Db.find_opt db kind_sql name
 
   let insert_sql =
     Db.Sql.v
       Ty.(t2 author_name author_kind -->. unit)
-      "INSERT INTO authors (name, kind) VALUES (?, ?)"
+      {|
+        INSERT INTO authors (name, kind)
+        VALUES (?, ?)
+      |}
 
   let insert db (a : author) = Db.exec db insert_sql (a.name, a.kind)
 
   let all_sql =
     Db.Sql.v
       Ty.(unit -->* author)
-      "SELECT name, kind FROM authors ORDER BY name"
+      {|
+        SELECT name, kind
+        FROM authors
+        ORDER BY name
+      |}
 
   let all db = Db.collect db all_sql ()
 end
@@ -140,9 +151,24 @@ module Reviews = struct
 
   let select =
     Format.asprintf
-      "SELECT id, title, body, author, authors.kind, branch, base, state, \
-       closed_by, closer.kind, closed_at, created_at FROM reviews %s LEFT JOIN \
-       authors AS closer ON closer.name = reviews.closed_by"
+      {|
+        SELECT
+          id,
+          title,
+          body,
+          author,
+          authors.kind,
+          branch,
+          base,
+          state,
+          closed_by,
+          closer.kind,
+          closed_at,
+          created_at
+        FROM reviews
+        %s
+        LEFT JOIN authors AS closer ON closer.name = reviews.closed_by
+      |}
       (with_kind ~table:"reviews" ~column:"author")
 
   let insert_sql =
@@ -150,26 +176,53 @@ module Reviews = struct
       Ty.(
         t7 string string author_name string string review_state_kind time
         -->! review_id)
-      "INSERT INTO reviews (title, body, author, branch, base, state, \
-       created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
+      {|
+        INSERT INTO reviews (
+          title,
+          body,
+          author,
+          branch,
+          base,
+          state,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+      |}
 
   let insert db ~title ~body ~author ~branch ~base ~created_at =
     Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
 
   let find_sql =
-    Db.Sql.v Ty.(review_id -->? row) (Format.asprintf "%s WHERE id = ?" select)
+    Db.Sql.v
+      Ty.(review_id -->? row)
+      (Format.asprintf {|
+        %s
+        WHERE id = ?
+      |} select)
 
   let find db rid = Db.find_opt db find_sql rid
 
   let all_sql =
     Db.Sql.v
       Ty.(unit -->* row)
-      (Format.asprintf "%s ORDER BY created_at, id" select)
+      (Format.asprintf
+         {|
+           %s
+           ORDER BY created_at, id
+         |}
+         select)
 
   let in_state_sql =
     Db.Sql.v
       Ty.(review_state_kind -->* row)
-      (Format.asprintf "%s WHERE state = ? ORDER BY created_at, id" select)
+      (Format.asprintf
+         {|
+           %s
+           WHERE state = ?
+           ORDER BY created_at, id
+         |}
+         select)
 
   let list db = function
     | None -> Db.collect db all_sql ()
@@ -180,7 +233,12 @@ module Reviews = struct
   let live_on_branch_sql =
     Db.Sql.v
       Ty.(string -->* review_id)
-      "SELECT id FROM reviews WHERE branch = ? AND state <> 'closed'"
+      {|
+        SELECT id
+        FROM reviews
+        WHERE branch = ?
+          AND state <> 'closed'
+      |}
 
   let live_on_branch db branch =
     match Db.collect db live_on_branch_sql branch with
@@ -191,7 +249,11 @@ module Reviews = struct
   let set_state_sql =
     Db.Sql.v
       Ty.(t2 review_state_kind review_id -->. unit)
-      "UPDATE reviews SET state = ? WHERE id = ?"
+      {|
+        UPDATE reviews
+        SET state = ?
+        WHERE id = ?
+      |}
 
   let set_state db rid (s : Review_state.live) =
     Db.exec db set_state_sql ((s :> Review_state_kind.t), rid)
@@ -199,7 +261,11 @@ module Reviews = struct
   let close_sql =
     Db.Sql.v
       Ty.(t4 review_state_kind author_name time review_id -->. unit)
-      "UPDATE reviews SET state = ?, closed_by = ?, closed_at = ? WHERE id = ?"
+      {|
+        UPDATE reviews
+        SET state = ?, closed_by = ?, closed_at = ?
+        WHERE id = ?
+      |}
 
   let close db rid (c : closure) =
     Db.exec db close_sql (`Closed, c.by.name, c.at, rid)
@@ -219,16 +285,22 @@ module Revisions = struct
   let all_sql =
     Db.Sql.v
       Ty.(review_id -->* revision)
-      "SELECT n, base, head, seen_at FROM revisions WHERE review = ? ORDER BY \
-       seen_at, n"
+      {|
+        SELECT n, base, head, seen_at
+        FROM revisions
+        WHERE review = ?
+        ORDER BY seen_at, n
+      |}
 
   let all db rid = Db.collect db all_sql rid
 
   let insert_sql =
     Db.Sql.v
       Ty.(t2 review_id revision -->. unit)
-      "INSERT INTO revisions (review, n, base, head, seen_at) VALUES (?, ?, ?, \
-       ?, ?)"
+      {|
+        INSERT INTO revisions (review, n, base, head, seen_at)
+        VALUES (?, ?, ?, ?, ?)
+      |}
 
   let insert db rid rev = Db.exec db insert_sql (rid, rev)
 end
@@ -236,7 +308,12 @@ end
 let next_no_of table =
   Db.Sql.v
     Ty.(review_id -->! int)
-    (Format.asprintf "SELECT coalesce(max(n), 0) + 1 FROM %s WHERE review = ?"
+    (Format.asprintf
+       {|
+         SELECT coalesce(max(n), 0) + 1
+         FROM %s
+         WHERE review = ?
+       |}
        table)
 
 module Threads = struct
@@ -295,9 +372,21 @@ module Threads = struct
   let insert_sql =
     Db.Sql.v
       Ty.(t2 review_id stored -->. unit)
-      "INSERT INTO threads (review, n, revision, path, side, first_line, \
-       last_line, quoted, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \
-       ?, ?, ?)"
+      {|
+        INSERT INTO threads (
+          review,
+          n,
+          revision,
+          path,
+          side,
+          first_line,
+          last_line,
+          quoted,
+          created_by,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      |}
 
   let insert db rid t = Db.exec db insert_sql (rid, t)
 
@@ -305,9 +394,23 @@ module Threads = struct
     Db.Sql.v
       Ty.(review_id -->* row)
       (Format.asprintf
-         {|SELECT n, revision, path, side, first_line, last_line, quoted,
-          created_by, authors.kind, created_at
-        FROM threads %s WHERE review = ? ORDER BY created_at, n|}
+         {|
+           SELECT
+             n,
+             revision,
+             path,
+             side,
+             first_line,
+             last_line,
+             quoted,
+             created_by,
+             authors.kind,
+             created_at
+           FROM threads
+           %s
+           WHERE review = ?
+           ORDER BY created_at, n
+         |}
          (with_kind ~table:"threads" ~column:"created_by"))
 
   let all db rid = Db.collect db all_sql rid
@@ -315,7 +418,12 @@ module Threads = struct
   let exists_sql =
     Db.Sql.v
       Ty.(t2 review_id thread_no -->? int)
-      "SELECT 1 FROM threads WHERE review = ? AND n = ?"
+      {|
+        SELECT 1
+        FROM threads
+        WHERE review = ?
+          AND n = ?
+      |}
 
   let exists db rid tn = Option.is_some (Db.find_opt db exists_sql (rid, tn))
 end
@@ -349,8 +457,18 @@ module Comments = struct
       Ty.(
         t7 review_id thread_no author_name string (option string) batch_no time
         -->. unit)
-      "INSERT INTO comments (review, thread, author, body, suggestion, batch, \
-       created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      {|
+        INSERT INTO comments (
+          review,
+          thread,
+          author,
+          body,
+          suggestion,
+          batch,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      |}
 
   let insert db rid tn ~author ~body ~suggestion ~batch ~created_at =
     Db.exec db insert_sql (rid, tn, author, body, suggestion, batch, created_at)
@@ -359,8 +477,21 @@ module Comments = struct
     Db.Sql.v
       Ty.(review_id -->* row)
       (Format.asprintf
-         "SELECT id, thread, author, authors.kind, body, suggestion, batch, \
-          created_at FROM comments %s WHERE review = ? ORDER BY created_at, id"
+         {|
+           SELECT
+             id,
+             thread,
+             author,
+             authors.kind,
+             body,
+             suggestion,
+             batch,
+             created_at
+           FROM comments
+           %s
+           WHERE review = ?
+           ORDER BY created_at, id
+         |}
          (with_kind ~table:"comments" ~column:"author"))
 
   let all db rid = Db.collect db all_sql rid
@@ -392,24 +523,42 @@ module State_changes = struct
         t7 review_id thread_no author_name thread_state revision_no batch_no
           time
         -->. unit)
-      "INSERT INTO state_changes (review, thread, author, state, revision, \
-       batch, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      {|
+        INSERT INTO state_changes (
+          review,
+          thread,
+          author,
+          state,
+          revision,
+          batch,
+          changed_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      |}
 
   let insert db rid tn ~author ~state ~revision ~batch ~changed_at =
     Db.exec db insert_sql (rid, tn, author, state, revision, batch, changed_at)
 
   let select =
     Format.asprintf
-      "SELECT thread, author, authors.kind, state, revision, batch FROM \
-       state_changes %s"
+      {|
+        SELECT thread, author, authors.kind, state, revision, batch
+        FROM state_changes
+        %s
+      |}
       (with_kind ~table:"state_changes" ~column:"author")
 
   let latest_sql =
     Db.Sql.v
       Ty.(t2 review_id thread_no -->? row)
       (Format.asprintf
-         "%s WHERE review = ? AND thread = ? ORDER BY changed_at DESC, id DESC \
-          LIMIT 1"
+         {|
+           %s
+           WHERE review = ?
+             AND thread = ?
+           ORDER BY changed_at DESC, id DESC
+           LIMIT 1
+         |}
          select)
 
   let latest db rid tn = Db.find_opt db latest_sql (rid, tn)
@@ -420,7 +569,13 @@ module State_changes = struct
   let all_sql =
     Db.Sql.v
       Ty.(review_id -->* row)
-      (Format.asprintf "%s WHERE review = ? ORDER BY changed_at, id" select)
+      (Format.asprintf
+         {|
+           %s
+           WHERE review = ?
+           ORDER BY changed_at, id
+         |}
+         select)
 
   let all db rid = Db.collect db all_sql rid
 end
@@ -464,8 +619,18 @@ module Batches = struct
   let insert_sql =
     Db.Sql.v
       Ty.(t2 review_id stored -->. unit)
-      "INSERT INTO batches (review, n, author, verdict, body, revision, \
-       submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      {|
+        INSERT INTO batches (
+          review,
+          n,
+          author,
+          verdict,
+          body,
+          revision,
+          submitted_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      |}
 
   let insert db rid b = Db.exec db insert_sql (rid, b)
 
@@ -473,9 +638,13 @@ module Batches = struct
     Db.Sql.v
       Ty.(review_id -->* row)
       (Format.asprintf
-         "SELECT n, author, authors.kind, verdict, body, revision, \
-          submitted_at FROM batches %s WHERE review = ? ORDER BY submitted_at, \
-          n"
+         {|
+           SELECT n, author, authors.kind, verdict, body, revision, submitted_at
+           FROM batches
+           %s
+           WHERE review = ?
+           ORDER BY submitted_at, n
+         |}
          (with_kind ~table:"batches" ~column:"author"))
 
   let all db rid = Db.collect db all_sql rid
@@ -631,10 +800,26 @@ module Drafts = struct
   let insert_sql =
     Db.Sql.v
       Ty.(t5 review_id author_name revision_no time action -->! draft_entry_id)
-      {|INSERT INTO draft_entries (review, author, revision, drafted_at, kind,
-          thread, path, side, first_line, last_line, quoted, state, body,
-          suggestion)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id|}
+      {|
+        INSERT INTO draft_entries (
+          review,
+          author,
+          revision,
+          drafted_at,
+          kind,
+          thread,
+          path,
+          side,
+          first_line,
+          last_line,
+          quoted,
+          state,
+          body,
+          suggestion
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+      |}
 
   let insert db rid ~author ~revision ~drafted_at action =
     Db.find db insert_sql (rid, author, revision, drafted_at, action)
@@ -642,18 +827,39 @@ module Drafts = struct
   let list_sql =
     Db.Sql.v
       Ty.(t2 review_id author_name -->* row)
-      {|SELECT id, revision, drafted_at, kind, thread, path, side, first_line,
-          last_line, quoted, state, body, suggestion
-        FROM draft_entries WHERE review = ? AND author = ?
-        ORDER BY drafted_at, id|}
+      {|
+        SELECT
+          id,
+          revision,
+          drafted_at,
+          kind,
+          thread,
+          path,
+          side,
+          first_line,
+          last_line,
+          quoted,
+          state,
+          body,
+          suggestion
+        FROM draft_entries
+        WHERE review = ?
+          AND author = ?
+        ORDER BY drafted_at, id
+      |}
 
   let list db rid ~author = Db.collect db list_sql (rid, author)
 
   let set_body_sql =
     Db.Sql.v
       Ty.(t4 string draft_entry_id review_id author_name -->. unit)
-      "UPDATE draft_entries SET body = ? WHERE id = ? AND review = ? AND \
-       author = ?"
+      {|
+        UPDATE draft_entries
+        SET body = ?
+        WHERE id = ?
+          AND review = ?
+          AND author = ?
+      |}
 
   let set_body db rid ~author id body =
     Db.affected db set_body_sql (body, id, rid, author) > 0
@@ -661,14 +867,23 @@ module Drafts = struct
   let delete_sql =
     Db.Sql.v
       Ty.(t3 draft_entry_id review_id author_name -->. unit)
-      "DELETE FROM draft_entries WHERE id = ? AND review = ? AND author = ?"
+      {|
+        DELETE FROM draft_entries
+        WHERE id = ?
+          AND review = ?
+          AND author = ?
+      |}
 
   let delete db rid ~author id = Db.affected db delete_sql (id, rid, author) > 0
 
   let clear_sql =
     Db.Sql.v
       Ty.(t2 review_id author_name -->. unit)
-      "DELETE FROM draft_entries WHERE review = ? AND author = ?"
+      {|
+        DELETE FROM draft_entries
+        WHERE review = ?
+          AND author = ?
+      |}
 
   let clear db rid ~author = Db.exec db clear_sql (rid, author)
 end
@@ -699,8 +914,17 @@ module Events = struct
   let insert_sql =
     Db.Sql.v
       Ty.(t4 review_id kind author_name time -->. unit)
-      "INSERT INTO events (review, kind, revision, batch, author, occurred_at) \
-       VALUES (?, ?, ?, ?, ?, ?)"
+      {|
+        INSERT INTO events (
+          review,
+          kind,
+          revision,
+          batch,
+          author,
+          occurred_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+      |}
 
   let insert db rid kind ~author ~occurred_at =
     Db.exec db insert_sql (rid, kind, author, occurred_at)
@@ -718,29 +942,48 @@ module Events = struct
   let after_sql =
     Db.Sql.v
       Ty.(t3 review_id event_seq author_name -->* row)
-      {|SELECT seq, review, kind, revision, batch FROM events
-        WHERE review = ? AND seq > ? AND author <> ?
-        ORDER BY seq|}
+      {|
+        SELECT seq, review, kind, revision, batch
+        FROM events
+        WHERE review = ?
+          AND seq > ?
+          AND author <> ?
+        ORDER BY seq
+      |}
 
   let after db rid ~viewer from = Db.collect db after_sql (rid, from, viewer)
 
   let since_sql =
     Db.Sql.v
       Ty.(t2 event_seq int -->* row)
-      {|SELECT seq, review, kind, revision, batch FROM events
-        WHERE seq > ? ORDER BY seq LIMIT ?|}
+      {|
+        SELECT seq, review, kind, revision, batch
+        FROM events
+        WHERE seq > ?
+        ORDER BY seq
+        LIMIT ?
+      |}
 
   let since db from ~limit = Db.collect db since_sql (from, limit)
 
   let latest_sql =
-    Db.Sql.v Ty.(unit -->! event_seq) "SELECT coalesce(max(seq), 0) FROM events"
+    Db.Sql.v
+      Ty.(unit -->! event_seq)
+      {|
+        SELECT coalesce(max(seq), 0)
+        FROM events
+      |}
 
   let latest db = Db.find db latest_sql ()
 
   let last_seq_sql =
     Db.Sql.v
       Ty.(review_id -->! event_seq)
-      "SELECT coalesce(max(seq), 0) FROM events WHERE review = ?"
+      {|
+        SELECT coalesce(max(seq), 0)
+        FROM events
+        WHERE review = ?
+      |}
 
   let last_seq db rid = Db.find db last_seq_sql rid
 end
@@ -749,7 +992,12 @@ module Cursors = struct
   let get_sql =
     Db.Sql.v
       Ty.(t2 review_id author_name -->? event_seq)
-      "SELECT seq FROM cursors WHERE review = ? AND author = ?"
+      {|
+        SELECT seq
+        FROM cursors
+        WHERE review = ?
+          AND author = ?
+      |}
 
   let get db rid viewer =
     Option.value
@@ -759,8 +1007,11 @@ module Cursors = struct
   let set_sql =
     Db.Sql.v
       Ty.(t3 review_id author_name event_seq -->. unit)
-      {|INSERT INTO cursors (review, author, seq) VALUES (?, ?, ?)
-        ON CONFLICT (review, author) DO UPDATE SET seq = excluded.seq|}
+      {|
+        INSERT INTO cursors (review, author, seq)
+        VALUES (?, ?, ?)
+        ON CONFLICT (review, author) DO UPDATE SET seq = excluded.seq
+      |}
 
   let set db rid viewer s = Db.exec db set_sql (rid, viewer, s)
 end
@@ -801,26 +1052,46 @@ module Viewed_files = struct
   let set_sql =
     Db.Sql.v
       Ty.(t3 review_id author_name row -->. unit)
-      {|INSERT INTO viewed_files (review, viewer, path, old_blob, new_blob,
-          viewed_at) VALUES (?, ?, ?, ?, ?, ?)
+      {|
+        INSERT INTO viewed_files (
+          review,
+          viewer,
+          path,
+          old_blob,
+          new_blob,
+          viewed_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (review, viewer, path) DO UPDATE SET
-          old_blob = excluded.old_blob, new_blob = excluded.new_blob,
-          viewed_at = excluded.viewed_at|}
+          old_blob = excluded.old_blob,
+          new_blob = excluded.new_blob,
+          viewed_at = excluded.viewed_at
+      |}
 
   let set db rid ~viewer r = Db.exec db set_sql (rid, viewer, r)
 
   let delete_sql =
     Db.Sql.v
       Ty.(t3 review_id author_name string -->. unit)
-      "DELETE FROM viewed_files WHERE review = ? AND viewer = ? AND path = ?"
+      {|
+        DELETE FROM viewed_files
+        WHERE review = ?
+          AND viewer = ?
+          AND path = ?
+      |}
 
   let delete db rid ~viewer path = Db.exec db delete_sql (rid, viewer, path)
 
   let all_sql =
     Db.Sql.v
       Ty.(t2 review_id author_name -->* row)
-      {|SELECT path, old_blob, new_blob, viewed_at FROM viewed_files
-        WHERE review = ? AND viewer = ? ORDER BY viewed_at, path|}
+      {|
+        SELECT path, old_blob, new_blob, viewed_at
+        FROM viewed_files
+        WHERE review = ?
+          AND viewer = ?
+        ORDER BY viewed_at, path
+      |}
 
   let all db rid ~viewer = Db.collect db all_sql (rid, viewer)
 end

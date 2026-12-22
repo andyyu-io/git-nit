@@ -214,6 +214,18 @@ module Symbol_relation = struct
     | _ -> None
 end
 
+(* What to find about the symbol at a position. *)
+module Symbol_query = struct
+  type t = Definition | Declaration | References | Implementation
+
+  let of_string = function
+    | "definition" -> Some Definition
+    | "declaration" -> Some Declaration
+    | "references" -> Some References
+    | "implementation" -> Some Implementation
+    | _ -> None
+end
+
 module Named_key = struct
   type t = named_key
 

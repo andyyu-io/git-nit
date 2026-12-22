@@ -195,6 +195,15 @@ val index : env -> log:_ Eio.Flow.sink -> indexed
 (** {!Navigation.Indexing.run} with the working tree's command, which must be
     allowed. *)
 
+val locate :
+  env ->
+  Oid.t ->
+  Symbol_query.t ->
+  path:string ->
+  code_position ->
+  location list
+(** {!Navigation.Lookup.locate} in this repository. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

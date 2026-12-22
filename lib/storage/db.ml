@@ -13,6 +13,7 @@ module Sql = struct
   let made = ref []
 
   let v typ text =
+    let text = String.trim text in
     made := { text } :: !made;
     { text; request = Caqti.Templater.static typ text }
 
@@ -28,7 +29,10 @@ let sql_field = Logging.string "sql" ~doc:"A statement, without its values."
 
 (* A statement's text on one line. *)
 let one_line text =
-  String.concat " " (List.map String.trim (String.split_on_char '\n' text))
+  String.split_on_char '\n' text
+  |> List.map String.trim
+  |> List.filter (fun line -> not (String.equal line ""))
+  |> String.concat " "
 
 (* Runs a statement and logs it. *)
 let logged (sql : _ Sql.t) run =

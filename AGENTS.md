@@ -20,7 +20,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `logging`: `Logging` (log sources, typed fields and output). It uses none of the others, and any but `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
   - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table).
-  - `navigation`: `Indexing` (runs a project's index command), `Index_store` (the code indexes, in a database of their own). It knows nothing of reviews.
+  - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Index_store` (the code indexes, in a database of their own). It knows nothing of reviews.
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
@@ -52,6 +52,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Timestamps are named for what happened, with `_at` (`created_at`).
 - A table alias is a word, not a letter.
+- Write a statement in `{|...|}`, each clause on a line of its own. A list too long for its line has one item a line.
 - Don't put lists of application values (states, kinds, verdicts) in `CHECK` constraints; the OCaml types check them at the boundary, and SQLite needs a table rebuild to change a `CHECK`.
 - Change the schema with a new migration in `lib/storage/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it. The code indexes have no migrations: edit `lib/navigation/index_schema.ml`, and a database with another schema is emptied and made again.
 - Tables are `STRICT`. A table keyed by its parent and a number, such as `(review, n)`, is `WITHOUT ROWID`.

@@ -347,6 +347,21 @@ type logged_event = Api_t.logged_event = {
   event: event (** What happened. *)
 }
 
+type code_position = Api_t.code_position = {
+  line: int (** From 0. *);
+  character: int (** In UTF-16 code units from the line's start, from 0. *)
+}
+
+type code_range = Api_t.code_range = {
+  start: code_position;
+  end_: code_position (** Just after the last character. *)
+}
+
+type location = Api_t.location = {
+  path: string (** From the repository's root. *);
+  range: code_range
+}
+
 type key_name = Api_t.key_name
 
 type key_action = Api_t.key_action
@@ -1512,6 +1527,66 @@ val read_logged_event :
 val logged_event_of_string :
   string -> logged_event
   (** Deserialize JSON data of type {!type:logged_event}. *)
+
+val write_code_position :
+  Buffer.t -> code_position -> unit
+  (** Output a JSON value of type {!type:code_position}. *)
+
+val string_of_code_position :
+  ?len:int -> code_position -> string
+  (** Serialize a value of type {!type:code_position}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_code_position :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> code_position
+  (** Input JSON data of type {!type:code_position}. *)
+
+val code_position_of_string :
+  string -> code_position
+  (** Deserialize JSON data of type {!type:code_position}. *)
+
+val write_code_range :
+  Buffer.t -> code_range -> unit
+  (** Output a JSON value of type {!type:code_range}. *)
+
+val string_of_code_range :
+  ?len:int -> code_range -> string
+  (** Serialize a value of type {!type:code_range}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_code_range :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> code_range
+  (** Input JSON data of type {!type:code_range}. *)
+
+val code_range_of_string :
+  string -> code_range
+  (** Deserialize JSON data of type {!type:code_range}. *)
+
+val write_location :
+  Buffer.t -> location -> unit
+  (** Output a JSON value of type {!type:location}. *)
+
+val string_of_location :
+  ?len:int -> location -> string
+  (** Serialize a value of type {!type:location}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_location :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> location
+  (** Input JSON data of type {!type:location}. *)
+
+val location_of_string :
+  string -> location
+  (** Deserialize JSON data of type {!type:location}. *)
 
 val write_key_name :
   Buffer.t -> key_name -> unit

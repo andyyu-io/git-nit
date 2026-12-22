@@ -1,10 +1,15 @@
 open Model
 open Types
 
-type position = { line : int; character : int }
-type range = { start : position; end_ : position }
 type symbol = Global of string | Local of string
-type occurrence = { range : range; symbol : symbol; role : Symbol_role.t }
+
+type occurrence = {
+  line : int;
+  start_character : int;
+  end_character : int;
+  symbol : symbol;
+  role : Symbol_role.t;
+}
 
 type relationship = {
   symbol : symbol;
@@ -67,9 +72,9 @@ let encoding (document : Scip_proto.document) : Position_encoding.t =
   | Unspecified_position_encoding ->
       raise (Invalid (No_position_encoding document.relative_path))
 
-let range (occurrence : Scip_proto.occurrence) : range option =
-  let range line character end_line end_character : range option =
-    let position line character : position =
+let range (occurrence : Scip_proto.occurrence) : code_range option =
+  let range line character end_line end_character : code_range option =
+    let position line character : code_position =
       { line = Int32.to_int line; character = Int32.to_int character }
     in
     Some
@@ -91,8 +96,8 @@ let symbol name : symbol =
   if String.starts_with ~prefix:"local " name then Local name else Global name
 
 (* A position in a document counted in one encoding, in UTF-16. *)
-let in_utf16 encoding ~document lines ({ line; character } : position) :
-    position =
+let in_utf16 encoding ~document lines ({ line; character } : code_position) :
+    code_position =
   let lines = Lazy.force lines in
   let found =
     if line < 0 || line >= Array.length lines then None
@@ -116,10 +121,13 @@ let occurrences ~load path (document : Scip_proto.document) =
     match (o.symbol, range o) with
     | "", _ -> None
     | _, None -> raise (Invalid (Malformed_range document.relative_path))
+    | _, Some { start; end_ } when start.line <> end_.line -> None
     | name, Some { start; end_ } ->
         Some
           {
-            range = { start = position start; end_ = position end_ };
+            line = start.line;
+            start_character = (position start).character;
+            end_character = (position end_).character;
             symbol = symbol name;
             role = role_of_bits o.symbol_roles;
           }

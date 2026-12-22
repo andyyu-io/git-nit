@@ -57,17 +57,6 @@ let read_scip_files stdenv repo command dir =
       | Error problem -> Error.fail (Invalid_scip_file (name, problem)))
     names
 
-let store stdenv repo commit documents =
-  Eio.Switch.run @@ fun sw ->
-  let store =
-    Index_store.open_ ~sw
-      ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      (Index_store.path ~common_dir:(Git.common_dir repo))
-  in
-  Fun.protect
-    ~finally:(fun () -> Index_store.close store)
-    (fun () -> Index_store.replace store commit documents)
-
 type indexed = { commit : Oid.t; files : int; occurrences : int }
 
 let indexed commit (documents : Scip.document list) =
@@ -91,5 +80,6 @@ let run stdenv repo command ~log =
   in
   if Git.has_changes repo || not (Oid.equal commit (Git.head repo)) then
     Error.fail Changed_while_indexing;
-  store stdenv repo commit documents;
+  Index_store.with_open stdenv repo (fun store ->
+      Index_store.replace store commit documents);
   indexed commit documents
