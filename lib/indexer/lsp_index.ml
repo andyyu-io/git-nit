@@ -190,6 +190,13 @@ let declared lengths { at; definition } =
   let length = Option.value (Site_map.find_opt at lengths) ~default:0 in
   { at; length; kind = Declaration; definition }
 
+let files project : file list =
+  Hashtbl.to_seq_values project.sources
+  |> Seq.map (fun { path; language; _ } : file ->
+      { path; language = language.id })
+  |> List.of_seq
+  |> List.sort (fun (a : file) (b : file) -> String.compare a.path b.path)
+
 let index proc ~clock repo { command; languages } ~jobs =
   let project = open_project repo languages in
   let { names; declarations } = resolve proc ~clock project ~command ~jobs in
@@ -202,6 +209,7 @@ let index proc ~clock repo { command; languages } ~jobs =
       Site_map.empty names
   in
   {
+    files = files project;
     definitions = definitions project lengths uses;
     references =
       List.stable_sort

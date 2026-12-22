@@ -3,6 +3,7 @@
  (public_name git-nit)
  (libraries
   atdgen-runtime
+  built_from
   cmdliner
   eio_main
   logs
@@ -13,21 +14,19 @@
   yojson))
 
 (rule
- (target built_from.ml)
- (deps (universe))
- (action
-  (with-stdout-to
-   %{target}
-   (run sh %{dep:built_from.sh}))))
-
-(rule
  (targets
   (dir man1))
- (deps main.exe)
+ (deps main.exe lsp2scip/lsp2scip.exe)
  (action
   (with-stdout-to
    %{null}
-   (run cmdliner install tool-manpages ./main.exe:git-nit .))))
+   (run
+    cmdliner
+    install
+    tool-manpages
+    ./main.exe:git-nit
+    ./lsp2scip/lsp2scip.exe:lsp2scip
+    .))))
 
 (install
  (section man)

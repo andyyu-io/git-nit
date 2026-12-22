@@ -37,7 +37,13 @@ type reference = {
   definition : site;
 }
 
+type file = {
+  path : string;
+  language : string;  (** What the language server protocol calls it. *)
+}
+
 type t = {
+  files : file list;  (** Those indexed, in order of path. *)
   definitions : definition list;
       (** What the references refer to, in order of site. *)
   references : reference list;  (** In order of site. *)

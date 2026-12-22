@@ -22,6 +22,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
+  - `scip`: `Scip`, generated from `scip.proto` by ocaml-protoc. It uses none of the others.
+- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `model` and `scip`, so it has no SQLite or web server.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Core` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
 - SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/storage/ty.ml`; a row is a `Ty.product` over its record, never read by column number.

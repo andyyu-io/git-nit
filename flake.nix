@@ -44,7 +44,7 @@
           };
           npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
           npmRoot = "web";
-          # The source has no .git, so bin/built_from.sh reads the commit from here.
+          # The source has no .git, so bin/built_from/built_from.sh reads the commit from here.
           GIT_NIT_REV = self.rev or self.dirtyRev or "";
           nativeBuildInputs = [
             pkgs.nodejs
@@ -52,6 +52,7 @@
             atdts
             ocamlPackages.atdgen
             ocamlPackages.crunch
+            ocamlPackages.ocaml-protoc
             ocamlPackages.cmdliner
           ];
           buildInputs = [
@@ -62,6 +63,7 @@
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
             ocamlPackages.lsp
+            ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.atdgen-runtime
             ocamlPackages.cmdliner
@@ -128,6 +130,8 @@
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
             ocamlPackages.lsp
+            ocamlPackages.ocaml-protoc
+            ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.atdgen
             ocamlPackages.atdgen-runtime
