@@ -130,7 +130,7 @@ let kinds (page : event_page) =
   List.map
     (fun (e : logged_event) ->
       match e.event with
-      | `Revision _ -> "revision"
+      | `Patchset _ -> "patchset"
       | `Batch _ -> "batch"
       | `Closed _ -> "closed")
     page.events
@@ -189,7 +189,7 @@ let events_include_your_own () =
            {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|});
       ignore (post s "/api/reviews/1/batches" "{}");
       let p = page s "/api/events?after=0" in
-      Alcotest.check strings "events" [ "revision"; "batch" ] (kinds p);
+      Alcotest.check strings "events" [ "patchset"; "batch" ] (kinds p);
       Alcotest.check int "as of" 2 (Event_seq.to_int p.as_of);
       let latest = page s "/api/events/latest" in
       Alcotest.check int "latest" 2 (Event_seq.to_int latest.as_of);
@@ -214,7 +214,7 @@ let events_come_in_pages () =
   with_server (fun s ->
       s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
       let first = page s "/api/events?after=0&limit=1" in
-      Alcotest.check strings "first page" [ "revision" ] (kinds first);
+      Alcotest.check strings "first page" [ "patchset" ] (kinds first);
       let next =
         page s
           (Format.asprintf "/api/events?after=%a&limit=1" Event_seq.pp

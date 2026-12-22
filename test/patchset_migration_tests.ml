@@ -1,0 +1,167 @@
+open Model
+open Review
+open Storage
+open Types
+open Fixtures
+
+let as_ name dir f =
+  Eio_main.run (fun stdenv ->
+      Core.with_env stdenv ~last_migration:Frozen ~dir
+        ~actor:(Named { name = Author.of_string name; kind = `Person })
+        f)
+
+let with_db path f =
+  Eio_main.run @@ fun stdenv ->
+  Eio.Switch.run @@ fun sw ->
+  let db = Db.open_ ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) path in
+  Fun.protect ~finally:(fun () -> Db.close db) (fun () -> f db)
+
+let migrate db target =
+  match Migrator.run db Frozen ~target Migrations.all with
+  | Ok () -> ()
+  | Error _ -> Alcotest.failf "migrating to version %d failed" target
+
+(* The first column of what [sql] selects. Not through [Db.Sql], which would have
+   the query plan test check it against the latest schema. *)
+let rows path sql =
+  let db = Sqlite3.db_open ~mode:`READONLY path in
+  let found = ref [] in
+  let rc =
+    Sqlite3.exec_no_headers db sql ~cb:(fun row ->
+        found := Option.get row.(0) :: !found)
+  in
+  if not (Sqlite3.Rc.is_success rc) then
+    Alcotest.failf "%s: %s" (Sqlite3.errmsg db) sql;
+  ignore (Sqlite3.db_close db);
+  List.rev !found
+
+(* Rows in every table that refers to a patchset: a review of two patchsets,
+   with a thread addressed on the second, and a draft. *)
+let review_with_history dir =
+  let rid =
+    as_ "agent" dir (fun env ->
+        (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id)
+  in
+  let start line env =
+    let lines : Line_range.t = { first = line; last = line } in
+    ignore
+      (Core.comment env rid
+         {
+           path = "a.txt";
+           side = `New;
+           lines;
+           body = "why?";
+           suggestion = None;
+         })
+  in
+  let submit env = ignore (Core.submit env rid `Comment ~body:None) in
+  as_ "you" dir (fun env ->
+      start 2 env;
+      submit env);
+  sh dir "echo five >> a.txt && git commit -q -am more";
+  as_ "agent" dir (fun env ->
+      ignore (Core.set_state env rid (Thread_no.of_int 1) `Addressed ~body:None);
+      submit env);
+  as_ "you" dir (start 1);
+  rid
+
+(* All that is read of the review, as JSON. *)
+let everything dir rid =
+  as_ "you" dir (fun env ->
+      [
+        Api_j.string_of_review_detail (Core.show env rid);
+        Api_j.string_of_draft (Core.draft env rid);
+        Api_j.string_of_event_page
+          (Core.events_since env (Event_seq.of_int 0) ~limit:10);
+      ])
+
+let strings = Alcotest.(list string)
+
+(* Every column that holds a patchset's number, under its older name. *)
+let references =
+  {|
+    SELECT 'batch ' || revision FROM batches
+    UNION ALL SELECT 'thread ' || revision FROM threads
+    UNION ALL SELECT 'state ' || revision FROM state_changes
+    UNION ALL SELECT 'draft ' || revision FROM draft_entries
+    UNION ALL SELECT kind || ' ' || revision FROM events
+      WHERE revision IS NOT NULL
+    UNION ALL SELECT 'recorded ' || n FROM revisions
+    ORDER BY 1
+  |}
+
+let broken_references = {|SELECT "table" FROM pragma_foreign_key_check|}
+
+let rows_survive_down_and_up () =
+  with_repo (fun dir ->
+      let rid = review_with_history dir in
+      let before = everything dir rid in
+      let path = Store.path ~common_dir:(Filename.concat dir ".git") in
+      with_db path (fun db ->
+          migrate db 4;
+          Alcotest.check strings "under the older names"
+            [
+              "batch 1";
+              "batch 2";
+              "draft 2";
+              "recorded 1";
+              "recorded 2";
+              "revision 1";
+              "revision 2";
+              "state 2";
+              "thread 1";
+            ]
+            (rows path references);
+          Alcotest.check strings "references hold when down" []
+            (rows path broken_references);
+          migrate db 5;
+          Alcotest.check strings "references hold when up" []
+            (rows path broken_references));
+      Alcotest.check strings "unchanged" before (everything dir rid))
+
+let a_missing_patchset_is_refused () =
+  with_repo (fun dir ->
+      ignore (review_with_history dir);
+      with_db
+        (Store.path ~common_dir:(Filename.concat dir ".git"))
+        (fun db ->
+          let refused version sql =
+            migrate db version;
+            match Db.write db (fun tx -> Db.exec_script tx sql) with
+            | () -> Alcotest.failf "expected version %d to refuse it" version
+            | exception Caqti.Error.Exn e ->
+                Alcotest.(check bool)
+                  "names the foreign key" true
+                  (Str_contains.contains (Caqti.Error.show e) "FOREIGN KEY")
+          in
+          refused 5 "UPDATE threads SET patchset = 9";
+          refused 4 "UPDATE threads SET revision = 9"))
+
+(* SQLite quotes the names it rewrites in a table's SQL. *)
+let schema path =
+  List.map
+    (fun sql -> String.concat "" (String.split_on_char '"' sql))
+    (rows path
+       {|SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name|})
+
+let down_restores_the_schema () =
+  with_repo (fun dir ->
+      let at name targets =
+        let path = Filename.concat dir name in
+        with_db path (fun db -> List.iter (migrate db) targets);
+        schema path
+      in
+      Alcotest.check strings "version 4" (at "a.db" [ 4 ]) (at "b.db" [ 5; 4 ]);
+      Alcotest.check strings "version 5" (at "c.db" [ 5 ])
+        (at "d.db" [ 5; 4; 5 ]);
+      Alcotest.check strings "nothing keeps the older name" []
+        (List.filter
+           (fun sql -> Str_contains.contains sql "revision")
+           (at "e.db" [ 5 ])))
+
+let tests =
+  [
+    case "rows survive down and up" rows_survive_down_and_up;
+    case "a missing patchset is refused" a_missing_patchset_is_refused;
+    case "down restores the schema" down_restores_the_schema;
+  ]

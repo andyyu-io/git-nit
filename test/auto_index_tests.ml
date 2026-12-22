@@ -283,7 +283,7 @@ let only_a_checked_out_head_is_queued () =
         "git add .git-nit && git commit -q -m command && git commit -q \
          --allow-empty -m next";
       check "the head" (queued s) "feature";
-      check "an older revision" "not_followed" "feature~1";
+      check "an older commit" "not_followed" "feature~1";
       sh s.dir "git checkout -q main";
       check "not checked out" "not_checked_out feature" "feature")
 

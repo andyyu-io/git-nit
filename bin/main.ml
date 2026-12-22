@@ -228,7 +228,7 @@ let comment =
       & opt (choice Side.all Side.to_string) `New
       & info [ "side" ] ~docv:"SIDE" ~doc:"Which side of the diff.")
   in
-  cmd "comment" "Draft a thread on lines of the latest revision."
+  cmd "comment" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
           run Output.draft_entry who (fun env ->

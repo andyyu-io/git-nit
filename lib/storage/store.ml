@@ -271,23 +271,23 @@ module Reviews = struct
     Db.exec db close_sql (`Closed, c.by.name, c.at, rid)
 end
 
-module Revisions = struct
-  let revision =
+module Patchsets = struct
+  let patchset =
     Ty.(
       product (fun n base head seen_at ->
-          Ok ({ n; base; head; seen_at } : revision))
-      @@ proj revision_no (fun (r : revision) -> r.n)
-      @@ proj oid (fun (r : revision) -> r.base)
-      @@ proj oid (fun (r : revision) -> r.head)
-      @@ proj time (fun (r : revision) -> r.seen_at)
+          Ok ({ n; base; head; seen_at } : patchset))
+      @@ proj patchset_no (fun (r : patchset) -> r.n)
+      @@ proj oid (fun (r : patchset) -> r.base)
+      @@ proj oid (fun (r : patchset) -> r.head)
+      @@ proj time (fun (r : patchset) -> r.seen_at)
       @@ proj_end)
 
   let all_sql =
     Db.Sql.v
-      Ty.(review_id -->* revision)
+      Ty.(review_id -->* patchset)
       {|
         SELECT n, base, head, seen_at
-        FROM revisions
+        FROM patchsets
         WHERE review = ?
         ORDER BY seen_at, n
       |}
@@ -296,13 +296,13 @@ module Revisions = struct
 
   let insert_sql =
     Db.Sql.v
-      Ty.(t2 review_id revision -->. unit)
+      Ty.(t2 review_id patchset -->. unit)
       {|
-        INSERT INTO revisions (review, n, base, head, seen_at)
+        INSERT INTO patchsets (review, n, base, head, seen_at)
         VALUES (?, ?, ?, ?, ?)
       |}
 
-  let insert db rid rev = Db.exec db insert_sql (rid, rev)
+  let insert db rid patchset = Db.exec db insert_sql (rid, patchset)
 end
 
 let next_no_of table =
@@ -319,7 +319,7 @@ let next_no_of table =
 module Threads = struct
   type row = {
     n : Thread_no.t;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     path : string;
     side : Side.t;
     first : int;
@@ -333,7 +333,7 @@ module Threads = struct
     Ty.(
       product make
       @@ proj thread_no (fun r -> r.n)
-      @@ proj revision_no (fun r -> r.revision)
+      @@ proj patchset_no (fun r -> r.patchset)
       @@ proj string (fun r -> r.path)
       @@ proj side (fun r -> r.side)
       @@ proj int (fun r -> r.first)
@@ -345,11 +345,11 @@ module Threads = struct
 
   let row =
     columns
-      (fun n revision path side first last quoted created_by created_at ->
+      (fun n patchset path side first last quoted created_by created_at ->
         Ok
           {
             n;
-            revision;
+            patchset;
             path;
             side;
             first;
@@ -376,7 +376,7 @@ module Threads = struct
         INSERT INTO threads (
           review,
           n,
-          revision,
+          patchset,
           path,
           side,
           first_line,
@@ -397,7 +397,7 @@ module Threads = struct
          {|
            SELECT
              n,
-             revision,
+             patchset,
              path,
              side,
              first_line,
@@ -502,25 +502,25 @@ module State_changes = struct
     thread : Thread_no.t;
     author : author;
     state : Thread_state.t;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     batch : Batch_no.t;
   }
 
   let row =
     Ty.(
-      product (fun thread author state revision batch ->
-          Ok { thread; author; state; revision; batch })
+      product (fun thread author state patchset batch ->
+          Ok { thread; author; state; patchset; batch })
       @@ proj thread_no (fun r -> r.thread)
       @@ proj author (fun r -> r.author)
       @@ proj thread_state (fun r -> r.state)
-      @@ proj revision_no (fun r -> r.revision)
+      @@ proj patchset_no (fun r -> r.patchset)
       @@ proj batch_no (fun r -> r.batch)
       @@ proj_end)
 
   let insert_sql =
     Db.Sql.v
       Ty.(
-        t7 review_id thread_no author_name thread_state revision_no batch_no
+        t7 review_id thread_no author_name thread_state patchset_no batch_no
           time
         -->. unit)
       {|
@@ -529,20 +529,20 @@ module State_changes = struct
           thread,
           author,
           state,
-          revision,
+          patchset,
           batch,
           changed_at
         )
         VALUES (?, ?, ?, ?, ?, ?, ?)
       |}
 
-  let insert db rid tn ~author ~state ~revision ~batch ~changed_at =
-    Db.exec db insert_sql (rid, tn, author, state, revision, batch, changed_at)
+  let insert db rid tn ~author ~state ~patchset ~batch ~changed_at =
+    Db.exec db insert_sql (rid, tn, author, state, patchset, batch, changed_at)
 
   let select =
     Format.asprintf
       {|
-        SELECT thread, author, authors.kind, state, revision, batch
+        SELECT thread, author, authors.kind, state, patchset, batch
         FROM state_changes
         %s
       |}
@@ -586,7 +586,7 @@ module Batches = struct
     author : author;
     verdict : Verdict.t;
     body : string option;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     submitted_at : Time.t;
   }
 
@@ -597,14 +597,14 @@ module Batches = struct
       @@ author
       @@ proj verdict (fun r -> r.verdict)
       @@ proj (option string) (fun r -> r.body)
-      @@ proj revision_no (fun r -> r.revision)
+      @@ proj patchset_no (fun r -> r.patchset)
       @@ proj time (fun r -> r.submitted_at)
       @@ proj_end)
 
   let row =
     columns
-      (fun n author verdict body revision submitted_at ->
-        Ok { n; author; verdict; body; revision; submitted_at })
+      (fun n author verdict body patchset submitted_at ->
+        Ok { n; author; verdict; body; patchset; submitted_at })
       (Ty.proj author (fun r -> r.author))
 
   (* What is written: the author's name, without the kind [authors] holds. *)
@@ -626,7 +626,7 @@ module Batches = struct
           author,
           verdict,
           body,
-          revision,
+          patchset,
           submitted_at
         )
         VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -639,7 +639,7 @@ module Batches = struct
       Ty.(review_id -->* row)
       (Format.asprintf
          {|
-           SELECT n, author, authors.kind, verdict, body, revision, submitted_at
+           SELECT n, author, authors.kind, verdict, body, patchset, submitted_at
            FROM batches
            %s
            WHERE review = ?
@@ -658,7 +658,7 @@ module Drafts = struct
 
   type row = {
     id : Draft_entry_id.t;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     drafted_at : Time.t;
     action : action;
   }
@@ -789,22 +789,22 @@ module Drafts = struct
 
   let row =
     Ty.(
-      product (fun id revision drafted_at action ->
-          Ok { id; revision; drafted_at; action })
+      product (fun id patchset drafted_at action ->
+          Ok { id; patchset; drafted_at; action })
       @@ proj draft_entry_id (fun r -> r.id)
-      @@ proj revision_no (fun r -> r.revision)
+      @@ proj patchset_no (fun r -> r.patchset)
       @@ proj time (fun r -> r.drafted_at)
       @@ proj action (fun r -> r.action)
       @@ proj_end)
 
   let insert_sql =
     Db.Sql.v
-      Ty.(t5 review_id author_name revision_no time action -->! draft_entry_id)
+      Ty.(t5 review_id author_name patchset_no time action -->! draft_entry_id)
       {|
         INSERT INTO draft_entries (
           review,
           author,
-          revision,
+          patchset,
           drafted_at,
           kind,
           thread,
@@ -821,8 +821,8 @@ module Drafts = struct
         RETURNING id
       |}
 
-  let insert db rid ~author ~revision ~drafted_at action =
-    Db.find db insert_sql (rid, author, revision, drafted_at, action)
+  let insert db rid ~author ~patchset ~drafted_at action =
+    Db.find db insert_sql (rid, author, patchset, drafted_at, action)
 
   let list_sql =
     Db.Sql.v
@@ -830,7 +830,7 @@ module Drafts = struct
       {|
         SELECT
           id,
-          revision,
+          patchset,
           drafted_at,
           kind,
           thread,
@@ -890,26 +890,26 @@ end
 
 module Events = struct
   type kind =
-    | Revision_published of Revision_no.t
+    | Patchset_published of Patchset_no.t
     | Batch_published of Batch_no.t
     | Review_closed
 
   type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
   let encode = function
-    | Revision_published n -> Ok ("revision", Some n, None)
+    | Patchset_published n -> Ok ("patchset", Some n, None)
     | Batch_published n -> Ok ("batch", None, Some n)
     | Review_closed -> Ok ("closed", None, None)
 
   let decode = function
-    | "revision", Some n, None -> Ok (Revision_published n)
+    | "patchset", Some n, None -> Ok (Patchset_published n)
     | "batch", None, Some n -> Ok (Batch_published n)
     | "closed", None, None -> Ok Review_closed
     | name, _, _ -> Error (Format.asprintf "a malformed %s event" name)
 
   let kind =
     Ty.(
-      custom ~encode ~decode (t3 string (option revision_no) (option batch_no)))
+      custom ~encode ~decode (t3 string (option patchset_no) (option batch_no)))
 
   let insert_sql =
     Db.Sql.v
@@ -918,7 +918,7 @@ module Events = struct
         INSERT INTO events (
           review,
           kind,
-          revision,
+          patchset,
           batch,
           author,
           occurred_at
@@ -943,7 +943,7 @@ module Events = struct
     Db.Sql.v
       Ty.(t3 review_id event_seq author_name -->* row)
       {|
-        SELECT seq, review, kind, revision, batch
+        SELECT seq, review, kind, patchset, batch
         FROM events
         WHERE review = ?
           AND seq > ?
@@ -957,7 +957,7 @@ module Events = struct
     Db.Sql.v
       Ty.(t2 event_seq int -->* row)
       {|
-        SELECT seq, review, kind, revision, batch
+        SELECT seq, review, kind, patchset, batch
         FROM events
         WHERE seq > ?
         ORDER BY seq

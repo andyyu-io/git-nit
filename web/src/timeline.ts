@@ -2,7 +2,7 @@ import type * as A from "./api";
 
 /** Something on a review's Conversation tab after its description. */
 export type Item =
-  | { kind: "revision"; at: A.Time; revision: A.Revision }
+  | { kind: "patchset"; at: A.Time; patchset: A.Patchset }
   | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] }
   | { kind: "closed"; at: A.Time; closed: A.Closure };
 
@@ -27,10 +27,10 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
     .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.body !== undefined || started.length > 0);
 }
 
-/** A review's revisions, batches with the threads each started, and its closing, in time order. */
+/** A review's patchsets, batches with the threads each started, and its closing, in time order. */
 export function timeline(r: A.ReviewDetail): Item[] {
   const items: Item[] = [
-    ...r.revisions.map((revision): Item => ({ kind: "revision", at: revision.seen_at, revision })),
+    ...r.patchsets.map((patchset): Item => ({ kind: "patchset", at: patchset.seen_at, patchset })),
     ...reviews(r).map((v): Item => ({ kind: "batch", at: v.batch.submitted_at, ...v })),
     ...closing(r.state),
   ];

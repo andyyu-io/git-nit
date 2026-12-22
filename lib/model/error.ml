@@ -55,7 +55,7 @@ type t =
   | Nothing_to_submit of Review_id.t
   | Invalid_line_range of Line_range.t
   | Lines_out_of_range of string * Line_range.t * int
-  | Path_not_in_revision of string * Oid.t
+  | Path_not_in_patchset of string * Oid.t
   | Detached_head
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
@@ -131,7 +131,7 @@ let kind = function
   | Nothing_to_submit _ -> "nothing_to_submit"
   | Invalid_line_range _ -> "invalid_line_range"
   | Lines_out_of_range _ -> "lines_out_of_range"
-  | Path_not_in_revision _ -> "path_not_in_revision"
+  | Path_not_in_patchset _ -> "path_not_in_patchset"
   | Detached_head -> "detached_head"
   | Branch_not_found _ -> "branch_not_found"
   | No_merge_base _ -> "no_merge_base"
@@ -302,7 +302,7 @@ let message = function
   | Lines_out_of_range (p, l, len) ->
       Format.asprintf "lines %a are outside %a, which has %d lines"
         Line_range.pp l Code.string p len
-  | Path_not_in_revision (p, oid) | File_not_found (p, oid) ->
+  | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       Format.asprintf "%a doesn't exist in %a" Code.string p
         (Code.pp Oid.pp_short) oid
   | Detached_head -> "`HEAD` is detached; check out the branch to review"
@@ -448,7 +448,7 @@ let fields = function
   | Invalid_line_range l -> range l
   | Lines_out_of_range (p, l, len) ->
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
-  | Path_not_in_revision (p, oid) | File_not_found (p, oid) ->
+  | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
   | Uncommitted_changes | Changed_while_indexing ->
