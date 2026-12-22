@@ -1,0 +1,96 @@
+open Cmdliner
+open Model
+open Indexer
+
+let version = Option.value Built_from.v ~default:"unknown"
+
+let encode index =
+  let encoder = Pbrt.Encoder.create () in
+  Scip.encode_pb_index index encoder;
+  Pbrt.Encoder.to_string encoder
+
+let write_index root output languages jobs command =
+  Eio_main.run @@ fun stdenv ->
+  let proc = Eio.Stdenv.process_mgr stdenv in
+  let repo = Git.discover proc root in
+  let index =
+    Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) repo
+      { command; languages } ~jobs
+  in
+  let scip = Scip_index.make ~version ~root:(Git.root repo) index in
+  Out_channel.with_open_bin output (fun channel ->
+      Out_channel.output_string channel (encode scip))
+
+let run root output languages jobs command =
+  match write_index root output languages jobs command with
+  | () -> Ok ()
+  | exception Error.Error e -> Error (Error.message e)
+  | exception Sys_error reason -> Error reason
+
+let root =
+  Arg.(
+    value & opt dir "."
+    & info [ "root" ] ~docv:"DIR"
+        ~doc:"A directory in the git repository to index.")
+
+let output =
+  Arg.(
+    value & opt string "index.scip"
+    & info [ "output" ] ~docv:"FILE" ~doc:"Where to write the index.")
+
+let language =
+  let parse text : (Lsp_index.language, string) result =
+    match String.split_on_char '=' text with
+    | [ extension; id ] when extension <> "" && id <> "" ->
+        Ok { extension = Format.asprintf ".%s" extension; id }
+    | _ -> Error "expected EXTENSION=LANGUAGE_ID, such as ml=ocaml"
+  in
+  let pp ppf ({ extension; id } : Lsp_index.language) =
+    Format.fprintf ppf "%s=%s" extension id
+  in
+  Arg.conv' ~docv:"EXTENSION=LANGUAGE_ID" (parse, pp)
+
+let languages =
+  Arg.(
+    non_empty & opt_all language []
+    & info [ "language" ] ~docv:"EXTENSION=LANGUAGE_ID"
+        ~doc:
+          "Index files with this extension, as this language id. Can be \
+           repeated.")
+
+let jobs =
+  let parse text =
+    match int_of_string_opt text with
+    | Some n when n > 0 -> Ok n
+    | Some _ | None -> Error "expected a number from 1"
+  in
+  Arg.(
+    value
+    & opt (conv' ~docv:"N" (parse, Format.pp_print_int)) 4
+    & info [ "jobs" ] ~docv:"N" ~doc:"How many servers to run at once.")
+
+let command =
+  Arg.(
+    non_empty & pos_all string []
+    & info [] ~docv:"SERVER" ~doc:"The language server's command, after --.")
+
+let () =
+  exit
+    (Cmd.eval_result
+       (Cmd.v
+          (Cmd.info "lsp2scip" ~version
+             ~doc:
+               "Write a SCIP index of a project by asking its language server."
+             ~man:
+               [
+                 `S Manpage.s_description;
+                 `P
+                   "Indexes the files git tracks, as they are in the working \
+                    tree. The project must be built first if its server needs \
+                    that, as ocamllsp does.";
+                 `S Manpage.s_examples;
+                 `Pre
+                   "lsp2scip --language ml=ocaml --language \
+                    mli=ocaml.interface -- ocamllsp";
+               ])
+          Term.(const run $ root $ output $ languages $ jobs $ command)))

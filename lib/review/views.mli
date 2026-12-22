@@ -1,0 +1,50 @@
+(** What callers see, assembled from stored rows. Pure. *)
+
+open Model
+open Storage
+open Types
+
+val thread :
+  review:Review_id.t ->
+  anchor:anchor ->
+  valid_transitions:(thread_state -> thread_state list) ->
+  Store.Comments.row list ->
+  Store.State_changes.row list ->
+  Store.Threads.row ->
+  thread
+(** A thread from its own comments and state changes; [valid_transitions] gives
+    the states the viewer may move it to from the state it is in. *)
+
+val draft_entry :
+  anchor:
+    (revision:Revision_no.t ->
+    side:Side.t ->
+    path:string ->
+    Line_range.t ->
+    anchor) ->
+  Store.Drafts.row ->
+  draft_entry
+(** An entry of a draft; [anchor] gives where lines of a revision are now. *)
+
+val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
+
+val touched :
+  Store.Comments.row list ->
+  Store.State_changes.row list ->
+  Batch_no.t ->
+  Thread_no.t list
+(** Threads a batch has comments or state changes on. *)
+
+val summary :
+  Store.Reviews.row -> revision list -> thread list -> review_summary
+
+val review : Store.Reviews.row -> revision list -> thread list -> review
+
+val detail :
+  verdicts:verdict list ->
+  valid_transitions:review_state_kind list ->
+  Store.Reviews.row ->
+  revision list ->
+  thread list ->
+  batch list ->
+  review_detail

@@ -1,4 +1,5 @@
-open Git_nit
+open Model
+open Review
 open Types
 
 let hunk old_start old_count new_start new_count : Hunk_span.t =

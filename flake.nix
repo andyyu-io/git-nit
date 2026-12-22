@@ -44,7 +44,7 @@
           };
           npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
           npmRoot = "web";
-          # The source has no .git, so bin/built_from.sh reads the commit from here.
+          # The source has no .git, so bin/built_from/built_from.sh reads the commit from here.
           GIT_NIT_REV = self.rev or self.dirtyRev or "";
           nativeBuildInputs = [
             pkgs.nodejs
@@ -52,6 +52,7 @@
             atdts
             ocamlPackages.atdgen
             ocamlPackages.crunch
+            ocamlPackages.ocaml-protoc
             ocamlPackages.cmdliner
           ];
           buildInputs = [
@@ -61,33 +62,13 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            ocamlPackages.lsp
+            ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.atdgen-runtime
             ocamlPackages.cmdliner
           ];
           meta.mainProgram = "git-nit";
-        };
-        lsp2scip = pkgs.rustPlatform.buildRustPackage {
-          pname = "lsp2scip";
-          version = "0-unstable";
-          src = pkgs.lib.fileset.toSource {
-            root = ./lsp2scip;
-            fileset = pkgs.lib.fileset.unions [
-              ./lsp2scip/Cargo.toml
-              ./lsp2scip/Cargo.lock
-              ./lsp2scip/src
-              ./lsp2scip/tests
-            ];
-          };
-          cargoLock.lockFile = ./lsp2scip/Cargo.lock;
-          nativeCheckInputs = [
-            pkgs.git
-            ocamlPackages.ocaml
-            ocamlPackages.dune_3
-            ocamlPackages.findlib
-            ocamlPackages.ocaml-lsp
-          ];
-          meta.mainProgram = "lsp2scip";
         };
         # Uploads the grammars to R2 under grammars/, skipping files it already holds (a file's
         # name changes with its content). CI runs it with the bucket's S3 credentials in
@@ -117,9 +98,7 @@
         packages.grammars = grammars;
         packages.git-nit = git-nit;
         packages.default = git-nit;
-        packages.lsp2scip = lsp2scip;
         checks.git-nit = git-nit;
-        checks.lsp2scip = lsp2scip;
 
         apps.publish-grammars = {
           type = "app";
@@ -150,6 +129,9 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            ocamlPackages.lsp
+            ocamlPackages.ocaml-protoc
+            ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.atdgen
             ocamlPackages.atdgen-runtime
@@ -160,10 +142,6 @@
             pkgs.sqlite
             pkgs.nodejs
             pkgs.hyperfine
-            pkgs.cargo
-            pkgs.rustc
-            pkgs.clippy
-            pkgs.rustfmt
           ];
         };
       }

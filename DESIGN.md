@@ -7,7 +7,7 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 ## Decisions so far
 
 - Stack: OCaml 5 for the core, the CLI and a server that runs only while the web UI is open (cohttp-eio, SQLite through Caqti); a TypeScript frontend embedded in the binary. The CLI never needs the server. Haskell was dropped because HLS can't jump to definitions in libraries; PureScript because its language server isn't maintained well enough.
-- Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
+- Frontend: Solid with TypeScript, built by Vite. Big diffs render only the lines on screen (TanStack Virtual). The TypeScript types and JSON readers are generated from `lib/model/api.atd` by atdts, like the OCaml ones, and the built files are embedded in the binary and served from `/`.
 - Either side can author or review: an agent reviews your branch, or you review an agent's. A review has an author and reviewers; the commands below are the same for people and agents.
 - Storage is one SQLite file in the git common dir (`git rev-parse --git-common-dir`), so every worktree of a repo sees the same reviews. WAL mode, so several agents can write at once.
 - No refs to protect reviewed commits from `git gc`. Reviews are short-lived; each comment keeps a copy of the lines it quotes, so it stays readable if its commit is gone. A thread whose revision's commit is gone counts as outdated.
@@ -85,7 +85,7 @@ Where it should be better:
 
 ### Keys
 
-Every key the page answers to is an action with a stable name (`next-file`, `toggle-file`, `help`; the list is `key_action` in `lib/api.atd`) and a default key. The user's call, proposed in the keyboard-shortcuts PR: they're rebound in git config, so a binding can be global or for one repository, with no config file of git-nit's own:
+Every key the page answers to is an action with a stable name (`next-file`, `toggle-file`, `help`; the list is `key_action` in `lib/model/api.atd`) and a default key. The user's call, proposed in the keyboard-shortcuts PR: they're rebound in git config, so a binding can be global or for one repository, with no config file of git-nit's own:
 
 ```ini
 [nit "keys"]
@@ -180,7 +180,7 @@ Output is JSON on stdout. A failure exits 1 and prints one object with a stable 
 
 ### Commands
 
-Written as signatures: arguments, then what is printed. The types are in `lib/api.atd`, with a doc comment on every field.
+Written as signatures: arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
 
 ```ts
 request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
@@ -235,12 +235,14 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Code navigation
 
-Not in the web UI yet. It will read SCIP indexes built locally, not guess at names with tree-sitter.
+Not in the web UI or the database yet. It will use indexes built locally, not guess at names with tree-sitter.
 
-- TypeScript has its own indexer, scip-typescript. OCaml has `lsp2scip` (`lsp2scip/`), which asks the project's own `ocamllsp` for a file's identifiers (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
-- It is in Rust for the `scip` crate, and a separate program, so git-nit itself stays OCaml.
-- The project has to be built first. From its root: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`.
-- A symbol is named by where it's defined, so it means nothing in another index. An `.mli`'s declaration is a forward definition of the `.ml`'s symbol, known only when another file uses it.
+- `Code_index` is what every indexer produces: where names are defined, and what refers to them. SCIP files, such as scip-typescript's for TypeScript, will be read into it too.
+- For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
+- It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
+- In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
+- The project has to be built first.
+- An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

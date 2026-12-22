@@ -1,0 +1,4 @@
+(executable
+ (name lsp2scip)
+ (public_name lsp2scip)
+ (libraries built_from cmdliner eio_main git indexer lsp model pbrt scip))

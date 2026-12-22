@@ -1,0 +1,40 @@
+(** A language server process, spoken to over its stdin and stdout. *)
+
+type t
+
+val start :
+  sw:Eio.Switch.t ->
+  Git.proc ->
+  clock:float Eio.Time.clock_ty Eio.Resource.t ->
+  command:string list ->
+  root:string ->
+  t
+(** Start a server for the project in [root], and stop it when [sw] ends. Every
+    function here raises [Error.Error (Language_server_failed _)] when the
+    server stops working. *)
+
+val open_file : t -> path:string -> language:string -> string -> unit
+(** Give the server a file's text. Paths are absolute. *)
+
+val close_file : t -> path:string -> unit
+
+type token = { position : Code_index.position; length : int; kind : string }
+(** A piece of a file's text, with its semantic token type. *)
+
+val tokens : t -> path:string -> token list
+(** An open file's semantic tokens, in the order the server sends them. *)
+
+type wanted =
+  | Definition
+  | Declaration  (** Where an interface declares it, such as an [.mli]. *)
+
+type location = { path : string; position : Code_index.position }
+
+val locate :
+  t ->
+  wanted ->
+  path:string ->
+  Code_index.position ->
+  (location list, Jsonrpc.Response.Error.t) result
+(** Where the name at a position is defined or declared. Servers also answer
+    with an error for a name that has no answer, such as a definition's own. *)

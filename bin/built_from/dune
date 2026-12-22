@@ -1,0 +1,10 @@
+(library
+ (name built_from))
+
+(rule
+ (target built_from.ml)
+ (deps (universe))
+ (action
+  (with-stdout-to
+   %{target}
+   (run sh %{dep:built_from.sh}))))

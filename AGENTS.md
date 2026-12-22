@@ -8,17 +8,25 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
 - CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell.
 - Keep each test under 10 s.
-- The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/api.atd` by atdts.
+- The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
 - Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlighter.test.ts` highlights with.
 - `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`).
-- `lsp2scip/` is a separate Rust program that writes a SCIP index by asking a language server. In it, run `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test` (which needs `ocamllsp`, from the dev shell). `nix build .#lsp2scip` builds it, and `nix flake check` builds and tests it.
 - To work on the UI with reloading, run `git nit serve --no-open` and then `env GIT_NIT_URL=<its url> npm run dev` in `web/`.
 
 ## Layers
 
-- Each layer is a module with an `.mli` that hides how it works: `Db` (SQLite), `Store` (schema and queries, one submodule per table), `Git` (the `git` command), `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations). The CLI and the server call `Core` only.
+- Each directory of `lib/` is a library, which can use only those its `dune` lists:
+  - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
+  - `git`: `Git` (the `git` command).
+  - `storage`: `Db` (SQLite), `Migrator`, `Store` (schema and queries, one submodule per table).
+  - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
+  - `server`: `Server` (the web API and UI).
+  - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
+  - `scip`: `Scip`, generated from `scip.proto` by ocaml-protoc. It uses none of the others.
+- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `model` and `scip`, so it has no SQLite or web server.
+- Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Core` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
-- SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
+- SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/storage/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
 
 ## Code
 
@@ -43,7 +51,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Timestamps are named for what happened, with `_at` (`created_at`).
 - A table alias is a word, not a letter.
 - Don't put lists of application values (states, kinds, verdicts) in `CHECK` constraints; the OCaml types check them at the boundary, and SQLite needs a table rebuild to change a `CHECK`.
-- Change the schema with a new migration in `lib/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it.
+- Change the schema with a new migration in `lib/storage/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it.
 - Tables are `STRICT`. A table keyed by its parent and a number, such as `(review, n)`, is `WITHOUT ROWID`.
 - Order every list by an explicit timestamp, then by id to break ties, never by insertion order alone. The event log is the exception: cursors need its sequence number.
 - Make every statement with `Db.Sql.v` at the top level of its module. The query plan test checks each one, and fails on a table scan or a sort in a temporary B-tree; add the index rather than an exception.

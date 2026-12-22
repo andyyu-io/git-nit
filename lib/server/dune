@@ -1,0 +1,19 @@
+(library
+ (name server)
+ (libraries
+  atdgen-runtime
+  cohttp-eio
+  eio
+  eio.unix
+  fmt
+  logs
+  model
+  review
+  uri
+  yojson))
+
+(rule
+ (targets assets.ml)
+ (deps ../../web/dist)
+ (action
+  (run ocaml-crunch --mode=plain --output=%{targets} ../../web/dist)))

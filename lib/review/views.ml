@@ -1,0 +1,138 @@
+open Model
+open Storage
+open Types
+
+let comment (c : Store.Comments.row) : comment =
+  {
+    id = c.id;
+    author = c.author;
+    body = c.body;
+    suggestion = c.suggestion;
+    created_at = c.created_at;
+  }
+
+let thread ~review ~anchor ~valid_transitions comments states
+    (t : Store.Threads.row) : thread =
+  let latest : Store.State_changes.row option =
+    List.nth_opt (List.rev states) 0
+  in
+  let state = match latest with Some s -> s.state | None -> `Open in
+  {
+    review;
+    n = t.n;
+    revision = t.revision;
+    path = t.path;
+    side = t.side;
+    line_start = t.first;
+    line_end = t.last;
+    quoted = t.quoted;
+    created_by = t.created_by;
+    created_at = t.created_at;
+    anchor;
+    state;
+    valid_transitions = valid_transitions state;
+    addressed_in =
+      (match latest with
+      | Some ({ state = `Addressed; _ } as s) -> Some s.revision
+      | Some { state = `Open | `Resolved; _ } | None -> None);
+    comments = List.map comment comments;
+  }
+
+let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
+  let action : draft_action =
+    match e.action with
+    | `Start_thread { thread = t; quoted } ->
+        `Start_thread
+          {
+            path = t.path;
+            side = t.side;
+            line_start = t.lines.first;
+            line_end = t.lines.last;
+            quoted;
+            body = t.body;
+            suggestion = t.suggestion;
+            anchor =
+              anchor ~revision:e.revision ~side:t.side ~path:t.path t.lines;
+          }
+    | (`Reply _ | `Set_state _) as action -> action
+  in
+  { id = e.id; revision = e.revision; drafted_at = e.drafted_at; action }
+
+let touched comments states (b : Batch_no.t) =
+  let in_batch batch = Batch_no.equal batch b in
+  List.filter_map
+    (fun (c : Store.Comments.row) ->
+      if in_batch c.batch then Some c.thread else None)
+    comments
+  @ List.filter_map
+      (fun (s : Store.State_changes.row) ->
+        if in_batch s.batch then Some s.thread else None)
+      states
+  |> List.sort_uniq Thread_no.compare
+
+let batch ~touched (b : Store.Batches.row) : batch =
+  {
+    n = b.n;
+    author = b.author;
+    verdict = b.verdict;
+    body = b.body;
+    revision = b.revision;
+    threads = touched;
+    submitted_at = b.submitted_at;
+  }
+
+let latest_no revisions =
+  match List.rev revisions with
+  | (r : revision) :: _ -> r.n
+  | [] -> invalid_arg "a review has at least one revision"
+
+let count state threads =
+  List.length (List.filter (fun (t : thread) -> t.state = state) threads)
+
+let summary (row : Store.Reviews.row) revisions threads : review_summary =
+  {
+    id = row.id;
+    title = row.title;
+    author = row.author;
+    branch = row.branch;
+    base = row.base;
+    state = row.state;
+    latest_revision = latest_no revisions;
+    open_threads = count `Open threads;
+    addressed_threads = count `Addressed threads;
+  }
+
+let review (row : Store.Reviews.row) revisions threads : review =
+  {
+    id = row.id;
+    title = row.title;
+    author = row.author;
+    branch = row.branch;
+    base = row.base;
+    state = row.state;
+    latest_revision = latest_no revisions;
+    open_threads = count `Open threads;
+    addressed_threads = count `Addressed threads;
+    body = row.body;
+    revisions;
+  }
+
+let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
+    threads batches : review_detail =
+  {
+    id = row.id;
+    title = row.title;
+    author = row.author;
+    branch = row.branch;
+    base = row.base;
+    state = row.state;
+    latest_revision = latest_no revisions;
+    open_threads = count `Open threads;
+    addressed_threads = count `Addressed threads;
+    body = row.body;
+    revisions;
+    batches;
+    threads;
+    verdicts;
+    valid_transitions;
+  }

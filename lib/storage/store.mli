@@ -1,0 +1,273 @@
+(** The database: schema and queries, one submodule per table. No rules live
+    here; see {!Rules} and {!Core}.
+
+    Every query runs inside {!read} or {!write}, which hold the connection's
+    lock for the whole transaction. Caqti runs each statement in a system
+    thread, so a query or a wait for SQLite's write lock never blocks other
+    fibers. A callback should only make store calls, no git, since it holds the
+    lock until it returns. *)
+
+open Model
+open Types
+
+type t
+(** A connection. *)
+
+type tx
+(** A transaction in progress. *)
+
+val path : common_dir:string -> string
+(** Where a repository's database lives. *)
+
+val open_ :
+  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> Migrator.last -> t
+(** Open a database, bringing its schema to the code's latest version. *)
+
+val close : t -> unit
+
+val read : t -> (tx -> 'a) -> 'a
+(** Run queries that see one snapshot of the database. *)
+
+val write : t -> (tx -> 'a) -> 'a
+(** Run queries in a transaction that takes the write lock at once; roll back if
+    the callback raises. *)
+
+val data_version : tx -> int
+(** Changes whenever another connection commits a write. *)
+
+type plan = { sql : string; steps : string list }
+
+val query_plans : t -> plan list
+(** How SQLite would run each of the store's statements. *)
+
+module Authors : sig
+  val kind : tx -> Author.t -> Author_kind.t option
+  (** The kind a name acts as, if it has acted. *)
+
+  val insert : tx -> author -> unit
+
+  val all : tx -> author list
+  (** Every name that has acted, with its kind, by name. *)
+end
+
+module Reviews : sig
+  type row = {
+    id : Review_id.t;
+    title : string;
+    body : string;
+    author : author;
+    branch : string;
+    base : string;
+    state : Review_state.t;
+    created_at : Time.t;
+  }
+
+  val insert :
+    tx ->
+    title:string ->
+    body:string ->
+    author:Author.t ->
+    branch:string ->
+    base:string ->
+    created_at:Time.t ->
+    Review_id.t
+
+  val find : tx -> Review_id.t -> row option
+  val list : tx -> Review_state_kind.t option -> row list
+
+  val live_on_branch : tx -> string -> Review_id.t option
+  (** The branch's review that isn't closed, if any. *)
+
+  val set_state : tx -> Review_id.t -> Review_state.live -> unit
+
+  val close : tx -> Review_id.t -> closure -> unit
+  (** Set the review closed, by whom and when. *)
+end
+
+module Revisions : sig
+  val all : tx -> Review_id.t -> revision list
+  (** Oldest first. *)
+
+  val insert : tx -> Review_id.t -> revision -> unit
+end
+
+module Threads : sig
+  type row = {
+    n : Thread_no.t;
+    revision : Revision_no.t;
+    path : string;
+    side : Side.t;
+    first : int;
+    last : int;
+    quoted : string;
+    created_by : author;
+    created_at : Time.t;  (** When it was published. *)
+  }
+
+  val next_no : tx -> Review_id.t -> Thread_no.t
+  val insert : tx -> Review_id.t -> row -> unit
+
+  val all : tx -> Review_id.t -> row list
+  (** Oldest first. *)
+
+  val exists : tx -> Review_id.t -> Thread_no.t -> bool
+end
+
+module Comments : sig
+  type row = {
+    id : Comment_id.t;
+    thread : Thread_no.t;
+    author : author;
+    body : string;
+    suggestion : string option;
+    batch : Batch_no.t;
+    created_at : Time.t;  (** When it was published. *)
+  }
+
+  val insert :
+    tx ->
+    Review_id.t ->
+    Thread_no.t ->
+    author:Author.t ->
+    body:string ->
+    suggestion:string option ->
+    batch:Batch_no.t ->
+    created_at:Time.t ->
+    unit
+
+  val all : tx -> Review_id.t -> row list
+  (** Oldest first. *)
+end
+
+module State_changes : sig
+  type row = {
+    thread : Thread_no.t;
+    author : author;
+    state : Thread_state.t;
+    revision : Revision_no.t;
+    batch : Batch_no.t;
+  }
+
+  val insert :
+    tx ->
+    Review_id.t ->
+    Thread_no.t ->
+    author:Author.t ->
+    state:Thread_state.t ->
+    revision:Revision_no.t ->
+    batch:Batch_no.t ->
+    changed_at:Time.t ->
+    unit
+
+  val all : tx -> Review_id.t -> row list
+  (** Oldest first. *)
+
+  val latest : tx -> Review_id.t -> Thread_no.t -> row option
+  (** The thread's latest change, if it has one. *)
+
+  val current : tx -> Review_id.t -> Thread_no.t -> Thread_state.t
+  (** The thread's state: its latest change, or open. *)
+end
+
+module Batches : sig
+  type row = {
+    n : Batch_no.t;
+    author : author;
+    verdict : Verdict.t;
+    body : string option;
+    revision : Revision_no.t;
+    submitted_at : Time.t;
+  }
+
+  val next_no : tx -> Review_id.t -> Batch_no.t
+  val insert : tx -> Review_id.t -> row -> unit
+  val all : tx -> Review_id.t -> row list
+end
+
+module Drafts : sig
+  type start = {
+    thread : New_thread.t;
+    quoted : string;  (** The lines as they were when it was drafted. *)
+  }
+
+  type action =
+    [ `Start_thread of start | `Reply of reply | `Set_state of state_change ]
+
+  type row = {
+    id : Draft_entry_id.t;
+    revision : Revision_no.t;  (** The latest when it was drafted. *)
+    drafted_at : Time.t;
+    action : action;
+  }
+
+  val insert :
+    tx ->
+    Review_id.t ->
+    author:Author.t ->
+    revision:Revision_no.t ->
+    drafted_at:Time.t ->
+    action ->
+    Draft_entry_id.t
+
+  val list : tx -> Review_id.t -> author:Author.t -> row list
+  (** In the order they were drafted. *)
+
+  val set_body :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> string -> bool
+  (** Replace an entry's text; whether the author had that entry. *)
+
+  val delete : tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> bool
+  (** Whether the author had that entry. *)
+
+  val clear : tx -> Review_id.t -> author:Author.t -> unit
+end
+
+module Events : sig
+  type kind =
+    | Revision_published of Revision_no.t
+    | Batch_published of Batch_no.t
+    | Review_closed
+
+  type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
+
+  val insert :
+    tx -> Review_id.t -> kind -> author:Author.t -> occurred_at:Time.t -> unit
+
+  val after : tx -> Review_id.t -> viewer:Author.t -> Event_seq.t -> row list
+  (** Events after a point that someone other than the viewer caused. *)
+
+  val last_seq : tx -> Review_id.t -> Event_seq.t
+
+  val since : tx -> Event_seq.t -> limit:int -> row list
+  (** Up to [limit] events on any review after a point, whoever caused them. *)
+
+  val latest : tx -> Event_seq.t
+  (** The last event's position, or 0 if there are none. *)
+end
+
+module Cursors : sig
+  val get : tx -> Review_id.t -> Author.t -> Event_seq.t
+  val set : tx -> Review_id.t -> Author.t -> Event_seq.t -> unit
+end
+
+module Viewed_files : sig
+  type row = {
+    path : string;
+        (** The file's path in the diff: the new one, or the old one if it was
+            deleted. *)
+    blobs : file_blobs;
+        (** Stored as the nullable columns [old_blob] and [new_blob]; a row with
+            neither fails to read. *)
+    viewed_at : Time.t;
+  }
+  (** A file someone marked viewed, with its blobs as the review's diff had them
+      then. *)
+
+  val set : tx -> Review_id.t -> viewer:Author.t -> row -> unit
+  (** Mark a file viewed, replacing any earlier mark of the same path. *)
+
+  val delete : tx -> Review_id.t -> viewer:Author.t -> string -> unit
+
+  val all : tx -> Review_id.t -> viewer:Author.t -> row list
+  (** Oldest first. *)
+end

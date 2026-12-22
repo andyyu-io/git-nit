@@ -1,11 +1,19 @@
 (test
  (name test_core)
- (deps ../bin/main.exe ../bin/man1)
+ (deps ../bin/main.exe ../bin/man1 ../bin/lsp2scip/lsp2scip.exe)
  (libraries
-  git_nit
   alcotest
+  caqti-eio
   cohttp-eio
   eio_main
+  git
+  indexer
+  model
+  pbrt
+  review
+  scip
+  server
+  storage
   threads.posix
   unix
   uri

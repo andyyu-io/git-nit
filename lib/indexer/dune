@@ -1,0 +1,3 @@
+(library
+ (name indexer)
+ (libraries eio eio.unix git jsonrpc lsp model ppx_yojson_conv_lib yojson))

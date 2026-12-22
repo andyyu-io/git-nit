@@ -1,0 +1,110 @@
+(** The git operations git-nit needs, run through the [git] command. *)
+
+open Model
+open Types
+
+type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
+
+type repo
+(** A working tree and the git directory shared by all its worktrees. *)
+
+val discover : proc -> string -> repo
+val root : repo -> string
+val common_dir : repo -> string
+
+val config_value : repo -> string -> string option
+(** A variable's value in git config, as git reads it for the repository, if it
+    is set. *)
+
+val set_local_config : repo -> string -> string -> unit
+(** Set a variable in the repository's own config file, which its worktrees
+    share. *)
+
+val user_name : repo -> string option
+(** [user.name] from git config, if it is set. *)
+
+type config_entry = {
+  name : string;  (** The variable's name within its section. *)
+  value : string option;  (** [None] for a variable set with no [=]. *)
+}
+
+val config_section : repo -> string -> config_entry list
+(** The variables set in a section of git config, such as [nit.keys], from every
+    file git reads for the repository, in the order it reads them: a later one
+    overrides an earlier. *)
+
+val current_branch : repo -> string
+(** The branch checked out in the repo's working tree. *)
+
+val resolve_branch : repo -> string -> Oid.t option
+(** The commit a local branch points at, if the branch exists. *)
+
+type base_heads = {
+  local : Oid.t;  (** The local branch. *)
+  upstream : Oid.t option;
+      (** Its upstream, such as [origin/main], as last fetched; [None] when none
+          is configured or its ref doesn't exist. *)
+}
+(** Where a base branch points. Either may have commits the other lacks: the
+    local branch when it has unpushed commits, the upstream when the local
+    branch is out of date. A commit on either is on the base. *)
+
+val base_heads : repo -> string -> base_heads option
+(** Where a local branch and its upstream point, if the branch exists. *)
+
+val merge_base : repo -> base:string -> Oid.t -> Oid.t
+(** Where a commit forked from the branch [base] or its upstream. *)
+
+val tracked_files : repo -> string list
+(** The paths in git's index, from the root of the working tree. *)
+
+val file_lines : repo -> Oid.t -> string -> string list option
+(** The lines of a file at a commit, or [None] if it has no such file. *)
+
+val commit_exists : repo -> Oid.t -> bool
+
+val commit : repo -> Oid.t -> commit option
+(** A commit, or [None] if the repository has no such commit. *)
+
+type branch_head = { name : string; head : Oid.t }
+
+val branches : repo -> branch_head list
+(** The local branches, by name. *)
+
+val ahead : repo -> base_heads -> Oid.t -> commit list
+(** The commits reachable from a commit that aren't on the base, oldest first.
+*)
+
+val count_ahead : repo -> base_heads -> Oid.t -> int
+(** How many commits {!ahead} lists. *)
+
+val count_behind : repo -> base_heads -> Oid.t -> int
+(** How many commits on the base aren't reachable from a commit. *)
+
+val blob : repo -> Blob_id.t -> string option
+(** A blob's contents, or [None] if the repository has no such blob. *)
+
+val commits : repo -> from:Oid.t -> to_:Oid.t -> commit list
+(** The commits reachable from [to_] but not [from], oldest first. *)
+
+val commits_at : repo -> Oid.t list -> commit list
+(** The commits with these ids, each once, in no particular order. *)
+
+val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
+(** The changes from one commit to another, with renames found and three lines
+    of context. *)
+
+val renames : repo -> from:Oid.t -> to_:Oid.t -> (string * string) list
+(** The files renamed between two commits, old path and new, as git finds
+    renames by default. *)
+
+val diff_hunks :
+  repo ->
+  from:Oid.t ->
+  to_:Oid.t ->
+  from_path:string ->
+  to_path:string ->
+  Hunk_span.t list
+(** The hunks of one file's diff between two commits, without context lines, in
+    order: from [from_path] to [to_path], which differ when it was renamed. A
+    deleted file's diff removes every line. *)
