@@ -10,7 +10,6 @@ import {
   ViewingContext,
   NamesContext,
   RowView,
-  type FileViewing,
   type Names,
   type FileColours,
 } from "./diff-row-view";
@@ -48,6 +47,7 @@ import { withAfter, type Spot } from "./names";
 import { createPeek, type SavedPeek } from "./peek";
 import { useScrollMemory } from "./scroll-memory";
 import type { Viewing } from "./review-page";
+import { createViewedFiles } from "./viewed-files";
 import { currentLines, pendingThreads, type Drafting } from "./threads";
 
 /** What the diff's lines measure on screen, read from hidden lines drawn as
@@ -315,39 +315,11 @@ export function DiffView(props: {
       if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
     }
   });
-  /** Files ticked or unticked whose request hasn't finished, by path: they show as asked until it does. */
-  const [ticking, setTicking] = createSignal<ReadonlyMap<string, boolean>>(new Map());
-  const settle = (path: string) =>
-    setTicking((t) => {
-      const next = new Map(t);
-      next.delete(path);
-      return next;
-    });
-  const fileViewing = createMemo((): FileViewing | undefined => {
-    const v = props.viewing;
-    const file = (index: number) => props.files[index]!.file;
-    const path = (index: number) => filePath(file(index));
-    return (
-      v && {
-        viewed: (index) => ticking().get(path(index)) ?? v.viewed(file(index)),
-        set: (index, viewed) => {
-          const p = path(index);
-          setTicking((t) => new Map(t).set(p, viewed));
-          collapsed.set(index, viewed);
-          v.set(file(index), viewed)
-            .catch((err: unknown) => {
-              console.error("couldn't mark the file", p, err);
-              collapsed.set(index, !viewed);
-            })
-            .finally(() => settle(p));
-        },
-      }
-    );
-  });
-  const viewedCount = () => {
-    const v = fileViewing();
-    return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
-  };
+  const viewed = createViewedFiles(
+    () => props.files,
+    () => props.viewing,
+    collapsed.set,
+  );
   /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
   createEffect(
     on(
@@ -376,7 +348,7 @@ export function DiffView(props: {
       peek.restore(folds.peek);
     },
   });
-  collapsed.start(() => fileViewing()?.viewed);
+  collapsed.start(() => viewed.ticks()?.viewed);
   const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf: Names["nameOf"] = (index, side, line) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
@@ -456,11 +428,11 @@ export function DiffView(props: {
     scrollToRow(view().fileRows[index]);
   };
   const toggleViewed = (index: number) => {
-    const v = fileViewing();
+    const v = viewed.ticks();
     if (!v) throw new Error("toggle-viewed on a diff that doesn't offer ticking files viewed");
     v.set(index, !v.viewed(index));
   };
-  const offersViewing = createMemo(() => fileViewing() !== undefined);
+  const offersViewing = createMemo(() => viewed.ticks() !== undefined);
   createEffect(() => {
     if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
   });
@@ -473,7 +445,7 @@ export function DiffView(props: {
   });
   return (
     <CommentingContext.Provider value={commenting}>
-    <ViewingContext.Provider value={fileViewing}>
+    <ViewingContext.Provider value={viewed.ticks}>
     <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
     <div class="files">
       <FileTree files={props.files} active={active()} />
@@ -486,9 +458,9 @@ export function DiffView(props: {
             <IndexMark state={newIndex()?.state} note={oldNote()} />
           </span>
           <span class="diff-toolbar-end">
-            <Show when={fileViewing()}>
+            <Show when={viewed.ticks()}>
               <span class="viewed-count">
-                <b>{viewedCount()}</b> / {props.files.length} files viewed
+                <b>{viewed.count()}</b> / {props.files.length} files viewed
               </span>
             </Show>
             <ModeSwitch mode={mode()} />
