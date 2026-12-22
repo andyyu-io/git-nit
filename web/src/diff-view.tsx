@@ -4,6 +4,7 @@ import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/r
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import { bringIntoView } from "./bring-into-view";
+import { createCollapsedFiles } from "./collapsed-files";
 import {
   CommentingContext,
   ViewingContext,
@@ -118,7 +119,7 @@ export function DiffView(props: {
   drafting?: Drafting;
   viewing?: Viewing;
 }) {
-  const [collapsed, setCollapsed] = createSignal<ReadonlySet<number>>(new Set());
+  const collapsed = createCollapsedFiles(() => props.files);
   const [active, setActive] = createSignal(0);
   const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
   const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
@@ -276,7 +277,7 @@ export function DiffView(props: {
     const under = rows.findIndex((r) => isTarget(r, at));
     return under < 0 ? rows : withAfter(rows, under, row);
   };
-  const view = createMemo(() => layout(props.files, collapsed(), withPeek));
+  const view = createMemo(() => layout(props.files, collapsed.indexes(), withPeek));
   const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
   /** The lines of the file's new side, fetched once; undefined when it has
       no gaps to expand or its text can't be fetched. */
@@ -426,19 +427,6 @@ export function DiffView(props: {
       if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
     }
   });
-  const toggle = (index: number) =>
-    setCollapsed((c) => {
-      const next = new Set(c);
-      if (!next.delete(index)) next.add(index);
-      return next;
-    });
-  const setCollapsedOne = (index: number, shut: boolean) =>
-    setCollapsed((c) => {
-      const next = new Set(c);
-      if (shut) next.add(index);
-      else next.delete(index);
-      return next;
-    });
   /** Files ticked or unticked whose request hasn't finished, by path: they show as asked until it does. */
   const [ticking, setTicking] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const settle = (path: string) =>
@@ -457,11 +445,11 @@ export function DiffView(props: {
         set: (index, viewed) => {
           const p = path(index);
           setTicking((t) => new Map(t).set(p, viewed));
-          setCollapsedOne(index, viewed);
+          collapsed.set(index, viewed);
           v.set(file(index), viewed)
             .catch((err: unknown) => {
               console.error("couldn't mark the file", p, err);
-              setCollapsedOne(index, !viewed);
+              collapsed.set(index, !viewed);
             })
             .finally(() => settle(p));
         },
@@ -472,7 +460,6 @@ export function DiffView(props: {
     const v = fileViewing();
     return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
   };
-  const collapsedViewed = new WeakSet<ParsedFile[]>();
   /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
   createEffect(
     on(
@@ -491,22 +478,21 @@ export function DiffView(props: {
     rows: () => view().rows,
     keyOf: (i) => rowKey(view().rows[i]!, i),
     folds: () => ({
-      collapsed: [...collapsed()].map((i) => filePath(props.files[i]!.file)),
+      collapsed: collapsed.saved(),
       expanded: props.files.flatMap((p) => {
         const gaps = expanded().get(p);
         return gaps ? [{ path: filePath(p.file), gaps }] : [];
       }),
       peek: peek.saved(),
     }),
-    fold: ({ collapsed, expanded, peek: saved }) => {
+    fold: ({ collapsed: shut, expanded, peek: saved }) => {
       const files = props.files;
-      collapsedViewed.add(files);
       setExpanded((m) => {
         const next = new Map(m);
         for (const p of files) next.delete(p);
         return next;
       });
-      setCollapsed(new Set(files.flatMap((p, i) => (collapsed.includes(filePath(p.file)) ? [i] : []))));
+      collapsed.restore(shut);
       for (const { path, gaps } of expanded) {
         const p = files.find((p) => filePath(p.file) === path);
         if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
@@ -514,19 +500,10 @@ export function DiffView(props: {
       peek.restore(saved);
     },
   });
-  /** Viewed files start collapsed, once for each diff shown. */
-  createEffect(() => {
-    const v = fileViewing();
-    const fs = props.files;
-    if (!v || collapsedViewed.has(fs)) return;
-    collapsedViewed.add(fs);
-    setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
-  });
+  collapsed.start(() => fileViewing()?.viewed);
   const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf: Names["nameOf"] = (index, side, line) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
-  const allCollapsed = () => collapsed().size === props.files.length;
-  const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
   const target = createMemo(
     () => targetOf(location.hash),
@@ -543,7 +520,7 @@ export function DiffView(props: {
   };
   /** Draws a line that is in a collapsed file, or one step from a hunk. */
   const unfold = async (index: number, line: LineRef) => {
-    setCollapsedOne(index, false);
+    collapsed.set(index, false);
     if (isDrawn(index, line)) return;
     await linesOf(props.files[index]!);
     const step = hiddenStep(index, line);
@@ -627,7 +604,7 @@ export function DiffView(props: {
     Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
     Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
-    Toggle_file: () => atCurrent(toggle),
+    Toggle_file: () => atCurrent(collapsed.toggle),
   });
   return (
     <CommentingContext.Provider value={commenting}>
@@ -650,8 +627,8 @@ export function DiffView(props: {
               </span>
             </Show>
             <ModeSwitch mode={mode()} />
-            <button class="button" onClick={toggleAll}>
-              {allCollapsed() ? "Expand all" : "Collapse all"}
+            <button class="button" onClick={collapsed.toggleAll}>
+              {collapsed.all() ? "Expand all" : "Collapse all"}
             </button>
           </span>
         </div>
@@ -683,7 +660,7 @@ export function DiffView(props: {
                     >
                       <RowView
                         row={row}
-                        toggle={toggle}
+                        toggle={collapsed.toggle}
                         expand={expandGap}
                         colours={colours()}
                         target={target()}
