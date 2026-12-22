@@ -27,11 +27,26 @@
 .inline-thread-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
   padding: 6px 12px;
   background: var(--subtle);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
+}
+
+.inline-thread-head > .collapse,
+.thread-head > .collapse {
+  flex: none;
+  margin: -4px 0 -4px -6px;
+}
+
+.inline-thread-head > .pill {
+  margin-left: auto;
+}
+
+.thread-collapsed > .inline-thread-head,
+.thread-collapsed > .thread-head {
+  border-bottom: none;
 }
 
 .inline-thread-head + .comment {

@@ -1,7 +1,7 @@
 import { createSignal, For, type JSX } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "./api";
-import { ApprovedIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
+import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
 import { reviewState, threadState } from "./format";
 import * as links from "./links";
 import { parts } from "./message";
@@ -114,6 +114,19 @@ export function ReviewStateBadge(props: { state: A.ReviewState }) {
       <ReviewStateIcon state={props.state} />
       {reviewState(props.state)}
     </span>
+  );
+}
+
+/** Collapses or expands what it heads: a file of the diff or a thread. */
+export function CollapseButton(props: { collapsed: boolean; toggle: () => void }) {
+  return (
+    <button
+      class={props.collapsed ? "collapse collapse-closed" : "collapse"}
+      onClick={() => props.toggle()}
+      title={props.collapsed ? "Expand" : "Collapse"}
+    >
+      <ChevronIcon />
+    </button>
   );
 }
 

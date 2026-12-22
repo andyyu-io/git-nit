@@ -1,4 +1,5 @@
 import type * as A from "./api";
+import { startsCollapsed } from "./collapsed-threads.ts";
 import {
   filePath,
   endingAt,
@@ -49,7 +50,7 @@ export function rowHeight(row: Row): number {
     case "pair":
       return lineHeight;
     case "thread":
-      return 56 + 72 * row.thread.comments.length;
+      return startsCollapsed(row.thread.state) ? 52 : 56 + 72 * row.thread.comments.length;
     case "pending":
       return 110;
     case "composer":

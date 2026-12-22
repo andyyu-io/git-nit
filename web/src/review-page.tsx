@@ -11,6 +11,7 @@ import {
 import { A as Link, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
+import { isCollapsed } from "./collapsed-threads";
 import { fileBlobs, filePath, isViewed, parse, type ParsedFile } from "./diffs";
 import { ago, fullTime, shortOid, verdict } from "./format";
 import { BranchIcon, ClosedIcon, CommitIcon } from "./icons";
@@ -33,7 +34,7 @@ import {
   type Compared,
 } from "./patchsets";
 import { retry } from "./retry";
-import { Comments, Quoted, ThreadFooter, useAction, type Drafting } from "./threads";
+import { Comments, Quoted, ThreadCollapseButton, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBadge, ThreadStatePill } from "./ui";
@@ -559,8 +560,9 @@ function ThreadView(props: { thread: A.Thread }) {
     links.files(review().id, ownRange(patchset(review(), t.patchset))) +
     links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
-    <div class="thread">
+    <div class="thread" classList={{ "thread-collapsed": isCollapsed(t) }}>
       <div class="thread-head">
+        <ThreadCollapseButton thread={t} />
         <Link href={href()} class="thread-path-link">
           <code class="thread-path">
             {t.path}
@@ -574,9 +576,11 @@ function ThreadView(props: { thread: A.Thread }) {
           <ThreadStatePill state={t.state} />
         </span>
       </div>
-      <Quoted quoted={t.quoted} from={t.line_start} />
-      <Comments comments={t.comments} />
-      <ThreadFooter thread={t} drafting={drafting()} />
+      <Show when={!isCollapsed(t)}>
+        <Quoted quoted={t.quoted} from={t.line_start} />
+        <Comments comments={t.comments} />
+        <ThreadFooter thread={t} drafting={drafting()} />
+      </Show>
     </div>
   );
 }
