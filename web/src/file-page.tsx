@@ -9,6 +9,7 @@ import { bringIntoView, Text } from "./files";
 import { shortOid } from "./format";
 import { highlights } from "./highlight";
 import * as links from "./links";
+import { showName } from "./names-panel";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -40,7 +41,7 @@ export function FilePage() {
               </span>
             </header>
             <Show when={!f.text.includes("\0")} fallback={<p class="muted">Binary file not shown.</p>}>
-              <Lines file={f} />
+              <Lines commit={params.oid!} file={f} />
             </Show>
           </>
         )}
@@ -51,7 +52,7 @@ export function FilePage() {
 
 const lineHeight = 24;
 
-function Lines(props: { file: Loaded }) {
+function Lines(props: { commit: A.Oid; file: Loaded }) {
   const location = useLocation();
   const lines = createMemo(() => splitLines(props.file.text));
   const [colours] = createResource(() => props.file.version, highlights);
@@ -91,7 +92,12 @@ function Lines(props: { file: Loaded }) {
                 <a class="no" href={links.fileLine(line)} bool:noscroll={true}>
                   {line}
                 </a>
-                <Text text={lines()[item.index]!} highlights={colours()} line={line} />
+                <Text
+                  text={lines()[item.index]!}
+                  highlights={colours()}
+                  line={line}
+                  onClick={(e) => void showName(e, { commit: props.commit, path: props.file.version.path, line })}
+                />
               </div>
             </div>
           );

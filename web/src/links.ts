@@ -20,6 +20,9 @@ export function parseRange(s: string): Range | undefined {
   return from && to && rest.length === 0 ? { from, to } : undefined;
 }
 
+/** The commits a diff is between. */
+export const diffRange = (d: A.Diff): Range => ({ from: d.from_, to: d.to_ });
+
 export const review = (id: A.ReviewId) => `/reviews/${id}`;
 
 export const branches = "/branches";

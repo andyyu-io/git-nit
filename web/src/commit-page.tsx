@@ -26,9 +26,9 @@ function Loaded(props: { commit: A.Commit }) {
   const c = () => props.commit;
   const range = () => links.commitRange(c());
   const [diff] = createResource(range, (r) => client.diff(r.from, r.to));
-  const files = createMemo(() => {
+  const shown = createMemo(() => {
     const d = diff.latest;
-    return d && parse(d);
+    return d && { files: parse(d), range: links.diffRange(d) };
   });
   return (
     <>
@@ -64,7 +64,7 @@ function Loaded(props: { commit: A.Commit }) {
         <Show when={diff.error}>
           <p class="error">{String(diff.error)}</p>
         </Show>
-        <Show when={files()}>{(fs) => <DiffView files={fs()} threads={[]} />}</Show>
+        <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} threads={[]} />}</Show>
       </Show>
     </>
   );

@@ -49,7 +49,8 @@ import {
   PlusIcon,
 } from "./icons";
 import { useActions } from "./keymap";
-import { anchor, parseAnchor, type LineRef } from "./links";
+import { anchor, diffRange, parseAnchor, type LineRef, type Range } from "./links";
+import { showName, type Spot } from "./names-panel";
 import { useReview, type Rebased, type Viewing } from "./review-page";
 import { fromBase } from "./revisions";
 import { shortOid } from "./format";
@@ -280,6 +281,22 @@ type FileViewing = { viewed: (file: number) => boolean; set: (file: number, view
 
 const ViewingContext = createContext<() => FileViewing | undefined>(() => undefined);
 
+/** The commit, path and line that a line on one side of a file is, to ask about its names. */
+type SpotOf = (file: number, side: A.Side, line: number) => Spot;
+
+const SpotContext = createContext<SpotOf>(() => {
+  throw new Error("a line of a diff drawn outside one");
+});
+
+function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
+  switch (side.kind) {
+    case "Old":
+      return { commit: range.from, path: file.old!.path, line };
+    case "New":
+      return { commit: range.to, path: file.new_!.path, line };
+  }
+}
+
 /** Whether a line, or the half of it on one side, is among the lines picked. */
 function isPicked(span: Span | undefined, file: number, l: Line, side?: A.Side): boolean {
   if (!span || span.file !== file || (side && side.kind !== span.side.kind)) return false;
@@ -435,16 +452,20 @@ export function Files() {
   const { review, shown, shownLatest, rebased, drafting, viewing } = useReview();
   const [search] = useSearchParams();
   const diff = () => shown().diff;
-  /** The files to draw, and how many from a moved base are left out; absent until read. */
-  const drawn = createMemo((): { files: ParsedFile[]; hidden: number } | undefined => {
+  /** The files to draw, the commits they are compared between, and how many
+      from a moved base are left out; absent until read. */
+  const drawn = createMemo((): { files: ParsedFile[]; range: Range; hidden: number } | undefined => {
     const fs = shown().files();
+    const d = diff().latest;
+    if (!fs || !d) return undefined;
+    const range = diffRange(d);
     const r = rebased();
-    if (!fs || !r) return fs && { files: fs, hidden: 0 };
+    if (!r) return { files: fs, range, hidden: 0 };
     const t = r.touched();
     if (!t) return undefined;
     const authored = fs.filter((p) => !fromBase(p.file, t));
     const files = baseFiles(search.base) === "shown" ? fs : authored;
-    return { files, hidden: fs.length - authored.length };
+    return { files, range, hidden: fs.length - authored.length };
   });
   /** Threads are drawn on the latest revision's diff, where their lines are. */
   const threads = () => (shownLatest() ? review().threads.filter((t) => currentLines(t) !== undefined) : []);
@@ -457,6 +478,7 @@ export function Files() {
       <Show when={drawn()}>{(d) => (
           <DiffView
             files={d().files}
+            range={d().range}
             threads={threads()}
             drafting={shownLatest() ? drafting() : undefined}
             viewing={shownLatest() ? viewing() : undefined}
@@ -538,6 +560,8 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
 
 export function DiffView(props: {
   files: ParsedFile[];
+  /** The commits the files are compared between. */
+  range: Range;
   threads: readonly A.Thread[];
   drafting?: Drafting;
   viewing?: Viewing;
@@ -855,6 +879,7 @@ export function DiffView(props: {
     collapsedViewed.add(fs);
     setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
   });
+  const spotOf: SpotOf = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
   const allCollapsed = () => collapsed().size === props.files.length;
   const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
@@ -936,6 +961,7 @@ export function DiffView(props: {
   return (
     <CommentingContext.Provider value={commenting}>
     <ViewingContext.Provider value={fileViewing}>
+    <SpotContext.Provider value={spotOf}>
     <div class="files">
       <nav class="file-tree">
         <input
@@ -1020,6 +1046,7 @@ export function DiffView(props: {
         </div>
       </div>
     </div>
+    </SpotContext.Provider>
     </ViewingContext.Provider>
     </CommentingContext.Provider>
   );
@@ -1423,10 +1450,16 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
   );
 }
 
-export function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
+export function Text(props: {
+  text: string;
+  segments?: Segment[];
+  highlights?: Highlights;
+  line?: number;
+  onClick?: (e: MouseEvent & { currentTarget: HTMLElement }) => void;
+}) {
   const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
   return (
-    <span class="text">
+    <span class="text" onClick={(e) => props.onClick?.(e)}>
       <Show when={runs() || props.segments} fallback={props.text}>
         <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
           {(p) => {
@@ -1436,6 +1469,29 @@ export function Text(props: { text: string; segments?: Segment[]; highlights?: H
         </For>
       </Show>
     </span>
+  );
+}
+
+/** The text of a line on one side of a file, whose names can be clicked. */
+function Code(props: { line: Line; file: number; side: A.Side; colours?: FileColours }) {
+  const spotOf = useContext(SpotContext);
+  const highlights = () => {
+    switch (props.side.kind) {
+      case "Old":
+        return props.colours?.old;
+      case "New":
+        return props.colours?.new_;
+    }
+  };
+  const no = () => lineNo(props.line, props.side)!;
+  return (
+    <Text
+      text={props.line.text}
+      segments={props.line.type === "normal" ? undefined : props.line.segments}
+      highlights={highlights()}
+      line={no()}
+      onClick={(e) => void showName(e, spotOf(props.file, props.side, no()))}
+    />
   );
 }
 
@@ -1478,7 +1534,7 @@ function LineView(props: { line: Line; file: number; path: string; colours?: Fil
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">{button}</span>
-          <Text text={l.text} highlights={props.colours?.new_} line={l.new_} />
+          <Code line={l} file={props.file} side={newSide} colours={props.colours} />
         </div>
       );
     case "add":
@@ -1487,7 +1543,7 @@ function LineView(props: { line: Line; file: number; path: string; colours?: Fil
           <span class="no" />
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+{button}</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+          <Code line={l} file={props.file} side={newSide} colours={props.colours} />
         </div>
       );
     case "del":
@@ -1496,7 +1552,7 @@ function LineView(props: { line: Line; file: number; path: string; colours?: Fil
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="no" />
           <span class="marker">−{button}</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+          <Code line={l} file={props.file} side={oldSide} colours={props.colours} />
         </div>
       );
   }
@@ -1521,14 +1577,13 @@ function HalfLine(props: HalfProps & { line: Line }) {
   const over = () => c()?.over(props.file, l, side);
   const no = lineNo(l, side)!;
   const button = <AddComment file={props.file} side={side} line={no} />;
-  const highlights = () => (props.side === "old" ? props.colours?.old : props.colours?.new_);
   switch (l.type) {
     case "normal":
       return (
         <span class={cls("half")} onMouseEnter={over}>
           <LineNo path={props.path} side={side} line={no} />
           <span class="marker">{button}</span>
-          <Text text={l.text} highlights={highlights()} line={no} />
+          <Code line={l} file={props.file} side={side} colours={props.colours} />
         </span>
       );
     case "add":
@@ -1536,7 +1591,7 @@ function HalfLine(props: HalfProps & { line: Line }) {
         <span class={cls("half added")} onMouseEnter={over}>
           <LineNo path={props.path} side={newSide} line={l.new_} />
           <span class="marker">+{button}</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.new_} line={l.new_} />
+          <Code line={l} file={props.file} side={newSide} colours={props.colours} />
         </span>
       );
     case "del":
@@ -1544,7 +1599,7 @@ function HalfLine(props: HalfProps & { line: Line }) {
         <span class={cls("half deleted")} onMouseEnter={over}>
           <LineNo path={props.path} side={oldSide} line={l.old} />
           <span class="marker">−{button}</span>
-          <Text text={l.text} segments={l.segments} highlights={props.colours?.old} line={l.old} />
+          <Code line={l} file={props.file} side={oldSide} colours={props.colours} />
         </span>
       );
   }
