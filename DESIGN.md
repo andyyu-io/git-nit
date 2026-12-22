@@ -234,9 +234,9 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 Not in the web UI yet. It will read SCIP indexes built locally, not guess at names with tree-sitter.
 
-- TypeScript has its own indexer, scip-typescript. OCaml has `scip-lsp` (`scip-lsp/`), which asks the project's own `ocamllsp` for a file's identifiers (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
+- TypeScript has its own indexer, scip-typescript. OCaml has `lsp2scip` (`lsp2scip/`), which asks the project's own `ocamllsp` for a file's identifiers (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
 - It is in Rust for the `scip` crate, and a separate program, so git-nit itself stays OCaml.
-- The project has to be built first. From its root: `scip-lsp --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`.
+- The project has to be built first. From its root: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`.
 - A symbol is named by where it's defined, so it means nothing in another index. An `.mli`'s declaration is a forward definition of the `.ml`'s symbol, known only when another file uses it.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 

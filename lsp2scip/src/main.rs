@@ -18,7 +18,7 @@ use resolve::{Identifier, Resolution};
 ///
 /// The project must be built first if its server needs that, as ocamllsp does:
 ///
-///   scip-lsp --language ml=ocaml --language mli=ocaml.interface -- ocamllsp
+///   lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp
 #[derive(Parser)]
 #[command(version, verbatim_doc_comment)]
 struct Arguments {

@@ -1,5 +1,5 @@
 [package]
-name = "scip-lsp"
+name = "lsp2scip"
 version = "0.1.0"
 edition = "2024"
 description = "Writes a SCIP index of a project by asking its language server"

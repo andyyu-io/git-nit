@@ -62,8 +62,8 @@ fn built_project() -> TempDir {
     directory
 }
 
-fn scip_lsp(directory: &Path, arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_scip-lsp"))
+fn lsp2scip(directory: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_lsp2scip"))
         .args(arguments)
         .current_dir(directory)
         .output()
@@ -78,13 +78,13 @@ const OCAML: [&str; 4] = [
 ];
 
 fn index(directory: &Path) -> Index {
-    let output = scip_lsp(directory, &[&OCAML[..], &["--", "ocamllsp"]].concat());
+    let output = lsp2scip(directory, &[&OCAML[..], &["--", "ocamllsp"]].concat());
     assert!(output.status.success(), "{output:?}");
     Index::parse_from_bytes(&std::fs::read(directory.join("index.scip")).unwrap()).unwrap()
 }
 
 fn failure(directory: &Path, arguments: &[&str]) -> String {
-    let output = scip_lsp(directory, arguments);
+    let output = lsp2scip(directory, arguments);
     assert!(!output.status.success(), "{output:?}");
     String::from_utf8(output.stderr).unwrap()
 }
@@ -219,7 +219,7 @@ fn the_number_of_servers_does_not_change_the_index() {
     let directory = built_project();
     let indexed_by = |jobs: &str| {
         let arguments = [&OCAML[..], &["--jobs", jobs, "--", "ocamllsp"]].concat();
-        let output = scip_lsp(directory.path(), &arguments);
+        let output = lsp2scip(directory.path(), &arguments);
         assert!(output.status.success(), "{output:?}");
         std::fs::read(directory.path().join("index.scip")).unwrap()
     };

@@ -161,5 +161,5 @@ fn range(start: Position, length: u32) -> Vec<i32> {
 fn symbol(project: &Project, site: Site) -> String {
     let path = project.file(site.file).path.replace('`', "``");
     let Position { line, character } = site.position;
-    format!("scip-lsp . . . `{path}`/`{line}:{character}`.")
+    format!("lsp2scip . . . `{path}`/`{line}:{character}`.")
 }
