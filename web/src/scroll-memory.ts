@@ -68,7 +68,10 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
         return to.y;
       case "row": {
         const row = page.rows().findIndex((_, i) => page.keyOf(i) === to.key);
-        return row < 0 ? undefined : page.virtualizer.measurementsCache[row]!.start - to.offset;
+        if (row < 0) return undefined;
+        /** The rows are laid out again only after the margin has changed. */
+        const { measurementsCache, options } = page.virtualizer;
+        return measurementsCache[row]!.start - options.scrollMargin + page.margin() - to.offset;
       }
     }
   };
