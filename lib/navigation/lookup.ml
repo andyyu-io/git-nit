@@ -1,5 +1,4 @@
 open Model
-open Storage
 open Types
 
 let compare_position (a : code_position) (b : code_position) =
@@ -60,11 +59,7 @@ let implementations tx symbols =
        (fun symbol -> Index_store.related_to tx symbol Implements)
        symbols)
 
-(* Every occurrence is a name: a query for its own role finds it. *)
-let names tx index ~path =
-  List.sort_uniq compare_range (Index_store.ranges tx index ~path)
-
-let locate tx index (query : Symbol_query.t) ~path position =
+let locate_in tx index (query : Symbol_query.t) ~path position =
   let symbols = innermost (Index_store.covering tx index ~path position) in
   List.sort_uniq compare_location
     (match query with
@@ -72,3 +67,25 @@ let locate tx index (query : Symbol_query.t) ~path position =
     | Declaration -> locations tx Declaration symbols
     | References -> references tx symbols
     | Implementation -> implementations tx symbols)
+
+let is_indexed stdenv repo commit =
+  Index_store.with_open stdenv repo (fun store ->
+      Index_store.read store (fun tx ->
+          Option.is_some (Index_store.find tx commit)))
+
+(* Looks in a commit's index, which it must have. *)
+let in_index stdenv repo commit look =
+  Index_store.with_open stdenv repo (fun store ->
+      Index_store.read store (fun tx ->
+          match Index_store.find tx commit with
+          | Some index -> look tx index
+          | None -> Error.fail (Commit_not_indexed commit)))
+
+let locate stdenv repo commit query ~path position =
+  in_index stdenv repo commit (fun tx index ->
+      locate_in tx index query ~path position)
+
+(* Every occurrence is a name: a query for its own role finds it. *)
+let names stdenv repo commit ~path =
+  in_index stdenv repo commit (fun tx index ->
+      List.sort_uniq compare_range (Index_store.ranges tx index ~path))
