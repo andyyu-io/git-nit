@@ -79,6 +79,12 @@ let commit env oid =
   | Some c -> c
   | None -> Error.fail (Commit_not_found oid)
 
+let file env oid path =
+  require_commit env oid;
+  match Git.file env.repo oid path with
+  | Some file -> file
+  | None -> Error.fail (File_not_found (path, oid))
+
 (* Branches *)
 
 let default_base = "main"

@@ -160,6 +160,7 @@ type _ request =
   | Latest_event : event_page request
   | Commits : commit list request
   | Show_commit : Oid.t -> commit request
+  | Show_file : Oid.t * string -> file_version request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
@@ -223,6 +224,10 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "commits" ] -> Some (Any Commits)
   | `GET, [ "api"; "commits"; c ] ->
       Option.map (fun c -> Any (Show_commit c)) (Oid.of_hex c)
+  | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as file) ->
+      Option.map
+        (fun c -> Any (Show_file (c, String.concat "/" file)))
+        (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -244,8 +249,8 @@ let status : Error.t -> Http.Status.t = function
   | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
     ->
       `Forbidden
-  | Commit_not_found _ | Commit_not_indexed _ | Blob_not_found _
-  | Branch_not_found _ ->
+  | Commit_not_found _ | Commit_not_indexed _ | File_not_found _
+  | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
@@ -393,6 +398,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       let from, to_ = range uri in
       Core.commits t.env ~from ~to_
   | Show_commit oid -> Core.commit t.env oid
+  | Show_file (commit, path) -> Core.file t.env commit path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Core.branches t.env
   | Show_branch name -> Core.branch t.env name
@@ -430,6 +436,7 @@ let encode : type a. a request -> a -> response = function
   | Latest_event -> fresh (Api_j.string_of_event_page ?len:None)
   | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
+  | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)

@@ -1419,7 +1419,7 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
   );
 }
 
-function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
+export function Text(props: { text: string; segments?: Segment[]; highlights?: Highlights; line?: number }) {
   const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
   return (
     <span class="text">

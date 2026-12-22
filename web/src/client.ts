@@ -53,6 +53,10 @@ export const branch = (name: string) =>
 
 export const commit = (oid: A.Oid) => call("GET", `/api/commits/${oid}`, A.readCommit);
 
+/** A file at a commit. */
+export const file = (oid: A.Oid, path: string) =>
+  call("GET", `/api/commits/${oid}/files/${path.split("/").map(encodeURIComponent).join("/")}`, A.readFileVersion);
+
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
 

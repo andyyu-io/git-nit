@@ -137,6 +137,9 @@ val blob : env -> Blob_id.t -> string
 val commit : env -> Oid.t -> commit
 (** One commit. *)
 
+val file : env -> Oid.t -> string -> file_version
+(** A file at a commit, by its path from the repository's root. *)
+
 (** {1 Branches}
 
     Each branch is compared with its base: the base of its live review, or else

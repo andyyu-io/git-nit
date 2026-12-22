@@ -179,17 +179,38 @@ let tracked_files repo =
     (fun path -> not (String.equal path ""))
     (String.split_on_char '\000' (ok repo.proc repo.root [ "ls-files"; "-z" ]))
 
-let file_lines repo (oid : Oid.t) path =
+(* A file's mode as git prints it; none for no file. *)
+let mode = function
+  | "000000" -> None
+  | "100644" -> Some `Regular
+  | "100755" -> Some `Executable
+  | "120000" -> Some `Symlink
+  | "160000" -> Some `Submodule
+  | m -> Format.kasprintf failwith "Git.mode: unknown file mode %s" m
+
+let version mode blob path =
+  Option.map (fun mode -> { path; blob = Blob_id.of_string blob; mode }) mode
+
+(* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
+let file repo (oid : Oid.t) path =
   let listed =
-    ok repo.proc repo.root
-      [ "ls-tree"; "--name-only"; Oid.to_string oid; "--"; path ]
+    ok repo.proc repo.root [ "ls-tree"; "-z"; Oid.to_string oid; "--"; path ]
   in
-  if String.equal (first_line listed) path then
-    Some
-      (lines
-         (ok repo.proc repo.root
-            [ "cat-file"; "blob"; Format.asprintf "%a:%s" Oid.pp oid path ]))
-  else None
+  match String.split_on_char '\t' listed with
+  | [ entry; _ ] -> (
+      match String.split_on_char ' ' entry with
+      | [ _; "tree"; _ ] -> None
+      | [ bits; _; id ] -> version (mode bits) id path
+      | _ -> Format.kasprintf failwith "git ls-tree printed %S" listed)
+  | _ -> None
+
+let file_lines repo oid path =
+  Option.map
+    (fun (file : file_version) ->
+      lines
+        (ok repo.proc repo.root
+           [ "cat-file"; "blob"; Blob_id.to_string file.blob ]))
+    (file repo oid path)
 
 let exists repo spec =
   let args = [ "rev-parse"; "--verify"; "-q"; spec ] in
@@ -313,14 +334,6 @@ type raw_entry = {
   new_ : file_version option;
 }
 
-let mode = function
-  | "000000" -> None
-  | "100644" -> Some `Regular
-  | "100755" -> Some `Executable
-  | "120000" -> Some `Symlink
-  | "160000" -> Some `Submodule
-  | m -> Format.kasprintf failwith "Git.diff: unknown file mode %s" m
-
 let status_of_letter = function
   | 'A' -> `Added
   | 'D' -> `Deleted
@@ -329,9 +342,6 @@ let status_of_letter = function
   | 'C' -> `Copied
   | 'T' -> `Type_changed
   | c -> Format.kasprintf failwith "Git.diff: unexpected status %c" c
-
-let version mode blob path =
-  Option.map (fun mode -> { path; blob = Blob_id.of_string blob; mode }) mode
 
 (* Raw entries, and the patch text that follows them. *)
 let rec parse_raw acc = function
