@@ -6,8 +6,9 @@
   built_from
   cmdliner
   eio_main
+  log_options
+  logging
   logs
-  logs.fmt
   model
   review
   server

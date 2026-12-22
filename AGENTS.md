@@ -17,13 +17,14 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
+  - `logging`: `Logging` (log sources, typed fields and output). It uses none of the others, and any but `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
   - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table), `Index_store` (the code indexes', in a database of their own).
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
   - `scip`: `Scip`, generated from `scip.proto` by ocaml-protoc. It uses none of the others.
-- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `model` and `scip`, so it has no SQLite or web server.
+- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Core` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
 - SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/storage/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
@@ -41,7 +42,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Document a variant or field whose meaning isn't obvious from its name, in the type's definition (`(** ... *)`).
 - Write multi-line strings with real newlines (`{|...|}`), not `\n` escapes.
 - Build strings with `Format.asprintf` (`Format.kasprintf failwith` for failures), not `^`. Print our types with their `pp` and `%a`, not `to_string` and `%s`.
-- Log through `Logs`, never `print_endline`/`Printf.eprintf`: what happened as the message, what it's about as tags. The CLI's JSON output isn't a log.
+- Log through a `Logging.source`, never `print_endline`/`Printf.eprintf`: what happened as the message, in the same words each time, and what it's about as `Logging.field` tags. Info is for what changed, logged once it's committed; how it was done is debug. Never log what people wrote. The CLI's JSON output isn't a log.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
 - Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.

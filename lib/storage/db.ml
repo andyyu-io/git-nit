@@ -1,5 +1,11 @@
+module Log = (val Logging.source "git-nit.storage" ~doc:"The database")
+
 module Sql = struct
-  type ('a, 'b, 'm) t = ('a, 'b, 'm) Caqti.Template.Request.t
+  type ('a, 'b, 'm) t = {
+    text : string;
+    request : ('a, 'b, 'm) Caqti.Template.Request.t;
+  }
+
   type any = { text : string }
 
   (* Statements are made when their modules initialise, so this only grows at
@@ -8,40 +14,64 @@ module Sql = struct
 
   let v typ text =
     made := { text } :: !made;
-    Caqti.Templater.static typ text
+    { text; request = Caqti.Templater.static typ text }
 
-  let text s = s.text
+  let text (s : any) = s.text
   let all () = List.rev !made
 end
 
 type t = { conn : Caqti_eio.connection }
 
 let or_fail = Caqti_eio.or_fail
+let sql_field = Logging.string "sql" ~doc:"A statement, without its values."
 
-let exec (t : t) req params =
+(* A statement's text on one line. *)
+let one_line text =
+  String.concat " " (List.map String.trim (String.split_on_char '\n' text))
+
+(* Runs a statement and logs it. *)
+let logged (sql : _ Sql.t) run =
+  let elapsed = Logging.stopwatch () in
+  let result = run sql.request in
+  Log.debug (fun m ->
+      m "ran a statement"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add sql_field (one_line sql.text)
+            |> add Logging.duration (elapsed ())));
+  result
+
+let exec_unlogged (t : t) req params =
   let module C = (val t.conn) in
   or_fail (C.exec req params)
 
-let affected (t : t) req params =
+let find_unlogged (t : t) req params =
   let module C = (val t.conn) in
+  or_fail (C.find req params)
+
+let collect_unlogged (t : t) req params =
+  let module C = (val t.conn) in
+  or_fail (C.collect_list req params)
+
+let exec t sql params = logged sql (fun req -> exec_unlogged t req params)
+let find t sql params = logged sql (fun req -> find_unlogged t req params)
+let collect t sql params = logged sql (fun req -> collect_unlogged t req params)
+
+let affected (t : t) sql params =
+  let module C = (val t.conn) in
+  logged sql @@ fun req ->
   match C.exec_with_affected_count req params with
   | Ok n -> n
   | Error `Unsupported -> failwith "the sqlite3 driver can't count changed rows"
   | Error (#Caqti.Error.t as e) -> raise (Caqti.Error.Exn e)
 
-let find (t : t) req params =
+let find_opt (t : t) sql params =
   let module C = (val t.conn) in
-  or_fail (C.find req params)
+  logged sql (fun req -> or_fail (C.find_opt req params))
 
-let find_opt (t : t) req params =
-  let module C = (val t.conn) in
-  or_fail (C.find_opt req params)
-
-let collect (t : t) req params =
-  let module C = (val t.conn) in
-  or_fail (C.collect_list req params)
-
-(* Statements of the connection itself, which the query plan test skips. *)
+(* Statements of the connection itself, which the query plan test skips. They
+   aren't logged: [watch] runs some of them 50 times a second. *)
 let own typ text = Caqti.Templater.static typ text
 let begin_deferred = own Caqti.Templater.T.(unit -->. unit) "BEGIN"
 let begin_immediate = own Caqti.Templater.T.(unit -->. unit) "BEGIN IMMEDIATE"
@@ -66,9 +96,9 @@ let open_ ~sw ~stdenv path =
   in
   let conn = or_fail (Caqti_eio_unix.connect ~sw ~stdenv uri) in
   let t = { conn } in
-  ignore (find t journal_mode ());
-  exec t foreign_keys ();
-  exec t synchronous ();
+  ignore (find_unlogged t journal_mode ());
+  exec_unlogged t foreign_keys ();
+  exec_unlogged t synchronous ();
   t
 
 let close (t : t) =
@@ -76,14 +106,14 @@ let close (t : t) =
   C.disconnect ()
 
 let in_transaction t begin_ f =
-  exec t begin_ ();
+  exec_unlogged t begin_ ();
   match f () with
   | v ->
-      exec t commit ();
+      exec_unlogged t commit ();
       v
   | exception e ->
       let bt = Printexc.get_raw_backtrace () in
-      (try exec t rollback () with Caqti.Error.Exn _ -> ());
+      (try exec_unlogged t rollback () with Caqti.Error.Exn _ -> ());
       Printexc.raise_with_backtrace e bt
 
 let deferred t f = in_transaction t begin_deferred f
@@ -97,7 +127,7 @@ let script_sql text =
     Caqti.Templater.T.(unit -->. unit)
     (fun _ -> Caqti.Template.Query.lit text)
 
-let exec_script t script = exec t (script_sql script) ()
+let exec_script t script = exec_unlogged t (script_sql script) ()
 
 (* Unbound parameters are NULL to SQLite, which is enough for a plan. *)
 let plan_sql (sql : Sql.any) =
@@ -108,6 +138,8 @@ let plan_sql (sql : Sql.any) =
         (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text))
 
 let query_plan t sql =
-  List.map (fun (_, _, _, detail) -> detail) (collect t (plan_sql sql) ())
+  List.map
+    (fun (_, _, _, detail) -> detail)
+    (collect_unlogged t (plan_sql sql) ())
 
-let data_version t = find t data_version_sql ()
+let data_version t = find_unlogged t data_version_sql ()

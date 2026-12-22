@@ -39,13 +39,13 @@ let locations tx role symbols =
   List.concat_map (fun symbol -> Index_store.locations tx symbol role) symbols
 
 (* An index may know a symbol only by its declaration. *)
-let definitions tx symbols =
-  let defined_by symbol = Index_store.others tx symbol Defined_by in
-  match
-    locations tx Definition (symbols @ List.concat_map defined_by symbols)
-  with
-  | [] -> locations tx Declaration symbols
+let definition tx symbol =
+  let defined_by = Index_store.others tx symbol Defined_by in
+  match locations tx Definition (symbol :: defined_by) with
+  | [] -> Index_store.locations tx symbol Declaration
   | definitions -> definitions
+
+let definitions tx symbols = List.concat_map (definition tx) symbols
 
 let references tx symbols =
   let linked symbol =

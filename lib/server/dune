@@ -6,7 +6,9 @@
   eio
   eio.unix
   fmt
+  logging
   logs
+  mtime
   model
   review
   uri
