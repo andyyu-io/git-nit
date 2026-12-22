@@ -24,6 +24,8 @@ const list =
 
 export const me = () => call("GET", "/api/me", A.readAuthor);
 
+export const repository = () => call("GET", "/api/repository", A.readRepository);
+
 export const authors = () => call("GET", "/api/authors", list(A.readAuthor));
 
 export const reviews = (state?: A.ReviewStateKind) =>

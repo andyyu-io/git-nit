@@ -26,6 +26,13 @@ export const fullTime = (time: A.Time) =>
 /** The calendar day of a time, as "Dec 20, 2026". */
 export const day = (time: A.Time) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
 
+/** What people call a repository, and where it is, from its git common dir: the
+    directory `.git` is in, or a bare repository's own, without its `.git` suffix. */
+export function repository(r: A.Repository): { name: string; path: string } {
+  const path = r.common_dir.replace(/\/\.git$/, "");
+  return { name: path.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, ""), path };
+}
+
 export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
 
 export function reviewState(s: A.ReviewStateKind): string {

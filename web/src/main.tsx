@@ -10,6 +10,7 @@ import { BranchesPage, BranchPage } from "./branches";
 import * as links from "./links";
 import * as live from "./live";
 import { load as loadMe, me } from "./me";
+import { load as loadRepository, repository } from "./repository";
 import * as keymap from "./keymap";
 import * as theme from "./theme";
 import { KeyHelp } from "./help";
@@ -18,7 +19,7 @@ import "./style.css";
 import "./themes.css";
 import "./highlight.css";
 
-await Promise.all([live.start(), loadMe(), keymap.start(), theme.start()]);
+await Promise.all([live.start(), loadMe(), loadRepository(), keymap.start(), theme.start()]);
 
 function Shell(props: ParentProps) {
   return (
@@ -28,6 +29,9 @@ function Shell(props: ParentProps) {
           <span class="brand-mark">nit</span>
           git-nit
         </Link>
+        <span class="repository" title={repository().path}>
+          {repository().name}
+        </span>
         <nav class="appbar-nav">
           <Link href="/" end activeClass="active">
             Reviews
