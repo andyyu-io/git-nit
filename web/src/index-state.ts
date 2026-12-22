@@ -23,15 +23,15 @@ export function settled(state: A.IndexState): Settled {
   }
 }
 
-/** How a state looks: ready, being made, waiting, needing someone, or off. */
-export type Look = "ready" | "busy" | "waiting" | "warning" | "error" | "off";
+/** How a state stands out: not at all, as needing someone, or as broken. */
+export type Tone = "plain" | "warning" | "error";
 
 /** What a state is about, such as which command or where. */
 export type Fact = { name: string; value: string };
 
-/** What the page says of a state: in a word or two, then in a sentence that the
-    command to run follows, if there is one. */
-export type Words = { look: Look; name: string; sentence: string; run?: string; facts: Fact[] };
+/** What the page says of a state: in a few words, always shown, then in a
+    sentence that the command to run follows, if there is one. */
+export type Words = { tone: Tone; label: string; sentence: string; run?: string; facts: Fact[] };
 
 const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
   { name: "Command", value: command },
@@ -43,52 +43,52 @@ export function words(state: A.IndexState): Words | undefined {
   switch (state.kind) {
     case "Indexed":
       return {
-        look: "ready",
-        name: "ready",
+        tone: "plain",
+        label: "Indexed",
         sentence: "Click a name to see where it is defined and used.",
         facts: [],
       };
     case "Indexing":
       return {
-        look: "busy",
-        name: "indexing",
+        tone: "plain",
+        label: "Indexing…",
         sentence: "Indexing this commit. Names can be clicked when it is done.",
         facts: checkoutFacts(state.value),
       };
     case "Queued":
       return {
-        look: "waiting",
-        name: "waiting",
+        tone: "plain",
+        label: "Waiting to be indexed",
         sentence: "This commit is waiting its turn to be indexed.",
         facts: [],
       };
     case "Uncommitted_changes":
       return {
-        look: "waiting",
-        name: "waiting for uncommitted changes",
+        tone: "plain",
+        label: "Not indexed: uncommitted changes",
         sentence: "This commit is indexed once the worktree's changes are committed or stashed.",
         facts: [{ name: "Worktree", value: state.value.worktree }],
       };
     case "Not_allowed":
       return {
-        look: "warning",
-        name: "not allowed yet",
+        tone: "warning",
+        label: "Not indexed: run git nit allow",
         sentence: "Names can't be clicked until you allow the command that indexes them. In the worktree, run:",
         run: "git nit allow",
         facts: checkoutFacts(state.value),
       };
     case "Denied":
       return {
-        look: "off",
-        name: "denied",
+        tone: "plain",
+        label: "Not indexed: denied",
         sentence: "The command that indexes this project was denied. To allow it, run this in the worktree:",
         run: "git nit allow",
         facts: checkoutFacts(state.value),
       };
     case "Failed":
       return {
-        look: "error",
-        name: "failed",
+        tone: "error",
+        label: "Indexing failed",
         sentence: "Indexing this commit failed. To try again, commit a fix or restart git nit serve.",
         facts: [
           { name: "Error", value: state.value.problem.message },
@@ -97,22 +97,22 @@ export function words(state: A.IndexState): Words | undefined {
       };
     case "Unreadable":
       return {
-        look: "error",
-        name: "unreadable",
+        tone: "error",
+        label: "Not indexed: can't read .git-nit",
         sentence: "Whether to index this commit can't be read from .git-nit and git config.",
         facts: [{ name: "Error", value: state.value.message }],
       };
     case "Not_checked_out":
       return {
-        look: "off",
-        name: "not checked out",
+        tone: "plain",
+        label: "Not indexed: branch not checked out",
         sentence: "This commit is indexed once a worktree has its branch checked out.",
         facts: [{ name: "Branch", value: state.value }],
       };
     case "Not_followed":
       return {
-        look: "off",
-        name: "not indexed",
+        tone: "plain",
+        label: "Not indexed",
         sentence: "Only the latest commit of an open review is indexed.",
         facts: [],
       };
