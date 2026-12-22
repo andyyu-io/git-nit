@@ -6,8 +6,9 @@ open Fixtures
 (* What [git nit serve] indexes by itself. *)
 
 let serve dir f =
-  Cli_tests.with_serve ~browser:Cli_tests.recording_browser [ "--no-open" ] dir
-    f
+  Cli_tests.with_serve ~browser:Cli_tests.recording_browser
+    [ "--no-open"; "--index-poll"; "0.1" ]
+    dir f
 
 let head dir = git_out dir [ "rev-parse"; "HEAD" ]
 
@@ -46,7 +47,7 @@ let runs dir =
   else 0
 
 (* Longer than between two checks. *)
-let over_a_check () = Unix.sleepf 2.5
+let over_a_check () = Unix.sleepf 0.5
 
 let warnings (s : Cli_tests.serving) text =
   List.length
@@ -236,55 +237,73 @@ let describe : index_state -> string = function
 
 let state_path commit = Format.asprintf "/api/commits/%s/index" commit
 
-let a_commit_says_why_it_has_no_index () =
-  Server_tests.with_server (fun s ->
-      let dir = s.dir in
-      let root = Unix.realpath dir in
-      let check what expected commit =
-        Alcotest.(check string)
-          what expected
-          (describe
-             (index_state
-                (Server_tests.get s
-                   (state_path (git_out dir [ "rev-parse"; commit ])))))
-      in
-      let set command =
-        write dir Index_command.file
-          (Format.asprintf {|[index]
+let check_state (s : Server_tests.server) what expected commit =
+  Alcotest.(check string)
+    what expected
+    (describe
+       (index_state
+          (Server_tests.get s
+             (state_path (git_out s.dir [ "rev-parse"; commit ])))))
+
+let set_unanswered_command (s : Server_tests.server) command =
+  write s.dir Index_command.file
+    (Format.asprintf {|[index]
 	command = %s
 |} command)
-      in
-      let approve approved =
-        s.as_ Server_tests.you (fun env ->
-            ignore (Core.approve_index_command env ~approved))
-      in
+
+let answer (s : Server_tests.server) ~approved =
+  s.as_ Server_tests.you (fun env ->
+      ignore (Core.approve_index_command env ~approved))
+
+let queued (s : Server_tests.server) =
+  Format.asprintf "queued %s" (Unix.realpath s.dir)
+
+let a_commit_without_an_index_says_what_it_waits_for () =
+  Server_tests.with_server (fun s ->
+      let check = check_state s in
       check "no .git-nit" "no_command" "feature";
-      set "make scip";
+      set_unanswered_command s "make scip";
       check "unanswered" "not_allowed make scip" "feature";
       check "an older commit without a command" "no_command" "main";
-      approve false;
+      answer s ~approved:false;
       check "denied" "denied make scip" "feature";
-      approve true;
-      check "allowed" (Format.asprintf "queued %s" root) "feature";
-      write dir "a.txt" "changed";
-      check "changed" (Format.asprintf "uncommitted_changes %s" root) "feature";
-      sh dir
-        "git checkout -q a.txt && git add .git-nit && git commit -q -m command \
-         && git commit -q --allow-empty -m next";
-      check "the head" (Format.asprintf "queued %s" root) "feature";
+      answer s ~approved:true;
+      check "allowed" (queued s) "feature";
+      write s.dir "a.txt" "changed";
+      check "changed"
+        (Format.asprintf "uncommitted_changes %s" (Unix.realpath s.dir))
+        "feature")
+
+let only_a_checked_out_head_is_queued () =
+  Server_tests.with_server (fun s ->
+      let check = check_state s in
+      set_unanswered_command s "make scip";
+      answer s ~approved:true;
+      sh s.dir
+        "git add .git-nit && git commit -q -m command && git commit -q \
+         --allow-empty -m next";
+      check "the head" (queued s) "feature";
       check "an older revision" "not_followed" "feature~1";
-      sh dir "git config 'nit.index-command.make scip.approved' maybe";
+      sh s.dir "git checkout -q main";
+      check "not checked out" "not_checked_out feature" "feature")
+
+let an_unreadable_command_or_answer_says_so () =
+  Server_tests.with_server (fun s ->
+      let check = check_state s in
+      set_unanswered_command s "make scip";
+      answer s ~approved:true;
+      sh s.dir "git config 'nit.index-command.make scip.approved' maybe";
       check "a bad answer" "unreadable invalid_index_approval" "feature";
-      approve true;
-      write dir Index_command.file "[index";
-      check "a bad file" "unreadable git_failed" "feature";
-      sh dir "git checkout -q .git-nit && git checkout -q main";
-      check "not checked out" "not_checked_out feature" "feature";
-      sh dir "git checkout -q feature";
+      answer s ~approved:true;
+      write s.dir Index_command.file "[index";
+      check "a bad file" "unreadable git_failed" "feature")
+
+let an_indexed_commit_says_so () =
+  Server_tests.with_server (fun s ->
       Code_index_tests.set_server_command s;
-      sh dir "git commit -q -am indexed";
+      sh s.dir "git add .git-nit && git commit -q -m indexed";
       s.as_ Server_tests.you Code_index_tests.answer_and_index;
-      check "indexed" "indexed" "feature";
+      check_state s "indexed" "indexed" "feature";
       Server_tests.fails 404 "commit_not_found"
         (s.call `GET (state_path (String.make 40 '0'))))
 
@@ -340,6 +359,11 @@ let tests =
     case "an answer is picked up" an_answer_is_picked_up;
     case "a malformed file is a warning" a_malformed_file_is_a_warning;
     case "the server answers meanwhile" the_server_answers_meanwhile;
-    case "a commit says why it has no index" a_commit_says_why_it_has_no_index;
+    case "a commit without an index says what it waits for"
+      a_commit_without_an_index_says_what_it_waits_for;
+    case "only a checked out head is queued" only_a_checked_out_head_is_queued;
+    case "an unreadable command or answer says so"
+      an_unreadable_command_or_answer_says_so;
+    case "an indexed commit says so" an_indexed_commit_says_so;
     case "the state follows the command" the_state_follows_the_command;
   ]

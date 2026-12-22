@@ -541,7 +541,25 @@ let a_new_database_can_be_opened_at_once () =
             (fun (_ : int) ->
               Index_store.close (Index_store.open_ ~sw ~stdenv path))
             (List.init 16 Fun.id))
-        (List.init 100 Fun.id))
+        (List.init 10 Fun.id))
+
+(* SQLite's busy timeout doesn't cover putting a new file in WAL mode. *)
+let opening_a_new_database_waits_for_a_lock () =
+  with_repo (fun dir ->
+      Eio_main.run @@ fun stdenv ->
+      Eio.Switch.run @@ fun sw ->
+      let path = Filename.concat dir ".git/new.db" in
+      let holder = Sqlite3.db_open path in
+      let run sql = Sqlite3.Rc.check (Sqlite3.exec holder sql) in
+      run "BEGIN IMMEDIATE";
+      Eio.Fiber.both
+        (fun () ->
+          Index_store.close
+            (Index_store.open_ ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) path))
+        (fun () ->
+          Eio.Time.sleep (Eio.Stdenv.clock stdenv) 0.2;
+          run "ROLLBACK");
+      ignore (Sqlite3.db_close holder : bool))
 
 let another_schema_is_replaced () =
   with_repo (fun dir ->
@@ -735,6 +753,8 @@ let tests =
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
     case "a new database can be opened at once"
       a_new_database_can_be_opened_at_once;
+    case "opening a new database waits for a lock"
+      opening_a_new_database_waits_for_a_lock;
     case "another schema is replaced" another_schema_is_replaced;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "the command must be allowed" the_command_must_be_allowed;
