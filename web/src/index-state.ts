@@ -1,0 +1,122 @@
+import type * as A from "./api";
+
+/** When a state may change: never, or by itself, or only when someone does
+    something outside the page, such as restarting serve. */
+export type Settled = "for good" | "until something is done" | "not yet";
+
+export function settled(state: A.IndexState): Settled {
+  switch (state.kind) {
+    case "Indexed":
+      return "for good";
+    case "Failed":
+    case "Not_followed":
+    case "No_command":
+      return "until something is done";
+    case "Indexing":
+    case "Queued":
+    case "Uncommitted_changes":
+    case "Not_allowed":
+    case "Denied":
+    case "Unreadable":
+    case "Not_checked_out":
+      return "not yet";
+  }
+}
+
+/** How a state stands out: not at all, as needing someone, or as broken. */
+export type Tone = "plain" | "warning" | "error";
+
+/** What a state is about, such as which command or where. */
+export type Fact = { name: string; value: string };
+
+/** What the page says of a state: in a few words, always shown, then in a
+    sentence that the command to run follows, if there is one. */
+export type Words = { tone: Tone; label: string; sentence: string; run?: string; facts: Fact[] };
+
+const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
+  { name: "Command", value: command },
+  { name: "Worktree", value: worktree },
+];
+
+/** Undefined when the project doesn't say how to index it, which needs no words. */
+export function words(state: A.IndexState): Words | undefined {
+  switch (state.kind) {
+    case "Indexed":
+      return {
+        tone: "plain",
+        label: "Indexed",
+        sentence: "Click a name to see where it is defined and used.",
+        facts: [],
+      };
+    case "Indexing":
+      return {
+        tone: "plain",
+        label: "Indexing…",
+        sentence: "Indexing this commit. Names can be clicked when it is done.",
+        facts: checkoutFacts(state.value),
+      };
+    case "Queued":
+      return {
+        tone: "plain",
+        label: "Waiting to be indexed",
+        sentence: "This commit is waiting its turn to be indexed.",
+        facts: [],
+      };
+    case "Uncommitted_changes":
+      return {
+        tone: "plain",
+        label: "Not indexed: uncommitted changes",
+        sentence: "This commit is indexed once the worktree's changes are committed or stashed.",
+        facts: [{ name: "Worktree", value: state.value.worktree }],
+      };
+    case "Not_allowed":
+      return {
+        tone: "warning",
+        label: "Not indexed: run git nit allow",
+        sentence: "Names can't be clicked until you allow the command that indexes them. In the worktree, run:",
+        run: "git nit allow",
+        facts: checkoutFacts(state.value),
+      };
+    case "Denied":
+      return {
+        tone: "plain",
+        label: "Not indexed: denied",
+        sentence: "The command that indexes this project was denied. To allow it, run this in the worktree:",
+        run: "git nit allow",
+        facts: checkoutFacts(state.value),
+      };
+    case "Failed":
+      return {
+        tone: "error",
+        label: "Indexing failed",
+        sentence: "Indexing this commit failed. To try again, commit a fix or restart git nit serve.",
+        facts: [
+          { name: "Error", value: state.value.problem.message },
+          { name: "Output", value: state.value.log_file },
+        ],
+      };
+    case "Unreadable":
+      return {
+        tone: "error",
+        label: "Not indexed: can't read .git-nit",
+        sentence: "Whether to index this commit can't be read from .git-nit and git config.",
+        facts: [{ name: "Error", value: state.value.message }],
+      };
+    case "Not_checked_out":
+      return {
+        tone: "plain",
+        label: "Not indexed: branch not checked out",
+        sentence: "This commit is indexed once a worktree has its branch checked out.",
+        facts: [{ name: "Branch", value: state.value }],
+      };
+    case "Not_followed":
+      return {
+        tone: "plain",
+        label: "Not indexed",
+        sentence: "Only the latest commit of an open review is indexed.",
+        facts: [],
+      };
+    case "No_command":
+      return undefined;
+  }
+}

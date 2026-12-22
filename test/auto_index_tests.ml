@@ -1,4 +1,5 @@
 open Model
+open Review
 open Types
 open Fixtures
 
@@ -210,6 +211,121 @@ let the_server_answers_meanwhile () =
               "%sapi/commits/%s/definition?path=a.txt&line=0&character=0" s.url
               (head dir))))
 
+(* The states of commits, as the web API gives them. *)
+
+let index_state body = Api_j.index_state_of_string body
+
+(* The variant's name, and what it says about where to look or what failed. *)
+let describe : index_state -> string = function
+  | `Indexed -> "indexed"
+  | `Indexing at -> Format.asprintf "indexing %s" at.worktree
+  | `Queued at -> Format.asprintf "queued %s" at.worktree
+  | `Uncommitted_changes at ->
+      Format.asprintf "uncommitted_changes %s" at.worktree
+  | `Not_allowed at -> Format.asprintf "not_allowed %s" at.command
+  | `Denied at -> Format.asprintf "denied %s" at.command
+  | `Failed { problem; log_file } ->
+      Format.asprintf "failed %s %s"
+        (Option.value problem.error ~default:"-")
+        (Filename.basename log_file)
+  | `Unreadable problem ->
+      Format.asprintf "unreadable %s" (Option.value problem.error ~default:"-")
+  | `Not_checked_out branch -> Format.asprintf "not_checked_out %s" branch
+  | `Not_followed -> "not_followed"
+  | `No_command -> "no_command"
+
+let state_path commit = Format.asprintf "/api/commits/%s/index" commit
+
+let a_commit_says_why_it_has_no_index () =
+  Server_tests.with_server (fun s ->
+      let dir = s.dir in
+      let root = Unix.realpath dir in
+      let check what expected commit =
+        Alcotest.(check string)
+          what expected
+          (describe
+             (index_state
+                (Server_tests.get s
+                   (state_path (git_out dir [ "rev-parse"; commit ])))))
+      in
+      let set command =
+        write dir Index_command.file
+          (Format.asprintf {|[index]
+	command = %s
+|} command)
+      in
+      let approve approved =
+        s.as_ Server_tests.you (fun env ->
+            ignore (Core.approve_index_command env ~approved))
+      in
+      check "no .git-nit" "no_command" "feature";
+      set "make scip";
+      check "unanswered" "not_allowed make scip" "feature";
+      check "an older commit without a command" "no_command" "main";
+      approve false;
+      check "denied" "denied make scip" "feature";
+      approve true;
+      check "allowed" (Format.asprintf "queued %s" root) "feature";
+      write dir "a.txt" "changed";
+      check "changed" (Format.asprintf "uncommitted_changes %s" root) "feature";
+      sh dir
+        "git checkout -q a.txt && git add .git-nit && git commit -q -m command \
+         && git commit -q --allow-empty -m next";
+      check "the head" (Format.asprintf "queued %s" root) "feature";
+      check "an older revision" "not_followed" "feature~1";
+      sh dir "git config 'nit.index-command.make scip.approved' maybe";
+      check "a bad answer" "unreadable invalid_index_approval" "feature";
+      approve true;
+      write dir Index_command.file "[index";
+      check "a bad file" "unreadable git_failed" "feature";
+      sh dir "git checkout -q .git-nit && git checkout -q main";
+      check "not checked out" "not_checked_out feature" "feature";
+      sh dir "git checkout -q feature";
+      Code_index_tests.set_server_command s;
+      sh dir "git commit -q -am indexed";
+      s.as_ Server_tests.you Code_index_tests.answer_and_index;
+      check "indexed" "indexed" "feature";
+      Server_tests.fails 404 "commit_not_found"
+        (s.call `GET (state_path (String.make 40 '0'))))
+
+(* The state of the commit checked out, from a server process. *)
+let served_state (s : Cli_tests.serving) dir =
+  let url = Uri.of_string s.url in
+  Eio_main.run (fun stdenv ->
+      Eio.Switch.run (fun sw ->
+          let client =
+            Cohttp_eio.Client.make ~https:None (Eio.Stdenv.net stdenv)
+          in
+          let _, body =
+            Cohttp_eio.Client.get client ~sw
+              (Uri.with_path url (state_path (head dir)))
+          in
+          describe
+            (index_state Eio.Buf_read.(parse_exn take_all body ~max_size:65536))))
+
+let the_state_follows_the_command () =
+  with_review (fun dir ->
+      let go = scratch dir "go" in
+      Code_index_tests.set_command dir
+        (Format.asprintf
+           "while ! test -e %s; do sleep 0.05; done; rm %s; %s; test ! -e %s" go
+           go (writes_index dir) (scratch dir "fails"));
+      serve dir (fun s ->
+          let eventually state =
+            Cli_tests.eventually state (fun () ->
+                String.equal state (served_state s dir))
+          in
+          let finish () = write dir ".git/go" "" in
+          eventually (Format.asprintf "indexing %s" (Unix.realpath dir));
+          write dir ".git/fails" "";
+          finish ();
+          eventually "failed index_command_failed git-nit-index.log";
+          Sys.remove (scratch dir "fails");
+          commit dir "next";
+          eventually (Format.asprintf "indexing %s" (Unix.realpath dir));
+          finish ();
+          eventually "indexed"))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -224,4 +340,6 @@ let tests =
     case "an answer is picked up" an_answer_is_picked_up;
     case "a malformed file is a warning" a_malformed_file_is_a_warning;
     case "the server answers meanwhile" the_server_answers_meanwhile;
+    case "a commit says why it has no index" a_commit_says_why_it_has_no_index;
+    case "the state follows the command" the_state_follows_the_command;
   ]

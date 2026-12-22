@@ -181,6 +181,9 @@ val store_port : env -> Port.t -> unit
 val index_command : env -> Index_command.t option
 (** The command in the working tree's {!Index_command.file}, if it sets one. *)
 
+val index_command_at : env -> Oid.t -> Index_command.t option
+(** The command in a commit's {!Index_command.file}, if it sets one. *)
+
 val index_approved : env -> Index_command.t -> bool option
 (** Whether the command may run here, or [None] if nobody has said. *)
 
@@ -200,6 +203,9 @@ val index : env -> log:_ Eio.Flow.sink -> indexed
 
 val has_index : env -> Oid.t -> bool
 
+val require_commit : env -> Oid.t -> unit
+(** Fail with {!Error.Commit_not_found} unless the repository has the commit. *)
+
 type checkout = {
   commit : Oid.t;  (** The branch's head. *)
   worktree : string;  (** The worktree's root. *)
@@ -209,6 +215,12 @@ type checkout = {
 
 val review_checkouts : env -> checkout list
 (** The worktrees with the branch of an open or approved review checked out. *)
+
+val has_changes : env -> bool
+(** Whether files git tracks have uncommitted changes in the working tree. *)
+
+val live_branch_at : env -> Oid.t -> string option
+(** The branch of an open or approved review that points at a commit, if any. *)
 
 val locate :
   env ->

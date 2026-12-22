@@ -9,6 +9,8 @@ import { bringIntoView, Text } from "./files";
 import { shortOid } from "./format";
 import { highlights } from "./highlight";
 import * as links from "./links";
+import { followIndex } from "./index-follower";
+import { IndexMark } from "./index-mark";
 import { showName } from "./names-panel";
 
 type Loaded = { version: A.FileVersion; text: string };
@@ -23,6 +25,7 @@ export function FilePage() {
       return { version, text: await blobText(version.blob) };
     },
   );
+  const index = followIndex(() => params.oid!);
   return (
     <main class="page file-page">
       <Show when={file.error}>
@@ -39,6 +42,7 @@ export function FilePage() {
                   <code class="oid">{shortOid(params.oid!)}</code>
                 </Link>
               </span>
+              <IndexMark state={index()?.state} />
             </header>
             <Show when={!f.text.includes("\0")} fallback={<p class="muted">Binary file not shown.</p>}>
               <Lines commit={params.oid!} file={f} />

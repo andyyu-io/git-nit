@@ -1,9 +1,25 @@
-import type { JSX } from "solid-js";
+import { createSignal, type JSX } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "./api";
-import { ApprovedIcon, ClosedIcon, OpenIcon, RobotIcon } from "./icons";
+import { ApprovedIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
 import { reviewState, threadState } from "./format";
 import * as links from "./links";
+
+/** Copies a text, and says so for a moment. */
+export function CopyButton(props: { text: string; title: string }) {
+  const [copied, setCopied] = createSignal(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(props.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
+  const title = () => (copied() ? "Copied" : props.title);
+  return (
+    <button class="icon-button" onClick={copy} title={title()} aria-label={title()}>
+      <CopyIcon />
+    </button>
+  );
+}
 
 /** A branch's name, linking to its page. */
 export function BranchLink(props: { name: string }) {

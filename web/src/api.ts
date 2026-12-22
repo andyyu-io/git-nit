@@ -463,6 +463,34 @@ export type Location = {
   range: CodeRange;
 }
 
+export type Problem = {
+  error?: string;
+  message: string;
+}
+
+export type IndexCheckout = {
+  worktree: string;
+  command: string;
+}
+
+export type IndexFailure = {
+  problem: Problem;
+  log_file: string;
+}
+
+export type IndexState =
+| { kind: 'Indexed' /* JSON: "indexed" */ }
+| { kind: 'Indexing' /* JSON: "indexing" */; value: IndexCheckout }
+| { kind: 'Queued' /* JSON: "queued" */; value: IndexCheckout }
+| { kind: 'Uncommitted_changes' /* JSON: "uncommitted_changes" */; value: IndexCheckout }
+| { kind: 'Not_allowed' /* JSON: "not_allowed" */; value: IndexCheckout }
+| { kind: 'Denied' /* JSON: "denied" */; value: IndexCheckout }
+| { kind: 'Failed' /* JSON: "failed" */; value: IndexFailure }
+| { kind: 'Unreadable' /* JSON: "unreadable" */; value: Problem }
+| { kind: 'Not_checked_out' /* JSON: "not_checked_out" */; value: string }
+| { kind: 'Not_followed' /* JSON: "not_followed" */ }
+| { kind: 'No_command' /* JSON: "no_command" */ }
+
 export function writeReviewId(x: ReviewId, context: any = x): any {
   return _atd_write_int(x, context);
 }
@@ -1930,6 +1958,115 @@ export function readLocation(x: any, context: any = x): Location {
     path: _atd_read_required_field('Location', 'path', _atd_read_string, x['path'], x),
     range: _atd_read_required_field('Location', 'range', readCodeRange, x['range'], x),
   };
+}
+
+export function writeProblem(x: Problem, context: any = x): any {
+  return {
+    'error': _atd_write_optional_field(_atd_write_string, x.error, x),
+    'message': _atd_write_required_field('Problem', 'message', _atd_write_string, x.message, x),
+  };
+}
+
+export function readProblem(x: any, context: any = x): Problem {
+  return {
+    error: _atd_read_optional_field(_atd_read_string, x['error'], x),
+    message: _atd_read_required_field('Problem', 'message', _atd_read_string, x['message'], x),
+  };
+}
+
+export function writeIndexCheckout(x: IndexCheckout, context: any = x): any {
+  return {
+    'worktree': _atd_write_required_field('IndexCheckout', 'worktree', _atd_write_string, x.worktree, x),
+    'command': _atd_write_required_field('IndexCheckout', 'command', _atd_write_string, x.command, x),
+  };
+}
+
+export function readIndexCheckout(x: any, context: any = x): IndexCheckout {
+  return {
+    worktree: _atd_read_required_field('IndexCheckout', 'worktree', _atd_read_string, x['worktree'], x),
+    command: _atd_read_required_field('IndexCheckout', 'command', _atd_read_string, x['command'], x),
+  };
+}
+
+export function writeIndexFailure(x: IndexFailure, context: any = x): any {
+  return {
+    'problem': _atd_write_required_field('IndexFailure', 'problem', writeProblem, x.problem, x),
+    'log_file': _atd_write_required_field('IndexFailure', 'log_file', _atd_write_string, x.log_file, x),
+  };
+}
+
+export function readIndexFailure(x: any, context: any = x): IndexFailure {
+  return {
+    problem: _atd_read_required_field('IndexFailure', 'problem', readProblem, x['problem'], x),
+    log_file: _atd_read_required_field('IndexFailure', 'log_file', _atd_read_string, x['log_file'], x),
+  };
+}
+
+export function writeIndexState(x: IndexState, context: any = x): any {
+  switch (x.kind) {
+    case 'Indexed':
+      return 'indexed'
+    case 'Indexing':
+      return { 'indexing': writeIndexCheckout(x.value, x) }
+    case 'Queued':
+      return { 'queued': writeIndexCheckout(x.value, x) }
+    case 'Uncommitted_changes':
+      return { 'uncommitted_changes': writeIndexCheckout(x.value, x) }
+    case 'Not_allowed':
+      return { 'not_allowed': writeIndexCheckout(x.value, x) }
+    case 'Denied':
+      return { 'denied': writeIndexCheckout(x.value, x) }
+    case 'Failed':
+      return { 'failed': writeIndexFailure(x.value, x) }
+    case 'Unreadable':
+      return { 'unreadable': writeProblem(x.value, x) }
+    case 'Not_checked_out':
+      return { 'not_checked_out': _atd_write_string(x.value, x) }
+    case 'Not_followed':
+      return 'not_followed'
+    case 'No_command':
+      return 'no_command'
+  }
+}
+
+export function readIndexState(x: any, context: any = x): IndexState {
+  if (typeof x === 'string') {
+    switch (x) {
+      case 'indexed':
+        return { kind: 'Indexed' }
+      case 'not_followed':
+        return { kind: 'Not_followed' }
+      case 'no_command':
+        return { kind: 'No_command' }
+      default:
+        _atd_bad_json('IndexState', x, context)
+        throw new Error('impossible')
+    }
+  }
+  else {
+    const key = Object.keys(x)[0];
+    switch (key) {
+      case 'indexing':
+        return { kind: 'Indexing', value: readIndexCheckout(x['indexing'], x) }
+      case 'queued':
+        return { kind: 'Queued', value: readIndexCheckout(x['queued'], x) }
+      case 'uncommitted_changes':
+        return { kind: 'Uncommitted_changes', value: readIndexCheckout(x['uncommitted_changes'], x) }
+      case 'not_allowed':
+        return { kind: 'Not_allowed', value: readIndexCheckout(x['not_allowed'], x) }
+      case 'denied':
+        return { kind: 'Denied', value: readIndexCheckout(x['denied'], x) }
+      case 'failed':
+        return { kind: 'Failed', value: readIndexFailure(x['failed'], x) }
+      case 'unreadable':
+        return { kind: 'Unreadable', value: readProblem(x['unreadable'], x) }
+      case 'not_checked_out':
+        return { kind: 'Not_checked_out', value: _atd_read_string(x['not_checked_out'], x) }
+      default:
+        _atd_bad_json('IndexState', x, context)
+        throw new Error('impossible')
+    }
+  }
 }
 
 
