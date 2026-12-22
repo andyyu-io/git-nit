@@ -12,6 +12,7 @@ import * as links from "./links";
 import { followIndex } from "./index-follower";
 import { IndexMark } from "./index-mark";
 import { showName } from "./names-panel";
+import { useScrollMemory } from "./scroll-memory";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -74,10 +75,19 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
     overscan: 30,
   });
   onMount(() => setMargin(list.getBoundingClientRect().top + window.scrollY));
+  const memory = useScrollMemory({
+    what: () => links.file(props.commit, props.file.version.path),
+    virtualizer,
+    margin,
+    rows: lines,
+    keyOf: (i) => i,
+    folds: () => undefined,
+    fold: () => {},
+  });
   createEffect(
     on([target, margin], ([line]) => {
       if (line === undefined || line > lines().length) return;
-      requestAnimationFrame(() => bringIntoView(virtualizer, line - 1));
+      requestAnimationFrame(() => memory.returning() || bringIntoView(virtualizer, line - 1));
     }),
   );
   return (
