@@ -14,7 +14,7 @@ import {
   type ParentProps,
 } from "solid-js";
 import { createWindowVirtualizer, type Virtualizer } from "@tanstack/solid-virtual";
-import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
+import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
 import { blobText } from "./blobs";
 import {
@@ -27,6 +27,7 @@ import {
   pathOn,
   split,
   splitLines,
+  stepTo,
   statusLabel,
   type Expand,
   type Expansion,
@@ -36,8 +37,11 @@ import {
   type ParsedFile,
   type Segment,
   type SplitItem,
+  type Step,
 } from "./diffs";
 import { highlights, type Highlights } from "./highlight";
+import { createFlash } from "./flash";
+import { readNames } from "./file-names";
 import { followIndex, isIndexed } from "./index-follower";
 import { IndexMark } from "./index-mark";
 import {
@@ -51,7 +55,10 @@ import {
 } from "./icons";
 import { useActions } from "./keymap";
 import { anchor, diffRange, parseAnchor, rangeParam, type LineRef, type Range } from "./links";
-import { showName, type Spot } from "./names-panel";
+import type { CodePage } from "./look-up";
+import type { Spot } from "./names";
+import { clickName } from "./names-panel";
+import { pointing } from "./pointing";
 import { useScrollMemory } from "./scroll-memory";
 import { Text } from "./text";
 import { useReview, type Rebased, type Viewing } from "./review-page";
@@ -284,12 +291,17 @@ type FileViewing = { viewed: (file: number) => boolean; set: (file: number, view
 
 const ViewingContext = createContext<() => FileViewing | undefined>(() => undefined);
 
-/** The commit, path and line that a line on one side of a file is, to ask about its names. */
-type SpotOf = (file: number, side: A.Side, line: number) => Spot;
+/** What the names of a diff's lines need: the commit, path and line that a line
+    on one side of a file is, and the page to follow them from. */
+type Names = { spotOf: (file: number, side: A.Side, line: number) => Spot; page: CodePage };
 
-const SpotContext = createContext<SpotOf>(() => {
-  throw new Error("a line of a diff drawn outside one");
-});
+const NamesContext = createContext<Names>();
+
+function useNames(): Names {
+  const names = useContext(NamesContext);
+  if (!names) throw new Error("a line of a diff drawn outside one");
+  return names;
+}
 
 function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
   switch (side.kind) {
@@ -423,12 +435,13 @@ type Target = { file: number; line?: LineRef };
 const sameTarget = (a: Target | undefined, b: Target | undefined) =>
   a?.file === b?.file && a?.line?.side.kind === b?.line?.side.kind && a?.line?.line === b?.line?.line;
 
-function isTarget(row: Row, t: Target | undefined): boolean {
+/** The lines a row draws. */
+function rowLines(row: Row): Line[] {
   switch (row.kind) {
     case "line":
-      return isTargetLine(row.line, row.file, t);
+      return [row.line];
     case "pair":
-      return isTargetLine(row.pair.old, row.file, t) || isTargetLine(row.pair.new_, row.file, t);
+      return [row.pair.old, row.pair.new_].filter((l) => l !== undefined);
     case "file":
     case "hunk":
     case "tail":
@@ -437,11 +450,14 @@ function isTarget(row: Row, t: Target | undefined): boolean {
     case "composer":
     case "note":
     case "end":
-      return false;
+      return [];
   }
 }
 
-function isTargetLine(l: Line | undefined, file: number, t: Target | undefined): boolean {
+const isTarget = (row: Row, t: Target | undefined): boolean =>
+  rowLines(row).some((l) => isTargetLine(l, rowFile(row), t));
+
+function isTargetLine(l: Line | undefined, file: number | undefined, t: Target | undefined): boolean {
   if (!l || !t?.line || file !== t.file) return false;
   return lineNo(l, t.line.side) === t.line.line;
 }
@@ -449,6 +465,25 @@ function isTargetLine(l: Line | undefined, file: number, t: Target | undefined):
 /** Whether one half of a split row is the target: a line on that half's side. */
 function isTargetHalf(l: Line | undefined, side: LineRef["side"], file: number, t: Target | undefined): boolean {
   return t?.line?.side.kind === side.kind && isTargetLine(l, file, t);
+}
+
+/** How a line stands out: as the one the URL names, and for a moment once gone to. */
+type Standing = "plain" | "target" | "flashed";
+
+function standing(isAt: (t: Target | undefined) => boolean, target: Target | undefined, flashed: Target | undefined) {
+  if (isAt(flashed)) return "flashed";
+  return isAt(target) ? "target" : "plain";
+}
+
+function standingClass(s: Standing): string | undefined {
+  switch (s) {
+    case "plain":
+      return undefined;
+    case "target":
+      return "line-target";
+    case "flashed":
+      return "line-target line-flash";
+  }
 }
 
 export function Files() {
@@ -563,6 +598,13 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
 
 /** What of a diff is folded and unfolded, by path. */
 type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[] };
+
+/** The numbers of the lines that rows draw on each side. */
+function linesDrawn(rows: readonly Row[]): Record<A.Side["kind"], ReadonlySet<number>> {
+  const lines = rows.flatMap(rowLines);
+  const on = (side: LineRef["side"]) => new Set(lines.flatMap((l) => lineNo(l, side) ?? []));
+  return { Old: on(oldSide), New: on(newSide) };
+}
 
 export function DiffView(props: {
   files: ParsedFile[];
@@ -835,6 +877,9 @@ export function DiffView(props: {
       if (index === undefined) continue;
       colour(index);
       void linesOf(props.files[index]!);
+      const { old, new_ } = props.files[index]!.file;
+      if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
+      if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
     }
   });
   const toggle = (index: number) =>
@@ -920,7 +965,7 @@ export function DiffView(props: {
     collapsedViewed.add(fs);
     setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
   });
-  const spotOf: SpotOf = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
+  const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
   const allCollapsed = () => collapsed().size === props.files.length;
   const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
@@ -933,8 +978,24 @@ export function DiffView(props: {
     undefined,
     { equals: sameTarget },
   );
-  const reveal = (t: Target) => {
-    if (t.line && collapsed().has(t.file)) toggle(t.file);
+  /** The step that shows a line of a file that its rows don't, if one does. */
+  const hiddenStep = (index: number, { side, line }: LineRef): Step | undefined => {
+    const p = props.files[index]!;
+    const blob = contextBlob(p);
+    return blob === undefined
+      ? undefined
+      : stepTo(p, lines().get(blob), expanded().get(p) ?? noExpansion, side, line);
+  };
+  /** Draws a line that is in a collapsed file, or one step from a hunk. */
+  const unfold = async (index: number, line: LineRef) => {
+    setCollapsedOne(index, false);
+    if (isDrawn(index, line)) return;
+    await linesOf(props.files[index]!);
+    const step = hiddenStep(index, line);
+    if (step) await expandGap(index, step.gap, step.how);
+  };
+  const reveal = async (t: Target) => {
+    if (t.line) await unfold(t.file, t.line);
     const { rows, fileRows } = view();
     const first = fileRows[t.file]!;
     let row = first;
@@ -949,9 +1010,42 @@ export function DiffView(props: {
   };
   createEffect(
     on(target, (t) => {
-      if (t) requestAnimationFrame(() => memory.returning() || reveal(t));
+      if (t) requestAnimationFrame(() => {
+        if (!memory.returning()) void reveal(t);
+      });
     }),
   );
+  const navigate = useNavigate();
+  const { flashed, flash } = createFlash<Target>();
+  const jump = (t: Target, line: LineRef) => {
+    const to = anchor({ path: filePath(props.files[t.file]!.file), line });
+    if (to === location.hash) void reveal(t);
+    else navigate(to, { scroll: false });
+    flash(t);
+  };
+  /** The line on each side of each row of a file, collapsed or not, by the rows it was read from. */
+  const drawnLines = new WeakMap<Row[], Record<A.Side["kind"], ReadonlySet<number>>>();
+  const isDrawn = (index: number, { side, line }: LineRef) => {
+    const rows = content(props.files[index]!, index);
+    const drawn = drawnLines.get(rows) ?? linesDrawn(rows);
+    drawnLines.set(rows, drawn);
+    return drawn[side.kind].has(line);
+  };
+  const sideAt = (commit: A.Oid): LineRef["side"] | undefined => {
+    if (commit === props.range.to) return newSide;
+    return commit === props.range.from ? oldSide : undefined;
+  };
+  const page: CodePage = {
+    jump: ({ commit, path, line }) => {
+      const side = sideAt(commit);
+      if (!side) return undefined;
+      const at = { side, line };
+      const canShow = (i: number) => isDrawn(i, at) || hiddenStep(i, at) !== undefined;
+      const file = props.files.findIndex((p, i) => pathOn(p.file, side) === path && canShow(i));
+      return file < 0 ? undefined : () => jump({ file, line: at }, at);
+    },
+    visit: (href) => navigate(href, { scroll: false }),
+  };
   let filterInput!: HTMLInputElement;
   const position = () => window.scrollY - margin();
   const rowTops = () => view().rows.map((_, i) => rowTop(i));
@@ -1002,7 +1096,7 @@ export function DiffView(props: {
   return (
     <CommentingContext.Provider value={commenting}>
     <ViewingContext.Provider value={fileViewing}>
-    <SpotContext.Provider value={spotOf}>
+    <NamesContext.Provider value={{ spotOf, page }}>
     <div class="files">
       <nav class="file-tree">
         <input
@@ -1079,6 +1173,7 @@ export function DiffView(props: {
                         expand={expandGap}
                         colours={colours()}
                         target={target()}
+                        flashed={flashed()}
                         mode={mode()}
                       />
                     </div>
@@ -1090,7 +1185,7 @@ export function DiffView(props: {
         </div>
       </div>
     </div>
-    </SpotContext.Provider>
+    </NamesContext.Provider>
     </ViewingContext.Provider>
     </CommentingContext.Provider>
   );
@@ -1310,6 +1405,7 @@ function RowView(props: {
   expand: ExpandGap;
   colours: ReadonlyMap<number, FileColours>;
   target: Target | undefined;
+  flashed: Target | undefined;
   mode: DiffMode;
 }) {
   return (
@@ -1347,7 +1443,7 @@ function RowView(props: {
             file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
-            target={isTarget(r(), props.target)}
+            standing={standing((t) => isTarget(r(), t), props.target, props.flashed)}
           />
         )}
       </Match>
@@ -1358,9 +1454,9 @@ function RowView(props: {
             file={r().file}
             path={r().path}
             colours={props.colours.get(r().file)}
-            target={{
-              old: isTargetHalf(r().pair.old, oldSide, r().file, props.target),
-              new_: isTargetHalf(r().pair.new_, newSide, r().file, props.target),
+            standing={{
+              old: standing((t) => isTargetHalf(r().pair.old, oldSide, r().file, t), props.target, props.flashed),
+              new_: standing((t) => isTargetHalf(r().pair.new_, newSide, r().file, t), props.target, props.flashed),
             }}
           />
         )}
@@ -1496,7 +1592,7 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
 
 /** The text of a line on one side of a file, whose names can be clicked. */
 function Code(props: { line: Line; file: number; side: A.Side; colours?: FileColours }) {
-  const spotOf = useContext(SpotContext);
+  const { spotOf, page } = useNames();
   const highlights = () => {
     switch (props.side.kind) {
       case "Old":
@@ -1512,7 +1608,10 @@ function Code(props: { line: Line; file: number; side: A.Side; colours?: FileCol
       segments={props.line.type === "normal" ? undefined : props.line.segments}
       highlights={highlights()}
       line={no()}
-      onClick={(e) => void showName(e, spotOf(props.file, props.side, no()))}
+      pointing={pointing(
+        () => spotOf(props.file, props.side, no()),
+        (e, at) => clickName(e, at, page),
+      )}
     />
   );
 }
@@ -1541,11 +1640,11 @@ function commentOn(l: Line): { side: A.Side; line: number } {
   }
 }
 
-function LineView(props: { line: Line; file: number; path: string; colours?: FileColours; target: boolean }) {
+function LineView(props: { line: Line; file: number; path: string; colours?: FileColours; standing: Standing }) {
   const l = props.line;
   const c = useContext(CommentingContext);
   const picked = () => isPicked(c()?.picked(), props.file, l);
-  const cls = (base: string) => [base, props.target && "line-target", picked() && "line-picked"].filter(Boolean).join(" ");
+  const cls = (base: string) => [base, standingClass(props.standing), picked() && "line-picked"].filter(Boolean).join(" ");
   const at = commentOn(l);
   const button = <AddComment file={props.file} side={at.side} line={at.line} />;
   const over = () => c()?.over(props.file, l);
@@ -1580,7 +1679,7 @@ function LineView(props: { line: Line; file: number; path: string; colours?: Fil
   }
 }
 
-type HalfProps = { side: "old" | "new"; file: number; path: string; colours?: FileColours; target: boolean };
+type HalfProps = { side: "old" | "new"; file: number; path: string; colours?: FileColours; standing: Standing };
 
 function Half(props: HalfProps & { line?: Line }) {
   return (
@@ -1595,7 +1694,7 @@ function HalfLine(props: HalfProps & { line: Line }) {
   const c = useContext(CommentingContext);
   const side = props.side === "old" ? oldSide : newSide;
   const picked = () => isPicked(c()?.picked(), props.file, l, side);
-  const cls = (base: string) => [base, props.target && "line-target", picked() && "line-picked"].filter(Boolean).join(" ");
+  const cls = (base: string) => [base, standingClass(props.standing), picked() && "line-picked"].filter(Boolean).join(" ");
   const over = () => c()?.over(props.file, l, side);
   const no = lineNo(l, side)!;
   const button = <AddComment file={props.file} side={side} line={no} />;
@@ -1632,7 +1731,7 @@ function PairView(props: {
   file: number;
   path: string;
   colours?: FileColours;
-  target: { old: boolean; new_: boolean };
+  standing: { old: Standing; new_: Standing };
 }) {
   return (
     <div class="line split-line">
@@ -1642,7 +1741,7 @@ function PairView(props: {
         file={props.file}
         path={props.path}
         colours={props.colours}
-        target={props.target.old}
+        standing={props.standing.old}
       />
       <Half
         line={props.pair.new_}
@@ -1650,7 +1749,7 @@ function PairView(props: {
         file={props.file}
         path={props.path}
         colours={props.colours}
-        target={props.target.new_}
+        standing={props.standing.new_}
       />
     </div>
   );

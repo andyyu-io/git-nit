@@ -147,6 +147,13 @@ export const CopyIcon = (p: { class?: string }) => (
   </Svg>
 );
 
+/** To a line of the same page. */
+export const JumpIcon = () => (
+  <Svg size={14}>
+    <path d="M8 2.75v7M5 7l3 3 3-3M3.5 13.25h9" />
+  </Svg>
+);
+
 function lookMark(look: Look): JSX.Element {
   switch (look) {
     case "ready":
