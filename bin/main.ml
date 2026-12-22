@@ -340,7 +340,10 @@ let index =
     Term.(
       const (fun who ->
           run_printing Output.indexed who (fun stdenv print env ->
-              print (Core.index env ~log:(Eio.Stdenv.stderr stdenv))))
+              print
+                (Core.index env
+                   (Core.require_index_command env)
+                   ~log:(Eio.Stdenv.stderr stdenv))))
       $ identity)
 
 (* The command that opens a URL in the browser here. *)

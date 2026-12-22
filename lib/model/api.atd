@@ -625,10 +625,18 @@ type problem = {
     : string;
 }
 
-(* A worktree with a review's branch checked out, and the index command of its
-   .git-nit. *)
+(* A worktree with a review's branch checked out, and the index command to run
+   in it. *)
 type index_checkout = {
   worktree <doc text="Its root, as an absolute path.">
+    : string;
+  command <doc text="What index.command says to run.">
+    : string;
+}
+
+(* An index command, and the .git-nit it is from. *)
+type index_command_source = {
+  source <doc text="The root of the worktree whose .git-nit it is, as an absolute path: where to answer whether it may run.">
     : string;
   command <doc text="What index.command says to run.">
     : string;
@@ -654,9 +662,9 @@ type index_state = [
       of index_checkout
   | Not_allowed <json name="not_allowed">
       <doc text="Nobody has said whether the command may run.">
-      of index_checkout
+      of index_command_source
   | Denied <json name="denied"> <doc text="Someone said the command may not run.">
-      of index_checkout
+      of index_command_source
   | Failed <json name="failed">
       <doc text="The command ran on it, and serve won't run it again until it restarts.">
       of index_failure
@@ -668,5 +676,5 @@ type index_state = [
       of string
   | Not_followed <json name="not_followed">
       <doc text="It isn't the head of an open or approved review's branch, and serve indexes no others.">
-  | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or it has no .git-nit.">
+  | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or neither it nor the worktree serve runs in has a .git-nit.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">

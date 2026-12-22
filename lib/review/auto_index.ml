@@ -36,11 +36,11 @@ let or_warn t what f =
   | exception e ->
       warn_once t (Format.asprintf "%s: %s" what (problem_of e).message)
 
-(* The command in [env]'s working tree, if it may run. *)
+(* The command to run in [env]'s working tree, if it may. *)
 let allowed_command t env =
-  match Core.index_command env with
+  match Core.index_command_or ~fallback:t.env env with
   | None -> None
-  | Some command -> (
+  | Some { source = _; command } -> (
       match Core.index_approved env command with
       | Some true -> Some command
       | Some false -> None
@@ -79,7 +79,7 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
       (fun () ->
         Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
           Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
-          (fun log -> Core.index env ~log))
+          (fun log -> Core.index env command ~log))
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -113,15 +113,15 @@ let rec run t stdenv ~poll_seconds =
   run t stdenv ~poll_seconds
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
-let checkout_state ({ commit = _; worktree; env } : Core.checkout) : index_state
-    =
-  match Core.index_command env with
+let checkout_state t ({ commit = _; worktree; env } : Core.checkout) :
+    index_state =
+  match Core.index_command_or ~fallback:t.env env with
   | None -> `No_command
-  | Some command -> (
+  | Some ({ source = _; command } as found) -> (
       let at = { worktree; command } in
       match Core.index_approved env command with
-      | None -> `Not_allowed at
-      | Some false -> `Denied at
+      | None -> `Not_allowed found
+      | Some false -> `Denied found
       | Some true when Core.has_changes env -> `Uncommitted_changes at
       | Some true -> `Queued at)
 
@@ -137,7 +137,7 @@ let waiting_state t commit : index_state =
   let is_here (checkout : Core.checkout) = Oid.equal checkout.commit commit in
   match
     match List.find_opt is_here (Core.review_checkouts t.env) with
-    | Some checkout -> checkout_state checkout
+    | Some checkout -> checkout_state t checkout
     | None -> elsewhere_state t commit
   with
   | state -> state

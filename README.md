@@ -95,6 +95,8 @@ Point at a name in a diff to highlight its uses. Click it to see where it is def
    git nit allow
    ```
 
+   A branch without the file uses the one where `git nit serve` runs.
+
 3. Leave `git nit serve` running. It indexes the latest commit of each open review, in the worktree that has its branch checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
 
 The command runs with `sh` at the root of the worktree. It has to write one or more [SCIP](https://github.com/sourcegraph/scip) files, named `*.scip`, to the directory in `$SCIP_OUTDIR`, and leave the files git tracks as they were. Some that work:

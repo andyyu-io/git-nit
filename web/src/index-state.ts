@@ -34,13 +34,17 @@ export type Fact = { kind: "code" | "message"; name: string; value: string };
     sentence that the command to run follows, if there is one. */
 export type Words = { tone: Tone; label: string; sentence: string; run?: string; facts: Fact[] };
 
+const sourceFacts = ({ command, source }: A.IndexCommandSource): Fact[] => [
+  { kind: "code", name: "Command", value: command },
+  { kind: "code", name: "Worktree", value: source },
+];
+
 const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
   { kind: "code", name: "Command", value: command },
   { kind: "code", name: "Worktree", value: worktree },
 ];
 
-/** Undefined when the project doesn't say how to index it, which needs no words. */
-export function words(state: A.IndexState): Words | undefined {
+export function words(state: A.IndexState): Words {
   switch (state.kind) {
     case "Indexed":
       return {
@@ -76,7 +80,7 @@ export function words(state: A.IndexState): Words | undefined {
         label: "Not indexed: run git nit allow",
         sentence: "Names can't be clicked until you allow the command that indexes them. In the worktree, run:",
         run: "git nit allow",
-        facts: checkoutFacts(state.value),
+        facts: sourceFacts(state.value),
       };
     case "Denied":
       return {
@@ -84,7 +88,7 @@ export function words(state: A.IndexState): Words | undefined {
         label: "Not indexed: denied",
         sentence: "The command that indexes this project was denied. To allow it, run this in the worktree:",
         run: "git nit allow",
-        facts: checkoutFacts(state.value),
+        facts: sourceFacts(state.value),
       };
     case "Failed":
       return {
@@ -118,6 +122,11 @@ export function words(state: A.IndexState): Words | undefined {
         facts: [],
       };
     case "No_command":
-      return undefined;
+      return {
+        tone: "plain",
+        label: "Not indexed: no .git-nit command",
+        sentence: "Commit a .git-nit with an index command to the branch.",
+        facts: [],
+      };
   }
 }

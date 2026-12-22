@@ -515,6 +515,15 @@ type index_failure = {
     *)
 }
 
+type index_command_source = {
+  source: string
+    (**
+      The root of the worktree whose .git-nit it is, as an absolute path:
+      where to answer whether it may run.
+    *);
+  command: string (** What index.command says to run. *)
+}
+
 type index_checkout = {
   worktree: string (** Its root, as an absolute path. *);
   command: string (** What index.command says to run. *)
@@ -529,9 +538,10 @@ type index_state = [
       (**
         serve waits until files git tracks have no changes in the worktree.
       *)
-  | `Not_allowed of index_checkout
+  | `Not_allowed of index_command_source
       (** Nobody has said whether the command may run. *)
-  | `Denied of index_checkout (** Someone said the command may not run. *)
+  | `Denied of index_command_source
+      (** Someone said the command may not run. *)
   | `Failed of index_failure
       (**
         The command ran on it, and serve won't run it again until it
@@ -549,7 +559,11 @@ type index_state = [
         It isn't the head of an open or approved review's branch, and serve
         indexes no others.
       *)
-  | `No_command (** Its .git-nit sets none, or it has no .git-nit. *)
+  | `No_command
+      (**
+        Its .git-nit sets none, or neither it nor the worktree serve runs in
+        has a .git-nit.
+      *)
 ]
 
 type file_mode = [

@@ -3,11 +3,10 @@ import type * as A from "./api";
 import { words, type Words } from "./index-state";
 import { CopyButton, Message } from "./ui";
 
-/** Says whether the names of a commit can be clicked, and if not, why.
-    Nothing for a project that doesn't say how to index it. */
+/** Says whether the names of a commit can be clicked, and if not, why. */
 export function IndexMark(props: { state: A.IndexState | undefined; note?: string }) {
   return (
-    <Show when={props.state && words(props.state)}>{(w) => <Mark words={w()} note={props.note} />}</Show>
+    <Show when={props.state}>{(state) => <Mark words={words(state())} note={props.note} />}</Show>
   );
 }
 

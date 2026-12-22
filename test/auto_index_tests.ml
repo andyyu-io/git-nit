@@ -94,10 +94,20 @@ let another_worktrees_branch_is_indexed () =
           Code_index_tests.set_command dir (writes_index dir);
           over_a_check ();
           Alcotest.(check int) "checked out nowhere" 0 (runs dir);
-          sh dir "git worktree add -q .git/other feature";
+          sh dir "git worktree add -q --detach .git/other feature";
           Code_index_tests.set_command other (writes_index ~worktree:other dir);
+          sh other "git checkout -q feature";
           eventually_indexed ~commit:"feature" dir;
           Alcotest.(check bool) "not main" false (indexed ~commit:"main" dir)))
+
+let a_worktree_without_a_command_uses_serves () =
+  with_review (fun dir ->
+      let other = scratch dir "other" in
+      sh dir "git checkout -q main && git worktree add -q .git/other feature";
+      Code_index_tests.set_command dir (writes_index ~worktree:other dir);
+      serve dir (fun s ->
+          eventually_indexed ~commit:"feature" dir;
+          Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr)))
 
 let uncommitted_changes_are_waited_for () =
   with_review (fun dir ->
@@ -223,8 +233,9 @@ let describe : index_state -> string = function
   | `Queued at -> Format.asprintf "queued %s" at.worktree
   | `Uncommitted_changes at ->
       Format.asprintf "uncommitted_changes %s" at.worktree
-  | `Not_allowed at -> Format.asprintf "not_allowed %s" at.command
-  | `Denied at -> Format.asprintf "denied %s" at.command
+  | `Not_allowed from ->
+      Format.asprintf "not_allowed %s in %s" from.command from.source
+  | `Denied from -> Format.asprintf "denied %s in %s" from.command from.source
   | `Failed { problem; log_file } ->
       Format.asprintf "failed %s %s"
         (Option.value problem.error ~default:"-")
@@ -263,10 +274,14 @@ let a_commit_without_an_index_says_what_it_waits_for () =
       let check = check_state s in
       check "no .git-nit" "no_command" "feature";
       set_unanswered_command s "make scip";
-      check "unanswered" "not_allowed make scip" "feature";
-      check "an older commit without a command" "no_command" "main";
+      check "unanswered"
+        (Format.asprintf "not_allowed make scip in %s" (Unix.realpath s.dir))
+        "feature";
+      check "a commit without one uses serve's" "not_followed" "main";
       answer s ~approved:false;
-      check "denied" "denied make scip" "feature";
+      check "denied"
+        (Format.asprintf "denied make scip in %s" (Unix.realpath s.dir))
+        "feature";
       answer s ~approved:true;
       check "allowed" (queued s) "feature";
       write s.dir "a.txt" "changed";
@@ -322,6 +337,36 @@ let served_state (s : Cli_tests.serving) dir =
           describe
             (index_state Eio.Buf_read.(parse_exn take_all body ~max_size:65536))))
 
+let a_worktrees_own_command_wins () =
+  Server_tests.with_server (fun s ->
+      let dir = s.dir in
+      let other = scratch dir "other" in
+      sh dir "git checkout -q main && git worktree add -q .git/other feature";
+      let check what expected =
+        Alcotest.(check string)
+          what expected
+          (describe
+             (index_state (Server_tests.get s (state_path (head other)))))
+      in
+      let set dir command =
+        write dir Index_command.file
+          (Format.asprintf {|[index]
+	command = %s
+|} command)
+      in
+      check "neither has one" "no_command";
+      set dir "serves";
+      check "serve's"
+        (Format.asprintf "not_allowed serves in %s" (Unix.realpath dir));
+      s.as_ Server_tests.you (fun env ->
+          ignore (Core.approve_index_command env ~approved:true));
+      check "allowed" (Format.asprintf "queued %s" (Unix.realpath other));
+      set other "its own";
+      check "its own"
+        (Format.asprintf "not_allowed its own in %s" (Unix.realpath other));
+      write other Index_command.file "";
+      check "its own sets none" "no_command")
+
 let the_state_follows_the_command () =
   with_review (fun dir ->
       let go = scratch dir "go" in
@@ -351,6 +396,9 @@ let tests =
     case "only live reviews are indexed" only_live_reviews_are_indexed;
     case "another worktree's branch is indexed"
       another_worktrees_branch_is_indexed;
+    case "a worktree without a command uses serve's"
+      a_worktree_without_a_command_uses_serves;
+    case "a worktree's own command wins" a_worktrees_own_command_wins;
     case "uncommitted changes are waited for" uncommitted_changes_are_waited_for;
     case "a change while indexing is tried again"
       a_change_while_indexing_is_tried_again;

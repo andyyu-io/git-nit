@@ -485,6 +485,11 @@ export type IndexCheckout = {
   command: string;
 }
 
+export type IndexCommandSource = {
+  source: string;
+  command: string;
+}
+
 export type IndexFailure = {
   problem: Problem;
   log_file: string;
@@ -495,8 +500,8 @@ export type IndexState =
 | { kind: 'Indexing' /* JSON: "indexing" */; value: IndexCheckout }
 | { kind: 'Queued' /* JSON: "queued" */; value: IndexCheckout }
 | { kind: 'Uncommitted_changes' /* JSON: "uncommitted_changes" */; value: IndexCheckout }
-| { kind: 'Not_allowed' /* JSON: "not_allowed" */; value: IndexCheckout }
-| { kind: 'Denied' /* JSON: "denied" */; value: IndexCheckout }
+| { kind: 'Not_allowed' /* JSON: "not_allowed" */; value: IndexCommandSource }
+| { kind: 'Denied' /* JSON: "denied" */; value: IndexCommandSource }
 | { kind: 'Failed' /* JSON: "failed" */; value: IndexFailure }
 | { kind: 'Unreadable' /* JSON: "unreadable" */; value: Problem }
 | { kind: 'Not_checked_out' /* JSON: "not_checked_out" */; value: string }
@@ -2036,6 +2041,20 @@ export function readIndexCheckout(x: any, context: any = x): IndexCheckout {
   };
 }
 
+export function writeIndexCommandSource(x: IndexCommandSource, context: any = x): any {
+  return {
+    'source': _atd_write_required_field('IndexCommandSource', 'source', _atd_write_string, x.source, x),
+    'command': _atd_write_required_field('IndexCommandSource', 'command', _atd_write_string, x.command, x),
+  };
+}
+
+export function readIndexCommandSource(x: any, context: any = x): IndexCommandSource {
+  return {
+    source: _atd_read_required_field('IndexCommandSource', 'source', _atd_read_string, x['source'], x),
+    command: _atd_read_required_field('IndexCommandSource', 'command', _atd_read_string, x['command'], x),
+  };
+}
+
 export function writeIndexFailure(x: IndexFailure, context: any = x): any {
   return {
     'problem': _atd_write_required_field('IndexFailure', 'problem', writeProblem, x.problem, x),
@@ -2061,9 +2080,9 @@ export function writeIndexState(x: IndexState, context: any = x): any {
     case 'Uncommitted_changes':
       return { 'uncommitted_changes': writeIndexCheckout(x.value, x) }
     case 'Not_allowed':
-      return { 'not_allowed': writeIndexCheckout(x.value, x) }
+      return { 'not_allowed': writeIndexCommandSource(x.value, x) }
     case 'Denied':
-      return { 'denied': writeIndexCheckout(x.value, x) }
+      return { 'denied': writeIndexCommandSource(x.value, x) }
     case 'Failed':
       return { 'failed': writeIndexFailure(x.value, x) }
     case 'Unreadable':
@@ -2101,9 +2120,9 @@ export function readIndexState(x: any, context: any = x): IndexState {
       case 'uncommitted_changes':
         return { kind: 'Uncommitted_changes', value: readIndexCheckout(x['uncommitted_changes'], x) }
       case 'not_allowed':
-        return { kind: 'Not_allowed', value: readIndexCheckout(x['not_allowed'], x) }
+        return { kind: 'Not_allowed', value: readIndexCommandSource(x['not_allowed'], x) }
       case 'denied':
-        return { kind: 'Denied', value: readIndexCheckout(x['denied'], x) }
+        return { kind: 'Denied', value: readIndexCommandSource(x['denied'], x) }
       case 'failed':
         return { kind: 'Failed', value: readIndexFailure(x['failed'], x) }
       case 'unreadable':

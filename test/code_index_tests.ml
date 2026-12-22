@@ -44,7 +44,9 @@ let set_command ?(approved = true) dir command =
 
 let index dir =
   with_config dir (fun env ->
-      Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
+      Core.index env
+        (Core.require_index_command env)
+        ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
 
 (* Index with a command that writes files with these names and contents. *)
 let index_files dir files =
@@ -666,7 +668,10 @@ let set_server_command (s : Server_tests.server) =
 
 let answer_and_index env =
   ignore (Core.approve_index_command env ~approved:true);
-  ignore (Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
+  ignore
+    (Core.index env
+       (Core.require_index_command env)
+       ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
 
 let the_web_api_answers () =
   Server_tests.with_server (fun s ->
