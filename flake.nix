@@ -65,6 +65,9 @@
             ocamlPackages.lsp
             ocamlPackages.pbrt
             ocamlPackages.ptime
+            ocamlPackages.mtime
+            ocamlPackages.fmt
+            ocamlPackages.logs
             ocamlPackages.atdgen-runtime
             ocamlPackages.cmdliner
           ];
@@ -133,6 +136,9 @@
             ocamlPackages.ocaml-protoc
             ocamlPackages.pbrt
             ocamlPackages.ptime
+            ocamlPackages.mtime
+            ocamlPackages.fmt
+            ocamlPackages.logs
             ocamlPackages.atdgen
             ocamlPackages.atdgen-runtime
             atdts
