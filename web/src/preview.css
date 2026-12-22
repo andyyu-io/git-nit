@@ -1,0 +1,60 @@
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.preview:focus {
+  outline: none;
+}
+
+.preview-lines {
+  --preview-gutter: calc(var(--preview-digits) * 1ch + 28px);
+  position: relative;
+  min-width: max(100%, calc(var(--preview-gutter) + var(--preview-columns) * 1ch + 12px));
+}
+
+.preview-line {
+  position: absolute;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 20px;
+  background: var(--canvas);
+}
+
+.preview-line .no {
+  position: sticky;
+  left: 0;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--preview-gutter);
+  padding-right: 12px;
+  background: inherit;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.preview-line .text {
+  flex: 1;
+  white-space: pre;
+}
+
+.preview-at {
+  background: var(--target-line);
+}
+
+.preview-at .no {
+  color: var(--fg);
+}
+
+.preview-at mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+}

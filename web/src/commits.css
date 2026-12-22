@@ -1,0 +1,193 @@
+/* Commits */
+
+.commit-day {
+  position: relative;
+  padding-left: 40px;
+  padding-bottom: 16px;
+}
+
+.commit-day::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 15px;
+  width: 2px;
+  background: var(--border-muted);
+}
+
+.commit-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px -40px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  position: relative;
+}
+
+.commit-day-head .event-badge {
+  width: 32px;
+  height: 32px;
+  background: var(--bg);
+}
+
+.commit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.commit-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.commit-list li:first-child {
+  border-top: none;
+}
+
+.commit-list li:hover {
+  background: var(--subtle);
+}
+
+.commit-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.commit-subject {
+  font-weight: 600;
+}
+
+.commit-subject a {
+  color: var(--fg);
+}
+
+.commit-subject a:hover {
+  color: var(--accent);
+}
+
+.commit-body {
+  margin: 8px 0 4px;
+  color: var(--muted);
+}
+
+.ellipsis {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.oid-link:hover {
+  text-decoration: none;
+}
+
+.oid-link:hover .oid {
+  color: var(--accent);
+}
+
+.thread-path-link {
+  color: inherit;
+}
+
+.side-revision {
+  display: contents;
+  color: inherit;
+}
+
+.range-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--subtle);
+}
+
+.base-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--addressed) 40%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--addressed) 10%, transparent);
+}
+
+.range-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.picker {
+  position: relative;
+}
+
+.picker > summary {
+  list-style: none;
+}
+
+.picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+}
+
+.picker-item {
+  padding: 6px 12px;
+  color: var(--fg);
+}
+
+.picker-item:hover {
+  background: var(--subtle);
+  text-decoration: none;
+}
+
+.picker-shown {
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.picker-compare {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 12px 4px;
+  border-top: 1px solid var(--border-muted);
+  color: var(--muted);
+}
+
+.oid-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}

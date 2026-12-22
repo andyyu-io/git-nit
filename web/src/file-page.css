@@ -1,0 +1,36 @@
+/* A file at a commit */
+
+.file-page-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+}
+
+.file-lines {
+  position: relative;
+  box-sizing: content-box;
+  border-bottom: 1px solid var(--border);
+}
+
+.file-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.line-flash,
+.line-flash .no {
+  animation: line-flash 1.4s ease-out;
+}
+
+@keyframes line-flash {
+  from,
+  35% {
+    background-color: color-mix(in srgb, var(--accent) 30%, var(--target-line));
+  }
+}

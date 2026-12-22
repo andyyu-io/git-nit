@@ -5,7 +5,7 @@ import type { Source } from "./sources";
 import { Text } from "./text";
 import { columns } from "./wrap";
 
-/** As .preview-line is tall in style.css, in px. */
+/** As .preview-line is tall in preview.css, in px. */
 const lineHeight = 20;
 
 type Scroll = { top: number; left: number };

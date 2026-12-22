@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
-/** As long as .line-flash takes in style.css, in ms. */
+/** As long as .line-flash takes in file-page.css, in ms. */
 const flashMs = 1400;
 
 /** What was just gone to, for as long as it is drawn standing out. */

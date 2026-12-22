@@ -1,0 +1,81 @@
+/* A markdown box: a textarea with transparent text over a pre that draws the
+   text highlighted. Both lay their text out alike: the same font, box and
+   wrapping, and colours only, as bold or italic in one would move the caret
+   off the text. Monospace, as the text is often code. */
+
+.editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: 13px/20px var(--mono);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  tab-size: 8;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  scrollbar-gutter: stable;
+}
+
+.editor-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-color: transparent;
+  background: var(--bg);
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.editor-back span {
+  font-weight: inherit;
+  font-style: inherit;
+}
+
+.editor-input {
+  position: relative;
+  overflow-y: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+}
+
+.editor-input::placeholder {
+  color: var(--muted);
+}
+
+.composer-text {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.composer-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-actions .muted {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.composer-error {
+  padding: 0 8px 8px;
+  color: var(--closed);
+  font-size: 12px;
+}

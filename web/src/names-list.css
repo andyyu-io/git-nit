@@ -1,0 +1,150 @@
+.names-list {
+  --names-heading: 28px;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(2 * var(--names-heading));
+  background: var(--canvas);
+}
+
+.names-list .error {
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.names-list .counter {
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.names-section h3,
+.names-file h4 {
+  position: sticky;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--names-heading);
+  margin: 0;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.names-section h3 {
+  top: 0;
+  z-index: 2;
+  background: var(--subtle);
+  border-bottom: 1px solid var(--border-muted);
+  font-weight: 600;
+}
+
+.names-section + .names-section h3 {
+  border-top: 1px solid var(--border-muted);
+}
+
+.names-file h4 {
+  top: var(--names-heading);
+  z-index: 1;
+  background: var(--canvas);
+  font-weight: 400;
+}
+
+.names-file-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.names-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names-file h4 .counter {
+  margin-left: auto;
+}
+
+.names-line {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  box-shadow: inset 2px 0 0 transparent;
+}
+
+.names-line:hover {
+  background: var(--subtle);
+  text-decoration: none;
+}
+
+.names-line:focus {
+  outline: none;
+}
+
+.names-line.names-selected {
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+
+.peek:focus-within .names-line.names-selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.names-line .no {
+  flex: none;
+  width: 56px;
+  padding-right: 12px;
+  text-align: right;
+  color: var(--muted);
+}
+
+.names-line .text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.names-line mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.names-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin: 0 12px 0 8px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.names-here .no {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.names-here .names-tag {
+  padding: 0 6px;
+  border-radius: 2em;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  color: var(--fg);
+  line-height: 16px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
