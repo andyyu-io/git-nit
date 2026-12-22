@@ -45,6 +45,12 @@ Or it passes `--as claude --agent` to each command instead, as in `git nit show 
    git nit serve
    ```
 
+   You can also ask the agent to run it for you. The page acts as whoever started it, so the agent must leave its own name out:
+
+   ```
+   env -u GIT_NIT_AUTHOR -u GIT_NIT_AGENT git nit serve
+   ```
+
 3. The agent waits for your comments, fixes the code, commits, and says which threads it has addressed:
 
    ```
