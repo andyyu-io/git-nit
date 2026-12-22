@@ -361,12 +361,17 @@ let a_definition_may_be_elsewhere () =
                  occurrence ~role:Definition "mixin" (0, 2, 3);
                  occurrence "mixed" (1, 1, 3);
                  occurrence "library" (2, 0, 1);
+                 occurrence "external" (3, 0, 1);
+                 occurrence "mixin" (3, 0, 1);
                ];
            ]);
       let definition at = locate dir Definition "a.txt" at in
       strings "only declared" [ "a.txt 0:0-1" ] (definition (1, 0));
       strings "defined by another" [ "a.txt 0:2-3" ] (definition (1, 1));
-      strings "not in the repository" [] (definition (2, 0)))
+      strings "not in the repository" [] (definition (2, 0));
+      strings "one declared, one defined"
+        [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
+        (definition (3, 0)))
 
 let only_an_indexed_commit_answers () =
   with_repo (fun dir ->
