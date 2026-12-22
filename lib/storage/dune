@@ -6,6 +6,8 @@
   caqti-eio
   caqti-eio.unix
   eio
+  logging
+  logs
   model
   uri
   yojson))

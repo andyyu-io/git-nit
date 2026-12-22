@@ -63,14 +63,15 @@ let index_documents ?(root = "") dir documents =
 let query dir typ sql =
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
-  let db =
-    Db.open_ ~sw
-      ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      (Index_store.path ~common_dir:(Filename.concat dir ".git"))
+  let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
+  let module Connection =
+    (val Caqti_eio.or_fail
+           (Caqti_eio_unix.connect ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Uri.make ~scheme:"sqlite3" ~path ())))
   in
-  let rows = Db.collect db (Caqti.Templater.static typ sql) () in
-  Db.close db;
-  rows
+  Caqti_eio.or_fail
+    (Connection.collect_list (Caqti.Templater.static typ sql) ())
 
 (* Every occurrence stored for a commit, by default the one checked out, with
    which symbol it is of: symbols are told apart, not only named. *)
@@ -173,6 +174,18 @@ let positions_are_in_utf16 () =
       z Utf8_code_unit_offset_from_line_start 6;
       z Utf16_code_unit_offset_from_line_start 3;
       z Utf32_code_unit_offset_from_line_start 2)
+
+let a_byte_that_isn't_utf8_counts_as_one () =
+  with_repo (fun dir ->
+      write dir "a.txt" "caf\xe9 z\n";
+      sh dir "git commit -q -am latin1";
+      ignore
+        (index_documents dir
+           [
+             document ~encoding:Utf8_code_unit_offset_from_line_start "a.txt"
+               [ occurrence "z" (0, 5, 6) ];
+           ]);
+      strings "stored" [ "a.txt 0:5-6 reference z#1" ] (stored dir))
 
 let old_ranges_are_read () =
   with_repo (fun dir ->
@@ -349,12 +362,17 @@ let a_definition_may_be_elsewhere () =
                  occurrence ~role:Definition "mixin" (0, 2, 3);
                  occurrence "mixed" (1, 1, 3);
                  occurrence "library" (2, 0, 1);
+                 occurrence "external" (3, 0, 1);
+                 occurrence "mixin" (3, 0, 1);
                ];
            ]);
       let definition at = locate dir Definition "a.txt" at in
       strings "only declared" [ "a.txt 0:0-1" ] (definition (1, 0));
       strings "defined by another" [ "a.txt 0:2-3" ] (definition (1, 1));
-      strings "not in the repository" [] (definition (2, 0)))
+      strings "not in the repository" [] (definition (2, 0));
+      strings "one declared, one defined"
+        [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
+        (definition (3, 0)))
 
 let only_an_indexed_commit_answers () =
   with_repo (fun dir ->
@@ -392,6 +410,20 @@ let an_invalid_file_fails () =
           index_files dir [ ("one.scip", scip_index "/" []) ]);
       expect_error "invalid_scip_file" "isn't in the repository" (fun () ->
           index_files dir [ ("one.scip", scip_index "/nowhere/at/all" []) ]))
+
+let opening_doesn't_wait_for_a_write () =
+  with_repo (fun dir ->
+      ignore (index_documents dir []);
+      Eio_main.run @@ fun stdenv ->
+      Eio.Switch.run @@ fun sw ->
+      let stdenv' = (stdenv :> Caqti_eio.stdenv) in
+      let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
+      let writer = Db.open_ ~sw ~stdenv:stdenv' path in
+      Db.immediate writer (fun () ->
+          Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 2.0 (fun () ->
+              Index_store.close
+                (Index_store.open_ ~sw ~stdenv:stdenv' path Frozen)));
+      Db.close writer)
 
 let a_failed_run_keeps_the_index () =
   with_repo (fun dir ->
@@ -521,6 +553,8 @@ let tests =
     case "it stores what indexers write" it_stores_what_indexers_write;
     case "paths are from the repository" paths_are_from_the_repository;
     case "positions are in UTF-16" positions_are_in_utf16;
+    case "a byte that isn't UTF-8 counts as one"
+      a_byte_that_isn't_utf8_counts_as_one;
     case "old ranges are read" old_ranges_are_read;
     case "relationships are stored" relationships_are_stored;
     case "each commit has its latest index" each_commit_has_its_latest_index;
@@ -530,6 +564,7 @@ let tests =
     case "a definition may be elsewhere" a_definition_may_be_elsewhere;
     case "only an indexed commit answers" only_an_indexed_commit_answers;
     case "an invalid file fails" an_invalid_file_fails;
+    case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;
