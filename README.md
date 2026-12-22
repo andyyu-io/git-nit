@@ -67,7 +67,7 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 ## Have an agent review yours
 
-1. Ask for a review from your branch's page in `git nit serve`, or with `git nit request`.
+1. In `git nit serve`, click "Request review" and choose your branch, or run `git nit request`.
 2. The agent, named as above, reads the branch, comments and submits:
 
    ```
