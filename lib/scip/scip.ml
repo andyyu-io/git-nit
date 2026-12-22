@@ -67,10 +67,9 @@ let prefix ~root (index : Scip_proto.index) =
 let encoding (document : Scip_proto.document) : Position_encoding.t =
   match document.position_encoding with
   | Utf8_code_unit_offset_from_line_start -> Utf8
-  | Utf16_code_unit_offset_from_line_start -> Utf16
+  | Utf16_code_unit_offset_from_line_start | Unspecified_position_encoding ->
+      Utf16
   | Utf32_code_unit_offset_from_line_start -> Utf32
-  | Unspecified_position_encoding ->
-      raise (Invalid (No_position_encoding document.relative_path))
 
 let range (occurrence : Scip_proto.occurrence) : code_range option =
   let range line character end_line end_character : code_range option =
