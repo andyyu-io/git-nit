@@ -20,6 +20,7 @@ let write_index root output languages jobs command =
     Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) repo
       { command; languages } ~jobs
   in
+  let elapsed = Logging.stopwatch () in
   let scip = Scip_index.make ~version ~root:(Git.root repo) index in
   let encoded = encode scip in
   Out_channel.with_open_bin output (fun channel ->
@@ -29,7 +30,8 @@ let write_index root output languages jobs command =
         ~tags:
           Logs.Tag.(
             empty |> add output_field output
-            |> add bytes_field (String.length encoded)))
+            |> add bytes_field (String.length encoded)
+            |> add Logging.duration (elapsed ())))
 
 let run () root output languages jobs command =
   match write_index root output languages jobs command with

@@ -186,6 +186,9 @@ let start ~sw proc ~clock ~command ~root =
   Eio.Flow.close in_r;
   Eio.Flow.close out_w;
   Eio.Flow.close err_w;
+  Log.debug (fun m ->
+      m "started the language server"
+        ~tags:Logs.Tag.(empty |> add program_field program));
   let outgoing = Eio.Stream.create max_int in
   Eio.Fiber.fork_daemon ~sw (fun () -> write_packets in_w outgoing);
   Eio.Fiber.fork_daemon ~sw (fun () ->

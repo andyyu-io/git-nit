@@ -60,10 +60,18 @@ let read_sources root languages paths =
   sources
 
 let open_project repo languages =
+  let elapsed = Logging.stopwatch () in
   let root = Git.root repo in
   let sources = read_sources root languages (Git.tracked_files repo) in
   if Hashtbl.length sources = 0 then
     Error.fail (No_files_to_index (List.map (fun l -> l.extension) languages));
+  Log.debug (fun m ->
+      m "read the files to index"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add files_field (Hashtbl.length sources)
+            |> add Logging.duration (elapsed ())));
   { root; sources }
 
 (* A name in a file, and where the server says it is defined in the project. *)
