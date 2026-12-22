@@ -1,0 +1,2 @@
+[index]
+	command = nix develop -c make scip OUT=$SCIP_OUTDIR
