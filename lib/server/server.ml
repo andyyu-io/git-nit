@@ -5,6 +5,7 @@ module Log = (val Logging.source "git-nit.server" ~doc:"The web API and UI")
 
 type t = {
   env : Core.env;
+  auto_index : Auto_index.t;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
   keymap : keymap;  (** Read from git config when the server started. *)
@@ -177,6 +178,7 @@ type _ request =
   | Commits : commit list request
   | Show_commit : Oid.t -> commit request
   | Show_file : Oid.t * string -> file_version request
+  | Index_state : Oid.t -> index_state request
   | Names : Oid.t * string -> code_range list request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
@@ -249,6 +251,8 @@ let route (meth : Http.Method.t) path =
       Option.map
         (fun c -> Any (Names (c, String.concat "/" file)))
         (Oid.of_hex c)
+  | `GET, [ "api"; "commits"; c; "index" ] ->
+      Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -420,6 +424,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
       Core.commits t.env ~from ~to_
   | Show_commit oid -> Core.commit t.env oid
   | Show_file (commit, path) -> Core.file t.env commit path
+  | Index_state commit -> Auto_index.state t.auto_index commit
   | Names (commit, path) -> Core.names t.env commit ~path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Core.branches t.env
@@ -459,6 +464,7 @@ let encode : type a. a request -> a -> response = function
   | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
+  | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
   | Names _ -> fresh (json_list Api_j.write_code_range)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
@@ -584,11 +590,12 @@ let answer_logged t request body =
       log_failed request e (Printexc.get_raw_backtrace ());
       raise Failed_to_answer
 
-let run env ~clock ~keymap ~themes ?stop socket =
+let run env ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = port socket in
   let t =
     {
       env;
+      auto_index;
       clock :> float Eio.Time.clock_ty Eio.Resource.t;
       hosts =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];

@@ -2,11 +2,18 @@
     on the head of each open or approved review, in the worktree that has its
     branch checked out. *)
 
+open Model
+open Types
+
 type t
 
 val create : Core.env -> t
 (** Fails if the index command of [env]'s own working tree, or the answer to it,
     can't be read. *)
+
+val state : t -> Oid.t -> index_state
+(** Whether a commit has an index now, whoever made it, and if not, why {!run}
+    hasn't made one. Fails with {!Error.Commit_not_found}. *)
 
 val run : t -> clock:_ Eio.Time.clock -> 'a
 (** Check every 2 s for heads with no index, and index them one at a time, until

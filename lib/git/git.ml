@@ -79,8 +79,15 @@ let discover proc dir =
            [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ]);
   }
 
-let config_value ?file repo name =
-  let from = match file with Some f -> [ "--file"; f ] | None -> [] in
+type config_source = Config | File of string | Blob of Blob_id.t
+
+let config_value ?(source = Config) repo name =
+  let from =
+    match source with
+    | Config -> []
+    | File path -> [ "--file"; path ]
+    | Blob blob -> [ "--blob"; Blob_id.to_string blob ]
+  in
   let args = ("config" :: from) @ [ "--get"; name ] in
   let o = run repo.proc repo.root args in
   match o.code with

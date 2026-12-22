@@ -448,7 +448,7 @@ let serve_on stdenv env ~sw ~keymap ~themes ~auto_index ~no_open socket =
   log_serving "serving the web UI" (Server.url socket);
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index ~clock);
-  Server.run env ~clock ~keymap ~themes socket
+  Server.run env ~clock ~auto_index ~keymap ~themes socket
 
 let serve =
   let port =

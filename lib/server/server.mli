@@ -38,6 +38,7 @@ val url : _ Eio.Net.listening_socket -> string
 val run :
   Core.env ->
   clock:_ Eio.Time.clock ->
+  auto_index:Auto_index.t ->
   keymap:Types.keymap ->
   themes:Types.themes ->
   ?stop:unit Eio.Promise.t ->

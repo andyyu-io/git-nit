@@ -12,9 +12,14 @@ val discover : proc -> string -> repo
 val root : repo -> string
 val common_dir : repo -> string
 
-val config_value : ?file:string -> repo -> string -> string option
-(** A variable's value in git config, as git reads it for the repository, or in
-    [file] alone, a path from the working tree's root, if it is set. *)
+type config_source =
+  | Config  (** Git config, as git reads it for the repository. *)
+  | File of string
+      (** This file alone, by path from the working tree's root. *)
+  | Blob of Blob_id.t  (** A file's contents alone. *)
+
+val config_value : ?source:config_source -> repo -> string -> string option
+(** A variable's value, if it is set in [source], by default [Config]. *)
 
 val set_local_config : repo -> string -> string -> unit
 (** Set a variable in the repository's own config file, which its worktrees

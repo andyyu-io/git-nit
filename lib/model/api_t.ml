@@ -372,6 +372,12 @@ type reply = {
     *)
 }
 
+type problem = {
+  error: string option
+    (** The error's stable code; absent for a failure that has none. *);
+  message: string (** What went wrong, for people. *)
+}
+
 type new_thread_request = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
@@ -484,6 +490,51 @@ type keymap = {
       share a key.
     *)
 }
+
+type index_failure = {
+  problem: problem;
+  log_file: string
+    (**
+      Has what the command printed, as an absolute path, until another runs.
+    *)
+}
+
+type index_checkout = {
+  worktree: string (** Its root, as an absolute path. *);
+  command: string (** What index.command says to run. *)
+}
+
+type index_state = [
+    `Indexed
+  | `Indexing of index_checkout (** The command is running on it. *)
+  | `Queued of index_checkout
+      (** serve will run the command on it when it next can. *)
+  | `Uncommitted_changes of index_checkout
+      (**
+        serve waits until files git tracks have no changes in the worktree.
+      *)
+  | `Not_allowed of index_checkout
+      (** Nobody has said whether the command may run. *)
+  | `Denied of index_checkout (** Someone said the command may not run. *)
+  | `Failed of index_failure
+      (**
+        The command ran on it, and serve won't run it again until it
+        restarts.
+      *)
+  | `Unreadable of problem
+      (** The command, or whether it may run, can't be read. *)
+  | `Not_checked_out of string
+      (**
+        It is the head of an open or approved review's branch, which no
+        worktree has checked out. The value is the branch.
+      *)
+  | `Not_followed
+      (**
+        It isn't the head of an open or approved review's branch, and serve
+        indexes no others.
+      *)
+  | `No_command (** Its .git-nit sets none, or it has no .git-nit. *)
+]
 
 type file_mode = [
     `Regular (** A plain file. *)
