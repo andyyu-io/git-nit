@@ -140,6 +140,13 @@ type themes = Api_t.themes = {
   dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
 }
 
+(**
+  A symbol in one code index: files read from the same index give the same
+  symbol the same number, and another index, even a later one of the same
+  commit, numbers its own.
+*)
+type symbol_id = Api_t.symbol_id
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Api_t.draft_entry_id
 
@@ -368,6 +375,15 @@ type location = Api_t.location = {
   range: code_range
 }
 
+type known_name = Api_t.known_name = {
+  range: code_range;
+  symbols: symbol_id list
+    (**
+      What it is a name of, by number, each once: often one symbol, or
+      several, such as a type and a value.
+    *)
+}
+
 type key_name = Api_t.key_name
 
 type key_action = Api_t.key_action
@@ -422,6 +438,15 @@ type file_version = Api_t.file_version = {
 }
 
 type file_status = Api_t.file_status
+
+type file_names = Api_t.file_names = {
+  indexed_at: time
+    (**
+      When the commit was indexed, which tells the index from a later one of
+      the same commit.
+    *);
+  names: known_name list (** By position, each range once. *)
+}
 
 type file_changes = Api_t.file_changes
 
@@ -1008,6 +1033,26 @@ val read_themes :
 val themes_of_string :
   string -> themes
   (** Deserialize JSON data of type {!type:themes}. *)
+
+val write_symbol_id :
+  Buffer.t -> symbol_id -> unit
+  (** Output a JSON value of type {!type:symbol_id}. *)
+
+val string_of_symbol_id :
+  ?len:int -> symbol_id -> string
+  (** Serialize a value of type {!type:symbol_id}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_symbol_id :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> symbol_id
+  (** Input JSON data of type {!type:symbol_id}. *)
+
+val symbol_id_of_string :
+  string -> symbol_id
+  (** Deserialize JSON data of type {!type:symbol_id}. *)
 
 val write_draft_entry_id :
   Buffer.t -> draft_entry_id -> unit
@@ -1629,6 +1674,26 @@ val location_of_string :
   string -> location
   (** Deserialize JSON data of type {!type:location}. *)
 
+val write_known_name :
+  Buffer.t -> known_name -> unit
+  (** Output a JSON value of type {!type:known_name}. *)
+
+val string_of_known_name :
+  ?len:int -> known_name -> string
+  (** Serialize a value of type {!type:known_name}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_known_name :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> known_name
+  (** Input JSON data of type {!type:known_name}. *)
+
+val known_name_of_string :
+  string -> known_name
+  (** Deserialize JSON data of type {!type:known_name}. *)
+
 val write_key_name :
   Buffer.t -> key_name -> unit
   (** Output a JSON value of type {!type:key_name}. *)
@@ -1848,6 +1913,26 @@ val read_file_status :
 val file_status_of_string :
   string -> file_status
   (** Deserialize JSON data of type {!type:file_status}. *)
+
+val write_file_names :
+  Buffer.t -> file_names -> unit
+  (** Output a JSON value of type {!type:file_names}. *)
+
+val string_of_file_names :
+  ?len:int -> file_names -> string
+  (** Serialize a value of type {!type:file_names}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_names :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_names
+  (** Input JSON data of type {!type:file_names}. *)
+
+val file_names_of_string :
+  string -> file_names
+  (** Deserialize JSON data of type {!type:file_names}. *)
 
 val write_file_changes :
   Buffer.t -> file_changes -> unit

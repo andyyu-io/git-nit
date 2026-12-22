@@ -179,7 +179,7 @@ type _ request =
   | Show_commit : Oid.t -> commit request
   | Show_file : Oid.t * string -> file_version request
   | Index_state : Oid.t -> index_state request
-  | Names : Oid.t * string -> code_range list request
+  | Names : Oid.t * string -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
@@ -465,7 +465,7 @@ let encode : type a. a request -> a -> response = function
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
-  | Names _ -> fresh (json_list Api_j.write_code_range)
+  | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)

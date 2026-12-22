@@ -231,7 +231,7 @@ val locate :
   location list
 (** {!Navigation.Lookup.locate} in this repository. *)
 
-val names : env -> Oid.t -> path:string -> code_range list
+val names : env -> Oid.t -> path:string -> file_names
 (** The names in a file at a commit that a query of {!locate} finds something
     for, by position, each once: not those the index doesn't know, such as a
     library's. Fails with {!Error.Commit_not_indexed} if the commit has no

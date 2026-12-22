@@ -34,6 +34,7 @@ module Batch_no = Id ()
 module Comment_id = Id ()
 module Event_seq = Id ()
 module Draft_entry_id = Id ()
+module Symbol_id = Id ()
 
 (* Whether a string is a full git object id: 40 hex digits for SHA-1, 64 for
    SHA-256, in lower case as git prints them. *)

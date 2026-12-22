@@ -85,7 +85,26 @@ let locate stdenv repo commit query ~path position =
   in_index stdenv repo commit (fun tx index ->
       locate_in tx index query ~path position)
 
+module Range_map = Map.Make (struct
+  type t = code_range
+
+  let compare = compare_range
+end)
+
+let known_name (range, symbols) : known_name =
+  { range; symbols = List.sort_uniq Symbol_id.compare symbols }
+
 (* Every occurrence is a name: a query for its own role finds it. *)
 let names stdenv repo commit ~path =
   in_index stdenv repo commit (fun tx index ->
-      List.sort_uniq compare_range (Index_store.ranges tx index ~path))
+      let symbols =
+        List.fold_left
+          (fun symbols (f : Index_store.found) ->
+            Range_map.add_to_list f.at f.id symbols)
+          Range_map.empty
+          (Index_store.all tx index ~path)
+      in
+      {
+        indexed_at = Index_store.created_at index;
+        names = List.map known_name (Range_map.bindings symbols);
+      })

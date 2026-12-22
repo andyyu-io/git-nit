@@ -185,6 +185,13 @@ type themes = {
   dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
 }
 
+(**
+  A symbol in one code index: files read from the same index give the same
+  symbol the same number, and another index, even a later one of the same
+  commit, numbers its own.
+*)
+type symbol_id = Ids.Symbol_id.t
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 
@@ -437,6 +444,15 @@ type location = {
   range: code_range
 }
 
+type known_name = {
+  range: code_range;
+  symbols: symbol_id list
+    (**
+      What it is a name of, by number, each once: often one symbol, or
+      several, such as a type and a value.
+    *)
+}
+
 type key_name = [
     `Char of string
       (**
@@ -559,6 +575,15 @@ type file_status = [
   | `Type_changed
       (** Became another kind of file, e.g. a file became a symlink. *)
 ]
+
+type file_names = {
+  indexed_at: time
+    (**
+      When the commit was indexed, which tells the index from a later one of
+      the same commit.
+    *);
+  names: known_name list (** By position, each range once. *)
+}
 
 type file_changes = [
     `Text of string

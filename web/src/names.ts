@@ -13,8 +13,17 @@ export type Spot = { commit: A.Oid; path: string; line: number };
 /** What is asked about: a character of a line, from 0. */
 export type Asked = { spot: Spot; character: number };
 
+/** Which index a symbol's number is from: another one gives it to another symbol. */
+type IndexKey = { commit: A.Oid; indexedAt: A.Time };
+
+/** A name the index has, and what it is a name of. */
+export type KnownName = Name & { symbols: readonly A.SymbolId[] };
+
 /** The names on each line of a file, by the line's number from 1. */
-export type FileNames = ReadonlyMap<number, readonly Name[]>;
+export type FileNames = { index: IndexKey; lines: ReadonlyMap<number, readonly KnownName[]> };
+
+/** What a name is a name of, in any file read from the same index. */
+export type Symbols = { index: IndexKey; symbols: readonly A.SymbolId[] };
 
 /** The part of each line a range has; one that goes on to the next line has no end on this one. */
 function lineParts(r: A.CodeRange): { line: number; name: Name }[] {
@@ -27,22 +36,41 @@ function lineParts(r: A.CodeRange): { line: number; name: Name }[] {
   return parts;
 }
 
-export function namesByLine(ranges: readonly A.CodeRange[]): FileNames {
-  const lines = new Map<number, Name[]>();
-  for (const { line, name } of ranges.flatMap(lineParts)) {
-    const names = lines.get(line);
-    if (names) names.push(name);
-    else lines.set(line, [name]);
+export function namesByLine(commit: A.Oid, { indexed_at, names }: A.FileNames): FileNames {
+  const lines = new Map<number, KnownName[]>();
+  for (const { range, symbols } of names) {
+    for (const { line, name } of lineParts(range)) {
+      const known = { ...name, symbols };
+      const others = lines.get(line);
+      if (others) others.push(known);
+      else lines.set(line, [known]);
+    }
   }
-  return lines;
+  return { index: { commit, indexedAt: indexed_at }, lines };
 }
+
+const sameIndex = (a: IndexKey, b: IndexKey) => a.commit === b.commit && a.indexedAt === b.indexedAt;
+
+export const sameSymbols = (a: Symbols | undefined, b: Symbols | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    sameIndex(a.index, b.index) &&
+    a.symbols.length === b.symbols.length &&
+    a.symbols.every((s, i) => s === b.symbols[i]));
+
+/** The names on a line that share a symbol with a name. */
+export const namesOf = ({ index, lines }: FileNames, line: number, of: Symbols): readonly KnownName[] =>
+  sameIndex(index, of.index)
+    ? (lines.get(line) ?? []).filter((n) => n.symbols.some((s) => of.symbols.includes(s)))
+    : [];
 
 const holds = (n: Name, character: number) => n.start <= character && character < n.end;
 
 /** The name a line's character is in: the innermost, as a name can be in a wider one. */
-export function nameAt(names: readonly Name[], character: number): Name | undefined {
+export function nameAt<N extends Name>(names: readonly N[], character: number): N | undefined {
   const around = names.filter((n) => holds(n, character));
-  return around.reduce<Name | undefined>((a, b) => (a && a.end - a.start <= b.end - b.start ? a : b), undefined);
+  return around.reduce<N | undefined>((a, b) => (a && a.end - a.start <= b.end - b.start ? a : b), undefined);
 }
 
 /** A place in one of the pieces of text a line is drawn as. */

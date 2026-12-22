@@ -69,9 +69,9 @@ export const locate = (oid: A.Oid, query: SymbolQuery, path: string, { line, cha
   return call("GET", `/api/commits/${oid}/${query}?${at}`, list(A.readLocation));
 };
 
-/** Where the names that have an answer are in a file at a commit. */
+/** The names that have an answer in a file at a commit, and their symbols. */
 export const names = (oid: A.Oid, path: string) =>
-  call("GET", `/api/commits/${oid}/names/${encodePath(path)}`, list(A.readCodeRange));
+  call("GET", `/api/commits/${oid}/names/${encodePath(path)}`, A.readFileNames);
 
 /** Whether a commit has an index to look names up in. */
 export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index`, A.readIndexState);

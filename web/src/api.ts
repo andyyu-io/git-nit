@@ -26,6 +26,8 @@ export type CommentId = number /*int*/
 
 export type DraftEntryId = number /*int*/
 
+export type SymbolId = number /*int*/
+
 export type Oid = string
 
 export type BlobId = string
@@ -463,6 +465,16 @@ export type Location = {
   range: CodeRange;
 }
 
+export type KnownName = {
+  range: CodeRange;
+  symbols: SymbolId[];
+}
+
+export type FileNames = {
+  indexed_at: Time;
+  names: KnownName[];
+}
+
 export type Problem = {
   error?: string;
   message: string;
@@ -536,6 +548,14 @@ export function writeDraftEntryId(x: DraftEntryId, context: any = x): any {
 }
 
 export function readDraftEntryId(x: any, context: any = x): DraftEntryId {
+  return _atd_read_int(x, context);
+}
+
+export function writeSymbolId(x: SymbolId, context: any = x): any {
+  return _atd_write_int(x, context);
+}
+
+export function readSymbolId(x: any, context: any = x): SymbolId {
   return _atd_read_int(x, context);
 }
 
@@ -1957,6 +1977,34 @@ export function readLocation(x: any, context: any = x): Location {
   return {
     path: _atd_read_required_field('Location', 'path', _atd_read_string, x['path'], x),
     range: _atd_read_required_field('Location', 'range', readCodeRange, x['range'], x),
+  };
+}
+
+export function writeKnownName(x: KnownName, context: any = x): any {
+  return {
+    'range': _atd_write_required_field('KnownName', 'range', writeCodeRange, x.range, x),
+    'symbols': _atd_write_required_field('KnownName', 'symbols', _atd_write_array(writeSymbolId), x.symbols, x),
+  };
+}
+
+export function readKnownName(x: any, context: any = x): KnownName {
+  return {
+    range: _atd_read_required_field('KnownName', 'range', readCodeRange, x['range'], x),
+    symbols: _atd_read_required_field('KnownName', 'symbols', _atd_read_array(readSymbolId), x['symbols'], x),
+  };
+}
+
+export function writeFileNames(x: FileNames, context: any = x): any {
+  return {
+    'indexed_at': _atd_write_required_field('FileNames', 'indexed_at', writeTime, x.indexed_at, x),
+    'names': _atd_write_required_field('FileNames', 'names', _atd_write_array(writeKnownName), x.names, x),
+  };
+}
+
+export function readFileNames(x: any, context: any = x): FileNames {
+  return {
+    indexed_at: _atd_read_required_field('FileNames', 'indexed_at', readTime, x['indexed_at'], x),
+    names: _atd_read_required_field('FileNames', 'names', _atd_read_array(readKnownName), x['names'], x),
   };
 }
 
