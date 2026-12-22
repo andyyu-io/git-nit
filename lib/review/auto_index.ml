@@ -109,12 +109,12 @@ let has_checked_out commit (checkout : Core.checkout) =
 let same_checkout (a : Core.checkout) (b : Core.checkout) =
   Oid.equal a.commit b.commit && String.equal a.worktree b.worktree
 
-(* The checkouts to index, those viewed first. *)
-let wanted t (checkouts : Core.checkout list) =
+(* The checkouts to index, those of the commits [viewed] first. *)
+let wanted ~viewed (checkouts : Core.checkout list) =
   let viewed =
     List.concat_map
       (fun commit -> List.filter (has_checked_out commit) checkouts)
-      t.viewed
+      viewed
   in
   let reviewed =
     List.filter
@@ -132,7 +132,8 @@ let rec index_wanted t stdenv ~tried =
       (Hashtbl.mem t.settled checkout.commit
       || List.exists (same_checkout checkout) tried)
   in
-  match List.find_opt is_waiting (wanted t (Core.checkouts t.env)) with
+  let checkouts = Core.checkouts t.env in
+  match List.find_opt is_waiting (wanted ~viewed:t.viewed checkouts) with
   | Some checkout ->
       or_warn t
         (Format.asprintf "not indexing %a" Code.string checkout.worktree)
@@ -174,9 +175,9 @@ let is_queued : index_state -> bool = function
     ->
       false
 
-let waiting_state t commit : index_state =
+let waiting_state t ~viewed commit : index_state =
   let here = List.filter (has_checked_out commit) (Core.checkouts t.env) in
-  match List.map (checkout_state t) (wanted t here) with
+  match List.map (checkout_state t) (wanted ~viewed here) with
   | first :: _ as states ->
       Option.value (List.find_opt is_queued states) ~default:first
   | [] when here = [] ->
@@ -193,19 +194,23 @@ let indexing_state t ({ commit = _; at; started_at } : running) : index_state =
       last_line = Last_line.of_file t.log_file;
     }
 
-let unindexed_state t commit : index_state =
+let unindexed_state t ~viewed commit : index_state =
   match (t.running, Hashtbl.find_opt t.settled commit) with
   | Some running, _ when Oid.equal running.commit commit ->
       indexing_state t running
   | _, Some (Failed problem) -> `Failed { problem; log_file = t.log_file }
   | _, (Some Indexed | None) -> (
-      match waiting_state t commit with
+      match waiting_state t ~viewed commit with
       | state -> state
       | exception (Error.Error _ as e) -> `Unreadable (problem_of e))
 
-let state t commit : index_state =
+let state_with t ~viewed commit : index_state =
+  if Core.has_index t.env commit then `Indexed
+  else unindexed_state t ~viewed commit
+
+let state t commit =
   Core.require_commit t.env commit;
-  if Core.has_index t.env commit then `Indexed else unindexed_state t commit
+  state_with t ~viewed:t.viewed commit
 
 let ask t commit =
   t.viewed <-
@@ -215,4 +220,4 @@ let ask t commit =
 let view t commit =
   Core.require_commit t.env commit;
   if not (Hashtbl.mem t.settled commit) then ask t commit;
-  state t commit
+  state_with t ~viewed:t.viewed commit
