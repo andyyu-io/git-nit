@@ -296,7 +296,7 @@ let opening_doesn't_wait_for_a_write () =
       let stdenv' = (stdenv :> Caqti_eio.stdenv) in
       let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
       let writer = Db.open_ ~sw ~stdenv:stdenv' path in
-      Db.immediate writer (fun () ->
+      Db.write writer (fun (_ : Db.tx) ->
           Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 2.0 (fun () ->
               Index_store.close
                 (Index_store.open_ ~sw ~stdenv:stdenv' path Frozen)));

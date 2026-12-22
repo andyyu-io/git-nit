@@ -18,14 +18,20 @@ type document = {
   relationships : relationship list;
 }
 
-type t = Database.t
+type t = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit-index.db"
 
 let open_ ~sw ~stdenv file last =
-  Database.open_ ~sw ~stdenv file last Index_migrations.all
+  let db = Db.open_ ~sw ~stdenv file in
+  let target = List.length Index_migrations.all in
+  match Migrator.run db last ~target Index_migrations.all with
+  | Ok () -> db
+  | Error problems ->
+      Db.close db;
+      Error.fail (Schema_mismatch problems)
 
-let close = Database.close
+let close = Db.close
 
 let position =
   Ty.(
@@ -97,7 +103,7 @@ let insert_document db index globals { path; occurrences; relationships } =
     relationships
 
 let replace t commit documents =
-  Database.write t (fun db ->
+  Db.write t (fun db ->
       Db.exec db delete_sql commit;
       let index = Db.find db insert_index_sql (commit, Time.now ()) in
       List.iter (insert_document db index (Hashtbl.create 1024)) documents)
