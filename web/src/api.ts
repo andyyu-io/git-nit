@@ -448,6 +448,21 @@ export type Keymap = {
   bindings: KeyBinding[];
 }
 
+export type CodePosition = {
+  line: number /*int*/;
+  character: number /*int*/;
+}
+
+export type CodeRange = {
+  start: CodePosition;
+  end_: CodePosition;
+}
+
+export type Location = {
+  path: string;
+  range: CodeRange;
+}
+
 export function writeReviewId(x: ReviewId, context: any = x): any {
   return _atd_write_int(x, context);
 }
@@ -1872,6 +1887,48 @@ export function writeKeymap(x: Keymap, context: any = x): any {
 export function readKeymap(x: any, context: any = x): Keymap {
   return {
     bindings: _atd_read_required_field('Keymap', 'bindings', _atd_read_array(readKeyBinding), x['bindings'], x),
+  };
+}
+
+export function writeCodePosition(x: CodePosition, context: any = x): any {
+  return {
+    'line': _atd_write_required_field('CodePosition', 'line', _atd_write_int, x.line, x),
+    'character': _atd_write_required_field('CodePosition', 'character', _atd_write_int, x.character, x),
+  };
+}
+
+export function readCodePosition(x: any, context: any = x): CodePosition {
+  return {
+    line: _atd_read_required_field('CodePosition', 'line', _atd_read_int, x['line'], x),
+    character: _atd_read_required_field('CodePosition', 'character', _atd_read_int, x['character'], x),
+  };
+}
+
+export function writeCodeRange(x: CodeRange, context: any = x): any {
+  return {
+    'start': _atd_write_required_field('CodeRange', 'start', writeCodePosition, x.start, x),
+    'end': _atd_write_required_field('CodeRange', 'end_', writeCodePosition, x.end_, x),
+  };
+}
+
+export function readCodeRange(x: any, context: any = x): CodeRange {
+  return {
+    start: _atd_read_required_field('CodeRange', 'start', readCodePosition, x['start'], x),
+    end_: _atd_read_required_field('CodeRange', 'end', readCodePosition, x['end'], x),
+  };
+}
+
+export function writeLocation(x: Location, context: any = x): any {
+  return {
+    'path': _atd_write_required_field('Location', 'path', _atd_write_string, x.path, x),
+    'range': _atd_write_required_field('Location', 'range', writeCodeRange, x.range, x),
+  };
+}
+
+export function readLocation(x: any, context: any = x): Location {
+  return {
+    path: _atd_read_required_field('Location', 'path', _atd_read_string, x['path'], x),
+    range: _atd_read_required_field('Location', 'range', readCodeRange, x['range'], x),
   };
 }
 
