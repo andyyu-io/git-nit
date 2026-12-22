@@ -1,0 +1,66 @@
+/* Keyboard help */
+
+.key-help {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--canvas);
+  color: var(--fg);
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+}
+
+.key-help:focus {
+  outline: none;
+}
+
+.key-help::backdrop {
+  background: rgba(31, 35, 40, 0.5);
+}
+
+.key-help-body {
+  padding: 16px 20px;
+}
+
+.key-help h2 {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+
+.key-help table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.key-help td {
+  padding: 4px 0;
+}
+
+.key-cell {
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 16px !important;
+}
+
+.key-unavailable {
+  color: var(--muted);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--subtle);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+}
+
+.key-help-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+}

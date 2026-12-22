@@ -1,0 +1,6 @@
+@media (prefers-reduced-motion: reduce) {
+  .line-flash,
+  .line-flash .no {
+    animation: none;
+  }
+}

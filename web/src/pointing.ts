@@ -21,7 +21,7 @@ export function pointedAt(element: HTMLElement, x: number, y: number, spot: Spot
 
 const hasHighlights = typeof Highlight !== "undefined" && CSS.highlights !== undefined;
 
-/** Draws a style.css ::highlight over text without changing its elements.
+/** Draws a peek.css ::highlight over text without changing its elements.
     Does nothing in a browser that has no such highlights. */
 export function mark(highlight: "name-open", range: Range | undefined) {
   if (!hasHighlights) return;

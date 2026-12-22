@@ -1,0 +1,97 @@
+/* Avatars, badges, pills */
+
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 600;
+  color: light-dark(hsl(var(--avatar-hue) 55% 30%), hsl(var(--avatar-hue) 70% 85%));
+  background: light-dark(hsl(var(--avatar-hue) 70% 88%), hsl(var(--avatar-hue) 35% 28%));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+  user-select: none;
+}
+
+.avatar-agent {
+  border-radius: 25%;
+}
+
+.agent-label {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 2em;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted);
+  vertical-align: text-bottom;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 2em;
+  color: #fff;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge-open {
+  background: var(--badge-open);
+}
+
+.badge-approved {
+  background: var(--badge-approved);
+}
+
+.badge-closed {
+  background: var(--badge-closed);
+}
+
+.pill {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 2em;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.pill-open {
+  color: var(--open);
+}
+
+.pill-addressed {
+  color: var(--addressed);
+}
+
+.pill-resolved {
+  color: var(--done);
+}
+
+.pill-outdated {
+  color: var(--muted);
+}
+
+.state-icon.state-open,
+.count-open {
+  color: var(--open);
+}
+
+.state-icon.state-approved {
+  color: var(--done);
+}
+
+.state-icon.state-closed {
+  color: var(--closed);
+}
+
+.count-addressed {
+  color: var(--addressed);
+}

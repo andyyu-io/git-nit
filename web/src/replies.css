@@ -1,0 +1,65 @@
+/* Replying and changing threads */
+
+.thread-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.reply-text {
+  height: 32px;
+  resize: none;
+}
+
+.reply-text:focus,
+.reply-text-open {
+  height: 72px;
+  resize: vertical;
+}
+
+.reply-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.reply-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reply-hint {
+  margin-right: auto;
+  font-size: 12px;
+  visibility: hidden;
+}
+
+.thread-footer:focus-within .reply-hint {
+  visibility: visible;
+}
+
+.comment-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.comment-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.comment-pending {
+  background: color-mix(in srgb, var(--addressed) 6%, transparent);
+}
+
+.pending-change {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
