@@ -400,7 +400,7 @@ let message = function
   | No_index_command ->
       Format.asprintf
         "no index command: set %a in %a or, without that file, %a in git \
-         config; `git nit index setup` suggests one"
+         config, as `eval \"$(git nit index setup)\"` does"
         Code.string Index_command.setting Code.string Index_command.file
         Code.string Index_command.config_setting
   | Index_command_file_exists ->

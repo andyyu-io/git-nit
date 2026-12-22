@@ -26,8 +26,8 @@ let tests =
       (Index_command_not_allowed {|echo "a b"|});
     case "no index command"
       "no index command: set `index.command` in `.git-nit` or, without that \
-       file, `nit.index-command` in git config; `git nit index setup` suggests \
-       one"
+       file, `nit.index-command` in git config, as `eval \"$(git nit index \
+       setup)\"` does"
       No_index_command;
     case "a file that git config doesn't override"
       "`.git-nit` is used rather than git config, so set `index.command` there \
