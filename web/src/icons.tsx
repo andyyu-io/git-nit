@@ -147,6 +147,18 @@ export const CopyIcon = (p: { class?: string }) => (
   </Svg>
 );
 
+export const BackIcon = () => (
+  <Svg>
+    <path d="M13 8H3.5M7 4.25 3.25 8 7 11.75" />
+  </Svg>
+);
+
+export const CloseIcon = () => (
+  <Svg>
+    <path d="m4 4 8 8M12 4l-8 8" />
+  </Svg>
+);
+
 /** To a line of the same page. */
 export const JumpIcon = () => (
   <Svg size={14}>

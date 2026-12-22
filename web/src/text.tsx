@@ -1,7 +1,10 @@
-import { For, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
 import type { Segment } from "./diffs";
 import type { Highlights } from "./highlight";
+import { DrawnLine } from "./drawn-line";
+import type { Name } from "./names";
 import { pieces } from "./pieces";
+import { mark } from "./pointing";
 
 type MouseHandler = (e: MouseEvent & { currentTarget: HTMLElement }) => void;
 
@@ -15,10 +18,22 @@ export function Text(props: {
   highlights?: Highlights;
   line?: number;
   pointing?: Pointing;
+  /** The name in it that a peek is open for. */
+  open?: Name;
 }) {
+  let element!: HTMLSpanElement;
   const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
+  /** Again whenever the text is drawn anew, as the mark is on its nodes. */
+  createEffect(() => {
+    const open = props.open;
+    if (!open) return;
+    runs();
+    props.segments;
+    mark("name-open", new DrawnLine(element).range(open));
+  });
   return (
     <span
+      ref={element}
       class="text"
       onClick={(e) => props.pointing?.click(e)}
       onMouseMove={(e) => props.pointing?.move(e)}

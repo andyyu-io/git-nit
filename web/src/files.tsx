@@ -54,10 +54,11 @@ import {
   PlusIcon,
 } from "./icons";
 import { useActions } from "./keymap";
-import { anchor, diffRange, parseAnchor, rangeParam, type LineRef, type Range } from "./links";
+import { anchor, diffRange, parseAnchor, rangeParam, type LineName, type LineRef, type Range } from "./links";
 import type { CodePage } from "./look-up";
-import type { Spot } from "./names";
-import { clickName } from "./names-panel";
+import { withAfter, type Spot } from "./names";
+import { createPeek, peekHeight, type Peek, type SavedPeek } from "./peek";
+import { PeekView } from "./peek-view";
 import { pointing } from "./pointing";
 import { useScrollMemory } from "./scroll-memory";
 import { Text } from "./text";
@@ -91,6 +92,7 @@ type Row =
   | { kind: "thread"; thread: A.Thread; file: number }
   | { kind: "pending"; pending: PendingThread; file: number }
   | { kind: "composer"; span: Span; file: number }
+  | { kind: "peek"; file: number }
   | { kind: "note"; text: string }
   | { kind: "end"; collapsed: boolean };
 
@@ -114,6 +116,8 @@ function rowHeight(row: Row): number {
       return 110;
     case "composer":
       return 170;
+    case "peek":
+      return peekHeight;
     case "note":
       return 40;
     case "end":
@@ -146,6 +150,7 @@ function rowColumns(row: Row): number {
     case "thread":
     case "pending":
     case "composer":
+    case "peek":
     case "note":
     case "end":
       return 0;
@@ -164,6 +169,7 @@ function wrappedHeight(row: Row, width: number): number {
     case "thread":
     case "pending":
     case "composer":
+    case "peek":
     case "note":
     case "end":
       return rowHeight(row);
@@ -192,6 +198,7 @@ function rowFile(row: Row): number | undefined {
     case "thread":
     case "pending":
     case "composer":
+    case "peek":
       return row.file;
     case "note":
     case "end":
@@ -292,8 +299,12 @@ type FileViewing = { viewed: (file: number) => boolean; set: (file: number, view
 const ViewingContext = createContext<() => FileViewing | undefined>(() => undefined);
 
 /** What the names of a diff's lines need: the commit, path and line that a line
-    on one side of a file is, and the page to follow them from. */
-type Names = { spotOf: (file: number, side: A.Side, line: number) => Spot; page: CodePage };
+    on one side of a file is, its name on the page, and the peek to show them in. */
+type Names = {
+  spotOf: (file: number, side: A.Side, line: number) => Spot;
+  nameOf: (file: number, side: A.Side, line: number) => LineName;
+  peek: Peek;
+};
 
 const NamesContext = createContext<Names>();
 
@@ -349,6 +360,7 @@ function notesAfter(r: Row, notes: readonly Note[]): Row[] {
     case "thread":
     case "pending":
     case "composer":
+    case "peek":
     case "note":
     case "end":
       return [];
@@ -448,6 +460,7 @@ function rowLines(row: Row): Line[] {
     case "thread":
     case "pending":
     case "composer":
+    case "peek":
     case "note":
     case "end":
       return [];
@@ -596,8 +609,8 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
   );
 }
 
-/** What of a diff is folded and unfolded, by path. */
-type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[] };
+/** What of a diff is folded and unfolded, by path, and the peek open in it. */
+type Folds = { collapsed: string[]; expanded: { path: string; gaps: Expansion }[]; peek?: SavedPeek };
 
 /** The numbers of the lines that rows draw on each side. */
 function linesDrawn(rows: readonly Row[]): Record<A.Side["kind"], ReadonlySet<number>> {
@@ -732,7 +745,48 @@ export function DiffView(props: {
     built.set(p, { context, mode: mode(), rows });
     return rows;
   };
-  const view = createMemo(() => layout(props.files, collapsed(), content));
+  const targetOf = (name: LineName): Target | undefined => {
+    const paths = props.files.map((p) => filePath(p.file));
+    const a = parseAnchor(name, new Set(paths));
+    return a && { file: paths.indexOf(a.path), line: a.line };
+  };
+  const rowOf = (name: LineName): Row | undefined => {
+    const at = targetOf(name);
+    return at && content(props.files[at.file]!, at.file).find((r) => isTarget(r, at));
+  };
+  const peek = createPeek<Row>({
+    page: () => page,
+    rows: () => view().rows,
+    rowOf,
+    below: () => {
+      const { rows } = view();
+      return rows[rows.findIndex((r) => r.kind === "peek") + 1];
+    },
+    element: (index) => list.querySelector<HTMLElement>(`.row[data-index="${index}"]`) ?? undefined,
+  });
+  /** The line the peek is under, and its row, kept while the peek stays there. */
+  const peeked = createMemo(
+    () => {
+      const name = peek.line();
+      return name === undefined ? undefined : targetOf(name);
+    },
+    undefined,
+    { equals: sameTarget },
+  );
+  const peekRow = createMemo((): Row | undefined => {
+    const at = peeked();
+    return at && { kind: "peek", file: at.file };
+  });
+  /** A file's rows and the peek. It isn't one of the notes, as they redraw the file's lines. */
+  const withPeek = (p: ParsedFile, index: number): Row[] => {
+    const rows = content(p, index);
+    const at = peeked();
+    const row = peekRow();
+    if (!at || !row || at.file !== index) return rows;
+    const under = rows.findIndex((r) => isTarget(r, at));
+    return under < 0 ? rows : withAfter(rows, under, row);
+  };
+  const view = createMemo(() => layout(props.files, collapsed(), withPeek));
   const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
   /** The lines of the file's new side, fetched once; undefined when it has
       no gaps to expand or its text can't be fetched. */
@@ -929,6 +983,17 @@ export function DiffView(props: {
     return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
   };
   const collapsedViewed = new WeakSet<ParsedFile[]>();
+  /** A new revision's lines aren't those a peek was opened on, unless it was on a deleted one. */
+  createEffect(
+    on(
+      () => rangeParam(props.range),
+      () => {
+        const commit = peek.commit();
+        if (commit !== undefined && !sideAt(commit)) peek.drop();
+      },
+      { defer: true },
+    ),
+  );
   const memory = useScrollMemory<Folds>({
     what: () => `${rangeParam(props.range)} ${mode()}`,
     virtualizer,
@@ -941,8 +1006,9 @@ export function DiffView(props: {
         const gaps = expanded().get(p);
         return gaps ? [{ path: filePath(p.file), gaps }] : [];
       }),
+      peek: peek.saved(),
     }),
-    fold: ({ collapsed, expanded }) => {
+    fold: ({ collapsed, expanded, peek: saved }) => {
       const files = props.files;
       collapsedViewed.add(files);
       setExpanded((m) => {
@@ -955,6 +1021,7 @@ export function DiffView(props: {
         const p = files.find((p) => filePath(p.file) === path);
         if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
       }
+      peek.restore(saved);
     },
   });
   /** Viewed files start collapsed, once for each diff shown. */
@@ -966,15 +1033,13 @@ export function DiffView(props: {
     setCollapsed(new Set(fs.flatMap((_, i) => (v.viewed(i) ? [i] : []))));
   });
   const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
+  const nameOf: Names["nameOf"] = (index, side, line) =>
+    anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
   const allCollapsed = () => collapsed().size === props.files.length;
   const toggleAll = () => setCollapsed(allCollapsed() ? new Set<number>() : new Set(props.files.map((_, i) => i)));
   const location = useLocation();
   const target = createMemo(
-    (): Target | undefined => {
-      const paths = props.files.map((p) => filePath(p.file));
-      const a = parseAnchor(location.hash, new Set(paths));
-      return a && { file: paths.indexOf(a.path), line: a.line };
-    },
+    () => targetOf(location.hash),
     undefined,
     { equals: sameTarget },
   );
@@ -1096,7 +1161,7 @@ export function DiffView(props: {
   return (
     <CommentingContext.Provider value={commenting}>
     <ViewingContext.Provider value={fileViewing}>
-    <NamesContext.Provider value={{ spotOf, page }}>
+    <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
     <div class="files">
       <nav class="file-tree">
         <input
@@ -1210,6 +1275,7 @@ function measured(row: Row): boolean {
     case "file":
     case "hunk":
     case "tail":
+    case "peek":
     case "note":
     case "end":
       return false;
@@ -1257,6 +1323,8 @@ function rowKey(row: Row, index: number): string | number {
       return `pending ${row.pending.entry.id}`;
     case "composer":
       return "composer";
+    case "peek":
+      return "peek";
     case "line":
     case "pair":
       return textKey(row);
@@ -1411,6 +1479,7 @@ function RowView(props: {
   flashed: Target | undefined;
   mode: DiffMode;
 }) {
+  const { peek } = useNames();
   return (
     <Switch>
       <Match when={props.row.kind === "file" && props.row}>
@@ -1484,6 +1553,9 @@ function RowView(props: {
             <ComposerRow span={r().span} />
           </NoteRow>
         )}
+      </Match>
+      <Match when={props.row.kind === "peek"}>
+        <PeekView peek={peek} />
       </Match>
       <Match when={props.row.kind === "note" && props.row}>{(r) => <div class="note">{r().text}</div>}</Match>
       <Match when={props.row.kind === "end" && props.row}>
@@ -1595,7 +1667,7 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
 
 /** The text of a line on one side of a file, whose names can be clicked. */
 function Code(props: { line: Line; file: number; side: A.Side; colours?: FileColours }) {
-  const { spotOf, page } = useNames();
+  const { spotOf, nameOf, peek } = useNames();
   const highlights = () => {
     switch (props.side.kind) {
       case "Old":
@@ -1605,15 +1677,17 @@ function Code(props: { line: Line; file: number; side: A.Side; colours?: FileCol
     }
   };
   const no = () => lineNo(props.line, props.side)!;
+  const name = () => nameOf(props.file, props.side, no());
   return (
     <Text
       text={props.line.text}
       segments={props.line.type === "normal" ? undefined : props.line.segments}
       highlights={highlights()}
       line={no()}
+      open={peek.nameIn(name())}
       pointing={pointing(
         () => spotOf(props.file, props.side, no()),
-        (e, at) => clickName(e, at, page),
+        (e, at) => peek.click(e, at, name()),
       )}
     />
   );

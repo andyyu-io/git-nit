@@ -29,7 +29,7 @@ type Page<Folds> = {
   fold: (folds: Folds) => void;
 };
 
-/** How long scrolling has stopped before the place is kept, in ms: browsers limit how often history changes. */
+/** How long scrolling and folding have stopped before the place is kept, in ms: browsers limit how often history changes. */
 const stillFor = 100;
 
 /** How long rows that come in late are allowed for, in ms, unless the page is scrolled first. */
@@ -100,6 +100,7 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
 
   hold();
   createEffect(on([page.what, page.rows, page.margin, () => page.virtualizer.getTotalSize()], goBack));
+  createEffect(on(page.folds, onScroll, { defer: true }));
   useBeforeLeave((e) => {
     /** A number is a step through the history, which has been taken already. */
     if (typeof e.to === "string") keep();

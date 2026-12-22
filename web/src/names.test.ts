@@ -4,13 +4,19 @@ import type * as A from "./api.ts";
 import {
   excerpt,
   lineOffset,
+  linesIn,
+  listed,
+  markNames,
+  moveTo,
   nameAt,
   namesByLine,
   onlyDefinition,
   pieceAt,
-  place,
+  scrollIntoList,
+  scrollToShow,
   sections,
   splitPath,
+  withAfter,
   type Answers,
 } from "./names.ts";
 
@@ -145,9 +151,59 @@ test("an excerpt starts shortly before a name that is far along", () => {
   ]);
 });
 
-test("the panel is above a name only when it doesn't fit below and there is more room above", () => {
-  assert.deepEqual(place({ top: 100, bottom: 120 }, 300, 800), { side: "below", maxHeight: 400 });
-  assert.deepEqual(place({ top: 700, bottom: 720 }, 60, 800), { side: "below", maxHeight: 68 });
-  assert.deepEqual(place({ top: 700, bottom: 720 }, 300, 800), { side: "above", maxHeight: 400 });
-  assert.deepEqual(place({ top: 100, bottom: 120 }, 300, 300), { side: "below", maxHeight: 168 });
+test("a line's names are marked once each, in order, to the end of the line at most", () => {
+  const marks = (names: { start: number; end: number }[]) => markNames("let x = x", names);
+  assert.deepEqual(marks([{ start: 8, end: 9 }, { start: 4, end: 5 }]), [
+    { text: "let ", changed: false },
+    { text: "x", changed: true },
+    { text: " = ", changed: false },
+    { text: "x", changed: true },
+  ]);
+  assert.deepEqual(marks([{ start: 4, end: 7 }, { start: 6, end: Infinity }]).map((s) => s.text), ["let ", "x =", " x"]);
+  assert.deepEqual(marks([]), [{ text: "let x = x", changed: false }]);
+});
+
+test("entries are listed in the order they are drawn, once for each section", () => {
+  const found = sections({ ...none, definition: [at("a.ml", 2)], references: [at("b.ml", 4), at("a.ml", 2), at("b.ml", 1)] }, elsewhere);
+  assert.deepEqual(
+    listed(found).map((l) => `${l.path}:${l.entry.line}`),
+    ["a.ml:3", "b.ml:5", "b.ml:2", "a.ml:3"],
+  );
+});
+
+test("keys move through the entries and stop at the ends", () => {
+  assert.equal(moveTo("ArrowDown", 0, 3), 1);
+  assert.equal(moveTo("ArrowDown", 2, 3), 2);
+  assert.equal(moveTo("ArrowUp", 0, 3), 0);
+  assert.equal(moveTo("ArrowUp", 2, 3), 1);
+  assert.equal(moveTo("Home", 2, 3), 0);
+  assert.equal(moveTo("End", 0, 3), 2);
+  assert.equal(moveTo("j", 0, 3), undefined);
+  assert.equal(moveTo("ArrowDown", 0, 0), undefined);
+});
+
+test("the page scrolls to show a peek only as far as it must, and never past its line", () => {
+  assert.equal(scrollToShow(100, 500, 800), 0);
+  assert.equal(scrollToShow(700, 1084, 800), 284);
+  assert.equal(scrollToShow(200, 584, 300), 200);
+  assert.equal(scrollToShow(-10, 374, 300), 0);
+});
+
+test("a list scrolls only for an entry that is out of it", () => {
+  const list = { top: 100, bottom: 300 };
+  assert.equal(scrollIntoList({ top: 100, bottom: 124 }, list), 0);
+  assert.equal(scrollIntoList({ top: 90, bottom: 114 }, list), -10);
+  assert.equal(scrollIntoList({ top: 290, bottom: 314 }, list), 14);
+});
+
+test("the lines drawn cover the box and stay within the file", () => {
+  assert.deepEqual(linesIn({ top: 0, height: 100 }, 20, 50, 3), { first: 0, end: 8 });
+  assert.deepEqual(linesIn({ top: 210, height: 100 }, 20, 50, 3), { first: 7, end: 19 });
+  assert.deepEqual(linesIn({ top: 950, height: 100 }, 20, 50, 3), { first: 44, end: 50 });
+  assert.deepEqual(linesIn({ top: 9000, height: 100 }, 20, 5, 3), { first: 5, end: 5 });
+});
+
+test("a row is added after another", () => {
+  assert.deepEqual(withAfter([1, 2, 3], 1, 9), [1, 2, 9, 3]);
+  assert.deepEqual(withAfter([1, 2], 1, 9), [1, 2, 9]);
 });

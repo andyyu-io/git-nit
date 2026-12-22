@@ -1,7 +1,7 @@
 import { For, onCleanup, onMount, Show } from "solid-js";
 import { JumpIcon } from "./icons";
 import * as links from "./links";
-import { follow, type Answer, type CodePage } from "./look-up";
+import type { CodePage } from "./look-up";
 import { excerpt, splitPath, type Entry, type FileEntries, type Section, type SectionKind, type Spot } from "./names";
 import type { Source, Sources } from "./sources";
 import { Text } from "./text";
@@ -13,73 +13,32 @@ const titles: Record<SectionKind, string> = {
   references: "References",
 };
 
-const isPlain = (e: MouseEvent | KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+/** Whether no key is held that has a click or a key do something else. */
+export const isPlain = (e: MouseEvent | KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 
 type ListProps = {
   /** The name looked up. */
   from: Spot;
   page: CodePage;
-  /** An entry is about to be followed. */
-  onFollow: () => void;
+  sources: Sources;
+  selected: Entry | undefined;
+  onSelect: (entry: Entry) => void;
+  onFollow: (to: Spot) => void;
 };
 
 /** Where a name is defined and used, by file. Fills whatever box it is in,
-    which scrolls. Once focused, the arrow keys move through the entries. */
-export function NamesList(props: ListProps & { answer: Answer; ref: (el: HTMLDivElement) => void }) {
-  let list!: HTMLDivElement;
-  const onKeyDown = (e: KeyboardEvent) => {
-    const to = isPlain(e) ? entryFor(e.key, [...list.querySelectorAll<HTMLElement>(".names-line")]) : undefined;
-    if (!to) return;
-    e.preventDefault();
-    to.focus();
-  };
+    which scrolls. A click selects an entry and a double click follows it. */
+export function NamesList(
+  props: ListProps & { sections: readonly Section[]; ref: (el: HTMLDivElement) => void; onScroll: (top: number) => void },
+) {
   return (
-    <div
-      ref={(el) => {
-        list = el;
-        props.ref(el);
-      }}
-      class="names-list"
-      tabindex={-1}
-      onKeyDown={onKeyDown}
-    >
-      <AnswerView {...props} />
+    <div ref={props.ref} class="names-list" onScroll={(e) => props.onScroll(e.currentTarget.scrollTop)}>
+      <For each={props.sections}>{(section) => <SectionView {...props} section={section} />}</For>
     </div>
   );
 }
 
-/** The entry a key moves to from the one that has the focus. */
-function entryFor(key: string, entries: readonly HTMLElement[]): HTMLElement | undefined {
-  const at = entries.findIndex((el) => el === document.activeElement);
-  switch (key) {
-    case "ArrowDown":
-      return entries[Math.min(at + 1, entries.length - 1)];
-    case "ArrowUp":
-      return entries[Math.max(at - 1, 0)];
-    case "Home":
-      return entries[0];
-    case "End":
-      return entries[entries.length - 1];
-    default:
-      return undefined;
-  }
-}
-
-function AnswerView(props: ListProps & { answer: Answer }) {
-  const answer = props.answer;
-  switch (answer.kind) {
-    case "failed":
-      return <p class="error">{String(answer.error)}</p>;
-    case "found":
-      return (
-        <For each={answer.sections}>
-          {(section) => <SectionView {...props} section={section} sources={answer.sources} />}
-        </For>
-      );
-  }
-}
-
-function SectionView(props: ListProps & { section: Section; sources: Sources }) {
+function SectionView(props: ListProps & { section: Section }) {
   return (
     <section class="names-section">
       <h3>
@@ -106,7 +65,7 @@ function whenNear(element: () => HTMLElement, seen: () => void) {
   });
 }
 
-function FileView(props: ListProps & { file: FileEntries; sources: Sources }) {
+function FileView(props: ListProps & { file: FileEntries }) {
   let element!: HTMLDivElement;
   whenNear(
     () => element,
@@ -144,15 +103,18 @@ function EntryView(props: ListProps & { file: FileEntries; entry: Entry; source:
   const onClick = (e: MouseEvent) => {
     if (!isPlain(e)) return;
     e.preventDefault();
-    props.onFollow();
-    follow(props.page, to);
+    props.onSelect(props.entry);
   };
+  const isSelected = () => props.selected === props.entry;
   return (
     <a
-      class={isHere ? "names-line names-here" : "names-line"}
+      classList={{ "names-line": true, "names-here": isHere, "names-selected": isSelected() }}
       href={links.file(to.commit, to.path, to.line)}
-      aria-current={isHere ? "location" : undefined}
+      aria-current={isSelected() ? "true" : undefined}
       onClick={onClick}
+      onDblClick={(e) => {
+        if (isPlain(e)) props.onFollow(to);
+      }}
     >
       <span class="no">{to.line}</span>
       <EntryText entry={props.entry} source={props.source} />

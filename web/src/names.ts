@@ -2,13 +2,16 @@ import type * as A from "./api";
 import type { Segment } from "./diffs.ts";
 import type { Run } from "./highlight.ts";
 
-/* What the panel of a name's uses works out apart from the page. */
+/* What showing where a name is used works out apart from the page. */
 
 /** Where a name is in a line's text, in UTF-16 units: [start, end). */
 export type Name = { start: number; end: number };
 
 /** A line of a file at a commit, by number from 1. */
 export type Spot = { commit: A.Oid; path: string; line: number };
+
+/** What is asked about: a character of a line, from 0. */
+export type Asked = { spot: Spot; character: number };
 
 /** The names on each line of a file, by the line's number from 1. */
 export type FileNames = ReadonlyMap<number, readonly Name[]>;
@@ -153,37 +156,81 @@ export function excerpt(text: string, runs: readonly Run[], names: readonly Name
   const lead = far ? "…" : "";
   const moved = (n: number) => Math.min(Math.max(n - by, 0) + lead.length, lead.length + text.length - by);
   const shown = lead + text.slice(by);
-  const segments: Segment[] = [];
-  let at = 0;
-  for (const n of [...names].sort((a, b) => a.start - b.start)) {
-    const [start, end] = [Math.max(at, moved(n.start)), moved(n.end)];
-    if (end <= start) continue;
-    segments.push({ text: shown.slice(at, start), changed: false }, { text: shown.slice(start, end), changed: true });
-    at = end;
-  }
-  segments.push({ text: shown.slice(at), changed: false });
   return {
-    segments: segments.filter((s) => s.text !== ""),
+    segments: markNames(
+      shown,
+      names.map((n) => ({ start: moved(n.start), end: moved(n.end) })),
+    ),
     text: shown,
     runs: runs.filter(([, end]) => end > by).map(([start, end, c]): Run => [moved(start), moved(end), c]),
   };
 }
 
-/** Which side of the name the panel is on, and how tall it may be. */
-export type Placement = { side: "below" | "above"; maxHeight: number };
-
-/** The most the panel is tall, in px. */
-export const panelHeight = 400;
-
-/** The space left between the panel and the window's edge, in px. */
-const edge = 12;
-
-/** Puts a panel below a name if it fits there or there is no more room above,
-    else above. The name's top and bottom are from the top of the window. */
-export function place(name: { top: number; bottom: number }, height: number, windowHeight: number): Placement {
-  const below = windowHeight - name.bottom - edge;
-  const above = name.top - edge;
-  return height <= below || below >= above
-    ? { side: "below", maxHeight: Math.min(panelHeight, below) }
-    : { side: "above", maxHeight: Math.min(panelHeight, above) };
+/** A line cut into the names on it, marked, and what is between them. */
+export function markNames(text: string, names: readonly Name[]): Segment[] {
+  const segments: Segment[] = [];
+  let at = 0;
+  for (const { start, end } of [...names].sort((a, b) => a.start - b.start)) {
+    const from = Math.max(at, start);
+    if (end <= from) continue;
+    segments.push({ text: text.slice(at, from), changed: false }, { text: text.slice(from, end), changed: true });
+    at = Math.min(end, text.length);
+  }
+  segments.push({ text: text.slice(at), changed: false });
+  return segments.filter((s) => s.text !== "");
 }
+
+/** An entry of a list, and the file it is in. */
+export type Listed = { path: string; entry: Entry };
+
+/** Every entry of a list, in the order it is drawn. */
+export const listed = (found: readonly Section[]): Listed[] =>
+  found.flatMap((s) => s.files.flatMap(({ path, entries }) => entries.map((entry) => ({ path, entry }))));
+
+/** The entry, of `count`, that a key moves to from the one at `at`; undefined if the key doesn't move. */
+export function moveTo(key: string, at: number, count: number): number | undefined {
+  if (count === 0) return undefined;
+  switch (key) {
+    case "ArrowDown":
+      return Math.min(at + 1, count - 1);
+    case "ArrowUp":
+      return Math.max(at - 1, 0);
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return undefined;
+  }
+}
+
+/** How far to scroll down, in px, to show all of a peek, or as much as fits
+    with the line it is under still in the window. Both are from the window's top. */
+export const scrollToShow = (lineTop: number, peekBottom: number, windowHeight: number): number =>
+  Math.max(0, Math.min(peekBottom - windowHeight, lineTop));
+
+/** How far to scroll a list, in px, to show an entry that is under its
+    headings or past its end. All are from the window's top. */
+export function scrollIntoList(entry: { top: number; bottom: number }, list: { top: number; bottom: number }): number {
+  if (entry.top < list.top) return entry.top - list.top;
+  return Math.max(0, entry.bottom - list.bottom);
+}
+
+/** The first line drawn, from 0, and the one after the last, of lines of one
+    height scrolled to `top` in a box, with `spare` more each way. */
+export function linesIn(
+  { top, height }: { top: number; height: number },
+  lineHeight: number,
+  count: number,
+  spare: number,
+): { first: number; end: number } {
+  const first = Math.max(0, Math.min(count, Math.floor(top / lineHeight) - spare));
+  return { first, end: Math.min(count, Math.ceil((top + height) / lineHeight) + spare) };
+}
+
+/** Rows with one more after the row at `index`. */
+export const withAfter = <Row>(rows: readonly Row[], index: number, row: Row): Row[] => [
+  ...rows.slice(0, index + 1),
+  row,
+  ...rows.slice(index + 1),
+];

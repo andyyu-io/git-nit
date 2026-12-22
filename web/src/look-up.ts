@@ -1,7 +1,6 @@
 import * as client from "./client";
 import * as links from "./links";
-import { onlyDefinition, sections, type Section, type Spot } from "./names";
-import type { Pointed } from "./pointing";
+import { onlyDefinition, sections, type Asked, type Section, type Spot } from "./names";
 import { Sources } from "./sources";
 
 /** The page a name is on, which entries are followed from. */
@@ -15,9 +14,9 @@ export type CodePage = {
 /** What there is to show of a name. */
 export type Answer = { kind: "found"; sections: Section[]; sources: Sources } | { kind: "failed"; error: unknown };
 
-const placeOf = ({ spot, character }: Pointed) => ({ path: spot.path, line: spot.line, character });
+const placeOf = ({ spot, character }: Asked) => ({ path: spot.path, line: spot.line, character });
 
-const locate = ({ spot, character }: Pointed, query: client.SymbolQuery) =>
+const locate = ({ spot, character }: Asked, query: client.SymbolQuery) =>
   client.locate(spot.commit, query, spot.path, { line: spot.line - 1, character });
 
 /** How long an answer waits for the first lines it shows, in ms, so that they don't come in after it is drawn. */
@@ -38,7 +37,7 @@ function firstFiles(found: readonly Section[]): string[] {
 }
 
 /** Asks where a name is defined and used. */
-export async function lookUp(at: Pointed): Promise<Answer> {
+export async function lookUp(at: Asked): Promise<Answer> {
   try {
     const [definition, declaration, implementation, references] = await Promise.all([
       locate(at, "definition"),
@@ -56,16 +55,22 @@ export async function lookUp(at: Pointed): Promise<Answer> {
   }
 }
 
+/** Where following something went: to a line of the same page, or to another page. */
+export type Went = "here" | "away";
+
 /** Goes to a line, on this page if it is drawn there, else on its file's. */
-export function follow(page: CodePage, to: Spot): void {
+export function follow(page: CodePage, to: Spot): Went {
   const jump = page.jump(to);
-  if (jump) jump();
-  else page.visit(links.file(to.commit, to.path, to.line));
+  if (jump) {
+    jump();
+    return "here";
+  }
+  page.visit(links.file(to.commit, to.path, to.line));
+  return "away";
 }
 
-/** Goes to a name's definition; false if it has none to go to, or several. */
-export async function goToDefinition(at: Pointed, page: CodePage): Promise<boolean> {
+/** Goes to a name's definition; undefined if it has none to go to, or several. */
+export async function goToDefinition(at: Asked, page: CodePage): Promise<Went | undefined> {
   const to = onlyDefinition(await locate(at, "definition"), placeOf(at));
-  if (to) follow(page, { commit: at.spot.commit, path: to.path, line: to.range.start.line + 1 });
-  return to !== undefined;
+  return to && follow(page, { commit: at.spot.commit, path: to.path, line: to.range.start.line + 1 });
 }

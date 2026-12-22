@@ -2235,16 +2235,167 @@ kbd {
 
 /* Where a name is defined and used */
 
-.names-panel {
-  position: absolute;
-  z-index: 20;
+.peek {
   display: flex;
-  width: min(720px, calc(100vw - 16px));
+  flex-direction: column;
+  box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-block-color: var(--accent);
   background: var(--canvas);
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+  container-type: inline-size;
+}
+
+.peek:focus {
+  outline: none;
+}
+
+.peek-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--border-muted);
+  background: var(--subtle);
+  font-size: 12px;
+}
+
+.peek-head .icon-button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.peek-head .icon-button:first-child {
+  margin-left: -8px;
+}
+
+.peek-head .icon-button:hover {
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+
+.peek-head .icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.peek-file {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+  margin-right: auto;
+  color: var(--fg);
+}
+
+.peek-name {
+  flex: none;
+  max-width: 40%;
+  margin: 0 4px 0 12px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek-nothing {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.peek-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.peek-preview {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.peek .names-list {
+  flex: none;
+  width: clamp(260px, 36%, 460px);
+  border-left: 1px solid var(--border);
+}
+
+@container (max-width: 640px) {
+  .peek-body {
+    flex-direction: column;
+  }
+
+  .peek .names-list {
+    flex: 0 0 45%;
+    width: auto;
+    border-top: 1px solid var(--border);
+    border-left: none;
+  }
+}
+
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.preview:focus {
+  outline: none;
+}
+
+.preview-lines {
+  --preview-gutter: calc(var(--preview-digits) * 1ch + 28px);
+  position: relative;
+  min-width: max(100%, calc(var(--preview-gutter) + var(--preview-columns) * 1ch + 12px));
+}
+
+.preview-line {
+  position: absolute;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 20px;
+  background: var(--canvas);
+}
+
+.preview-line .no {
+  position: sticky;
+  left: 0;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--preview-gutter);
+  padding-right: 12px;
+  background: inherit;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.preview-line .text {
+  flex: 1;
+  white-space: pre;
+}
+
+.preview-at {
+  background: var(--target-line);
+}
+
+.preview-at .no {
+  color: var(--fg);
+}
+
+.preview-at mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
 }
 
 .names-list {
@@ -2255,10 +2406,6 @@ kbd {
   overscroll-behavior: contain;
   scroll-padding-top: calc(2 * var(--names-heading));
   background: var(--canvas);
-}
-
-.names-list:focus {
-  outline: none;
 }
 
 .names-list .error {
@@ -2336,7 +2483,14 @@ kbd {
 
 .names-line:focus {
   outline: none;
-  background: var(--accent-subtle);
+}
+
+.names-line.names-selected {
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+
+.peek:focus-within .names-line.names-selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
