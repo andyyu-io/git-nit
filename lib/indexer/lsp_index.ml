@@ -22,6 +22,7 @@ let command_field =
 
 type language = { extension : string; id : string }
 type server = { command : string list; languages : language list }
+type progress = { indexed : int; total : int }
 
 let ocaml =
   {
@@ -60,10 +61,18 @@ let read_sources root languages paths =
   sources
 
 let open_project repo languages =
+  let elapsed = Logging.stopwatch () in
   let root = Git.root repo in
   let sources = read_sources root languages (Git.tracked_files repo) in
   if Hashtbl.length sources = 0 then
     Error.fail (No_files_to_index (List.map (fun l -> l.extension) languages));
+  Log.debug (fun m ->
+      m "read the files to index"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add files_field (Hashtbl.length sources)
+            |> add Logging.duration (elapsed ())));
   { root; sources }
 
 (* A name in a file, and where the server says it is defined in the project. *)
@@ -148,19 +157,30 @@ let resolve_file client project { path; language; text } =
             |> add Logging.duration (elapsed ())));
   { names; declarations }
 
-let rec resolve_queue client project queue =
+let rec resolve_queue client project queue ~on_file =
   match Queue.take_opt queue with
   | None -> []
   | Some source ->
       let resolved = resolve_file client project source in
-      resolved :: resolve_queue client project queue
+      on_file ();
+      resolved :: resolve_queue client project queue ~on_file
 
-let resolve proc ~clock project ~command ~jobs =
+(* Reports that no file is done; what it returns reports one more. *)
+let count_files project on_progress =
+  let total = Hashtbl.length project.sources in
+  let indexed = ref 0 in
+  on_progress { indexed = 0; total };
+  fun () ->
+    incr indexed;
+    on_progress { indexed = !indexed; total }
+
+let resolve proc ~clock project ~command ~jobs ~on_progress =
   let queue = Queue.of_seq (Hashtbl.to_seq_values project.sources) in
+  let on_file = count_files project on_progress in
   let work _ =
     Eio.Switch.run @@ fun sw ->
     let client = Lsp_client.start ~sw proc ~clock ~command ~root:project.root in
-    resolve_queue client project queue
+    resolve_queue client project queue ~on_file
   in
   let files = List.concat (Eio.Fiber.List.map work (List.init jobs Fun.id)) in
   {
@@ -247,11 +267,13 @@ let log_indexed index elapsed =
             |> add references_field (List.length index.references)
             |> add Logging.duration elapsed))
 
-let index proc ~clock repo { command; languages } ~jobs =
+let index proc ~clock repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in
   let project = open_project repo languages in
   log_started project ~command ~jobs;
-  let { names; declarations } = resolve proc ~clock project ~command ~jobs in
+  let { names; declarations } =
+    resolve proc ~clock project ~command ~jobs ~on_progress
+  in
   let uses = uses names in
   if uses = [] then
     Error.fail (Language_server_failed (List.hd command, No_definitions));

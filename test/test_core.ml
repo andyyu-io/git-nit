@@ -1278,6 +1278,7 @@ let () =
       ("error messages", Error_tests.tests);
       ("authors", Author_tests.tests);
       ("cli", Cli_tests.tests);
+      ("output", Output_tests.tests);
       ("server", Server_tests.tests);
       ("keys", Keys_tests.tests);
       ("themes", Themes_tests.tests);

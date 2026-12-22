@@ -258,6 +258,10 @@ button {
   border-color: var(--muted);
 }
 
+a.button:hover {
+  text-decoration: none;
+}
+
 .icon-button {
   all: unset;
   display: inline-grid;
@@ -399,6 +403,12 @@ button {
 
 /* Review list */
 
+.review-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
 .review-counts {
   font-weight: 500;
   color: var(--muted);
@@ -514,9 +524,13 @@ button {
 }
 
 .branch-review {
-  width: 96px;
+  width: 112px;
   text-align: right;
   font-size: 13px;
+}
+
+.branch-review .button {
+  color: var(--fg);
 }
 
 .ahead-behind {

@@ -1,0 +1,261 @@
+open Model
+open Review
+open Types
+
+type 'a printer = Format.formatter -> 'a -> unit
+type index_approval = { command : Index_command.t; approved : bool }
+
+let blank_line ppf () = Format.fprintf ppf "@,@,"
+let comma ppf () = Format.pp_print_string ppf ", "
+let list = Format.pp_print_list
+
+(* Text people wrote, keeping its lines. *)
+let lines ppf text =
+  list Format.pp_print_string ppf (String.split_on_char '\n' (String.trim text))
+
+(* A block on lines of its own, indented below what it belongs to. *)
+let below pp ppf x = Format.fprintf ppf "@,  @[<v>%a@]" pp x
+let below_if_any pp ppf x = Option.iter (below pp ppf) x
+
+let written text =
+  match String.trim text with "" -> None | written -> Some written
+
+let count one ppf n =
+  Format.fprintf ppf "%d %s%s" n one (if n = 1 then "" else "s")
+
+let author ppf ({ name; kind } : author) =
+  match kind with
+  | `Person -> Author.pp ppf name
+  | `Agent -> Format.fprintf ppf "%a (agent)" Author.pp name
+
+let closure ppf ({ by; at } : closure) =
+  Format.fprintf ppf "closed by %a, %a" author by Time.pp_minute at
+
+let review_state ppf : review_state -> unit = function
+  | `Open -> Format.pp_print_string ppf "open"
+  | `Approved -> Format.pp_print_string ppf "approved"
+  | `Closed c -> closure ppf c
+
+let summary ppf (r : review_summary) =
+  Format.fprintf ppf "#%a %s" Review_id.pp r.id r.title;
+  below
+    (fun ppf () ->
+      Format.fprintf ppf "%a@,%s into %s, by %a, revision %a@,%a, %d addressed"
+        review_state r.state r.branch r.base author r.author Revision_no.pp
+        r.latest_revision (count "open thread") r.open_threads
+        r.addressed_threads)
+    ppf ()
+
+let reviews ppf = function
+  | [] -> Format.pp_print_string ppf "No reviews."
+  | reviews -> list ~pp_sep:blank_line summary ppf reviews
+
+let summary_of_review
+    ({
+       id;
+       title;
+       author;
+       branch;
+       base;
+       state;
+       latest_revision;
+       open_threads;
+       addressed_threads;
+       body = _;
+       revisions = _;
+     } :
+      review) : review_summary =
+  {
+    id;
+    title;
+    author;
+    branch;
+    base;
+    state;
+    latest_revision;
+    open_threads;
+    addressed_threads;
+  }
+
+let revision ppf ({ n; base; head; seen_at } : revision) =
+  Format.fprintf ppf "Revision %a, %a: %a..%a" Revision_no.pp n Time.pp_minute
+    seen_at Oid.pp_short base Oid.pp_short head
+
+(* Each item after a blank line; nothing for none. *)
+let sections pp ppf = List.iter (Format.fprintf ppf "@,@,%a" pp)
+
+let review ppf (r : review) =
+  summary ppf (summary_of_review r);
+  sections lines ppf (Option.to_list (written r.body));
+  sections (list revision) ppf [ r.revisions ]
+
+let verdict ppf : verdict -> unit = function
+  | `Comment -> Format.pp_print_string ppf "commented"
+  | `Approve -> Format.pp_print_string ppf "approved"
+  | `Request_changes -> Format.pp_print_string ppf "requested changes"
+
+let batch_threads ppf = function
+  | [] -> ()
+  | [ thread ] -> Format.fprintf ppf ", on thread %a" Thread_no.pp thread
+  | threads ->
+      Format.fprintf ppf ", on threads %a"
+        (list ~pp_sep:comma Thread_no.pp)
+        threads
+
+let batch ppf (b : batch) =
+  Format.fprintf ppf "Batch %a, %a: %a %a on revision %a%a" Batch_no.pp b.n
+    Time.pp_minute b.submitted_at author b.author verdict b.verdict
+    Revision_no.pp b.revision batch_threads b.threads;
+  below_if_any lines ppf (Option.bind b.body written)
+
+let line_range ppf ({ first; last } : Line_range.t) =
+  if first = last then Format.pp_print_int ppf first
+  else Format.fprintf ppf "%d-%d" first last
+
+let place ~path ~(side : side) ppf range =
+  Format.fprintf ppf "%s:%a%s" path line_range range
+    (match side with `New -> "" | `Old -> " (old side)")
+
+(* Where the lines at [path] and [range] are now, if they moved or changed. *)
+let anchor ~path ~(range : Line_range.t) ppf : anchor -> unit = function
+  | `Outdated -> Format.pp_print_string ppf ", outdated"
+  | `Current now ->
+      let current : Line_range.t =
+        { first = now.line_start; last = now.line_end }
+      in
+      if not (String.equal now.path path && current = range) then
+        Format.fprintf ppf ", now at %s:%a" now.path line_range current
+
+let quote ppf text =
+  list
+    (fun ppf line -> Format.fprintf ppf "> %s" line)
+    ppf
+    (String.split_on_char '\n' text)
+
+let suggestion ppf text = Format.fprintf ppf "suggestion:%a" (below quote) text
+
+let comment ppf (c : comment) =
+  Format.fprintf ppf "%a, %a:%a" author c.author Time.pp_minute c.created_at
+    (below lines) c.body;
+  below_if_any suggestion ppf c.suggestion
+
+let addressed_in ppf =
+  Option.iter (Format.fprintf ppf " in revision %a" Revision_no.pp)
+
+let thread ppf (t : thread) =
+  let range : Line_range.t = { first = t.line_start; last = t.line_end } in
+  Format.fprintf ppf "Thread %a, %a%a: %a on revision %a%a" Thread_no.pp t.n
+    Thread_state.pp t.state addressed_in t.addressed_in
+    (place ~path:t.path ~side:t.side)
+    range Revision_no.pp t.revision
+    (anchor ~path:t.path ~range)
+    t.anchor;
+  below quote ppf t.quoted;
+  List.iter (below comment ppf) t.comments
+
+let threads ppf = function
+  | [] -> Format.pp_print_string ppf "No threads."
+  | threads -> list ~pp_sep:blank_line thread ppf threads
+
+let review_of_detail
+    ({
+       id;
+       title;
+       author;
+       branch;
+       base;
+       state;
+       latest_revision;
+       open_threads;
+       addressed_threads;
+       body;
+       revisions;
+       batches = _;
+       threads = _;
+       verdicts = _;
+       valid_transitions = _;
+     } :
+      review_detail) : review =
+  {
+    id;
+    title;
+    author;
+    branch;
+    base;
+    state;
+    latest_revision;
+    open_threads;
+    addressed_threads;
+    body;
+    revisions;
+  }
+
+let review_detail ppf (r : review_detail) =
+  review ppf (review_of_detail r);
+  sections batch ppf r.batches;
+  sections thread ppf r.threads
+
+let thread_start ppf (s : thread_start) =
+  let range : Line_range.t = { first = s.line_start; last = s.line_end } in
+  Format.fprintf ppf "start a thread on %a%a"
+    (place ~path:s.path ~side:s.side)
+    range
+    (anchor ~path:s.path ~range)
+    s.anchor;
+  below quote ppf s.quoted;
+  below lines ppf s.body;
+  below_if_any suggestion ppf s.suggestion
+
+let reply ppf (r : reply) =
+  Format.fprintf ppf "reply to thread %a" Thread_no.pp r.thread;
+  below lines ppf r.body;
+  below_if_any suggestion ppf r.suggestion
+
+let state_change ppf (c : state_change) =
+  Format.fprintf ppf "move thread %a to %a" Thread_no.pp c.thread
+    Thread_state.pp c.state;
+  below_if_any lines ppf (Option.bind c.body written)
+
+let draft_action ppf : draft_action -> unit = function
+  | `Start_thread s -> thread_start ppf s
+  | `Reply r -> reply ppf r
+  | `Set_state c -> state_change ppf c
+
+let draft_entry ppf (e : draft_entry) =
+  Format.fprintf ppf "Draft entry %a: %a" Draft_entry_id.pp e.id draft_action
+    e.action
+
+let draft ppf (d : draft) =
+  match d.entries with
+  | [] ->
+      Format.fprintf ppf "Nothing drafted on review %a." Review_id.pp d.review
+  | entries -> list ~pp_sep:blank_line draft_entry ppf entries
+
+let conflict ppf (c : conflicting_change) =
+  Format.fprintf ppf "Thread %a wasn't moved to %a: %a had moved it to %a"
+    Thread_no.pp c.thread Thread_state.pp c.wanted author c.conflicted_with
+    Thread_state.pp c.found
+
+let submitted ppf (s : submitted) =
+  batch ppf s.batch;
+  sections conflict ppf s.conflicts
+
+let event ppf : event -> unit = function
+  | `Revision { review; revision = moved } ->
+      Format.fprintf ppf "#%a %a" Review_id.pp review revision moved
+  | `Batch b ->
+      Format.fprintf ppf "#%a %a" Review_id.pp b.review batch b.batch;
+      List.iter (below thread ppf) b.threads
+  | `Closed { review; closed } ->
+      Format.fprintf ppf "#%a %a" Review_id.pp review closure closed
+
+let serving ppf ({ url } : serving) = Format.fprintf ppf "Serving at %s" url
+
+let index_approval ppf ({ command; approved } : index_approval) =
+  Format.fprintf ppf "%s: %s" (if approved then "Allowed" else "Denied") command
+
+let indexed ppf ({ commit; files; occurrences } : Core.indexed) =
+  Format.fprintf ppf "Indexed %a: %a, %a" Oid.pp_short commit (count "file")
+    files (count "occurrence") occurrences
+
+let error ppf e = Format.fprintf ppf "git-nit: %s" (Error.message e)

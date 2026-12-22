@@ -43,11 +43,11 @@ let with_built_project f =
       sh dir "DUNE_CACHE=disabled dune build --root .";
       f dir)
 
-let index ?(server = Lsp_index.ocaml) ?(jobs = 2) dir =
+let index ?(server = Lsp_index.ocaml) ?(jobs = 2) ?(on_progress = ignore) dir =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
   Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) (Git.discover proc dir)
-    server ~jobs
+    server ~jobs ~on_progress
 
 let site path line byte : Code_index.site = { path; position = { line; byte } }
 
@@ -147,6 +147,18 @@ let answering result =
         (String.length body) body;
     ]
 
+let progress_counts_every_file () =
+  with_built_project (fun dir ->
+      let reported = ref [] in
+      let on_progress ({ indexed; total } : Lsp_index.progress) =
+        reported := Format.asprintf "%d/%d" indexed total :: !reported
+      in
+      ignore (index ~on_progress dir);
+      Alcotest.(check (list string))
+        "reported"
+        [ "0/3"; "1/3"; "2/3"; "3/3" ]
+        (List.rev !reported))
+
 let a_server_that_fails_says_how () =
   with_project (fun dir ->
       let check name expected server =
@@ -186,6 +198,7 @@ let tests =
       definitions_have_the_sources_names;
     case "the number of servers doesn't change the index"
       the_number_of_servers_does_not_change_the_index;
+    case "progress counts every file" progress_counts_every_file;
     case "a server that fails says how" a_server_that_fails_says_how;
     case "an unbuilt project has no names from other files"
       an_unbuilt_project_has_no_names_from_other_files;

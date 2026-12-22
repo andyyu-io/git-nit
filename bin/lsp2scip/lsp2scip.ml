@@ -12,14 +12,18 @@ let encode index =
   Scip_proto.encode_pb_index index encoder;
   Pbrt.Encoder.to_string encoder
 
-let write_index root output languages jobs command =
+let status = Status_line.create ()
+
+let write_index logs root output languages jobs command =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
   let repo = Git.discover proc root in
   let index =
-    Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) repo
-      { command; languages } ~jobs
+    Progress.with_shown logs status (fun on_progress ->
+        Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) repo
+          { command; languages } ~jobs ~on_progress)
   in
+  let elapsed = Logging.stopwatch () in
   let scip = Scip_index.make ~version ~root:(Git.root repo) index in
   let encoded = encode scip in
   Out_channel.with_open_bin output (fun channel ->
@@ -29,10 +33,11 @@ let write_index root output languages jobs command =
         ~tags:
           Logs.Tag.(
             empty |> add output_field output
-            |> add bytes_field (String.length encoded)))
+            |> add bytes_field (String.length encoded)
+            |> add Logging.duration (elapsed ())))
 
-let run () root output languages jobs command =
-  match write_index root output languages jobs command with
+let run logs root output languages jobs command =
+  match write_index logs root output languages jobs command with
   | () -> Ok ()
   | exception Error.Error e -> Error (Error.message e)
   | exception Sys_error reason -> Error reason
@@ -105,5 +110,6 @@ let () =
                ])
           Term.(
             const run
-            $ Log_options.setup ~env:"LSP2SCIP_LOG"
+            $ Log_options.setup_writing ~env:"LSP2SCIP_LOG"
+                ~write:(Status_line.print_above status)
             $ root $ output $ languages $ jobs $ command)))
