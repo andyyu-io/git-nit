@@ -83,7 +83,7 @@ let stored ?(commit = "HEAD") dir =
     (query dir
        Caqti.Templater.T.(unit -->* t4 string (t3 int int int) string string)
        (Format.asprintf
-          {|SELECT documents.path, start_line, start_character, end_character, role,
+          {|SELECT documents.path, line, start_character, end_character, role,
   symbols.name || '#' || (SELECT count(*) FROM symbols AS earlier
     WHERE earlier.code_index = symbols.code_index AND earlier.id <= symbols.id)
 FROM occurrences
@@ -91,7 +91,7 @@ JOIN documents ON documents.id = occurrences.document
 JOIN symbols ON symbols.id = occurrences.symbol
 JOIN code_indexes ON code_indexes.id = documents.code_index
 WHERE commit_oid = '%s'
-ORDER BY documents.path, documents.id, start_line, start_character|}
+ORDER BY documents.path, documents.id, line, start_character|}
           (git_out dir [ "rev-parse"; commit ])))
 
 let strings = Alcotest.(check (list string))
@@ -197,10 +197,27 @@ let old_ranges_are_read () =
       in
       ignore
         (index_documents dir
-           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 2; 3 ] ] ]);
+           [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 1; 3 ] ] ]);
       strings "stored"
         [ "a.txt 0:1-2 reference x#1"; "a.txt 1:0-3 reference x#1" ]
         (stored dir))
+
+let a_name_over_several_lines_is_left_out () =
+  with_repo (fun dir ->
+      let spanning =
+        Scip_proto.make_occurrence ~symbol:"wide"
+          ~typed_range:
+            (Scip_proto.Multi_line_range
+               (Scip_proto.make_multi_line_range ~start_line:0l
+                  ~start_character:0l ~end_line:2l ~end_character:1l ()))
+          ()
+      in
+      let indexed =
+        index_documents dir
+          [ document "a.txt" [ spanning; occurrence "x" (1, 0, 1) ] ]
+      in
+      Alcotest.(check int) "occurrences" 1 indexed.occurrences;
+      strings "stored" [ "a.txt 1:0-1 reference x#1" ] (stored dir))
 
 let relationships_are_stored () =
   with_repo (fun dir ->
@@ -600,6 +617,8 @@ let tests =
     case "a byte that isn't UTF-8 counts as one"
       a_byte_that_isn't_utf8_counts_as_one;
     case "old ranges are read" old_ranges_are_read;
+    case "a name over several lines is left out"
+      a_name_over_several_lines_is_left_out;
     case "relationships are stored" relationships_are_stored;
     case "each commit has its latest index" each_commit_has_its_latest_index;
     case "it reads a real indexer" it_reads_a_real_indexer;

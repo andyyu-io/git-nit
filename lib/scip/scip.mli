@@ -8,7 +8,17 @@ type symbol =
   | Global of string  (** The same symbol wherever the index has the name. *)
   | Local of string  (** A symbol of the one document it is in. *)
 
-type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
+type occurrence = {
+  line : int;  (** From 0. *)
+  start_character : int;
+      (** In UTF-16 code units from the line's start, from 0. *)
+  end_character : int;  (** Just after it. *)
+  symbol : symbol;
+  role : Symbol_role.t;
+}
+(** A symbol's name. SCIP allows one to span lines, but {!read} leaves those
+    out: a name is on one line in practice, and storing only that makes it quick
+    and simple to find what is at a position. *)
 
 type relationship = {
   symbol : symbol;

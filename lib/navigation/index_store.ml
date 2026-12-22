@@ -22,13 +22,6 @@ let with_open (stdenv : Eio_unix.Stdenv.base) repo f =
   in
   Fun.protect ~finally:(fun () -> close store) (fun () -> f store)
 
-let position =
-  Ty.(
-    product (fun line character -> Ok ({ line; character } : code_position))
-    @@ proj int (fun (p : code_position) -> p.line)
-    @@ proj int (fun (p : code_position) -> p.character)
-    @@ proj_end)
-
 let role = Ty.named "symbol role" Symbol_role.of_string Symbol_role.to_string
 
 let relation =
@@ -71,18 +64,17 @@ let insert_symbol_sql =
 
 let insert_occurrence_sql =
   Db.Sql.v
-    Ty.(t5 int position position int role -->. unit)
+    Ty.(t6 int int int int int role -->. unit)
     {|
       INSERT INTO occurrences (
         document,
-        start_line,
+        line,
         start_character,
-        end_line,
         end_character,
         symbol,
         role
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?)
     |}
 
 (* Two indexers' documents may give a pair of global symbols one relationship. *)
@@ -113,8 +105,10 @@ let insert_document db index globals
     | Local name -> symbol_id db index locals name
   in
   List.iter
-    (fun ({ range = { start; end_ }; symbol; role } : Scip.occurrence) ->
-      Db.exec db insert_occurrence_sql (document, start, end_, id symbol, role))
+    (fun ({ line; start_character; end_character; symbol; role } :
+           Scip.occurrence) ->
+      Db.exec db insert_occurrence_sql
+        (document, line, start_character, end_character, id symbol, role))
     occurrences;
   List.iter
     (fun ({ symbol; relation; other } : Scip.relationship) ->
@@ -146,11 +140,18 @@ let find db commit = Db.find_opt db find_sql commit
 
 type found = { id : symbol_id; at : code_range }
 
+(* An occurrence's columns: its line, then where it starts and ends there. *)
 let range =
   Ty.(
-    product (fun start end_ -> Ok ({ start; end_ } : code_range))
-    @@ proj position (fun (r : code_range) -> r.start)
-    @@ proj position (fun (r : code_range) -> r.end_)
+    product (fun line start_character end_character : (code_range, _) result ->
+        Ok
+          {
+            start = { line; character = start_character };
+            end_ = { line; character = end_character };
+          })
+    @@ proj int (fun (r : code_range) -> r.start.line)
+    @@ proj int (fun (r : code_range) -> r.start.character)
+    @@ proj int (fun (r : code_range) -> r.end_.character)
     @@ proj_end)
 
 let found =
@@ -162,26 +163,21 @@ let found =
 
 let covering_sql =
   Db.Sql.v
-    Ty.(t4 int string position position -->* found)
+    Ty.(t5 int string int int int -->* found)
     {|
-      SELECT symbol, start_line, start_character, end_line, end_character
+      SELECT symbol, line, start_character, end_character
       FROM documents
       JOIN occurrences ON occurrences.document = documents.id
       WHERE code_index = ?
         AND path = ?
-        AND (start_line, start_character) <= (?, ?)
-        AND (end_line, end_character) > (?, ?)
-      ORDER BY
-        documents.id,
-        start_line,
-        start_character,
-        end_line,
-        end_character,
-        symbol
+        AND line = ?
+        AND start_character <= ?
+        AND end_character > ?
+      ORDER BY documents.id, start_character, end_character, symbol
     |}
 
-let covering db index ~path position =
-  Db.collect db covering_sql (index, path, position, position)
+let covering db index ~path ({ line; character } : code_position) =
+  Db.collect db covering_sql (index, path, line, character, character)
 
 let location =
   Ty.(
@@ -194,16 +190,15 @@ let locations_sql =
   Db.Sql.v
     Ty.(t2 int role -->* location)
     {|
-      SELECT path, start_line, start_character, end_line, end_character
+      SELECT path, line, start_character, end_character
       FROM occurrences
       JOIN documents ON documents.id = occurrences.document
       WHERE symbol = ?
         AND role = ?
       ORDER BY
         occurrences.document,
-        start_line,
+        line,
         start_character,
-        end_line,
         end_character
     |}
 

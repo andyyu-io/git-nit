@@ -31,14 +31,12 @@ CREATE INDEX symbols_by_index ON symbols (code_index);
 
 CREATE TABLE occurrences (
   document INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
-  start_line INTEGER NOT NULL,
+  line INTEGER NOT NULL,
   start_character INTEGER NOT NULL,
-  end_line INTEGER NOT NULL,
   end_character INTEGER NOT NULL,
   symbol INTEGER NOT NULL REFERENCES symbols (id) ON DELETE CASCADE,
   role TEXT NOT NULL,
-  PRIMARY KEY (document, start_line, start_character, end_line, end_character,
-    symbol, role)
+  PRIMARY KEY (document, line, start_character, end_character, symbol, role)
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX occurrences_by_symbol ON occurrences (symbol, role);

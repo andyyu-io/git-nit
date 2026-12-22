@@ -2,7 +2,14 @@ open Model
 open Types
 
 type symbol = Global of string | Local of string
-type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
+
+type occurrence = {
+  line : int;
+  start_character : int;
+  end_character : int;
+  symbol : symbol;
+  role : Symbol_role.t;
+}
 
 type relationship = {
   symbol : symbol;
@@ -114,10 +121,13 @@ let occurrences ~load path (document : Scip_proto.document) =
     match (o.symbol, range o) with
     | "", _ -> None
     | _, None -> raise (Invalid (Malformed_range document.relative_path))
+    | _, Some { start; end_ } when start.line <> end_.line -> None
     | name, Some { start; end_ } ->
         Some
           {
-            range = { start = position start; end_ = position end_ };
+            line = start.line;
+            start_character = (position start).character;
+            end_character = (position end_).character;
             symbol = symbol name;
             role = role_of_bits o.symbol_roles;
           }
