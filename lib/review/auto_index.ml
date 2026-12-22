@@ -15,7 +15,7 @@ type t = {
   warned : (string, unit) Hashtbl.t;  (** The warnings given. *)
 }
 
-let poll_seconds = 2.0
+let default_poll_seconds = 2.0
 let settle t commit outcome = Hashtbl.replace t.settled commit outcome
 
 let warn_once t warning =
@@ -107,10 +107,10 @@ let index_all t stdenv =
         (fun () -> index t stdenv checkout))
     (Core.review_checkouts t.env)
 
-let rec run t stdenv =
+let rec run t stdenv ~poll_seconds =
   or_warn t "not indexing" (fun () -> index_all t stdenv);
   Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds;
-  run t stdenv
+  run t stdenv ~poll_seconds
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
 let checkout_state t ({ commit = _; worktree; env } : Core.checkout) :

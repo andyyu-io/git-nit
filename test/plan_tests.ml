@@ -75,7 +75,4 @@ let every_query_uses_an_index () =
           Alcotest.(check (list string)) "scans and sorts" [] bad))
 
 let tests =
-  [
-    Alcotest.test_case "every query uses an index" `Quick
-      every_query_uses_an_index;
-  ]
+  [ Fixtures.case "every query uses an index" every_query_uses_an_index ]

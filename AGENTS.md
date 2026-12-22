@@ -7,7 +7,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Use the nix dev shell: `nix develop` (or direnv, `.envrc` has `use flake`). Every tool comes from the flake, not the user's profile.
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
 - CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell.
-- Keep each test under 10 s.
+- An OCaml test that takes over 5 s fails, once it finishes. Make each with `Fixtures.case`, which checks.
 - The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
 - Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlighter.test.ts` highlights with.
 - `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`).

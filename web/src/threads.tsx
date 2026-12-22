@@ -44,7 +44,7 @@ export function Comments(props: { comments: A.Comment[] }) {
 /** "Line 3" or "Lines 3–5". */
 export const linesLabel = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
 
-/** Where a thread's lines are in the latest revision, unless it is outdated. */
+/** Where a thread's lines are in the latest patchset, unless it is outdated. */
 export function currentLines(t: { anchor: A.Anchor }): A.CurrentLines | undefined {
   switch (t.anchor.kind) {
     case "Current":
@@ -104,7 +104,7 @@ export function pendingThreads(d: Drafting): PendingThread[] {
   );
 }
 
-/** The new threads of a draft that the latest revision's diff doesn't draw:
+/** The new threads of a draft that the latest patchset's diff doesn't draw:
     outdated ones, and once its files are read, those whose last line isn't in
     a hunk. */
 export function undrawnThreads(d: Drafting, files: readonly ParsedFile[] | undefined): PendingThread[] {

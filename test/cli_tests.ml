@@ -64,8 +64,8 @@ let the_review_loop () =
         Api_j.draft_entry_of_string
           (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ])
       in
-      Alcotest.check int "drafted on revision 1" 1
-        (Revision_no.to_int entry.revision);
+      Alcotest.check int "drafted on patchset 1" 1
+        (Patchset_no.to_int entry.patchset);
       let submitted =
         Api_j.submitted_of_string (ok ~as_:"you" dir [ "submit"; rid ])
       in
@@ -78,7 +78,7 @@ let the_review_loop () =
           match Api_j.event_of_string line with
           | `Batch b ->
               Alcotest.check int "one thread" 1 (List.length b.threads)
-          | `Revision _ | `Closed _ -> Alcotest.fail "expected a batch")
+          | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
       | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
       ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
       ignore (ok ~as_:"agent" dir [ "submit"; rid ]);
@@ -224,6 +224,19 @@ let a_bad_agent_variable_fails () =
         cli ~as_:"claude" ~env:[ ("GIT_NIT_AGENT", "maybe") ] dir [ "list" ]
       in
       Alcotest.check int "usage error" 124 r.code)
+
+let a_bad_index_poll_fails () =
+  with_repo (fun dir ->
+      List.iter
+        (fun seconds ->
+          let r =
+            cli ~as_:"you" dir
+              [ "serve"; Format.asprintf "--index-poll=%s" seconds ]
+          in
+          Alcotest.check int seconds 124 r.code;
+          if not (Str_contains.contains r.out "isn't a number of seconds") then
+            Alcotest.failf "expected why in %s" r.out)
+        [ "0"; "-1"; "nan"; "inf"; "soon" ])
 
 let serve_refuses_bad_keys () =
   with_repo (fun dir ->
@@ -570,7 +583,6 @@ let a_missing_required_body_fails () =
         (Str_contains.contains r.out "the text is required"))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
@@ -595,6 +607,7 @@ let tests =
     case "a person by default" a_person_by_default;
     case "a name keeps its kind" a_name_keeps_its_kind;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
+    case "a bad --index-poll fails" a_bad_index_poll_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;
     case "serve refuses an unknown theme" serve_refuses_an_unknown_theme;
     case "the man pages are the help" man_pages_are_the_help;

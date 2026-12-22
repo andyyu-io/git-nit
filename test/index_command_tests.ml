@@ -73,7 +73,6 @@ let another_answer_fails () =
       expect_error "invalid_index_approval" (fun () -> approved dir "make scip"))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "the file sets the command" the_file_sets_the_command;
     case "only the file sets the command" only_the_file_sets_the_command;

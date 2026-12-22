@@ -16,7 +16,7 @@ export const lastEvent = latest;
 /** The review an event is about. */
 export function eventReview(e: A.Event): A.ReviewId {
   switch (e.kind) {
-    case "Revision":
+    case "Patchset":
       return e.value.review;
     case "Batch":
       return e.value.review;

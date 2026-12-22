@@ -188,7 +188,6 @@ let unknown_objects_are_errors () =
               Core.blob env (Blob_id.of_string tree))))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "a modified file has hunks" a_modified_file_has_hunks;
     case "added, deleted and renamed" added_deleted_and_renamed;

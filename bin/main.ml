@@ -228,7 +228,7 @@ let comment =
       & opt (choice Side.all Side.to_string) `New
       & info [ "side" ] ~docv:"SIDE" ~doc:"Which side of the diff.")
   in
-  cmd "comment" "Draft a thread on lines of the latest revision."
+  cmd "comment" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
           run Output.draft_entry who (fun env ->
@@ -386,12 +386,14 @@ let announce stdenv ~print ~no_open url =
 let log_serving message url =
   Log.info (fun m -> m "%s" message ~tags:Logs.Tag.(empty |> add url_field url))
 
-let serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index ~no_open socket =
+let serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
+    ~no_open socket =
   let clock = Eio.Stdenv.clock stdenv in
   log_serving "serving the web UI" (Server.url socket);
   Eio.Fiber.fork ~sw (fun () ->
       announce stdenv ~print ~no_open (Server.url socket));
-  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index stdenv);
+  Eio.Fiber.fork_daemon ~sw (fun () ->
+      Auto_index.run auto_index stdenv ~poll_seconds);
   Server.run env ~clock ~auto_index ~keymap ~themes socket
 
 let serve =
@@ -419,11 +421,30 @@ let serve =
       value & flag
       & info [ "no-open" ] ~doc:"Don't open the browser at the URL.")
   in
+  let poll_seconds =
+    let positive =
+      Arg.conv' ~docv:"SECONDS"
+        ( (fun s ->
+            match float_of_string_opt s with
+            | Some seconds when seconds > 0. && Float.is_finite seconds ->
+                Ok seconds
+            | Some _ | None ->
+                Error
+                  (Format.asprintf "%a isn't a number of seconds over 0"
+                     Code.string s)),
+          Format.pp_print_float )
+    in
+    Arg.(
+      value
+      & opt positive Auto_index.default_poll_seconds
+      & info [ "index-poll" ] ~docs:Manpage.s_none
+          ~doc:"How often to check for commits to index. For tests.")
+  in
   cmd "serve"
     "Serve the web UI and its API on localhost, print its URL and open the \
      browser there."
     Term.(
-      const (fun who port no_open ->
+      const (fun who port no_open poll_seconds ->
           Printexc.record_backtrace true;
           run_printing Output.serving who (fun stdenv print env ->
               let keymap = Core.keymap env in
@@ -436,11 +457,11 @@ let serve =
                   with
                   | Listening socket ->
                       serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index
-                        ~no_open socket
+                        ~poll_seconds ~no_open socket
                   | Served_already url ->
                       log_serving "already served by another process" url;
                       announce stdenv ~print ~no_open url)))
-      $ identity $ port $ no_open)
+      $ identity $ port $ no_open $ poll_seconds)
 
 let version =
   logged "version"

@@ -20,9 +20,9 @@ let head =
   Logging.field "head" ~doc:"The branch's commit." (fun oid ->
       `String (Oid.to_string oid))
 
-let revision =
-  Logging.field "revision" ~doc:"A revision of the review." (fun n ->
-      `Int (Revision_no.to_int n))
+let patchset =
+  Logging.field "patchset" ~doc:"A patchset of the review." (fun n ->
+      `Int (Patchset_no.to_int n))
 
 let batch =
   Logging.field "batch" ~doc:"A batch of the review." (fun n ->

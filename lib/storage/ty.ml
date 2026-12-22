@@ -31,7 +31,7 @@ let named what of_string to_string =
 
 let review_id = id Review_id.of_int Review_id.to_int
 let thread_no = id Thread_no.of_int Thread_no.to_int
-let revision_no = id Revision_no.of_int Revision_no.to_int
+let patchset_no = id Patchset_no.of_int Patchset_no.to_int
 let batch_no = id Batch_no.of_int Batch_no.to_int
 let comment_id = id Comment_id.of_int Comment_id.to_int
 let draft_entry_id = id Draft_entry_id.of_int Draft_entry_id.to_int

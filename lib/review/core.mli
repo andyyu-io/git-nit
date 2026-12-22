@@ -3,7 +3,7 @@
     Every operation acts as one person, the environment's actor, and raises
     {!Error.Error} when the request breaks a rule. Writes happen in one
     immediate transaction, so concurrent callers see each operation whole or not
-    at all. Any operation on a review first records a new revision if the
+    at all. Any operation on a review first records a new patchset if the
     review's branch has moved. *)
 
 open Model
@@ -65,7 +65,7 @@ val draft : env -> Review_id.t -> draft
 (** The actor's draft, each new thread with where its lines are now. *)
 
 val comment : env -> Review_id.t -> New_thread.t -> draft_entry
-(** Draft a thread on lines of the latest revision. It gets its number when
+(** Draft a thread on lines of the latest patchset. It gets its number when
     submitted. *)
 
 val reply :
@@ -85,7 +85,7 @@ val set_state :
   body:string option ->
   draft_entry
 (** Draft moving a thread to a state, with an optional comment. Only the author
-    marks a thread addressed, as of the latest revision; only a reviewer
+    marks a thread addressed, as of the latest patchset; only a reviewer
     resolves or reopens one. *)
 
 val thread : env -> Review_id.t -> Thread_no.t -> thread
@@ -260,7 +260,7 @@ val latest_event : env -> event_page
 (** No events, as of the log's last position: where to start reading from. *)
 
 val sync_reviews : env -> unit
-(** Record a new revision of each review whose branch has moved. *)
+(** Record a new patchset of each review whose branch has moved. *)
 
 type watch_mode =
   | Follow  (** Until the review is closed. *)

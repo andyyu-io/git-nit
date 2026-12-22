@@ -162,7 +162,6 @@ let moving_a_default_away_frees_its_key () =
       Alcotest.(check string) "previous-file" "K" (binding `Previous_file k))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "every action has its default" every_action_has_its_default;
     case "git config overrides defaults" git_config_overrides_defaults;

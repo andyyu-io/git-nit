@@ -20,7 +20,7 @@ let thread ~review ~anchor ~valid_transitions comments states
   {
     review;
     n = t.n;
-    revision = t.revision;
+    patchset = t.patchset;
     path = t.path;
     side = t.side;
     line_start = t.first;
@@ -33,7 +33,7 @@ let thread ~review ~anchor ~valid_transitions comments states
     valid_transitions = valid_transitions state;
     addressed_in =
       (match latest with
-      | Some ({ state = `Addressed; _ } as s) -> Some s.revision
+      | Some ({ state = `Addressed; _ } as s) -> Some s.patchset
       | Some { state = `Open | `Resolved; _ } | None -> None);
     comments = List.map comment comments;
   }
@@ -52,11 +52,11 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
             body = t.body;
             suggestion = t.suggestion;
             anchor =
-              anchor ~revision:e.revision ~side:t.side ~path:t.path t.lines;
+              anchor ~patchset:e.patchset ~side:t.side ~path:t.path t.lines;
           }
     | (`Reply _ | `Set_state _) as action -> action
   in
-  { id = e.id; revision = e.revision; drafted_at = e.drafted_at; action }
+  { id = e.id; patchset = e.patchset; drafted_at = e.drafted_at; action }
 
 let touched comments states (b : Batch_no.t) =
   let in_batch batch = Batch_no.equal batch b in
@@ -76,20 +76,20 @@ let batch ~touched (b : Store.Batches.row) : batch =
     author = b.author;
     verdict = b.verdict;
     body = b.body;
-    revision = b.revision;
+    patchset = b.patchset;
     threads = touched;
     submitted_at = b.submitted_at;
   }
 
-let latest_no revisions =
-  match List.rev revisions with
-  | (r : revision) :: _ -> r.n
-  | [] -> invalid_arg "a review has at least one revision"
+let latest_no patchsets =
+  match List.rev patchsets with
+  | (r : patchset) :: _ -> r.n
+  | [] -> invalid_arg "a review has at least one patchset"
 
 let count state threads =
   List.length (List.filter (fun (t : thread) -> t.state = state) threads)
 
-let summary (row : Store.Reviews.row) revisions threads : review_summary =
+let summary (row : Store.Reviews.row) patchsets threads : review_summary =
   {
     id = row.id;
     title = row.title;
@@ -97,12 +97,12 @@ let summary (row : Store.Reviews.row) revisions threads : review_summary =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_revision = latest_no revisions;
+    latest_patchset = latest_no patchsets;
     open_threads = count `Open threads;
     addressed_threads = count `Addressed threads;
   }
 
-let review (row : Store.Reviews.row) revisions threads : review =
+let review (row : Store.Reviews.row) patchsets threads : review =
   {
     id = row.id;
     title = row.title;
@@ -110,14 +110,14 @@ let review (row : Store.Reviews.row) revisions threads : review =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_revision = latest_no revisions;
+    latest_patchset = latest_no patchsets;
     open_threads = count `Open threads;
     addressed_threads = count `Addressed threads;
     body = row.body;
-    revisions;
+    patchsets;
   }
 
-let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
+let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
     threads batches : review_detail =
   {
     id = row.id;
@@ -126,11 +126,11 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) revisions
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_revision = latest_no revisions;
+    latest_patchset = latest_no patchsets;
     open_threads = count `Open threads;
     addressed_threads = count `Addressed threads;
     body = row.body;
-    revisions;
+    patchsets;
     batches;
     threads;
     verdicts;
