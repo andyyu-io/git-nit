@@ -39,14 +39,14 @@ let write_project dir =
 let build dir = sh dir "DUNE_CACHE=disabled dune build --root ."
 
 let with_project f =
-  with_repo (fun dir ->
-      write_project dir;
-      f dir)
+  with_repo @@ fun dir ->
+  write_project dir;
+  f dir
 
 let with_built_project f =
-  with_project (fun dir ->
-      build dir;
-      f dir)
+  with_project @@ fun dir ->
+  build dir;
+  f dir
 
 (* A built project, made once for the tests that only read it. *)
 let shared_project =
@@ -86,38 +86,36 @@ let check_definition index name at definition =
     (definitions_of index at)
 
 let names_resolve_across_files_and_scopes () =
-  reading_built_project (fun dir ->
-      let check = check_definition (index dir) in
-      let greet = site "library.ml" 0 4 in
-      check "another file's value" (site "caller.ml" 0 23) greet;
-      check "a value after non-ASCII text" (site "caller.ml" 3 34) greet;
-      check "First.t" (site "caller.ml" 1 26) (site "library.ml" 1 26);
-      check "Second.t" (site "caller.ml" 2 28) (site "library.ml" 2 27);
-      check "a parameter" (site "library.ml" 0 28) (site "library.ml" 0 10);
-      check "a punned field" (site "library.ml" 4 19) (site "library.ml" 4 10);
-      check "the outer a" (site "caller.ml" 4 36) (site "caller.ml" 4 19);
-      check "the inner a" (site "caller.ml" 4 45) (site "caller.ml" 4 32))
+  reading_built_project @@ fun dir ->
+  let check = check_definition (index dir) in
+  let greet = site "library.ml" 0 4 in
+  check "another file's value" (site "caller.ml" 0 23) greet;
+  check "a value after non-ASCII text" (site "caller.ml" 3 34) greet;
+  check "First.t" (site "caller.ml" 1 26) (site "library.ml" 1 26);
+  check "Second.t" (site "caller.ml" 2 28) (site "library.ml" 2 27);
+  check "a parameter" (site "library.ml" 0 28) (site "library.ml" 0 10);
+  check "a punned field" (site "library.ml" 4 19) (site "library.ml" 4 10);
+  check "the outer a" (site "caller.ml" 4 36) (site "caller.ml" 4 19);
+  check "the inner a" (site "caller.ml" 4 45) (site "caller.ml" 4 32)
 
 let a_definition_lists_its_references () =
-  reading_built_project (fun dir ->
-      let kind : Code_index.kind -> string = function
-        | Use -> "use"
-        | Declaration -> "declaration"
-      in
-      let greet = site "library.ml" 0 4 in
-      Alcotest.(check (list string))
-        "references to greet"
-        [
-          "caller.ml:0:23 use";
-          "caller.ml:3:34 use";
-          "library.mli:0:4 declaration";
-        ]
-        (List.filter_map
-           (fun (r : Code_index.reference) ->
-             if Code_index.compare_site r.definition greet = 0 then
-               Some (Format.asprintf "%s %s" (show r.at) (kind r.kind))
-             else None)
-           (index dir).references))
+  reading_built_project @@ fun dir ->
+  let kind : Code_index.kind -> string = function
+    | Use -> "use"
+    | Declaration -> "declaration"
+  in
+  let greet = site "library.ml" 0 4 in
+  Alcotest.(check (list string))
+    "references to greet"
+    [
+      "caller.ml:0:23 use"; "caller.ml:3:34 use"; "library.mli:0:4 declaration";
+    ]
+    (List.filter_map
+       (fun (r : Code_index.reference) ->
+         if Code_index.compare_site r.definition greet = 0 then
+           Some (Format.asprintf "%s %s" (show r.at) (kind r.kind))
+         else None)
+       (index dir).references)
 
 let definition_name (index : Code_index.t) at =
   match
@@ -129,19 +127,18 @@ let definition_name (index : Code_index.t) at =
   | None -> Alcotest.failf "no definition at %s" (show at)
 
 let definitions_have_the_sources_names () =
-  reading_built_project (fun dir ->
-      let index = index dir in
-      let check name at expected =
-        Alcotest.(check (option string))
-          name expected (definition_name index at)
-      in
-      check "a value" (site "library.ml" 0 4) (Some "greet");
-      check "a punned field" (site "library.ml" 4 10) (Some "x");
-      check "a file's module" (site "library.ml" 0 0) None)
+  reading_built_project @@ fun dir ->
+  let index = index dir in
+  let check name at expected =
+    Alcotest.(check (option string)) name expected (definition_name index at)
+  in
+  check "a value" (site "library.ml" 0 4) (Some "greet");
+  check "a punned field" (site "library.ml" 4 10) (Some "x");
+  check "a file's module" (site "library.ml" 0 0) None
 
 let the_number_of_servers_does_not_change_the_index () =
-  reading_built_project (fun dir ->
-      Alcotest.(check bool) "same" true (index ~jobs:1 dir = index ~jobs:3 dir))
+  reading_built_project @@ fun dir ->
+  Alcotest.(check bool) "same" true (index ~jobs:1 dir = index ~jobs:3 dir)
 
 let check_error name expected f =
   match f () with
@@ -166,45 +163,44 @@ let answering result =
     ]
 
 let progress_counts_every_file () =
-  reading_built_project (fun dir ->
-      let reported = ref [] in
-      let on_progress ({ indexed; total } : Lsp_index.progress) =
-        reported := Format.asprintf "%d/%d" indexed total :: !reported
-      in
-      ignore (index ~on_progress dir);
-      Alcotest.(check (list string))
-        "reported"
-        [ "0/3"; "1/3"; "2/3"; "3/3" ]
-        (List.rev !reported))
+  reading_built_project @@ fun dir ->
+  let reported = ref [] in
+  let on_progress ({ indexed; total } : Lsp_index.progress) =
+    reported := Format.asprintf "%d/%d" indexed total :: !reported
+  in
+  ignore (index ~on_progress dir);
+  Alcotest.(check (list string))
+    "reported"
+    [ "0/3"; "1/3"; "2/3"; "3/3" ]
+    (List.rev !reported)
 
 let a_server_that_fails_says_how () =
-  with_project (fun dir ->
-      let check name expected server =
-        check_error name expected (fun () -> index ~server ~jobs:1 dir)
-      in
-      check "no such program" {|"not_started"|} (running [ "no-such-server" ]);
-      check "exits at once" {|"exited"|} (running [ "true" ]);
-      check "not the protocol" {|"unexpected_answer"|}
-        (running [ "echo"; "Content-Length: none" ]);
-      check "not the answer asked for" {|"unexpected_answer"|} (answering "7");
-      check "no positions in UTF-8" {|"no_utf8_positions"|}
-        (answering {|{"capabilities":{}}|});
-      check "no semantic tokens" {|"no_semantic_tokens"|}
-        (answering {|{"capabilities":{"positionEncoding":"utf-8"}}|}))
+  with_project @@ fun dir ->
+  let check name expected server =
+    check_error name expected (fun () -> index ~server ~jobs:1 dir)
+  in
+  check "no such program" {|"not_started"|} (running [ "no-such-server" ]);
+  check "exits at once" {|"exited"|} (running [ "true" ]);
+  check "not the protocol" {|"unexpected_answer"|}
+    (running [ "echo"; "Content-Length: none" ]);
+  check "not the answer asked for" {|"unexpected_answer"|} (answering "7");
+  check "no positions in UTF-8" {|"no_utf8_positions"|}
+    (answering {|{"capabilities":{}}|});
+  check "no semantic tokens" {|"no_semantic_tokens"|}
+    (answering {|{"capabilities":{"positionEncoding":"utf-8"}}|})
 
 let an_unbuilt_project_has_no_names_from_other_files () =
-  with_project (fun dir ->
-      Alcotest.(check (list string))
-        "greet" []
-        (definitions_of (index dir) (site "caller.ml" 0 23)))
+  with_project @@ fun dir ->
+  Alcotest.(check (list string))
+    "greet" []
+    (definitions_of (index dir) (site "caller.ml" 0 23))
 
 let a_repository_without_the_language_is_refused () =
-  with_repo (fun dir ->
-      match index dir with
-      | _ -> Alcotest.fail "expected an error"
-      | exception Error.Error (No_files_to_index extensions) ->
-          Alcotest.(check (list string))
-            "extensions" [ ".ml"; ".mli" ] extensions)
+  with_repo @@ fun dir ->
+  match index dir with
+  | _ -> Alcotest.fail "expected an error"
+  | exception Error.Error (No_files_to_index extensions) ->
+      Alcotest.(check (list string)) "extensions" [ ".ml"; ".mli" ] extensions
 
 let tests =
   [

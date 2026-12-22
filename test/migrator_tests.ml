@@ -157,18 +157,17 @@ let only_the_last_edited_migration_reverts () =
 
 let with_db f =
   let dir = Filename.temp_dir "git-nit-migrator" "" in
-  Fun.protect
-    ~finally:(fun () ->
+  Fun.protect ~finally:(fun () ->
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
-    (fun () ->
-      Eio_main.run @@ fun stdenv ->
-      Eio.Switch.run @@ fun sw ->
-      let db =
-        Db.open_ ~sw
-          ~stdenv:(stdenv :> Caqti_eio.stdenv)
-          (Filename.concat dir "test.db")
-      in
-      Fun.protect ~finally:(fun () -> Db.close db) (fun () -> f db))
+  @@ fun () ->
+  Eio_main.run @@ fun stdenv ->
+  Eio.Switch.run @@ fun sw ->
+  let db =
+    Db.open_ ~sw
+      ~stdenv:(stdenv :> Caqti_eio.stdenv)
+      (Filename.concat dir "test.db")
+  in
+  Fun.protect ~finally:(fun () -> Db.close db) (fun () -> f db)
 
 let tables_sql =
   Db.Sql.v
@@ -188,51 +187,48 @@ let run db last ~target ms =
   | Error ps -> messages ps
 
 let migrating_up_and_down () =
-  with_db (fun db ->
-      Alcotest.check strings "up" [] (run db Frozen ~target:2 migrations);
-      Alcotest.check strings "tables" [ "one"; "two" ] (tables db);
-      Alcotest.check strings "again does nothing" []
-        (run db Frozen ~target:2 migrations);
-      Alcotest.check strings "down" [] (run db Frozen ~target:0 migrations);
-      Alcotest.check strings "no tables" [] (tables db))
+  with_db @@ fun db ->
+  Alcotest.check strings "up" [] (run db Frozen ~target:2 migrations);
+  Alcotest.check strings "tables" [ "one"; "two" ] (tables db);
+  Alcotest.check strings "again does nothing" []
+    (run db Frozen ~target:2 migrations);
+  Alcotest.check strings "down" [] (run db Frozen ~target:0 migrations);
+  Alcotest.check strings "no tables" [] (tables db)
 
 let an_edited_migration_is_refused_when_frozen () =
-  with_db (fun db ->
-      ignore (run db Frozen ~target:2 migrations);
-      let edited =
-        [ m1; { m2 with up = "CREATE TABLE two (id TEXT, n INTEGER)" } ]
-      in
-      Alcotest.check strings "refused"
-        [ "version 2 (`two`) was edited after it was applied" ]
-        (run db Frozen ~target:2 edited);
-      Alcotest.check strings "unchanged" [ "one"; "two" ] (tables db))
+  with_db @@ fun db ->
+  ignore (run db Frozen ~target:2 migrations);
+  let edited =
+    [ m1; { m2 with up = "CREATE TABLE two (id TEXT, n INTEGER)" } ]
+  in
+  Alcotest.check strings "refused"
+    [ "version 2 (`two`) was edited after it was applied" ]
+    (run db Frozen ~target:2 edited);
+  Alcotest.check strings "unchanged" [ "one"; "two" ] (tables db)
 
 let an_edited_last_migration_is_redone_when_mutable () =
-  with_db (fun db ->
-      ignore (run db Frozen ~target:2 migrations);
-      let edited =
-        [ m1; { m2 with up = "CREATE TABLE two (id TEXT, n INTEGER)" } ]
-      in
-      Alcotest.check strings "redone" [] (run db Mutable ~target:2 edited);
-      Alcotest.check strings "new schema" [ "id"; "n" ]
-        (Db.read db (fun tx -> Db.collect tx columns_sql ()));
-      Alcotest.check strings "then it's current" []
-        (run db Frozen ~target:2 edited))
+  with_db @@ fun db ->
+  ignore (run db Frozen ~target:2 migrations);
+  let edited =
+    [ m1; { m2 with up = "CREATE TABLE two (id TEXT, n INTEGER)" } ]
+  in
+  Alcotest.check strings "redone" [] (run db Mutable ~target:2 edited);
+  Alcotest.check strings "new schema" [ "id"; "n" ]
+    (Db.read db (fun tx -> Db.collect tx columns_sql ()));
+  Alcotest.check strings "then it's current" [] (run db Frozen ~target:2 edited)
 
 let the_log_is_append_only () =
-  with_db (fun db ->
-      ignore (run db Frozen ~target:1 migrations);
-      let refused sql =
-        match Db.write db (fun tx -> Db.exec_script tx sql) with
-        | () -> Alcotest.failf "expected %s to fail" sql
-        | exception Caqti.Error.Exn e ->
-            let msg = Caqti.Error.show e in
-            Alcotest.(check bool)
-              msg true
-              (Str_contains.contains msg "append-only")
-      in
-      refused "UPDATE migration_log SET name = 'other'";
-      refused "DELETE FROM migration_log")
+  with_db @@ fun db ->
+  ignore (run db Frozen ~target:1 migrations);
+  let refused sql =
+    match Db.write db (fun tx -> Db.exec_script tx sql) with
+    | () -> Alcotest.failf "expected %s to fail" sql
+    | exception Caqti.Error.Exn e ->
+        let msg = Caqti.Error.show e in
+        Alcotest.(check bool) msg true (Str_contains.contains msg "append-only")
+  in
+  refused "UPDATE migration_log SET name = 'other'";
+  refused "DELETE FROM migration_log"
 
 let tests =
   let case = Fixtures.case in

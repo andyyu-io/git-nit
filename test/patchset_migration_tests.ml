@@ -5,10 +5,10 @@ open Types
 open Fixtures
 
 let as_ name dir f =
-  Eio_main.run (fun stdenv ->
-      Core.with_env stdenv ~last_migration:Frozen ~dir
-        ~actor:(Named { name = Author.of_string name; kind = `Person })
-        f)
+  Eio_main.run @@ fun stdenv ->
+  Core.with_env stdenv ~last_migration:Frozen ~dir
+    ~actor:(Named { name = Author.of_string name; kind = `Person })
+    f
 
 let with_db path f =
   Eio_main.run @@ fun stdenv ->
@@ -67,13 +67,13 @@ let review_with_history dir =
 
 (* All that is read of the review, as JSON. *)
 let everything dir rid =
-  as_ "you" dir (fun env ->
-      [
-        Api_j.string_of_review_detail (Core.show env rid);
-        Api_j.string_of_draft (Core.draft env rid);
-        Api_j.string_of_event_page
-          (Core.events_since env (Event_seq.of_int 0) ~limit:10);
-      ])
+  as_ "you" dir @@ fun env ->
+  [
+    Api_j.string_of_review_detail (Core.show env rid);
+    Api_j.string_of_draft (Core.draft env rid);
+    Api_j.string_of_event_page
+      (Core.events_since env (Event_seq.of_int 0) ~limit:10);
+  ]
 
 let strings = Alcotest.(list string)
 
@@ -93,49 +93,47 @@ let references =
 let broken_references = {|SELECT "table" FROM pragma_foreign_key_check|}
 
 let rows_survive_down_and_up () =
-  with_repo (fun dir ->
-      let rid = review_with_history dir in
-      let before = everything dir rid in
-      let path = Store.path ~common_dir:(Filename.concat dir ".git") in
-      with_db path (fun db ->
-          migrate db 4;
-          Alcotest.check strings "under the older names"
-            [
-              "batch 1";
-              "batch 2";
-              "draft 2";
-              "recorded 1";
-              "recorded 2";
-              "revision 1";
-              "revision 2";
-              "state 2";
-              "thread 1";
-            ]
-            (rows path references);
-          Alcotest.check strings "references hold when down" []
-            (rows path broken_references);
-          migrate db 5;
-          Alcotest.check strings "references hold when up" []
-            (rows path broken_references));
-      Alcotest.check strings "unchanged" before (everything dir rid))
+  with_repo @@ fun dir ->
+  let rid = review_with_history dir in
+  let before = everything dir rid in
+  let path = Store.path ~common_dir:(Filename.concat dir ".git") in
+  with_db path (fun db ->
+      migrate db 4;
+      Alcotest.check strings "under the older names"
+        [
+          "batch 1";
+          "batch 2";
+          "draft 2";
+          "recorded 1";
+          "recorded 2";
+          "revision 1";
+          "revision 2";
+          "state 2";
+          "thread 1";
+        ]
+        (rows path references);
+      Alcotest.check strings "references hold when down" []
+        (rows path broken_references);
+      migrate db 5;
+      Alcotest.check strings "references hold when up" []
+        (rows path broken_references));
+  Alcotest.check strings "unchanged" before (everything dir rid)
 
 let a_missing_patchset_is_refused () =
-  with_repo (fun dir ->
-      ignore (review_with_history dir);
-      with_db
-        (Store.path ~common_dir:(Filename.concat dir ".git"))
-        (fun db ->
-          let refused version sql =
-            migrate db version;
-            match Db.write db (fun tx -> Db.exec_script tx sql) with
-            | () -> Alcotest.failf "expected version %d to refuse it" version
-            | exception Caqti.Error.Exn e ->
-                Alcotest.(check bool)
-                  "names the foreign key" true
-                  (Str_contains.contains (Caqti.Error.show e) "FOREIGN KEY")
-          in
-          refused 5 "UPDATE threads SET patchset = 9";
-          refused 4 "UPDATE threads SET revision = 9"))
+  with_repo @@ fun dir ->
+  ignore (review_with_history dir);
+  with_db (Store.path ~common_dir:(Filename.concat dir ".git")) @@ fun db ->
+  let refused version sql =
+    migrate db version;
+    match Db.write db (fun tx -> Db.exec_script tx sql) with
+    | () -> Alcotest.failf "expected version %d to refuse it" version
+    | exception Caqti.Error.Exn e ->
+        Alcotest.(check bool)
+          "names the foreign key" true
+          (Str_contains.contains (Caqti.Error.show e) "FOREIGN KEY")
+  in
+  refused 5 "UPDATE threads SET patchset = 9";
+  refused 4 "UPDATE threads SET revision = 9"
 
 (* SQLite quotes the names it rewrites in a table's SQL. *)
 let schema path =
@@ -145,19 +143,18 @@ let schema path =
        {|SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name|})
 
 let down_restores_the_schema () =
-  with_repo (fun dir ->
-      let at name targets =
-        let path = Filename.concat dir name in
-        with_db path (fun db -> List.iter (migrate db) targets);
-        schema path
-      in
-      Alcotest.check strings "version 4" (at "a.db" [ 4 ]) (at "b.db" [ 5; 4 ]);
-      Alcotest.check strings "version 5" (at "c.db" [ 5 ])
-        (at "d.db" [ 5; 4; 5 ]);
-      Alcotest.check strings "nothing keeps the older name" []
-        (List.filter
-           (fun sql -> Str_contains.contains sql "revision")
-           (at "e.db" [ 5 ])))
+  with_repo @@ fun dir ->
+  let at name targets =
+    let path = Filename.concat dir name in
+    with_db path (fun db -> List.iter (migrate db) targets);
+    schema path
+  in
+  Alcotest.check strings "version 4" (at "a.db" [ 4 ]) (at "b.db" [ 5; 4 ]);
+  Alcotest.check strings "version 5" (at "c.db" [ 5 ]) (at "d.db" [ 5; 4; 5 ]);
+  Alcotest.check strings "nothing keeps the older name" []
+    (List.filter
+       (fun sql -> Str_contains.contains sql "revision")
+       (at "e.db" [ 5 ]))
 
 let tests =
   [

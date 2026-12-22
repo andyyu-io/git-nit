@@ -41,43 +41,42 @@ let show_occurrence path (o : Scip_proto.occurrence) =
     o.symbol_roles
 
 let it_writes_a_scip_index () =
-  Lsp_index_tests.with_built_project (fun dir ->
-      let index = index dir in
-      Alcotest.(check (list string))
-        "documents"
-        [ "caller.ml ocaml"; "library.ml ocaml"; "library.mli ocaml.interface" ]
-        (List.map
-           (fun (d : Scip_proto.document) ->
-             Format.asprintf "%s %s" d.relative_path d.language)
-           index.documents);
-      let greet = "lsp2scip . . . `library.ml`/`0:4`." in
-      Alcotest.(check (list string))
-        "greet's occurrences"
-        [
-          "caller.ml 0:23:28 roles 0";
-          "caller.ml 3:34:39 roles 0";
-          "library.ml 0:4:9 roles 1";
-          "library.mli 0:4:9 roles 64";
-        ]
-        (List.concat_map
-           (fun (d : Scip_proto.document) ->
-             List.filter_map
-               (fun (o : Scip_proto.occurrence) ->
-                 if String.equal o.symbol greet then
-                   Some (show_occurrence d.relative_path o)
-                 else None)
-               d.occurrences)
-           index.documents);
-      Alcotest.(check (list string))
-        "greet's name" [ "greet" ]
-        (List.concat_map
-           (fun (d : Scip_proto.document) ->
-             List.filter_map
-               (fun (s : Scip_proto.symbol_information) ->
-                 if String.equal s.symbol greet then Some s.display_name
-                 else None)
-               d.symbols)
-           index.documents))
+  Lsp_index_tests.with_built_project @@ fun dir ->
+  let index = index dir in
+  Alcotest.(check (list string))
+    "documents"
+    [ "caller.ml ocaml"; "library.ml ocaml"; "library.mli ocaml.interface" ]
+    (List.map
+       (fun (d : Scip_proto.document) ->
+         Format.asprintf "%s %s" d.relative_path d.language)
+       index.documents);
+  let greet = "lsp2scip . . . `library.ml`/`0:4`." in
+  Alcotest.(check (list string))
+    "greet's occurrences"
+    [
+      "caller.ml 0:23:28 roles 0";
+      "caller.ml 3:34:39 roles 0";
+      "library.ml 0:4:9 roles 1";
+      "library.mli 0:4:9 roles 64";
+    ]
+    (List.concat_map
+       (fun (d : Scip_proto.document) ->
+         List.filter_map
+           (fun (o : Scip_proto.occurrence) ->
+             if String.equal o.symbol greet then
+               Some (show_occurrence d.relative_path o)
+             else None)
+           d.occurrences)
+       index.documents);
+  Alcotest.(check (list string))
+    "greet's name" [ "greet" ]
+    (List.concat_map
+       (fun (d : Scip_proto.document) ->
+         List.filter_map
+           (fun (s : Scip_proto.symbol_information) ->
+             if String.equal s.symbol greet then Some s.display_name else None)
+           d.symbols)
+       index.documents)
 
 let check_failure name dir args ~code expected =
   let result = lsp2scip dir args in
@@ -86,18 +85,18 @@ let check_failure name dir args ~code expected =
     Alcotest.failf "%s: expected %S in %s" name expected result.printed
 
 let a_failure_says_why () =
-  with_repo (fun dir ->
-      let server = [ "--"; "ocamllsp" ] in
-      check_failure "no files" dir (languages @ server) ~code:123
-        "git tracks no files ending in `.ml`, `.mli`";
-      check_failure "a malformed language" dir
-        ([ "--language"; "ml" ] @ server)
-        ~code:124 "expected EXTENSION=LANGUAGE_ID";
-      check_failure "no jobs" dir
-        (languages @ [ "--jobs"; "0" ] @ server)
-        ~code:124 "expected a number from 1";
-      check_failure "no languages" dir server ~code:124 "--language";
-      check_failure "no server" dir languages ~code:124 "SERVER")
+  with_repo @@ fun dir ->
+  let server = [ "--"; "ocamllsp" ] in
+  check_failure "no files" dir (languages @ server) ~code:123
+    "git tracks no files ending in `.ml`, `.mli`";
+  check_failure "a malformed language" dir
+    ([ "--language"; "ml" ] @ server)
+    ~code:124 "expected EXTENSION=LANGUAGE_ID";
+  check_failure "no jobs" dir
+    (languages @ [ "--jobs"; "0" ] @ server)
+    ~code:124 "expected a number from 1";
+  check_failure "no languages" dir server ~code:124 "--language";
+  check_failure "no server" dir languages ~code:124 "SERVER"
 
 let tests =
   [

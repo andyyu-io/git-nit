@@ -55,52 +55,50 @@ let the_one message logs =
 let secret = "please keep this out of the logs"
 
 let nothing_by_default () =
-  with_repo (fun dir ->
-      let r = git_nit dir [ "request"; "Change a" ] in
-      Alcotest.check string "stderr" "" r.err;
-      ignore (json_object r.out))
+  with_repo @@ fun dir ->
+  let r = git_nit dir [ "request"; "Change a" ] in
+  Alcotest.check string "stderr" "" r.err;
+  ignore (json_object r.out)
 
 let info_says_what_changed () =
-  with_repo (fun dir ->
-      let json = [ "-v"; "--log-format"; "json" ] in
-      let requested = git_nit dir ([ "request"; "Change a" ] @ json) in
-      Alcotest.check strings "request"
-        [ {|"migrated the database"|}; {|"requested a review"|} ]
-        (messages (json_lines requested.err));
-      let log = the_one "requested a review" (json_lines requested.err) in
-      Alcotest.check string "level" {|"info"|} (field "level" log);
-      Alcotest.check string "source" {|"git-nit.review"|} (field "source" log);
-      Alcotest.check string "a number stays one" "1" (field "review" log);
-      Alcotest.check string "branch" {|"feature"|} (field "branch" log);
-      let shown = git_nit dir ([ "show"; "1" ] @ json) in
-      Alcotest.check string "reading changes nothing" "" shown.err)
+  with_repo @@ fun dir ->
+  let json = [ "-v"; "--log-format"; "json" ] in
+  let requested = git_nit dir ([ "request"; "Change a" ] @ json) in
+  Alcotest.check strings "request"
+    [ {|"migrated the database"|}; {|"requested a review"|} ]
+    (messages (json_lines requested.err));
+  let log = the_one "requested a review" (json_lines requested.err) in
+  Alcotest.check string "level" {|"info"|} (field "level" log);
+  Alcotest.check string "source" {|"git-nit.review"|} (field "source" log);
+  Alcotest.check string "a number stays one" "1" (field "review" log);
+  Alcotest.check string "branch" {|"feature"|} (field "branch" log);
+  let shown = git_nit dir ([ "show"; "1" ] @ json) in
+  Alcotest.check string "reading changes nothing" "" shown.err
 
 let what_people_wrote_is_not_logged () =
-  with_repo (fun dir ->
-      ignore (git_nit dir [ "request"; secret; "-m"; secret ]);
-      let r =
-        git_nit dir [ "comment"; "1"; "a.txt"; "2"; "-m"; secret; "-vv" ]
-      in
-      Alcotest.(check bool)
-        "statements are logged" true
-        (Str_contains.contains r.err "INSERT INTO");
-      Alcotest.(check bool)
-        "the text isn't" false
-        (Str_contains.contains r.err secret))
+  with_repo @@ fun dir ->
+  ignore (git_nit dir [ "request"; secret; "-m"; secret ]);
+  let r = git_nit dir [ "comment"; "1"; "a.txt"; "2"; "-m"; secret; "-vv" ] in
+  Alcotest.(check bool)
+    "statements are logged" true
+    (Str_contains.contains r.err "INSERT INTO");
+  Alcotest.(check bool)
+    "the text isn't" false
+    (Str_contains.contains r.err secret)
 
 let the_environment_sets_the_level_and_format () =
-  with_repo (fun dir ->
-      let env = [ ("GIT_NIT_LOG", "info"); ("GIT_NIT_LOG_FORMAT", "json") ] in
-      let r = git_nit ~env dir [ "request"; "Change a" ] in
-      ignore (the_one "requested a review" (json_lines r.err));
-      let quiet = git_nit ~env dir [ "close"; "1"; "-q" ] in
-      Alcotest.check string "an option wins" "" quiet.err)
+  with_repo @@ fun dir ->
+  let env = [ ("GIT_NIT_LOG", "info"); ("GIT_NIT_LOG_FORMAT", "json") ] in
+  let r = git_nit ~env dir [ "request"; "Change a" ] in
+  ignore (the_one "requested a review" (json_lines r.err));
+  let quiet = git_nit ~env dir [ "close"; "1"; "-q" ] in
+  Alcotest.check string "an option wins" "" quiet.err
 
 let bad_options_fail () =
-  with_repo (fun dir ->
-      let code args = (run Cli_tests.exe dir ("list" :: args)).code in
-      Alcotest.(check int) "level" 124 (code [ "--verbosity"; "loud" ]);
-      Alcotest.(check int) "format" 124 (code [ "--log-format"; "xml" ]))
+  with_repo @@ fun dir ->
+  let code args = (run Cli_tests.exe dir ("list" :: args)).code in
+  Alcotest.(check int) "level" 124 (code [ "--verbosity"; "loud" ]);
+  Alcotest.(check int) "format" 124 (code [ "--log-format"; "xml" ])
 
 let lsp2scip dir options =
   let r =
@@ -112,37 +110,36 @@ let lsp2scip dir options =
   r
 
 let lsp2scip_logs_too () =
-  Lsp_index_tests.with_built_project (fun dir ->
-      let r = lsp2scip dir [ "-v"; "--log-format"; "json" ] in
-      let logs = json_lines r.err in
-      Alcotest.check strings "messages"
-        [
-          {|"indexing the repository"|};
-          {|"indexing files"|};
-          {|"indexing files"|};
-          {|"indexed the repository"|};
-          {|"wrote the index"|};
-        ]
-        (messages logs);
-      Alcotest.check string "files" "3"
-        (field "files" (the_one "indexed the repository" logs)))
+  Lsp_index_tests.with_built_project @@ fun dir ->
+  let r = lsp2scip dir [ "-v"; "--log-format"; "json" ] in
+  let logs = json_lines r.err in
+  Alcotest.check strings "messages"
+    [
+      {|"indexing the repository"|};
+      {|"indexing files"|};
+      {|"indexing files"|};
+      {|"indexed the repository"|};
+      {|"wrote the index"|};
+    ]
+    (messages logs);
+  Alcotest.check string "files" "3"
+    (field "files" (the_one "indexed the repository" logs))
 
 let lsp2scip_shows_progress_by_default () =
-  Lsp_index_tests.with_built_project (fun dir ->
-      let r = lsp2scip dir [] in
-      Alcotest.(check bool)
-        "nothing for a terminal" false
-        (String.exists (fun c -> c = '\r' || c = '\027') r.err);
-      let logs = json_lines (lsp2scip dir [ "--log-format"; "json" ]).err in
-      Alcotest.check strings "messages"
-        [ {|"indexing files"|}; {|"indexing files"|} ]
-        (messages logs);
-      Alcotest.(check int) "lines of text" 2 (List.length (lines r.err));
-      Alcotest.check strings "indexed" [ "0"; "3" ]
-        (List.map (field "indexed") logs);
-      Alcotest.check strings "files" [ "3"; "3" ]
-        (List.map (field "files") logs);
-      Alcotest.check string "quiet" "" (lsp2scip dir [ "-q" ]).err)
+  Lsp_index_tests.with_built_project @@ fun dir ->
+  let r = lsp2scip dir [] in
+  Alcotest.(check bool)
+    "nothing for a terminal" false
+    (String.exists (fun c -> c = '\r' || c = '\027') r.err);
+  let logs = json_lines (lsp2scip dir [ "--log-format"; "json" ]).err in
+  Alcotest.check strings "messages"
+    [ {|"indexing files"|}; {|"indexing files"|} ]
+    (messages logs);
+  Alcotest.(check int) "lines of text" 2 (List.length (lines r.err));
+  Alcotest.check strings "indexed" [ "0"; "3" ]
+    (List.map (field "indexed") logs);
+  Alcotest.check strings "files" [ "3"; "3" ] (List.map (field "files") logs);
+  Alcotest.check string "quiet" "" (lsp2scip dir [ "-q" ]).err
 
 (* The lines logged in this process while [f] runs. *)
 let logged format level f =
@@ -215,13 +212,12 @@ let a_request_numbers_its_logs () =
   let logs =
     List.map json_object
       (logged Json (Some Debug) (fun () ->
-           Server_tests.with_server (fun s ->
-               ignore (s.call `GET "/api/reviews/9");
-               ignore
-                 (s.call `POST "/api/reviews/1/batches"
-                    ~body:
-                      (Format.asprintf {|{"verdict":"comment","body":%S}|}
-                         secret)))))
+           Server_tests.with_server @@ fun s ->
+           ignore (s.call `GET "/api/reviews/9");
+           ignore
+             (s.call `POST "/api/reviews/1/batches"
+                ~body:
+                  (Format.asprintf {|{"verdict":"comment","body":%S}|} secret))))
   in
   let refused = the_one "refused a request" logs in
   Alcotest.check string "refused" "1" (field "request" refused);
@@ -246,11 +242,11 @@ let a_failure_is_logged_once () =
   let logs =
     List.map json_object
       (logged Json (Some Warning) (fun () ->
-           Server_tests.with_server (fun s ->
-               break_database s.dir;
-               match s.call `GET "/api/reviews/1/viewed" with
-               | _ -> Alcotest.fail "expected the connection to end"
-               | exception (End_of_file | Eio.Io _ | Failure _) -> ())))
+           Server_tests.with_server @@ fun s ->
+           break_database s.dir;
+           match s.call `GET "/api/reviews/1/viewed" with
+           | _ -> Alcotest.fail "expected the connection to end"
+           | exception (End_of_file | Eio.Io _ | Failure _) -> ()))
   in
   Alcotest.check strings "messages"
     [ {|"failed to answer a request"|} ]

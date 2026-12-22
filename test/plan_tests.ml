@@ -32,47 +32,41 @@ type plan = { sql : string; steps : string list }
 
 let every_query_uses_an_index () =
   let dir = Filename.temp_dir "git-nit-plans" "" in
-  Fun.protect
-    ~finally:(fun () ->
+  Fun.protect ~finally:(fun () ->
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote dir))))
-    (fun () ->
-      Eio_main.run (fun stdenv ->
-          Eio.Switch.run @@ fun sw ->
-          let db = open_both ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) dir in
-          let plans =
-            Db.read db (fun tx ->
-                List.map
-                  (fun sql ->
-                    { sql = Db.Sql.text sql; steps = Db.query_plan tx sql })
-                  (Db.Sql.all ()))
-          in
-          Db.close db;
-          let bad =
-            List.concat_map
-              (fun (p : plan) ->
-                List.filter_map
-                  (fun step ->
-                    if bad_step step then
-                      Some (Format.asprintf "%s: %s" step p.sql)
-                    else None)
-                  p.steps)
-              plans
-          in
-          Alcotest.(check bool)
-            "some queries were checked" true
-            (List.length plans > 20);
-          (* An INSERT of VALUES has nothing to plan; any other statement
+  @@ fun () ->
+  Eio_main.run @@ fun stdenv ->
+  Eio.Switch.run @@ fun sw ->
+  let db = open_both ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) dir in
+  let plans =
+    Db.read db (fun tx ->
+        List.map
+          (fun sql -> { sql = Db.Sql.text sql; steps = Db.query_plan tx sql })
+          (Db.Sql.all ()))
+  in
+  Db.close db;
+  let bad =
+    List.concat_map
+      (fun (p : plan) ->
+        List.filter_map
+          (fun step ->
+            if bad_step step then Some (Format.asprintf "%s: %s" step p.sql)
+            else None)
+          p.steps)
+      plans
+  in
+  Alcotest.(check bool) "some queries were checked" true (List.length plans > 20);
+  (* An INSERT of VALUES has nothing to plan; any other statement
              without one would mean the test checks nothing. *)
-          let unplanned =
-            List.filter_map
-              (fun (p : plan) ->
-                let insert = String.starts_with ~prefix:"INSERT INTO" p.sql in
-                if p.steps = [] && not insert then Some p.sql else None)
-              plans
-          in
-          Alcotest.(check (list string))
-            "statements without a plan" [] unplanned;
-          Alcotest.(check (list string)) "scans and sorts" [] bad))
+  let unplanned =
+    List.filter_map
+      (fun (p : plan) ->
+        let insert = String.starts_with ~prefix:"INSERT INTO" p.sql in
+        if p.steps = [] && not insert then Some p.sql else None)
+      plans
+  in
+  Alcotest.(check (list string)) "statements without a plan" [] unplanned;
+  Alcotest.(check (list string)) "scans and sorts" [] bad
 
 let tests =
   [ Fixtures.case "every query uses an index" every_query_uses_an_index ]
