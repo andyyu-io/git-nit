@@ -311,6 +311,12 @@ type reply = Api_t.reply = {
     *)
 }
 
+type problem = Api_t.problem = {
+  error: string option
+    (** The error's stable code; absent for a failure that has none. *);
+  message: string (** What went wrong, for people. *)
+}
+
 type new_thread_request = Api_t.new_thread_request = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
@@ -391,6 +397,21 @@ type keymap = Api_t.keymap = {
       share a key.
     *)
 }
+
+type index_failure = Api_t.index_failure = {
+  problem: problem;
+  log_file: string
+    (**
+      Has what the command printed, as an absolute path, until another runs.
+    *)
+}
+
+type index_checkout = Api_t.index_checkout = {
+  worktree: string (** Its root, as an absolute path. *);
+  command: string (** What index.command says to run. *)
+}
+
+type index_state = Api_t.index_state
 
 type file_mode = Api_t.file_mode
 
@@ -1388,6 +1409,26 @@ val reply_of_string :
   string -> reply
   (** Deserialize JSON data of type {!type:reply}. *)
 
+val write_problem :
+  Buffer.t -> problem -> unit
+  (** Output a JSON value of type {!type:problem}. *)
+
+val string_of_problem :
+  ?len:int -> problem -> string
+  (** Serialize a value of type {!type:problem}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_problem :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> problem
+  (** Input JSON data of type {!type:problem}. *)
+
+val problem_of_string :
+  string -> problem
+  (** Deserialize JSON data of type {!type:problem}. *)
+
 val write_new_thread_request :
   Buffer.t -> new_thread_request -> unit
   (** Output a JSON value of type {!type:new_thread_request}. *)
@@ -1687,6 +1728,66 @@ val read_keymap :
 val keymap_of_string :
   string -> keymap
   (** Deserialize JSON data of type {!type:keymap}. *)
+
+val write_index_failure :
+  Buffer.t -> index_failure -> unit
+  (** Output a JSON value of type {!type:index_failure}. *)
+
+val string_of_index_failure :
+  ?len:int -> index_failure -> string
+  (** Serialize a value of type {!type:index_failure}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_failure :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_failure
+  (** Input JSON data of type {!type:index_failure}. *)
+
+val index_failure_of_string :
+  string -> index_failure
+  (** Deserialize JSON data of type {!type:index_failure}. *)
+
+val write_index_checkout :
+  Buffer.t -> index_checkout -> unit
+  (** Output a JSON value of type {!type:index_checkout}. *)
+
+val string_of_index_checkout :
+  ?len:int -> index_checkout -> string
+  (** Serialize a value of type {!type:index_checkout}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_checkout :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_checkout
+  (** Input JSON data of type {!type:index_checkout}. *)
+
+val index_checkout_of_string :
+  string -> index_checkout
+  (** Deserialize JSON data of type {!type:index_checkout}. *)
+
+val write_index_state :
+  Buffer.t -> index_state -> unit
+  (** Output a JSON value of type {!type:index_state}. *)
+
+val string_of_index_state :
+  ?len:int -> index_state -> string
+  (** Serialize a value of type {!type:index_state}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_state :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_state
+  (** Input JSON data of type {!type:index_state}. *)
+
+val index_state_of_string :
+  string -> index_state
+  (** Deserialize JSON data of type {!type:index_state}. *)
 
 val write_file_mode :
   Buffer.t -> file_mode -> unit

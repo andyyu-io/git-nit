@@ -550,6 +550,28 @@ let the_commit_must_be_what_is_indexed () =
            copy)
         "changed_while_indexing")
 
+(* Sets a server's repository a command that writes an index of a.txt. *)
+let set_server_command (s : Server_tests.server) =
+  let file = Filename.concat s.dir ".git/one.scip" in
+  Out_channel.with_open_bin file (fun channel ->
+      output_string channel
+        (scip_index (Unix.realpath s.dir)
+           [
+             document "a.txt"
+               [
+                 occurrence ~role:Definition "x" (0, 0, 3);
+                 occurrence "x" (1, 0, 3);
+               ];
+           ]));
+  write s.dir Index_command.file
+    (Format.asprintf {|[index]
+	command = cp %s $SCIP_OUTDIR
+|} file)
+
+let answer_and_index env =
+  ignore (Core.approve_index_command env ~approved:true);
+  ignore (Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
+
 let the_web_api_answers () =
   Server_tests.with_server (fun s ->
       let open Server_tests in
@@ -557,24 +579,8 @@ let the_web_api_answers () =
         Format.asprintf "/api/commits/%s/%s?%s" (rev s "feature") question query
       in
       fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
-      s.as_ you (fun env ->
-          let file = Filename.concat s.dir ".git/one.scip" in
-          Out_channel.with_open_bin file (fun channel ->
-              output_string channel
-                (scip_index (Unix.realpath s.dir)
-                   [
-                     document "a.txt"
-                       [
-                         occurrence ~role:Definition "x" (0, 0, 3);
-                         occurrence "x" (1, 0, 3);
-                       ];
-                   ]));
-          write s.dir Index_command.file
-            (Format.asprintf {|[index]
-	command = cp %s $SCIP_OUTDIR
-|} file);
-          ignore (Core.approve_index_command env ~approved:true);
-          ignore (Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64))));
+      set_server_command s;
+      s.as_ you answer_and_index;
       let location line =
         Format.asprintf
           {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}

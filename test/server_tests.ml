@@ -54,6 +54,7 @@ let with_server ?(serving = you) f =
                   let stop, stopped = Eio.Promise.create () in
                   Eio.Fiber.fork ~sw (fun () ->
                       Server.run env ~clock:(Eio.Stdenv.clock stdenv)
+                        ~auto_index:(Auto_index.create env)
                         ~keymap:(Core.keymap env) ~themes:(Core.themes env)
                         ~stop socket);
                   let client = Cohttp_eio.Client.make ~https:None net in

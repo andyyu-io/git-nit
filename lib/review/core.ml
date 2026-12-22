@@ -191,7 +191,13 @@ let store_port env port =
         ~tags:Logs.Tag.(empty |> add Log.port port))
 
 let index_command env =
-  Git.config_value ~file:Index_command.file env.repo Index_command.setting
+  Git.config_value ~source:(File Index_command.file) env.repo
+    Index_command.setting
+
+let index_command_at env commit =
+  Option.bind (Git.file env.repo commit Index_command.file)
+    (fun (file : file_version) ->
+      Git.config_value ~source:(Blob file.blob) env.repo Index_command.setting)
 
 let index_approved env command =
   match Git.config_value env.repo (Index_command.approved_setting command) with
@@ -259,6 +265,20 @@ let review_checkouts env =
               })
             (Store.Reviews.live_on_branch tx branch.name))
         checkouts)
+
+let has_changes env = Git.has_changes env.repo
+
+let live_branch_at env commit =
+  let heads = Git.branches env.repo in
+  Store.read env.store (fun tx ->
+      List.find_map
+        (fun ({ name; head } : Git.branch_head) ->
+          if Oid.equal head commit then
+            Option.map
+              (fun (_ : Review_id.t) -> name)
+              (Store.Reviews.live_on_branch tx name)
+          else None)
+        heads)
 
 let locate env commit query ~path position =
   Lookup.locate env.stdenv env.repo commit query ~path position

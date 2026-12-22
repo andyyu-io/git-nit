@@ -599,3 +599,57 @@ type location = {
     : string;
   range : code_range;
 }
+
+(* What went wrong, as an error the web API answers with says it. *)
+type problem = {
+  ?error <doc text="The error's stable code; absent for a failure that has none.">
+    : string option;
+  message <doc text="What went wrong, for people.">
+    : string;
+}
+
+(* A worktree with a review's branch checked out, and the index command of its
+   .git-nit. *)
+type index_checkout = {
+  worktree <doc text="Its root, as an absolute path.">
+    : string;
+  command <doc text="What index.command says to run.">
+    : string;
+}
+
+type index_failure = {
+  problem : problem;
+  log_file <doc text="Has what the command printed, as an absolute path, until another runs.">
+    : string;
+}
+
+(* Whether a commit has a code index, so that its names can be looked up; if
+   not, why serve hasn't made one. *)
+type index_state = [
+  | Indexed <json name="indexed">
+  | Indexing <json name="indexing"> <doc text="The command is running on it.">
+      of index_checkout
+  | Queued <json name="queued">
+      <doc text="serve will run the command on it when it next can.">
+      of index_checkout
+  | Uncommitted_changes <json name="uncommitted_changes">
+      <doc text="serve waits until files git tracks have no changes in the worktree.">
+      of index_checkout
+  | Not_allowed <json name="not_allowed">
+      <doc text="Nobody has said whether the command may run.">
+      of index_checkout
+  | Denied <json name="denied"> <doc text="Someone said the command may not run.">
+      of index_checkout
+  | Failed <json name="failed">
+      <doc text="The command ran on it, and serve won't run it again until it restarts.">
+      of index_failure
+  | Unreadable <json name="unreadable">
+      <doc text="The command, or whether it may run, can't be read.">
+      of problem
+  | Not_checked_out <json name="not_checked_out">
+      <doc text="It is the head of an open or approved review's branch, which no worktree has checked out. The value is the branch.">
+      of string
+  | Not_followed <json name="not_followed">
+      <doc text="It isn't the head of an open or approved review's branch, and serve indexes no others.">
+  | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or it has no .git-nit.">
+] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
