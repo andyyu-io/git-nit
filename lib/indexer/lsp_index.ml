@@ -22,6 +22,7 @@ let command_field =
 
 type language = { extension : string; id : string }
 type server = { command : string list; languages : language list }
+type progress = { indexed : int; total : int }
 
 let ocaml =
   {
@@ -156,19 +157,30 @@ let resolve_file client project { path; language; text } =
             |> add Logging.duration (elapsed ())));
   { names; declarations }
 
-let rec resolve_queue client project queue =
+let rec resolve_queue client project queue ~on_file =
   match Queue.take_opt queue with
   | None -> []
   | Some source ->
       let resolved = resolve_file client project source in
-      resolved :: resolve_queue client project queue
+      on_file ();
+      resolved :: resolve_queue client project queue ~on_file
 
-let resolve proc ~clock project ~command ~jobs =
+(* Reports that no file is done; what it returns reports one more. *)
+let count_files project on_progress =
+  let total = Hashtbl.length project.sources in
+  let indexed = ref 0 in
+  on_progress { indexed = 0; total };
+  fun () ->
+    incr indexed;
+    on_progress { indexed = !indexed; total }
+
+let resolve proc ~clock project ~command ~jobs ~on_progress =
   let queue = Queue.of_seq (Hashtbl.to_seq_values project.sources) in
+  let on_file = count_files project on_progress in
   let work _ =
     Eio.Switch.run @@ fun sw ->
     let client = Lsp_client.start ~sw proc ~clock ~command ~root:project.root in
-    resolve_queue client project queue
+    resolve_queue client project queue ~on_file
   in
   let files = List.concat (Eio.Fiber.List.map work (List.init jobs Fun.id)) in
   {
@@ -255,11 +267,13 @@ let log_indexed index elapsed =
             |> add references_field (List.length index.references)
             |> add Logging.duration elapsed))
 
-let index proc ~clock repo { command; languages } ~jobs =
+let index proc ~clock repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in
   let project = open_project repo languages in
   log_started project ~command ~jobs;
-  let { names; declarations } = resolve proc ~clock project ~command ~jobs in
+  let { names; declarations } =
+    resolve proc ~clock project ~command ~jobs ~on_progress
+  in
   let uses = uses names in
   if uses = [] then
     Error.fail (Language_server_failed (List.hd command, No_definitions));

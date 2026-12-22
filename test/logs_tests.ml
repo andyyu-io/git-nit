@@ -102,24 +102,47 @@ let bad_options_fail () =
       Alcotest.(check int) "level" 124 (code [ "--verbosity"; "loud" ]);
       Alcotest.(check int) "format" 124 (code [ "--log-format"; "xml" ]))
 
+let lsp2scip dir options =
+  let r =
+    run Lsp2scip_tests.exe dir
+      (options @ Lsp2scip_tests.languages @ [ "--"; "ocamllsp" ])
+  in
+  Alcotest.(check int) "exit code" 0 r.code;
+  Alcotest.check string "stdout" "" r.out;
+  r
+
 let lsp2scip_logs_too () =
   Lsp_index_tests.with_built_project (fun dir ->
-      let r =
-        run Lsp2scip_tests.exe dir
-          ([ "-v"; "--log-format"; "json" ]
-          @ Lsp2scip_tests.languages @ [ "--"; "ocamllsp" ])
-      in
-      Alcotest.(check int) "exit code" 0 r.code;
+      let r = lsp2scip dir [ "-v"; "--log-format"; "json" ] in
       let logs = json_lines r.err in
       Alcotest.check strings "messages"
         [
           {|"indexing the repository"|};
+          {|"indexing files"|};
+          {|"indexing files"|};
           {|"indexed the repository"|};
           {|"wrote the index"|};
         ]
         (messages logs);
       Alcotest.check string "files" "3"
         (field "files" (the_one "indexed the repository" logs)))
+
+let lsp2scip_shows_progress_by_default () =
+  Lsp_index_tests.with_built_project (fun dir ->
+      let r = lsp2scip dir [] in
+      Alcotest.(check bool)
+        "nothing for a terminal" false
+        (String.exists (fun c -> c = '\r' || c = '\027') r.err);
+      let logs = json_lines (lsp2scip dir [ "--log-format"; "json" ]).err in
+      Alcotest.check strings "messages"
+        [ {|"indexing files"|}; {|"indexing files"|} ]
+        (messages logs);
+      Alcotest.(check int) "lines of text" 2 (List.length (lines r.err));
+      Alcotest.check strings "indexed" [ "0"; "3" ]
+        (List.map (field "indexed") logs);
+      Alcotest.check strings "files" [ "3"; "3" ]
+        (List.map (field "files") logs);
+      Alcotest.check string "quiet" "" (lsp2scip dir [ "-q" ]).err)
 
 (* The lines logged in this process while [f] runs. *)
 let logged format level f =
@@ -247,6 +270,7 @@ let tests =
       the_environment_sets_the_level_and_format;
     case "bad options fail" bad_options_fail;
     case "lsp2scip logs too" lsp2scip_logs_too;
+    case "lsp2scip shows progress by default" lsp2scip_shows_progress_by_default;
     case "text stays on one line" text_stays_on_one_line;
     case "a library's tag is text" a_librarys_tag_is_text;
     case "a field every line has fails" a_field_every_line_has_fails;
