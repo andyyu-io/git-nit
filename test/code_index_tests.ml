@@ -298,8 +298,7 @@ let opening_doesn't_wait_for_a_write () =
       let writer = Db.open_ ~sw ~stdenv:stdenv' path in
       Db.write writer (fun (_ : Db.tx) ->
           Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 2.0 (fun () ->
-              Index_store.close
-                (Index_store.open_ ~sw ~stdenv:stdenv' path Frozen)));
+              Index_store.close (Index_store.open_ ~sw ~stdenv:stdenv' path)));
       Db.close writer)
 
 let a_new_database_can_be_opened_at_once () =
@@ -314,9 +313,30 @@ let a_new_database_can_be_opened_at_once () =
           in
           Eio.Fiber.List.iter
             (fun (_ : int) ->
-              Index_store.close (Index_store.open_ ~sw ~stdenv path Frozen))
+              Index_store.close (Index_store.open_ ~sw ~stdenv path))
             (List.init 16 Fun.id))
         (List.init 100 Fun.id))
+
+let another_schema_is_replaced () =
+  with_repo (fun dir ->
+      let x = document "a.txt" [ occurrence "x" (0, 0, 1) ] in
+      ignore (index_documents dir [ x ]);
+      Eio_main.run (fun stdenv ->
+          Eio.Switch.run @@ fun sw ->
+          let db =
+            Db.open_ ~sw
+              ~stdenv:(stdenv :> Caqti_eio.stdenv)
+              (Index_store.path ~common_dir:(Filename.concat dir ".git"))
+          in
+          Db.write db (fun tx ->
+              Db.exec_script tx
+                "ALTER TABLE documents RENAME COLUMN path TO file";
+              Db.set_user_version tx 1);
+          Db.close db);
+      sh dir "git commit -q --allow-empty -m next";
+      ignore (index_documents dir [ x ]);
+      strings "this commit" [ "a.txt 0:0-1 reference x#1" ] (stored dir);
+      strings "the one before" [] (stored ~commit:"HEAD~1" dir))
 
 let a_failed_run_keeps_the_index () =
   with_repo (fun dir ->
@@ -416,6 +436,7 @@ let tests =
     case "opening doesn't wait for a write" opening_doesn't_wait_for_a_write;
     case "a new database can be opened at once"
       a_new_database_can_be_opened_at_once;
+    case "another schema is replaced" another_schema_is_replaced;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;

@@ -58,3 +58,9 @@ val query_plan : tx -> Sql.any -> string list
 
 val data_version : tx -> int
 (** Changes whenever another connection commits a write. *)
+
+val user_version : tx -> int
+(** A number of our own kept in the file: 0 until it is set. *)
+
+val set_user_version : tx -> int -> unit
+(** A signed 32-bit number. *)

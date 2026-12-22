@@ -37,9 +37,8 @@ type t
 val path : common_dir:string -> string
 (** Where a repository's code indexes live. *)
 
-val open_ :
-  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> Migrator.last -> t
-(** Open a database, bringing its schema to the code's latest version. *)
+val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> t
+(** Open a database. One with another version's schema is emptied. *)
 
 val close : t -> unit
 

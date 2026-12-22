@@ -21,7 +21,7 @@ let open_both ~sw ~stdenv dir =
   let reviews = Filename.concat dir "reviews.db" in
   let indexes = Filename.concat dir "indexes.db" in
   Store.close (Store.open_ ~sw ~stdenv reviews Frozen);
-  Index_store.close (Index_store.open_ ~sw ~stdenv indexes Frozen);
+  Index_store.close (Index_store.open_ ~sw ~stdenv indexes);
   let db = Db.open_ ~sw ~stdenv reviews in
   Db.read db (fun tx ->
       Db.exec_script tx (Format.asprintf "ATTACH '%s' AS indexes" indexes));

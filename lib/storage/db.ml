@@ -174,3 +174,11 @@ let query_plan tx sql =
     (collect_unlogged tx (plan_sql sql) ())
 
 let data_version tx = find_unlogged tx data_version_sql ()
+
+let user_version_sql =
+  own Caqti.Templater.T.(unit -->! int) "PRAGMA user_version"
+
+let user_version tx = find_unlogged tx user_version_sql ()
+
+let set_user_version tx version =
+  exec_script tx (Format.asprintf "PRAGMA user_version = %d" version)

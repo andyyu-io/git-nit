@@ -22,14 +22,10 @@ type t = Db.t
 
 let path ~common_dir = Filename.concat common_dir "git-nit-index.db"
 
-let open_ ~sw ~stdenv file last =
+let open_ ~sw ~stdenv file =
   let db = Db.open_ ~sw ~stdenv file in
-  let target = List.length Index_migrations.all in
-  match Migrator.run db last ~target Index_migrations.all with
-  | Ok () -> db
-  | Error problems ->
-      Db.close db;
-      Error.fail (Schema_mismatch problems)
+  Index_schema.ensure db;
+  db
 
 let close = Db.close
 

@@ -8,7 +8,6 @@ type env = {
   actor : author;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   stdenv : Eio_unix.Stdenv.base;
-  last_migration : Migrator.last;
 }
 
 let git_user repo =
@@ -43,7 +42,7 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
     ~finally:(fun () -> Store.close store)
     (fun () ->
       let clock = Eio.Stdenv.clock stdenv in
-      f { repo; store; actor; clock; stdenv; last_migration })
+      f { repo; store; actor; clock; stdenv })
 
 (* Record the kind the actor acts as the first time their name acts; fail if
    it acted as the other kind before. *)
@@ -273,7 +272,6 @@ let store_index env commit documents =
     Index_store.open_ ~sw
       ~stdenv:(env.stdenv :> Caqti_eio.stdenv)
       (Index_store.path ~common_dir:(Git.common_dir env.repo))
-      env.last_migration
   in
   Fun.protect
     ~finally:(fun () -> Index_store.close store)
