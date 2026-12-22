@@ -90,13 +90,37 @@ let synchronous =
 let data_version_sql =
   own Caqti.Templater.T.(unit -->! int) "PRAGMA data_version"
 
-let open_ ~sw ~stdenv path =
+let is_busy : Caqti.Error.t -> bool = function
+  | `Request_failed
+      { msg = Caqti_driver_sqlite3.Error_msg { errcode = BUSY; _ }; _ }
+  | `Response_failed
+      { msg = Caqti_driver_sqlite3.Error_msg { errcode = BUSY; _ }; _ } ->
+      true
+  | _ -> false
+
+let busy_seconds = 5.0
+
+(* Two connections putting a new file in WAL mode at once fail as busy without
+   waiting for [busy_timeout]. *)
+let use_wal t clock =
+  let deadline = Eio.Time.now clock +. busy_seconds in
+  let rec go () =
+    match find_unlogged t journal_mode () with
+    | (_ : string) -> ()
+    | exception Caqti.Error.Exn e
+      when is_busy e && Eio.Time.now clock < deadline ->
+        Eio.Time.sleep clock 0.01;
+        go ()
+  in
+  go ()
+
+let open_ ~sw ~(stdenv : Caqti_eio.stdenv) path =
   let uri =
     Uri.make ~scheme:"sqlite3" ~path ~query:[ ("busy_timeout", [ "5000" ]) ] ()
   in
   let conn = or_fail (Caqti_eio_unix.connect ~sw ~stdenv uri) in
   let t = { conn } in
-  ignore (find_unlogged t journal_mode ());
+  use_wal t stdenv#clock;
   exec_unlogged t foreign_keys ();
   exec_unlogged t synchronous ();
   t
