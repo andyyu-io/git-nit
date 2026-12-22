@@ -6,7 +6,7 @@ import { MarkdownEditor } from "./editor";
 import * as links from "./links";
 import { me } from "./me";
 import { useAction } from "./threads";
-import { AuthorAvatar, AuthorName, BranchLink } from "./ui";
+import { AuthorAvatar, AuthorName, BranchLink, Message } from "./ui";
 
 /** Who a review is requested by: you, or an agent you request it for. */
 type Requester = { kind: "Me" } | { kind: "Agent"; name: string };
@@ -151,7 +151,7 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
               </datalist>
             </Show>
           </fieldset>
-          <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+          <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
           <div class="composer-actions">
             <button class="button" onClick={() => setOpen(false)}>
               Cancel

@@ -77,7 +77,7 @@ import {
   type PendingThread,
 } from "./threads";
 import { treeRows, type TreeRow } from "./tree";
-import { DiffStat } from "./ui";
+import { DiffStat, Message } from "./ui";
 import { columns, wrappedRows } from "./wrap";
 
 /** One row of the diff as it is drawn. Threads, drafted threads and the
@@ -523,7 +523,9 @@ export function Files() {
   return (
     <>
       <Show when={diff().error}>
-        <p class="error">{String(diff().error)}</p>
+        <p class="error">
+          <Message text={String(diff().error)} />
+        </p>
       </Show>
       <Show when={rebased()}>{(r) => <BaseNotice rebased={r()} fromBase={drawn()?.hidden} />}</Show>
       <Show when={drawn()}>{(d) => (

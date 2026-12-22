@@ -8,7 +8,7 @@ import { BranchIcon } from "./icons";
 import { lastEvent } from "./live";
 import * as links from "./links";
 import { RequestReview } from "./request";
-import { BranchLink } from "./ui";
+import { BranchLink, Message } from "./ui";
 
 /** Reloads when anything happens in the repository, as a review's branch moving does. */
 const changed = () => ({ seq: lastEvent()?.seq });
@@ -19,7 +19,9 @@ export function BranchesPage() {
     <main class="page">
       <h1 class="page-title">Branches</h1>
       <Show when={branches.error}>
-        <p class="error">{String(branches.error)}</p>
+        <p class="error">
+          <Message text={String(branches.error)} />
+        </p>
       </Show>
       <Show when={!branches.error && branches.latest}>
         {(bs) => (
@@ -83,7 +85,9 @@ export function BranchPage() {
   return (
     <main class="page">
       <Show when={branch.error}>
-        <p class="error">{String(branch.error)}</p>
+        <p class="error">
+          <Message text={String(branch.error)} />
+        </p>
       </Show>
       <Show when={!branch.error && branch.latest}>{(b) => <BranchDetail branch={b()} />}</Show>
     </main>

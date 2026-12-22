@@ -20,6 +20,7 @@ import { PeekView } from "./peek-view";
 import { pointing } from "./pointing";
 import { useScrollMemory } from "./scroll-memory";
 import { Text } from "./text";
+import { Message } from "./ui";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -41,7 +42,9 @@ export function FilePage() {
   return (
     <main class="page file-page">
       <Show when={file.error}>
-        <p class="error">{String(file.error)}</p>
+        <p class="error">
+          <Message text={String(file.error)} />
+        </p>
       </Show>
       <Show when={!file.error && file()} keyed>
         {(f) => (

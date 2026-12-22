@@ -36,7 +36,7 @@ import { retry } from "./retry";
 import { Comments, Quoted, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
-import { AuthorAvatar, AuthorName, BranchLink, DiffStat, ReviewStateBadge, ThreadStatePill } from "./ui";
+import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBadge, ThreadStatePill } from "./ui";
 
 /** A diff and its files as read for display. */
 type Shown = { diff: Resource<A.Diff>; files: () => ParsedFile[] | undefined };
@@ -94,7 +94,9 @@ export function ReviewPage(props: ParentProps) {
   return (
     <main class="page">
       <Show when={review.error}>
-        <p class="error">{String(review.error)}</p>
+        <p class="error">
+          <Message text={String(review.error)} />
+        </p>
       </Show>
       <Show when={review.latest}>
         {(r) => (
@@ -427,7 +429,7 @@ function CloseReview(props: { review: A.ReviewId }) {
     });
   return (
     <div class="review-close">
-      <Show when={action.error()}>{(e) => <span class="composer-error">{e()}</span>}</Show>
+      <Show when={action.error()}>{(e) => <span class="composer-error"><Message text={e()} /></span>}</Show>
       <button class="button" disabled={action.busy()} onClick={close}>
         <ClosedIcon class="state-icon state-closed" /> Close review
       </button>
