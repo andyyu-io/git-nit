@@ -300,7 +300,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 
 - A symbol with the same name in two `.scip` files is one symbol. A SCIP `local` symbol is only within its document. A path in two files, as when two `tsconfig.json` cover it, has two documents.
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
-- Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts is refused, as a guess would be wrong only on lines that aren't ASCII.
+- Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts, as `scip-python`'s doesn't, is taken to count in UTF-16, the user's call over refusing it. If that is wrong, only names after a character that isn't ASCII are misplaced.
 - An occurrence is a name on one line. SCIP allows one to span lines, but those are left out, the user's call: git-nit's own index has none, and finding what is at a position is then a lookup by line, rather than a read of everything before it in the file.
 - That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
 - No old index is deleted yet.

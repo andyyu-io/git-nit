@@ -33,6 +33,8 @@ export GIT_NIT_AUTHOR=claude GIT_NIT_AGENT=1
 
 Or it passes `--as claude --agent` to each command instead, as in `git nit show 1 --as claude --agent`.
 
+Commands print text on a terminal and JSON anywhere else. An agent that runs them in a terminal can ask for JSON with `-o json`.
+
 1. On its branch, the agent asks for a review, which prints the review's id:
 
    ```
@@ -76,12 +78,48 @@ Or it passes `--as claude --agent` to each command instead, as in `git nit show 
 
 3. You reply and mark threads addressed on the page.
 
-## Good to know
+## Click through the code
 
-- Nobody sees what a command drafts until `git nit submit`. The other verdicts are `comment`, the default, and `approve`.
-- Commands print text on a terminal and JSON anywhere else, or what you ask for with `-o text` or `-o json`. `git nit --help` lists them all.
-- The base branch is `main` unless you give `--base`.
-- Click a name in the code to see where it is defined and used. While `git nit serve` runs, it indexes the latest commit of each open review in the worktree that has its branch checked out, once you have run `git nit allow`. The project says how in `.git-nit`: see [Code navigation](DESIGN.md#code-navigation).
-- Keys and themes are set in git config: see [Keys](DESIGN.md#keys) and [Themes](DESIGN.md#themes).
+Point at a name in a diff to highlight its uses. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. This needs an index of the code, which a command of your choice builds.
+
+1. Say how to index the project in a file called `.git-nit` at its root, and commit it:
+
+   ```ini
+   [index]
+       command = rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip
+   ```
+
+2. Let that command run in your clone. You are asked again only if the command changes:
+
+   ```
+   git nit allow
+   ```
+
+3. Leave `git nit serve` running. It indexes the latest commit of each open review, in the worktree that has its branch checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
+
+The command runs with `sh` at the root of the worktree. It has to write one or more [SCIP](https://github.com/sourcegraph/scip) files, named `*.scip`, to the directory in `$SCIP_OUTDIR`, and leave the files git tracks as they were. Some that work:
+
+| Language | `command` |
+| --- | --- |
+| Rust | `rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip` |
+| TypeScript | `npx --yes @sourcegraph/scip-typescript@0.6.2 index --output $SCIP_OUTDIR/ts.scip` |
+| Go | `scip-go --output $SCIP_OUTDIR/go.scip` |
+| Python | `npx --yes @sourcegraph/scip-python@0.6.6 index . --project-name NAME --output $SCIP_OUTDIR/python.scip` |
+| OCaml, once built | `lsp2scip --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp` |
+
+`lsp2scip` is installed with git-nit. For several languages, or a build first, call a script or a make target. git-nit's own is `nix develop -c make scip OUT=$SCIP_OUTDIR`, and its [Makefile](Makefile) writes an OCaml index and a TypeScript one.
+
+The file is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`.
+
+## Keys and themes
+
+Both are set in git config, for one repository or with `--global`, and read when `git nit serve` starts:
+
+```
+git config --global nit.keys.next-file ctrl+down
+git config --global nit.theme.dark solarized-dark
+```
+
+Press `?` on the page for the keys. [DESIGN.md](DESIGN.md) has the rest: [keys](DESIGN.md#keys) and [themes](DESIGN.md#themes).
 
 To work on git-nit itself, start with [AGENTS.md](AGENTS.md). [DESIGN.md](DESIGN.md) says why it is the way it is.
