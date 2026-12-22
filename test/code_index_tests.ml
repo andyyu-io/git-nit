@@ -500,12 +500,12 @@ let an_invalid_file_fails () =
         expect_error "invalid_scip_file" text (fun () ->
             index_documents dir documents)
       in
-      check "has a malformed range in a.txt"
+      check "has a malformed range in `a.txt`"
         [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];
       let utf8 = Scip_proto.Utf8_code_unit_offset_from_line_start in
-      check "line 100 of a.txt"
+      check "line 100 of `a.txt`"
         [ document ~encoding:utf8 "a.txt" [ occurrence "x" (99, 0, 1) ] ];
-      check "line 1 of a.txt"
+      check "line 1 of `a.txt`"
         [ document ~encoding:utf8 "a.txt" [ occurrence "x" (0, 0, 99) ] ];
       expect_error "invalid_scip_file" "isn't a SCIP index" (fun () ->
           index_files dir [ ("one.scip", "not protobuf") ]);
@@ -602,7 +602,7 @@ let a_failed_command_fails () =
       in
       fails "exit 3" "index_command_failed" "exited with code 3";
       fails "kill -TERM $$" "index_command_failed" "was killed by";
-      fails "true" "no_scip_files" "wrote no .scip files to $SCIP_OUTDIR")
+      fails "true" "no_scip_files" "wrote no `.scip` files to `$SCIP_OUTDIR`")
 
 let the_commit_must_be_what_is_indexed () =
   with_repo (fun dir ->

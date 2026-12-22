@@ -37,6 +37,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Use `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-constructor variant or a labelled argument.
 - Represent "absent" with `option` or a variant, never a sentinel (`""`, `0`, `-1`).
 - Prefer typed errors to string errors: a variant that says what went wrong, keeping the source error rather than its message. Results callers branch on are variants; messages are for people. Each error's message is built in one place (`Error.message`), so the same mistake reads the same everywhere.
+- In a message for people, put code in backticks: commands, flags, variables, paths, settings, branches, commits and literal values. Print a value with `Code.pp` or `Code.string`, not `%S`; the page draws what is in backticks as code.
 - Keep facts structured end to end, in the database, the JSON API and the events: typed fields and variants with stable codes, not prose that encodes them. Never parse display text to recover meaning.
 - Name records rather than passing tuples of three or more; destructure tuples rather than using `fst`/`snd`.
 - An internal invariant violation fails loudly (`failwith`, `invalid_arg`, `assert`). Never fall back to a default silently.

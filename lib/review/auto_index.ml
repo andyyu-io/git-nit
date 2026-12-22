@@ -47,9 +47,9 @@ let allowed_command t env =
       | None ->
           warn_once t
             (Format.asprintf
-               "not indexing: %s wants to run %a; run git nit allow or git nit \
-                deny"
-               Index_command.file Index_command.pp command);
+               "not indexing: %a wants to run %a; run `git nit allow` or `git \
+                nit deny`"
+               Code.string Index_command.file (Code.pp Index_command.pp) command);
           None)
 
 let create env =
@@ -88,8 +88,8 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
       let problem = problem_of e in
       settle t commit (Failed problem);
       warn_once t
-        (Format.asprintf "couldn't index %a: %s; the command's output is in %s"
-           Oid.pp_short commit problem.message t.log_file)
+        (Format.asprintf "couldn't index %a: %s; the command's output is in %a"
+           (Code.pp Oid.pp_short) commit problem.message Code.string t.log_file)
 
 let index t stdenv (checkout : Core.checkout) =
   if not (Hashtbl.mem t.settled checkout.commit) then
@@ -102,8 +102,9 @@ let index t stdenv (checkout : Core.checkout) =
 let index_all t stdenv =
   List.iter
     (fun (checkout : Core.checkout) ->
-      or_warn t (Format.asprintf "not indexing %s" checkout.worktree) (fun () ->
-          index t stdenv checkout))
+      or_warn t
+        (Format.asprintf "not indexing %a" Code.string checkout.worktree)
+        (fun () -> index t stdenv checkout))
     (Core.review_checkouts t.env)
 
 let rec run t stdenv =

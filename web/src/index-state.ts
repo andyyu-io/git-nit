@@ -26,16 +26,17 @@ export function settled(state: A.IndexState): Settled {
 /** How a state stands out: not at all, as needing someone, or as broken. */
 export type Tone = "plain" | "warning" | "error";
 
-/** What a state is about, such as which command or where. */
-export type Fact = { name: string; value: string };
+/** What a state is about, such as which command or where: a value that is code
+    as it stands, or a message for people. */
+export type Fact = { kind: "code" | "message"; name: string; value: string };
 
 /** What the page says of a state: in a few words, always shown, then in a
     sentence that the command to run follows, if there is one. */
 export type Words = { tone: Tone; label: string; sentence: string; run?: string; facts: Fact[] };
 
 const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
-  { name: "Command", value: command },
-  { name: "Worktree", value: worktree },
+  { kind: "code", name: "Command", value: command },
+  { kind: "code", name: "Worktree", value: worktree },
 ];
 
 /** Undefined when the project doesn't say how to index it, which needs no words. */
@@ -67,7 +68,7 @@ export function words(state: A.IndexState): Words | undefined {
         tone: "plain",
         label: "Not indexed: uncommitted changes",
         sentence: "This commit is indexed once the worktree's changes are committed or stashed.",
-        facts: [{ name: "Worktree", value: state.value.worktree }],
+        facts: [{ kind: "code", name: "Worktree", value: state.value.worktree }],
       };
     case "Not_allowed":
       return {
@@ -91,8 +92,8 @@ export function words(state: A.IndexState): Words | undefined {
         label: "Indexing failed",
         sentence: "Indexing this commit failed. To try again, commit a fix or restart git nit serve.",
         facts: [
-          { name: "Error", value: state.value.problem.message },
-          { name: "Output", value: state.value.log_file },
+          { kind: "message", name: "Error", value: state.value.problem.message },
+          { kind: "code", name: "Output", value: state.value.log_file },
         ],
       };
     case "Unreadable":
@@ -100,14 +101,14 @@ export function words(state: A.IndexState): Words | undefined {
         tone: "error",
         label: "Not indexed: can't read .git-nit",
         sentence: "Whether to index this commit can't be read from .git-nit and git config.",
-        facts: [{ name: "Error", value: state.value.message }],
+        facts: [{ kind: "message", name: "Error", value: state.value.message }],
       };
     case "Not_checked_out":
       return {
         tone: "plain",
         label: "Not indexed: branch not checked out",
         sentence: "This commit is indexed once a worktree has its branch checked out.",
-        facts: [{ name: "Branch", value: state.value }],
+        facts: [{ kind: "code", name: "Branch", value: state.value }],
       };
     case "Not_followed":
       return {

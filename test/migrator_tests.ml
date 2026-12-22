@@ -96,13 +96,13 @@ let applied_migrations_must_match_the_code () =
   Alcotest.check strings "fine" []
     (messages (problems [ entry 1 Up; entry 2 Up ] migrations));
   Alcotest.check strings "edited"
-    [ "version 1 (one) was edited after it was applied" ]
+    [ "version 1 (`one`) was edited after it was applied" ]
     (messages (problems [ entry ~checksum:"edited" 1 Up ] migrations));
   Alcotest.check strings "renamed"
-    [ "version 1 was applied as uno but is one in the code" ]
+    [ "version 1 was applied as `uno` but is `one` in the code" ]
     (messages (problems [ entry ~name:"uno" 1 Up ] migrations));
   Alcotest.check strings "missing"
-    [ "version 2 (two) is applied but isn't in the code" ]
+    [ "version 2 (`two`) is applied but isn't in the code" ]
     (messages (problems [ entry 1 Up; entry 2 Up ] [ m1 ]))
 
 let step_summary (s : step) =
@@ -203,7 +203,7 @@ let an_edited_migration_is_refused_when_frozen () =
         [ m1; { m2 with up = "CREATE TABLE two (id TEXT, n INTEGER)" } ]
       in
       Alcotest.check strings "refused"
-        [ "version 2 (two) was edited after it was applied" ]
+        [ "version 2 (`two`) was edited after it was applied" ]
         (run db Frozen ~target:2 edited);
       Alcotest.check strings "unchanged" [ "one"; "two" ] (tables db))
 

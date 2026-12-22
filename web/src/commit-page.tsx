@@ -6,7 +6,7 @@ import { parse } from "./diffs";
 import { DiffView } from "./files";
 import { ago, fullTime, shortOid } from "./format";
 import * as links from "./links";
-import { Avatar } from "./ui";
+import { Avatar, Message } from "./ui";
 
 /** A commit of the repository: its message, author, parents and changes. */
 export function CommitPage() {
@@ -15,7 +15,9 @@ export function CommitPage() {
   return (
     <main class="page">
       <Show when={commit.error}>
-        <p class="error">{String(commit.error)}</p>
+        <p class="error">
+          <Message text={String(commit.error)} />
+        </p>
       </Show>
       <Show when={!commit.error && commit.latest}>{(c) => <Loaded commit={c()} />}</Show>
     </main>
@@ -62,7 +64,9 @@ function Loaded(props: { commit: A.Commit }) {
       </header>
       <Show when={range()} fallback={<p class="muted">A root commit: there is nothing to compare it with.</p>}>
         <Show when={diff.error}>
-          <p class="error">{String(diff.error)}</p>
+          <p class="error">
+            <Message text={String(diff.error)} />
+          </p>
         </Show>
         <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} threads={[]} />}</Show>
       </Show>

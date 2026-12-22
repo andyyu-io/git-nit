@@ -1,9 +1,15 @@
-import { createSignal, type JSX } from "solid-js";
+import { createSignal, For, type JSX } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "./api";
 import { ApprovedIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
 import { reviewState, threadState } from "./format";
 import * as links from "./links";
+import { parts } from "./message";
+
+/** A message for people, with what it has in backticks drawn as code. */
+export function Message(props: { text: string }) {
+  return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
+}
 
 /** Copies a text, and says so for a moment. */
 export function CopyButton(props: { text: string; title: string }) {

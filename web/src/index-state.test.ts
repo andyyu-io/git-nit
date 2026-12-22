@@ -38,8 +38,8 @@ test("the states an answer changes give the command to run", () => {
 test("a failure says why and where the output is", () => {
   const w = words(states.Failed);
   assert.deepEqual(w!.facts, [
-    { name: "Error", value: "it broke" },
-    { name: "Output", value: "/log" },
+    { kind: "message", name: "Error", value: "it broke" },
+    { kind: "code", name: "Output", value: "/log" },
   ]);
-  assert.deepEqual(words(states.Unreadable)!.facts, [{ name: "Error", value: "bad config" }]);
+  assert.deepEqual(words(states.Unreadable)!.facts, [{ kind: "message", name: "Error", value: "bad config" }]);
 });

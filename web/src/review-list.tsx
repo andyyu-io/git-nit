@@ -6,7 +6,7 @@ import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
 import * as format from "./format";
 import * as links from "./links";
-import { AuthorName, BranchLink, ReviewStateIcon } from "./ui";
+import { AuthorName, BranchLink, Message, ReviewStateIcon } from "./ui";
 
 const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
 
@@ -38,7 +38,9 @@ export function ReviewList() {
         </Link>
       </header>
       <Show when={reviews.error}>
-        <p class="error">{String(reviews.error)}</p>
+        <p class="error">
+          <Message text={String(reviews.error)} />
+        </p>
       </Show>
       <Show when={reviews.latest}>
         {(rs) => (

@@ -2665,7 +2665,6 @@ kbd {
 
 .index-facts dd {
   margin: 0;
-  font-family: var(--mono);
 }
 
 @media (prefers-reduced-motion: reduce) {
