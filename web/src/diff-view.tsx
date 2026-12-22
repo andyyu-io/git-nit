@@ -4,12 +4,12 @@ import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/r
 import type * as A from "./api";
 import { bringIntoView } from "./bring-into-view";
 import { createCollapsedFiles } from "./collapsed-files";
+import { createCommenting } from "./commenting";
 import {
   CommentingContext,
   ViewingContext,
   NamesContext,
   RowView,
-  type Commenting,
   type FileViewing,
   type Names,
   type FileColours,
@@ -29,13 +29,12 @@ import {
   rowKey,
   type Row,
   type DiffMode,
-  type Span,
   type Note,
   type Context,
   type Target,
 } from "./diff-rows";
 import { FileTree } from "./file-tree";
-import { filePath, lineNo, pathOn, type ParsedFile } from "./diffs";
+import { filePath, pathOn, type ParsedFile } from "./diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
 import { highlights } from "./highlight";
 import { createFlash } from "./flash";
@@ -75,17 +74,6 @@ function diffMode(param: string | string[] | undefined): DiffMode {
   }
 }
 
-/** Lines being picked by dragging from a line's comment button: where the
-    drag started and the line it is over now. */
-type Picking = { file: number; side: A.Side; from: number; to: number };
-
-const spanOf = (p: Picking): Span => ({
-  file: p.file,
-  side: p.side,
-  first: Math.min(p.from, p.to),
-  last: Math.max(p.from, p.to),
-});
-
 function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
   switch (side.kind) {
     case "Old":
@@ -114,59 +102,11 @@ export function DiffView(props: {
   const [search] = useSearchParams();
   const mode = () => diffMode(search.diff);
   const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
-  const [picking, setPicking] = createSignal<Picking>();
-  const [composing, setComposing] = createSignal<Span>();
-  const [composerText, setComposerText] = createSignal("");
-  const finishPicking = () => {
-    const p = picking();
-    if (!p) return;
-    setPicking(undefined);
-    setComposing(spanOf(p));
-  };
-  onMount(() => {
-    window.addEventListener("mouseup", finishPicking);
-    onCleanup(() => window.removeEventListener("mouseup", finishPicking));
-  });
-  const commenting = createMemo((): Commenting | undefined => {
-    const drafting = props.drafting;
-    return (
-      drafting && {
-        begin: (file, side, line) => setPicking({ file, side, from: line, to: line }),
-        over: (file, l, side) => {
-          const p = picking();
-          if (!p || p.file !== file || (side && side.kind !== p.side.kind)) return;
-          const n = lineNo(l, p.side);
-          if (n !== undefined && n !== p.to) setPicking({ ...p, to: n });
-        },
-        picked: () => {
-          const p = picking();
-          return p ? spanOf(p) : composing();
-        },
-        text: composerText,
-        setText: setComposerText,
-        cancel: () => {
-          setComposing(undefined);
-          setComposerText("");
-        },
-        submit: async (span, write) => {
-          const path = pathOn(props.files[span.file]!.file, span.side);
-          if (path === undefined) throw new Error("the file has no lines on that side");
-          await write({
-            kind: "Start_thread",
-            value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
-          });
-          setComposing(undefined);
-          setComposerText("");
-        },
-        drafting,
-      }
-    );
-  });
+  const { commenting, box } = createCommenting(
+    () => props.files,
+    () => props.drafting,
+  );
   const drafted = createMemo(() => (props.drafting ? pendingThreads(props.drafting) : []));
-  const composerRows = createMemo(() => {
-    const c = composing();
-    return c && { kind: "composer" as const, span: c, file: c.file };
-  });
   /** What each file draws under its lines, kept while the things drawn are
       the same, so the file's rows aren't rebuilt. */
   const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
@@ -180,7 +120,7 @@ export function DiffView(props: {
       const at = currentLines(d.start);
       return at !== undefined && on(at.path, d.start.side);
     });
-    const c = composerRows();
+    const c = box();
     const composer = c && c.file === index ? [c] : [];
     const from = [...threads, ...pending, ...composer];
     const had = noted.get(p);
