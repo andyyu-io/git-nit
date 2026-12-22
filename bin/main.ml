@@ -402,7 +402,16 @@ let () =
     (Cmd.eval'
        (Cmd.group
           (Cmd.info "git-nit"
-             ~doc:"Local code review between people and agents.")
+             ~doc:"Local code review between people and agents."
+             ~man:
+               [
+                 `S Manpage.s_description;
+                 `P
+                   "To work on a repository in another directory, give git its \
+                    own $(b,-C) before $(b,nit): $(b,git -C) $(i,DIR) $(b,nit \
+                    list). A file given with $(b,-F) is then read relative to \
+                    $(i,DIR).";
+               ])
           [
             request;
             list;

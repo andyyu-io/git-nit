@@ -173,6 +173,8 @@ GET    /api/themes                            Themes                     // read
 
 Anyone can use the CLI, as author or reviewer; it's what agents use. Every command except `request` and `list` takes the review id as its first argument: an agent may run in any worktree or branch, so nothing is guessed from the working directory. Review ids are small numbers per repo; thread numbers are per review, so a thread is `<review> <thread>`.
 
+To act on a repository in another directory, use git's own `-C`, before `nit`: `git -C ../other nit list`. Git changes directory before it runs `git-nit`, so there is no `-C` of our own, and a relative path such as `-F`'s is read from that directory. The user's call.
+
 Output is JSON on stdout. A failure exits 1 and prints one object with a stable code, the facts as typed fields and a message for people, as rustc's JSON diagnostics do: `{ "error": "invalid_thread_transition", "thread": 2, "from": "resolved", "to": "addressed", "message": "..." }`. `-o text`, for people, is reserved for later. A mistake on the command line itself (an unknown flag, lines that aren't numbers) is reported by the argument parser, as text on stderr with exit 124.
 
 ### Commands
