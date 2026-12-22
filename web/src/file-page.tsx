@@ -5,11 +5,12 @@ import type * as A from "./api";
 import { blobText } from "./blobs";
 import * as client from "./client";
 import { splitLines } from "./diffs";
-import { bringIntoView, Text } from "./files";
+import { bringIntoView } from "./files";
 import { shortOid } from "./format";
 import { highlights } from "./highlight";
 import * as links from "./links";
 import { showName } from "./names-panel";
+import { Text } from "./text";
 
 type Loaded = { version: A.FileVersion; text: string };
 

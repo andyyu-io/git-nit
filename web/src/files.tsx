@@ -38,7 +38,6 @@ import {
   type SplitItem,
 } from "./diffs";
 import { highlights, type Highlights } from "./highlight";
-import { pieces } from "./pieces";
 import {
   ChevronIcon,
   ExpandAllIcon,
@@ -51,6 +50,7 @@ import {
 import { useActions } from "./keymap";
 import { anchor, diffRange, parseAnchor, type LineRef, type Range } from "./links";
 import { showName, type Spot } from "./names-panel";
+import { Text } from "./text";
 import { useReview, type Rebased, type Viewing } from "./review-page";
 import { fromBase } from "./revisions";
 import { shortOid } from "./format";
@@ -1447,28 +1447,6 @@ function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boole
         </Show>
       </span>
     </div>
-  );
-}
-
-export function Text(props: {
-  text: string;
-  segments?: Segment[];
-  highlights?: Highlights;
-  line?: number;
-  onClick?: (e: MouseEvent & { currentTarget: HTMLElement }) => void;
-}) {
-  const runs = () => (props.highlights && props.line !== undefined ? props.highlights.lines[props.line - 1] : undefined);
-  return (
-    <span class="text" onClick={(e) => props.onClick?.(e)}>
-      <Show when={runs() || props.segments} fallback={props.text}>
-        <For each={pieces(props.text, runs(), props.highlights?.names ?? [], props.segments)}>
-          {(p) => {
-            const inner = p.class ? <span class={p.class}>{p.text}</span> : p.text;
-            return p.changed ? <mark>{inner}</mark> : inner;
-          }}
-        </For>
-      </Show>
-    </span>
   );
 }
 

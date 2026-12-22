@@ -5,7 +5,6 @@ import { blobText } from "./blobs";
 import * as client from "./client";
 import { splitLines } from "./diffs";
 import { ApiError } from "./failure";
-import { Text as LineText } from "./files";
 import { highlights, type Highlights } from "./highlight";
 import * as links from "./links";
 import {
@@ -20,6 +19,7 @@ import {
   type Placement,
   type Section,
 } from "./names";
+import { Text as LineText } from "./text";
 
 /** A line of a file at a commit, by number from 1. */
 export type Spot = { commit: A.Oid; path: string; line: number };
