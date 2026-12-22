@@ -64,8 +64,8 @@ let the_review_loop () =
         Api_j.draft_entry_of_string
           (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ])
       in
-      Alcotest.check int "drafted on revision 1" 1
-        (Revision_no.to_int entry.revision);
+      Alcotest.check int "drafted on patchset 1" 1
+        (Patchset_no.to_int entry.patchset);
       let submitted =
         Api_j.submitted_of_string (ok ~as_:"you" dir [ "submit"; rid ])
       in
@@ -78,7 +78,7 @@ let the_review_loop () =
           match Api_j.event_of_string line with
           | `Batch b ->
               Alcotest.check int "one thread" 1 (List.length b.threads)
-          | `Revision _ | `Closed _ -> Alcotest.fail "expected a batch")
+          | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
       | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
       ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
       ignore (ok ~as_:"agent" dir [ "submit"; rid ]);

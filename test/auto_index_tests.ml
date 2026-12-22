@@ -272,7 +272,7 @@ let a_commit_says_why_it_has_no_index () =
         "git checkout -q a.txt && git add .git-nit && git commit -q -m command \
          && git commit -q --allow-empty -m next";
       check "the head" (Format.asprintf "queued %s" root) "feature";
-      check "an older revision" "not_followed" "feature~1";
+      check "an older commit" "not_followed" "feature~1";
       sh dir "git config 'nit.index-command.make scip.approved' maybe";
       check "a bad answer" "unreadable invalid_index_approval" "feature";
       approve true;

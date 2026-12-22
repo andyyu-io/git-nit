@@ -79,17 +79,17 @@ module Reviews : sig
   (** Set the review closed, by whom and when. *)
 end
 
-module Revisions : sig
-  val all : tx -> Review_id.t -> revision list
+module Patchsets : sig
+  val all : tx -> Review_id.t -> patchset list
   (** Oldest first. *)
 
-  val insert : tx -> Review_id.t -> revision -> unit
+  val insert : tx -> Review_id.t -> patchset -> unit
 end
 
 module Threads : sig
   type row = {
     n : Thread_no.t;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     path : string;
     side : Side.t;
     first : int;
@@ -139,7 +139,7 @@ module State_changes : sig
     thread : Thread_no.t;
     author : author;
     state : Thread_state.t;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     batch : Batch_no.t;
   }
 
@@ -149,7 +149,7 @@ module State_changes : sig
     Thread_no.t ->
     author:Author.t ->
     state:Thread_state.t ->
-    revision:Revision_no.t ->
+    patchset:Patchset_no.t ->
     batch:Batch_no.t ->
     changed_at:Time.t ->
     unit
@@ -170,7 +170,7 @@ module Batches : sig
     author : author;
     verdict : Verdict.t;
     body : string option;
-    revision : Revision_no.t;
+    patchset : Patchset_no.t;
     submitted_at : Time.t;
   }
 
@@ -190,7 +190,7 @@ module Drafts : sig
 
   type row = {
     id : Draft_entry_id.t;
-    revision : Revision_no.t;  (** The latest when it was drafted. *)
+    patchset : Patchset_no.t;  (** The latest when it was drafted. *)
     drafted_at : Time.t;
     action : action;
   }
@@ -199,7 +199,7 @@ module Drafts : sig
     tx ->
     Review_id.t ->
     author:Author.t ->
-    revision:Revision_no.t ->
+    patchset:Patchset_no.t ->
     drafted_at:Time.t ->
     action ->
     Draft_entry_id.t
@@ -219,7 +219,7 @@ end
 
 module Events : sig
   type kind =
-    | Revision_published of Revision_no.t
+    | Patchset_published of Patchset_no.t
     | Batch_published of Batch_no.t
     | Review_closed
 

@@ -198,4 +198,34 @@ ALTER TABLE reviews DROP COLUMN closed_at;
 ALTER TABLE reviews DROP COLUMN closed_by;
 |};
     };
+    (* SQLite renames what foreign keys refer to with the table and columns, but
+       not an index named after them. *)
+    {
+      version = 5;
+      name = "patchsets";
+      up =
+        {|
+ALTER TABLE revisions RENAME TO patchsets;
+DROP INDEX revisions_by_time;
+CREATE INDEX patchsets_by_time ON patchsets (review, seen_at);
+ALTER TABLE batches RENAME COLUMN revision TO patchset;
+ALTER TABLE threads RENAME COLUMN revision TO patchset;
+ALTER TABLE state_changes RENAME COLUMN revision TO patchset;
+ALTER TABLE draft_entries RENAME COLUMN revision TO patchset;
+ALTER TABLE events RENAME COLUMN revision TO patchset;
+UPDATE events SET kind = 'patchset' WHERE kind = 'revision';
+|};
+      down =
+        {|
+UPDATE events SET kind = 'revision' WHERE kind = 'patchset';
+ALTER TABLE events RENAME COLUMN patchset TO revision;
+ALTER TABLE draft_entries RENAME COLUMN patchset TO revision;
+ALTER TABLE state_changes RENAME COLUMN patchset TO revision;
+ALTER TABLE threads RENAME COLUMN patchset TO revision;
+ALTER TABLE batches RENAME COLUMN patchset TO revision;
+DROP INDEX patchsets_by_time;
+ALTER TABLE patchsets RENAME TO revisions;
+CREATE INDEX revisions_by_time ON revisions (review, seen_at);
+|};
+    };
   ]

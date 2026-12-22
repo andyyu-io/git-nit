@@ -63,7 +63,7 @@ import { pointing } from "./pointing";
 import { useScrollMemory } from "./scroll-memory";
 import { Text } from "./text";
 import { useReview, type Rebased, type Viewing } from "./review-page";
-import { fromBase } from "./revisions";
+import { fromBase } from "./patchsets";
 import { shortOid } from "./format";
 import {
   Composer,
@@ -518,7 +518,7 @@ export function Files() {
     const files = baseFiles(search.base) === "shown" ? fs : authored;
     return { files, range, hidden: fs.length - authored.length };
   });
-  /** Threads are drawn on the latest revision's diff, where their lines are. */
+  /** Threads are drawn on the latest patchset's diff, where their lines are. */
   const threads = () => (shownLatest() ? review().threads.filter((t) => currentLines(t) !== undefined) : []);
   return (
     <>
@@ -541,7 +541,7 @@ export function Files() {
   );
 }
 
-/** Above a comparison of two revisions whose bases differ: says the base
+/** Above a comparison of two patchsets whose bases differ: says the base
     moved, and hides or shows the files that came from it alone. */
 function BaseNotice(props: { rebased: Rebased; fromBase: number | undefined }) {
   const location = useLocation();
@@ -551,7 +551,7 @@ function BaseNotice(props: { rebased: Rebased; fromBase: number | undefined }) {
   return (
     <div class="base-notice">
       <span>
-        The base moved between revision {props.rebased.from.n} and revision {props.rebased.to.n}, from{" "}
+        The base moved between patchset {props.rebased.from.n} and patchset {props.rebased.to.n}, from{" "}
         <code class="oid">{shortOid(props.rebased.from.base)}</code> to{" "}
         <code class="oid">{shortOid(props.rebased.to.base)}</code>, as a rebase does.{" "}
         <Show when={props.fromBase}>
@@ -985,7 +985,7 @@ export function DiffView(props: {
     return v ? props.files.filter((_, i) => v.viewed(i)).length : 0;
   };
   const collapsedViewed = new WeakSet<ParsedFile[]>();
-  /** A new revision's lines aren't those a peek was opened on, unless it was on a deleted one. */
+  /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
   createEffect(
     on(
       () => rangeParam(props.range),
@@ -1217,7 +1217,7 @@ export function DiffView(props: {
           <Show when={props.files.length === 0}>
             <div class="blank">
               <h2>No changes</h2>
-              <p class="muted">The two sides of this revision are the same.</p>
+              <p class="muted">The two sides of this patchset are the same.</p>
             </div>
           </Show>
           <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>

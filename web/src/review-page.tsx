@@ -24,14 +24,14 @@ import {
   choices,
   compared,
   label,
-  latestRevision,
+  latestPatchset,
   movedBase,
   ownRange,
   pushedRange,
-  revision,
+  patchset,
   touched,
   type Compared,
-} from "./revisions";
+} from "./patchsets";
 import { retry } from "./retry";
 import { Comments, Quoted, ThreadFooter, useAction, type Drafting } from "./threads";
 import { SubmitReview } from "./submit";
@@ -41,30 +41,30 @@ import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBad
 /** A diff and its files as read for display. */
 type Shown = { diff: Resource<A.Diff>; files: () => ParsedFile[] | undefined };
 
-/** The review a page shows, and the code of its latest revision, shared by its tabs. */
+/** The review a page shows, and the code of its latest patchset, shared by its tabs. */
 type ReviewData = {
   review: () => A.ReviewDetail;
   commits: Resource<A.Commit[]>;
   diff: Resource<A.Diff>;
   files: () => ParsedFile[] | undefined;
-  /** What the Files tab shows: the range in its URL, or else the latest revision. */
+  /** What the Files tab shows: the range in its URL, or else the latest patchset. */
   shown: () => Shown;
-  /** Whether the Files tab shows the latest revision, where threads are drawn and started. */
+  /** Whether the Files tab shows the latest patchset, where threads are drawn and started. */
   shownLatest: () => boolean;
-  /** When the Files tab compares two revisions whose bases differ. */
+  /** When the Files tab compares two patchsets whose bases differ. */
   rebased: () => Rebased | undefined;
   /** What you have drafted on the review and not yet submitted. */
   draft: Resource<A.Draft>;
   /** Your draft and how to change it; absent once the review is closed. */
   drafting: () => Drafting | undefined;
-  /** The files of the latest revision's diff you have viewed, and how to tick
-      them; absent until they are read for that revision. */
+  /** The files of the latest patchset's diff you have viewed, and how to tick
+      them; absent until they are read for that patchset. */
   viewing: () => Viewing | undefined;
 };
 
-/** Two revisions compared head to head across a moved base, and the paths
+/** Two patchsets compared head to head across a moved base, and the paths
     their own diffs change, absent until read. */
-export type Rebased = { from: A.Revision; to: A.Revision; touched: () => ReadonlySet<string> | undefined };
+export type Rebased = { from: A.Patchset; to: A.Patchset; touched: () => ReadonlySet<string> | undefined };
 
 /** How long to wait before ticking or unticking a file again after the request fails, in ms. */
 const viewedRetryDelays = [250, 500];
@@ -126,7 +126,7 @@ function diffOf(range: () => string | undefined): Shown {
 
 function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () => void }>) {
   const params = useParams();
-  const range = createMemo(() => links.rangeParam(ownRange(latestRevision(props.review()))));
+  const range = createMemo(() => links.rangeParam(ownRange(latestPatchset(props.review()))));
   const [commits] = createResource(range, (r) => client.commits(ends(r).from, ends(r).to));
   const latest = diffOf(range);
   const picked = diffOf(() => params.range);
@@ -147,8 +147,8 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
     const m = moved();
     return m && { from: m.from, to: m.to, touched: () => owns.latest };
   };
-  /** Read again on a new revision, which moves the lines of drafted threads. */
-  const drafted = createMemo(() => ({ id: props.review().id, latest: props.review().latest_revision }), undefined, {
+  /** Read again on a new patchset, which moves the lines of drafted threads. */
+  const drafted = createMemo(() => ({ id: props.review().id, latest: props.review().latest_patchset }), undefined, {
     equals: (a, b) => a?.id === b?.id && a?.latest === b?.latest,
   });
   const [draft, { mutate: setDraft }] = createResource(drafted, ({ id }) => client.draft(id));
@@ -275,7 +275,7 @@ function Header() {
 
 const sameRange = (a: links.Range, b: links.Range) => a.from === b.from && a.to === b.to;
 
-/** What a range is to the review: its revisions compared, one of its commits, or two commits. */
+/** What a range is to the review: its patchsets compared, one of its commits, or two commits. */
 function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): string {
   const c = compared(r, range);
   if (c) return label(r, c);
@@ -287,44 +287,44 @@ function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): s
   return `${shortOid(range.from)}..${shortOid(range.to)}`;
 }
 
-/** The range in the Files tab's URL, if it shows one rather than the latest revision. */
+/** The range in the Files tab's URL, if it shows one rather than the latest patchset. */
 function useShownRange(): () => links.Range | undefined {
   const params = useParams();
   return () => (params.range === undefined ? undefined : links.parseRange(params.range));
 }
 
-/** Above the Files tab: what it shows, the revision picker, and a link back to the latest revision. */
-export function RevisionBar() {
+/** Above the Files tab: what it shows, the patchset picker, and a link back to the latest patchset. */
+export function PatchsetBar() {
   const range = useShownRange();
   const { review, commits } = useReview();
   return (
-    <Show when={range() || review().revisions.length > 1}>
+    <Show when={range() || review().patchsets.length > 1}>
       <div class="range-banner">
         <span class="range-name">
-          <Show when={review().revisions.length > 1}>
-            <RevisionPicker />
+          <Show when={review().patchsets.length > 1}>
+            <PatchsetPicker />
           </Show>
           <span>
             Showing{" "}
             <b>
               {(() => {
                 const g = range();
-                return g ? describe(review(), commits.latest ?? [], g) : `the latest revision (${review().latest_revision})`;
+                return g ? describe(review(), commits.latest ?? [], g) : `the latest patchset (${review().latest_patchset})`;
               })()}
             </b>
           </span>
         </span>
         <Show when={range()}>
-          <Link href={links.files(review().id)}>Show the latest revision</Link>
+          <Link href={links.files(review().id)}>Show the latest patchset</Link>
         </Show>
       </div>
     </Show>
   );
 }
 
-/** Chooses what the Files tab shows: the latest revision, the changes since an
-    older one or the viewer's last review, or between any two revisions. */
-function RevisionPicker() {
+/** Chooses what the Files tab shows: the latest patchset, the changes since an
+    older one or the viewer's last review, or between any two patchsets. */
+function PatchsetPicker() {
   const range = useShownRange();
   const { review } = useReview();
   const navigate = useNavigate();
@@ -341,13 +341,13 @@ function RevisionPicker() {
         return { from: c.from.n, to: c.to.n };
       case "own":
       case undefined:
-        return { from: review().latest_revision - 1, to: review().latest_revision };
+        return { from: review().latest_patchset - 1, to: review().latest_patchset };
     }
   };
-  const compare = (from: A.RevisionNo, to: A.RevisionNo) => {
+  const compare = (from: A.PatchsetNo, to: A.PatchsetNo) => {
     const r = review();
     close();
-    navigate(links.files(r.id, betweenRange(revision(r, from), revision(r, Math.max(to, from + 1)))));
+    navigate(links.files(r.id, betweenRange(patchset(r, from), patchset(r, Math.max(to, from + 1)))));
   };
   const isShown = (c: { range?: links.Range }) => {
     const g = range();
@@ -355,7 +355,7 @@ function RevisionPicker() {
   };
   return (
     <details class="picker" ref={menu}>
-      <summary class="button">Revisions ▾</summary>
+      <summary class="button">Patchsets ▾</summary>
       <div class="picker-menu">
         <For each={choices(review(), me())}>
           {(c) => (
@@ -369,23 +369,23 @@ function RevisionPicker() {
           )}
         </For>
         <div class="picker-compare">
-          Compare revision
+          Compare patchset
           <select
-            aria-label="From revision"
+            aria-label="From patchset"
             value={pair().from}
             onChange={(e) => compare(Number(e.currentTarget.value), pair().to)}
           >
-            <For each={review().revisions.filter((v) => v.n < review().latest_revision)}>
+            <For each={review().patchsets.filter((v) => v.n < review().latest_patchset)}>
               {(v) => <option value={v.n}>{v.n}</option>}
             </For>
           </select>
           to
           <select
-            aria-label="To revision"
+            aria-label="To patchset"
             value={pair().to}
             onChange={(e) => compare(pair().from, Number(e.currentTarget.value))}
           >
-            <For each={review().revisions.filter((v) => v.n > pair().from)}>
+            <For each={review().patchsets.filter((v) => v.n > pair().from)}>
               {(v) => <option value={v.n}>{v.n}</option>}
             </For>
           </select>
@@ -401,7 +401,7 @@ export function Conversation() {
   return (
     <div class="conversation">
       <div class="timeline">
-        <TimelineCard author={r().author} head={<>opened this review</>} at={r().revisions[0]?.seen_at}>
+        <TimelineCard author={r().author} head={<>opened this review</>} at={r().patchsets[0]?.seen_at}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
             {(body) => (
               <div class="body">
@@ -462,8 +462,8 @@ function TimelineCard(props: ParentProps<{ author: A.Author; head: any; at?: A.T
 function TimelineItem(props: { item: Item; author: A.Author }) {
   const item = props.item;
   switch (item.kind) {
-    case "revision":
-      return <RevisionItem revision={item.revision} author={props.author} />;
+    case "patchset":
+      return <PatchsetItem patchset={item.patchset} author={props.author} />;
     case "batch":
       return <BatchItem batch={item.batch} started={item.started} />;
     case "closed":
@@ -492,9 +492,9 @@ function ClosedItem(props: { closed: A.Closure }) {
   );
 }
 
-function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
+function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
   const { review } = useReview();
-  const v = props.revision;
+  const v = props.patchset;
   const href = () => links.files(review().id, pushedRange(review(), v));
   return (
     <div class="timeline-event">
@@ -502,7 +502,7 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
         <CommitIcon />
       </span>
       <span>
-        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>revision {v.n}</Link>{" "}
+        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
         <Link href={links.commit(v.head)} class="oid-link">
           <code class="oid">{shortOid(v.head)}</code>
         </Link>
@@ -519,11 +519,11 @@ function RevisionItem(props: { revision: A.Revision; author: A.Author }) {
   );
 }
 
-/** A link to a revision's diff, by its number. */
-function RevisionLink(props: { n: A.RevisionNo }) {
+/** A link to a patchset's diff, by its number. */
+function PatchsetLink(props: { n: A.PatchsetNo }) {
   const { review } = useReview();
-  const href = () => links.files(review().id, ownRange(revision(review(), props.n)));
-  return <Link href={href()}>revision {props.n}</Link>;
+  const href = () => links.files(review().id, ownRange(patchset(review(), props.n)));
+  return <Link href={href()}>patchset {props.n}</Link>;
 }
 
 function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
@@ -535,7 +535,7 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       head={
         <>
           <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
-          <RevisionLink n={b.revision} />
+          <PatchsetLink n={b.patchset} />
         </>
       }
       at={b.submitted_at}
@@ -556,7 +556,7 @@ function ThreadView(props: { thread: A.Thread }) {
   const { review, drafting } = useReview();
   const t = props.thread;
   const href = () =>
-    links.files(review().id, ownRange(revision(review(), t.revision))) +
+    links.files(review().id, ownRange(patchset(review(), t.patchset))) +
     links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
     <div class="thread">
@@ -607,17 +607,17 @@ function Sidebar(props: { review: A.ReviewDetail }) {
         </Show>
       </section>
       <section>
-        <h3>Revisions</h3>
-        <ol class="side-revisions">
-          <For each={[...r().revisions].reverse()}>
+        <h3>Patchsets</h3>
+        <ol class="side-patchsets">
+          <For each={[...r().patchsets].reverse()}>
             {(v) => (
               <li>
                 <Link
                   href={links.files(r().id, ownRange(v))}
-                  class="side-revision"
-                  title={`The changes of revision ${v.n}`}
+                  class="side-patchset"
+                  title={`The changes of patchset ${v.n}`}
                 >
-                  <span class={v.n === r().latest_revision ? "rev-no rev-latest" : "rev-no"}>{v.n}</span>
+                  <span class={v.n === r().latest_patchset ? "patchset-no patchset-latest" : "patchset-no"}>{v.n}</span>
                   <code class="oid">{shortOid(v.head)}</code>
                 </Link>
                 <span class="muted" title={fullTime(v.seen_at)}>

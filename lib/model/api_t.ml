@@ -55,7 +55,7 @@ type thread_state = [
     `Open (** Waiting for the author to deal with it. *)
   | `Addressed
       (**
-        The author says it is dealt with as of a revision, and waits for a
+        The author says it is dealt with as of a patchset, and waits for a
         reviewer to resolve or reopen it.
       *)
   | `Resolved (** A reviewer agreed it is done. *)
@@ -79,14 +79,14 @@ type current_lines = {
 type anchor = [
     `Current of current_lines
       (**
-        The thread's lines are unchanged in the latest revision, on its side;
+        The thread's lines are unchanged in the latest patchset, on its side;
         this is where they are there, moved by lines added or removed above
         them and by a rename of their file.
       *)
   | `Outdated
       (**
-        A change since the thread's revision touched its lines, or that
-        revision's commit is no longer in the repository.
+        A change since the thread's patchset touched its lines, or that
+        patchset's commit is no longer in the repository.
       *)
 ]
 
@@ -101,7 +101,7 @@ type thread_start = {
     (** Replacement text for the lines, if the comment proposes one. *);
   anchor: anchor
     (**
-      Where the lines are in the latest revision, which may be later than the
+      Where the lines are in the latest patchset, which may be later than the
       one it was drafted on.
     *)
 }
@@ -110,10 +110,10 @@ type thread_start = {
 type thread_no = Ids.Thread_no.t
 
 (**
-  A revision within its review: 1 is the branch when the review was
+  A patchset within its review: 1 is the branch when the review was
   requested, and each later number is a new head of the branch.
 *)
-type revision_no = Ids.Revision_no.t
+type patchset_no = Ids.Patchset_no.t
 
 (** A comment, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
@@ -150,8 +150,8 @@ type comment = {
 type thread = {
   review: review_id (** The review it is on. *);
   n: thread_no (** The thread's number in its review. *);
-  revision: revision_no
-    (** The revision it was started on; its lines refer to that revision. *);
+  patchset: patchset_no
+    (** The patchset it was started on; its lines refer to that patchset. *);
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: int (** The first line, 1-based. *);
@@ -163,15 +163,15 @@ type thread = {
       When it was published: when the batch that started it was submitted.
     *);
   anchor: anchor
-    (** Whether the quoted lines still match the latest revision. *);
+    (** Whether the quoted lines still match the latest patchset. *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
   valid_transitions: thread_state list
     (**
       The states the viewer may move the thread to with a drafted change: by
       its role and the thread's state, none once the review is closed.
     *);
-  addressed_in: revision_no option
-    (** When addressed: the revision the author says deals with it. *);
+  addressed_in: patchset_no option
+    (** When addressed: the patchset the author says deals with it. *);
   comments: comment list
     (** The comments the viewer can see, oldest first. *)
 }
@@ -217,7 +217,7 @@ type batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
-  revision: revision_no (** The latest revision when it was submitted. *);
+  patchset: patchset_no (** The latest patchset when it was submitted. *);
   threads: thread_no list
     (** The threads it has comments or state changes on. *);
   submitted_at: time (** When it was submitted. *)
@@ -238,25 +238,6 @@ type state_change = {
 }
 
 type serving = { url: string (** Where the web UI is. *) }
-
-(** A git commit id, in full. *)
-type oid = Ids.Oid.t
-
-type revision = {
-  n: revision_no (** Which revision this is. *);
-  base: oid
-    (**
-      The merge base of the branch and the review's base branch at this
-      revision: what the Old side shows.
-    *);
-  head: oid (** The branch head at this revision: what the New side shows. *);
-  seen_at: time (** When git-nit saw the branch move here. *)
-}
-
-type revision_event = {
-  review: review_id (** The review whose branch moved. *);
-  revision: revision (** The new revision. *)
-}
 
 type closure = {
   by: author (** Who closed it: its author or a reviewer. *);
@@ -285,8 +266,8 @@ type review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_revision: revision_no
-    (** The newest revision; new threads go on it. *);
+  latest_patchset: patchset_no
+    (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *)
 }
@@ -318,6 +299,20 @@ type review_patch = {
     *)
 }
 
+(** A git commit id, in full. *)
+type oid = Ids.Oid.t
+
+type patchset = {
+  n: patchset_no (** Which patchset this is. *);
+  base: oid
+    (**
+      The merge base of the branch and the review's base branch at this
+      patchset: what the Old side shows.
+    *);
+  head: oid (** The branch head at this patchset: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -326,12 +321,12 @@ type review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_revision: revision_no
-    (** The newest revision; new threads go on it. *);
+  latest_patchset: patchset_no
+    (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *);
+  patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
@@ -354,12 +349,12 @@ type review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_revision: revision_no
-    (** The newest revision; new threads go on it. *);
+  latest_patchset: patchset_no
+    (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   body: string (** The longer description; may be empty. *);
-  revisions: revision list (** Every revision, oldest first. *)
+  patchsets: patchset list (** Every patchset, oldest first. *)
 }
 
 type repository = {
@@ -383,6 +378,11 @@ type problem = {
   error: string option
     (** The error's stable code; absent for a failure that has none. *);
   message: string (** What went wrong, for people. *)
+}
+
+type patchset_event = {
+  review: review_id (** The review whose branch moved. *);
+  patchset: patchset (** The new patchset. *)
 }
 
 type new_thread_request = {
@@ -418,7 +418,7 @@ type batch_event = {
 }
 
 type event = [
-    `Revision of revision_event (** The branch moved. *)
+    `Patchset of patchset_event (** The branch moved. *)
   | `Batch of batch_event (** A batch was submitted. *)
   | `Closed of closed_event
       (** The author or a reviewer closed the review. *)
@@ -621,7 +621,7 @@ type event_page = {
 
 type draft_request = [
     `Start_thread of new_thread_request
-      (** Start a thread on lines of the latest revision. *)
+      (** Start a thread on lines of the latest patchset. *)
   | `Reply of reply (** Comment on a published thread. *)
   | `Set_state of state_change
       (**
@@ -646,9 +646,9 @@ type draft_action = [
 
 type draft_entry = {
   id: draft_entry_id (** The entry's id, for editing or discarding it. *);
-  revision: revision_no
+  patchset: patchset_no
     (**
-      The latest revision when it was drafted. A new thread is anchored to
+      The latest patchset when it was drafted. A new thread is anchored to
       it; an addressed thread names it as the fix.
     *);
   drafted_at: time (** When it was drafted. *);

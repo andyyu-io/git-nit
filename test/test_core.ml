@@ -33,7 +33,7 @@ let expect_error kind f =
 let kinds events =
   List.map
     (function
-      | `Revision _ -> "revision" | `Batch _ -> "batch" | `Closed _ -> "closed")
+      | `Patchset _ -> "patchset" | `Batch _ -> "batch" | `Closed _ -> "closed")
     events
 
 let anchor_name : anchor -> string = function
@@ -81,16 +81,16 @@ let conflicts (s : submitted) =
 
 (* Reviews *)
 
-let request_records_the_first_revision () =
+let request_records_the_first_patchset () =
   with_repo (fun dir ->
       let rid = request dir in
       as_ you dir (fun env ->
           let d = Core.show env rid in
-          Alcotest.check int "revisions" 1 (List.length d.revisions);
+          Alcotest.check int "patchsets" 1 (List.length d.patchsets);
           Alcotest.check string "state" "open" (state_name d.state);
           Alcotest.check string "branch" "feature" d.branch))
 
-let a_batch_keeps_the_revision_it_was_submitted_on () =
+let a_batch_keeps_the_patchset_it_was_submitted_on () =
   with_repo (fun dir ->
       let rid = request dir in
       as_ you dir (fun env ->
@@ -105,16 +105,16 @@ let a_batch_keeps_the_revision_it_was_submitted_on () =
       as_ you dir (fun env ->
           let d = Core.show env rid in
           Alcotest.(check (list int))
-            "batch revisions" [ 1; 2 ]
+            "batch patchsets" [ 1; 2 ]
             (List.map
-               (fun (b : batch) -> Revision_no.to_int b.revision)
+               (fun (b : batch) -> Patchset_no.to_int b.patchset)
                d.batches)))
 
 let bases dir rid =
   as_ you dir (fun env ->
       List.map
-        (fun (r : revision) -> Oid.to_string r.base)
-        (Core.show env rid).revisions)
+        (fun (r : patchset) -> Oid.to_string r.base)
+        (Core.show env rid).patchsets)
 
 let a_stale_base_uses_its_upstream () =
   with_stale_main (fun dir ->
@@ -153,10 +153,10 @@ let a_rebase_records_the_moved_base () =
       let feature = git_out dir [ "rev-parse"; "feature" ] in
       as_ you dir (fun env ->
           let d = Core.show env rid in
-          let oids (v : revision) =
+          let oids (v : patchset) =
             Format.asprintf "%a %a" Oid.pp v.base Oid.pp v.head
           in
-          match d.revisions with
+          match d.patchsets with
           | [ first; second ] ->
               Alcotest.(check bool)
                 "first base is not main" false
@@ -164,7 +164,7 @@ let a_rebase_records_the_moved_base () =
               Alcotest.check string "second"
                 (Format.asprintf "%s %s" main feature)
                 (oids second)
-          | vs -> Alcotest.failf "expected 2 revisions, got %d" (List.length vs)))
+          | vs -> Alcotest.failf "expected 2 patchsets, got %d" (List.length vs)))
 
 let request_twice_on_a_branch_fails () =
   with_repo (fun dir ->
@@ -193,7 +193,7 @@ let request_of_another_branch () =
       Alcotest.(check string) "branch" "feature" r.branch;
       Alcotest.(check string)
         "head" feature
-        (Format.asprintf "%a" Oid.pp (List.hd r.revisions).head))
+        (Format.asprintf "%a" Oid.pp (List.hd r.patchsets).head))
 
 let request_of_another_branch_on_a_detached_head () =
   with_repo (fun dir ->
@@ -275,7 +275,7 @@ let own_events_are_not_reported () =
           ignore (Core.comment env rid (new_thread (lines 1 1))));
       ignore (submit you dir rid);
       as_ you dir (fun env ->
-          Alcotest.check strings "events" [ "revision" ]
+          Alcotest.check strings "events" [ "patchset" ]
             (kinds (Core.pending_events env rid))))
 
 let nothing_to_submit_fails () =
@@ -444,11 +444,11 @@ let old_side_has_the_base_file () =
 let missing_path_fails () =
   with_repo (fun dir ->
       let rid = request dir in
-      expect_error "path_not_in_revision" (fun () ->
+      expect_error "path_not_in_patchset" (fun () ->
           as_ you dir (fun env ->
               Core.comment env rid (new_thread ~path:"nope.txt" (lines 1 1)))))
 
-let a_drafted_thread_keeps_its_revision () =
+let a_drafted_thread_keeps_its_patchset () =
   with_repo (fun dir ->
       let rid = request dir in
       as_ you dir (fun env ->
@@ -457,7 +457,7 @@ let a_drafted_thread_keeps_its_revision () =
       ignore (submit you dir rid);
       as_ you dir (fun env ->
           let t = List.hd (Core.threads env rid None) in
-          Alcotest.check int "revision" 1 (Revision_no.to_int t.revision);
+          Alcotest.check int "patchset" 1 (Patchset_no.to_int t.patchset);
           Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)))
 
 let a_thread_survives_its_commits_being_pruned () =
@@ -541,9 +541,9 @@ let drafted_then push =
       as_ you dir (fun env ->
           let entries = (Core.draft env rid).entries in
           Alcotest.(check (list int))
-            "still drafted on revision 1" [ 1; 1 ]
+            "still drafted on patchset 1" [ 1; 1 ]
             (List.map
-               (fun (e : draft_entry) -> Revision_no.to_int e.revision)
+               (fun (e : draft_entry) -> Patchset_no.to_int e.patchset)
                entries);
           List.map (fun e -> where (started e).anchor) entries))
 
@@ -836,20 +836,20 @@ let the_review_loop () =
          ' > a.txt && git commit -q -am fix";
       as_ agent dir (fun env ->
           let e = Core.set_state env rid tn `Addressed ~body:(Some "fixed") in
-          Alcotest.check int "addressed as of" 2 (Revision_no.to_int e.revision));
+          Alcotest.check int "addressed as of" 2 (Patchset_no.to_int e.patchset));
       Alcotest.check string "still open until submitted" "open"
         (state_of you dir rid tn);
       ignore (submit agent dir rid);
       as_ you dir (fun env ->
           Alcotest.check strings "events"
-            [ "revision"; "revision"; "batch" ]
+            [ "patchset"; "patchset"; "batch" ]
             (kinds (Core.pending_events env rid));
           let seen = List.hd (Core.threads env rid None) in
           Alcotest.check string "state" "addressed"
             (Thread_state.to_string seen.state);
           Alcotest.(check (option int))
             "addressed in" (Some 2)
-            (Option.map Revision_no.to_int seen.addressed_in);
+            (Option.map Patchset_no.to_int seen.addressed_in);
           Alcotest.check string "anchor" "outdated" (anchor_name seen.anchor);
           ignore (Core.set_state env rid tn `Resolved ~body:None));
       ignore (submit ~verdict:`Approve you dir rid);
@@ -876,7 +876,7 @@ let watch_once_returns_waiting_events () =
       as_ you dir (fun env ->
           let seen = ref [] in
           Core.watch env rid Once (fun e -> seen := e :: !seen);
-          Alcotest.check strings "events" [ "revision" ] (kinds !seen)))
+          Alcotest.check strings "events" [ "patchset" ] (kinds !seen)))
 
 (* Submitting after someone else acted *)
 
@@ -1136,11 +1136,11 @@ let () =
     [
       ( "reviews",
         [
-          case "request records the first revision"
-            request_records_the_first_revision;
+          case "request records the first patchset"
+            request_records_the_first_patchset;
           case "request twice on a branch fails" request_twice_on_a_branch_fails;
-          case "a batch keeps the revision it was submitted on"
-            a_batch_keeps_the_revision_it_was_submitted_on;
+          case "a batch keeps the patchset it was submitted on"
+            a_batch_keeps_the_patchset_it_was_submitted_on;
           case "a rebase records the moved base" a_rebase_records_the_moved_base;
           case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
           case "unpushed base commits are not reviewed"
@@ -1204,8 +1204,8 @@ let () =
           case "lines past the end fail" lines_past_the_end_fail;
           case "old side has the base file" old_side_has_the_base_file;
           case "missing path fails" missing_path_fails;
-          case "a drafted thread keeps its revision"
-            a_drafted_thread_keeps_its_revision;
+          case "a drafted thread keeps its patchset"
+            a_drafted_thread_keeps_its_patchset;
           case "a thread survives its commits being pruned"
             a_thread_survives_its_commits_being_pruned;
           case "a thread follows its lines down" a_thread_follows_its_lines_down;
@@ -1288,6 +1288,7 @@ let () =
       ("diffs", Diff_tests.tests);
       ("commits and branches", History_tests.tests);
       ("migrator", Migrator_tests.tests);
+      ("patchset migration", Patchset_migration_tests.tests);
       ("query plans", Plan_tests.tests);
       ("line map", Line_map_tests.tests);
       ("language server index", Lsp_index_tests.tests);

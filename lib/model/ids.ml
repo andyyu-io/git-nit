@@ -29,7 +29,7 @@ end
 
 module Review_id = Id ()
 module Thread_no = Id ()
-module Revision_no = Id ()
+module Patchset_no = Id ()
 module Batch_no = Id ()
 module Comment_id = Id ()
 module Event_seq = Id ()

@@ -6,14 +6,14 @@ import { timeline } from "./timeline.ts";
 const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
 const you: A.Author = { name: "you", kind: { kind: "Person" } };
 
-const revision = (n: number, seen_at: string): A.Revision => ({ n, base: "b", head: `h${n}`, seen_at });
+const patchset = (n: number, seen_at: string): A.Patchset => ({ n, base: "b", head: `h${n}`, seen_at });
 
 const batch = (n: number, submitted_at: string): A.Batch => ({
   n,
   author: you,
   verdict: { kind: "Comment" },
   body: "note",
-  revision: 1,
+  patchset: 1,
   threads: [],
   submitted_at,
 });
@@ -25,11 +25,11 @@ const review = (closed?: A.Closure): A.ReviewDetail => ({
   branch: "feature",
   base: "main",
   state: closed ? { kind: "Closed", value: closed } : { kind: "Open" },
-  latest_revision: 2,
+  latest_patchset: 2,
   open_threads: 0,
   addressed_threads: 0,
   body: "",
-  revisions: [revision(1, "2026-01-01T00:00:00.000000Z"), revision(2, "2026-01-03T00:00:00.000000Z")],
+  patchsets: [patchset(1, "2026-01-01T00:00:00.000000Z"), patchset(2, "2026-01-03T00:00:00.000000Z")],
   batches: [batch(1, "2026-01-02T00:00:00.000000Z"), batch(2, "2026-01-05T00:00:00.000000Z")],
   threads: [],
   verdicts: [],
@@ -39,7 +39,7 @@ const review = (closed?: A.Closure): A.ReviewDetail => ({
 const kinds = (r: A.ReviewDetail) => timeline(r).map((i) => `${i.kind} ${i.at.slice(0, 10)}`);
 
 test("an open review's timeline has no closing", () => {
-  assert.deepEqual(kinds(review()), ["revision 2026-01-01", "batch 2026-01-02", "revision 2026-01-03", "batch 2026-01-05"]);
+  assert.deepEqual(kinds(review()), ["patchset 2026-01-01", "batch 2026-01-02", "patchset 2026-01-03", "batch 2026-01-05"]);
 });
 
 test("a batch of only replies or state changes isn't on the timeline", () => {
@@ -54,9 +54,9 @@ test("a batch of only replies or state changes isn't on the timeline", () => {
 test("the closing is in time order among the other items", () => {
   const closed = { by: you, at: "2026-01-04T00:00:00.000000Z" };
   assert.deepEqual(kinds(review(closed)), [
-    "revision 2026-01-01",
+    "patchset 2026-01-01",
     "batch 2026-01-02",
-    "revision 2026-01-03",
+    "patchset 2026-01-03",
     "closed 2026-01-04",
     "batch 2026-01-05",
   ]);
