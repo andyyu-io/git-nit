@@ -56,8 +56,12 @@ let create env =
   ignore (allowed t env : bool);
   t
 
-let run_command t (checkout : Core.checkout) =
-  match Core.index checkout.env ~log:(File t.log_file) with
+let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout) =
+  match
+    Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
+      Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
+      (fun log -> Core.index checkout.env ~log)
+  with
   | { commit; files = _; occurrences = _ } -> settle t commit
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
   | exception (Eio.Cancel.Cancelled _ as e) -> raise e
@@ -67,20 +71,20 @@ let run_command t (checkout : Core.checkout) =
         (Format.asprintf "couldn't index %a: %a; the command's output is in %s"
            Oid.pp_short checkout.commit pp_failure e t.log_file)
 
-let index t (checkout : Core.checkout) =
+let index t stdenv (checkout : Core.checkout) =
   if (not (Hashtbl.mem t.settled checkout.commit)) && allowed t checkout.env
   then
     if Core.has_index checkout.env checkout.commit then settle t checkout.commit
-    else run_command t checkout
+    else run_command t stdenv checkout
 
-let index_all t =
+let index_all t stdenv =
   List.iter
     (fun (checkout : Core.checkout) ->
       or_warn t (Format.asprintf "not indexing %s" checkout.worktree) (fun () ->
-          index t checkout))
+          index t stdenv checkout))
     (Core.review_checkouts t.env)
 
-let rec run t ~clock =
-  or_warn t "not indexing" (fun () -> index_all t);
-  Eio.Time.sleep clock poll_seconds;
-  run t ~clock
+let rec run t stdenv =
+  or_warn t "not indexing" (fun () -> index_all t stdenv);
+  Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds;
+  run t stdenv

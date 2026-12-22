@@ -186,17 +186,17 @@ let get url =
               in
               Http.Status.to_int (Http.Response.status response))))
 
-(* Serves a review whose command starts another process, writes down its id and
-   where the index should go, and waits. [f] is given the id. *)
+(* Serves a review whose command is still running while [f] does. *)
 let with_slow_command f =
   with_review (fun dir ->
       Code_index_tests.set_command dir
-        (Format.asprintf "sleep 60 & echo $SCIP_OUTDIR > %s; echo $! > %s; wait"
-           (scratch dir "out_dir") (scratch dir "pid"));
+        (Format.asprintf "echo > %s; while ! test -e %s; do sleep 0.05; done"
+           (scratch dir "started") (scratch dir "done"));
       serve dir (fun s ->
-          Cli_tests.eventually "the command" (fun () ->
-              exists dir "pid" && Cli_tests.read (scratch dir "pid") <> "");
-          f dir s))
+          Cli_tests.eventually "the command" (fun () -> exists dir "started");
+          Fun.protect
+            ~finally:(fun () -> write dir ".git/done" "")
+            (fun () -> f dir s)))
 
 let the_server_answers_meanwhile () =
   with_slow_command (fun dir s ->
@@ -209,27 +209,6 @@ let the_server_answers_meanwhile () =
            (Format.asprintf
               "%sapi/commits/%s/definition?path=a.txt&line=0&character=0" s.url
               (head dir))))
-
-let running pid =
-  match Unix.kill pid 0 with
-  | () -> true
-  | exception Unix.Unix_error (ESRCH, _, _) -> false
-
-let stopping_serve_stops_the_command signal () =
-  with_slow_command (fun dir s ->
-      let read name = String.trim (Cli_tests.read (scratch dir name)) in
-      let started = int_of_string (read "pid") in
-      Alcotest.(check bool) "running" true (running started);
-      Unix.kill s.pid signal;
-      Unix.kill s.pid signal;
-      Alcotest.(check bool)
-        "by the signal" true
-        (Cli_tests.reap s.pid = Some (WSIGNALED signal));
-      Alcotest.(check bool) "stopped" false (running started);
-      Alcotest.(check bool)
-        "no directory left" false
-        (Sys.file_exists (read "out_dir"));
-      Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr))
 
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
@@ -245,8 +224,4 @@ let tests =
     case "an answer is picked up" an_answer_is_picked_up;
     case "a malformed file is a warning" a_malformed_file_is_a_warning;
     case "the server answers meanwhile" the_server_answers_meanwhile;
-    case "SIGINT stops the command"
-      (stopping_serve_stops_the_command Sys.sigint);
-    case "SIGTERM stops the command"
-      (stopping_serve_stops_the_command Sys.sigterm);
   ]

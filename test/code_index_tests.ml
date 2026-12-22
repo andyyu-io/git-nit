@@ -43,7 +43,8 @@ let set_command ?(approved = true) dir command =
   ignore (with_config dir (fun env -> Core.approve_index_command env ~approved))
 
 let index dir =
-  with_config dir (fun env -> Core.index env ~log:(File "/dev/null"))
+  with_config dir (fun env ->
+      Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
 
 (* Index with a command that writes files with these names and contents. *)
 let index_files dir files =
@@ -573,7 +574,7 @@ let the_web_api_answers () =
 	command = cp %s $SCIP_OUTDIR
 |} file);
           ignore (Core.approve_index_command env ~approved:true);
-          ignore (Core.index env ~log:(File "/dev/null")));
+          ignore (Core.index env ~log:(Eio.Flow.buffer_sink (Buffer.create 64))));
       let location line =
         Format.asprintf
           {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}

@@ -194,7 +194,7 @@ type indexed = Navigation.Indexing.indexed = {
   occurrences : int;
 }
 
-val index : env -> log:Navigation.Command.output -> indexed
+val index : env -> log:_ Eio.Flow.sink -> indexed
 (** {!Navigation.Indexing.run} with the working tree's command, which must be
     allowed. *)
 

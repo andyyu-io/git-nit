@@ -8,7 +8,7 @@ val create : Core.env -> t
 (** Fails if the index command of [env]'s own working tree, or the answer to it,
     can't be read. *)
 
-val run : t -> clock:_ Eio.Time.clock -> 'a
+val run : t -> Eio_unix.Stdenv.base -> 'a
 (** Check every 2 s for heads with no index, and index them one at a time, until
     cancelled. Failures are logged as warnings, never raised.
 
