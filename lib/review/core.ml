@@ -187,25 +187,41 @@ let store_port env port =
   Log.info @@ fun m ->
   m "stored the port in git config" ~tags:Logs.Tag.(empty |> add Log.port port)
 
+type index_command =
+  | From_file of index_command_source
+  | From_git_config of Index_command.t
+
+let command_line = function
+  | From_file { source = _; command } | From_git_config command -> command
+
+let has_command_file env =
+  Sys.file_exists (Filename.concat (Git.root env.repo) Index_command.file)
+
+let command_in_file env =
+  Option.map
+    (fun command -> From_file { source = Git.root env.repo; command })
+    (Git.config_value ~source:(File Index_command.file) env.repo
+       Index_command.setting)
+
+let command_in_git_config env =
+  Option.map
+    (fun command -> From_git_config command)
+    (Git.config_value env.repo Index_command.config_setting)
+
 let index_command env =
-  Git.config_value ~source:(File Index_command.file) env.repo
-    Index_command.setting
+  if has_command_file env then command_in_file env
+  else command_in_git_config env
 
 let index_command_or ~fallback env =
-  let has_file =
-    Sys.file_exists (Filename.concat (Git.root env.repo) Index_command.file)
-  in
-  let source = if has_file then env else fallback in
-  Option.map
-    (fun command : index_command_source ->
-      { source = Git.root source.repo; command })
-    (index_command source)
+  index_command (if has_command_file env then env else fallback)
 
-let index_command_at env commit =
+let has_index_command_at env commit =
   match Git.file env.repo commit Index_command.file with
-  | None -> index_command env
+  | None -> Option.is_some (index_command env)
   | Some file ->
-      Git.config_value ~source:(Blob file.blob) env.repo Index_command.setting
+      Option.is_some
+        (Git.config_value ~source:(Blob file.blob) env.repo
+           Index_command.setting)
 
 let index_approved env command =
   match Git.config_value env.repo (Index_command.approved_setting command) with
@@ -214,13 +230,31 @@ let index_approved env command =
   | Some "n" -> Some false
   | Some value -> Error.fail (Invalid_index_approval (command, value))
 
+type index_permission =
+  | Allowed
+  | Denied of index_command_source
+  | Unanswered of index_command_source
+
+let index_permission env = function
+  | From_git_config _ -> Allowed
+  | From_file source -> (
+      match index_approved env source.command with
+      | Some true -> Allowed
+      | Some false -> Denied source
+      | None -> Unanswered source)
+
 let require_index_command env =
   match index_command env with
   | Some command -> command
   | None -> Error.fail No_index_command
 
+let command_to_answer env =
+  match require_index_command env with
+  | From_file { source = _; command } -> command
+  | From_git_config command -> Error.fail (Index_command_in_git_config command)
+
 let approve_index_command env ~approved =
-  let command = require_index_command env in
+  let command = command_to_answer env in
   Git.set_local_config env.repo
     (Index_command.approved_setting command)
     (if approved then "y" else "n");
@@ -231,9 +265,10 @@ let approve_index_command env ~approved =
   command
 
 let require_allowed env command =
-  match index_approved env command with
-  | Some true -> ()
-  | Some false | None -> Error.fail (Index_command_not_allowed command)
+  match index_permission env command with
+  | Allowed -> ()
+  | Denied { source = _; command } | Unanswered { source = _; command } ->
+      Error.fail (Index_command_not_allowed command)
 
 type indexed = Indexing.indexed = {
   commit : Oid.t;
@@ -243,7 +278,7 @@ type indexed = Indexing.indexed = {
 
 let index env command ~log =
   require_allowed env command;
-  let indexed = Indexing.run env.stdenv env.repo command ~log in
+  let indexed = Indexing.run env.stdenv env.repo (command_line command) ~log in
   Log.info (fun m ->
       m "indexed a commit"
         ~tags:

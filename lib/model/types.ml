@@ -153,13 +153,16 @@ module Port = struct
   let pp = Format.pp_print_int
 end
 
-(* The command that builds a project's code index, set in a file the project
-   commits. It runs only where someone has approved it. *)
+(* The command that builds a project's code index. One set in a file the project
+   commits runs only where someone has approved it. *)
 module Index_command = struct
   type t = string
 
   let file = ".git-nit"
   let setting = "index.command"
+
+  (* The git config variable that sets it for a project without the file. *)
+  let config_setting = "nit.index-command"
 
   (* The environment variable that tells the command where to write its SCIP
      files. *)

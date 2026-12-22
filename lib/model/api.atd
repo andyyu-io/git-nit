@@ -629,7 +629,7 @@ type problem = {
 type index_checkout = {
   worktree <doc text="Its root, as an absolute path.">
     : string;
-  command <doc text="What index.command says to run.">
+  command <doc text="What .git-nit or git config says to run.">
     : string;
 }
 
@@ -647,7 +647,7 @@ type not_checked_out = {
     : string option;
 }
 
-(* An index command, and the .git-nit it is from. *)
+(* An index command set in a .git-nit. *)
 type index_command_source = {
   source <doc text="The root of the worktree whose .git-nit it is, as an absolute path: where to answer whether it may run.">
     : string;
@@ -689,5 +689,5 @@ type index_state = [
       of not_checked_out
   | Not_followed <json name="not_followed">
       <doc text="A worktree has it checked out, but it isn't the head of an open or approved review's branch, and nobody is viewing it.">
-  | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or neither it nor the worktree serve runs in has a .git-nit.">
+  | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or neither it nor the worktree serve runs in has a .git-nit and git config sets none.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">

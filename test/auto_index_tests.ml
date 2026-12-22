@@ -109,6 +109,15 @@ let a_worktree_without_a_command_uses_serves () =
   eventually_indexed ~commit:"feature" dir;
   Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr)
 
+let a_command_in_git_config_runs_unasked () =
+  with_review @@ fun dir ->
+  sh dir
+    (Format.asprintf "git config nit.index-command %s"
+       (Filename.quote (writes_index dir)));
+  serve dir @@ fun s ->
+  eventually_indexed dir;
+  Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr)
+
 let uncommitted_changes_are_waited_for () =
   with_review @@ fun dir ->
   Code_index_tests.set_command dir (writes_index dir);
@@ -345,6 +354,8 @@ let a_worktrees_own_command_wins () =
 |} command)
   in
   check "neither has one" "no_command";
+  sh dir "git config nit.index-command mine";
+  check "git config's" (Format.asprintf "queued %s" (Unix.realpath other));
   set dir "serves";
   check "serve's"
     (Format.asprintf "not_allowed serves in %s" (Unix.realpath dir));
@@ -513,6 +524,8 @@ let tests =
     case "a worktree without a command uses serve's"
       a_worktree_without_a_command_uses_serves;
     case "a worktree's own command wins" a_worktrees_own_command_wins;
+    case "a command in git config runs unasked"
+      a_command_in_git_config_runs_unasked;
     case "uncommitted changes are waited for" uncommitted_changes_are_waited_for;
     case "a change while indexing is tried again"
       a_change_while_indexing_is_tried_again;

@@ -178,26 +178,46 @@ val store_port : env -> Port.t -> unit
 
 (** {1 The index command} *)
 
-val index_command : env -> Index_command.t option
-(** The command in the working tree's {!Index_command.file}, if it sets one. *)
+type index_command =
+  | From_file of index_command_source
+      (** Set in a worktree's {!Index_command.file}. *)
+  | From_git_config of Index_command.t
+      (** Set as {!Index_command.config_setting}. *)
 
-val require_index_command : env -> Index_command.t
+val command_line : index_command -> Index_command.t
+
+val index_command : env -> index_command option
+(** The command in the working tree's {!Index_command.file}, or in git config if
+    the working tree has no such file. *)
+
+val require_index_command : env -> index_command
 (** As {!index_command}, but fails with {!Error.No_index_command}. *)
 
-val index_command_or : fallback:env -> env -> index_command_source option
-(** The command in the working tree's {!Index_command.file}, or in [fallback]'s
-    if the working tree has no such file. *)
+val index_command_or : fallback:env -> env -> index_command option
+(** The command in the working tree's {!Index_command.file}, or [fallback]'s
+    {!index_command} if the working tree has no such file. *)
 
-val index_command_at : env -> Oid.t -> Index_command.t option
-(** The command in a commit's {!Index_command.file}, or in the working tree's if
-    the commit has no such file. *)
+val has_index_command_at : env -> Oid.t -> bool
+(** Whether a commit's {!Index_command.file} sets a command or, if the commit
+    has no such file, whether the working tree has an {!index_command}. *)
 
 val index_approved : env -> Index_command.t -> bool option
-(** Whether the command may run here, or [None] if nobody has said. *)
+(** What was answered for a command in an {!Index_command.file}, or [None] if
+    nobody has said. *)
+
+type index_permission =
+  | Allowed
+  | Denied of index_command_source
+  | Unanswered of index_command_source
+
+val index_permission : env -> index_command -> index_permission
+(** Whether the command may run here. One in git config always may: a clone
+    doesn't bring it, so whoever uses the repository set it. *)
 
 val approve_index_command : env -> approved:bool -> Index_command.t
-(** Say whether the working tree's command may run, in the repository's own git
-    config, which its worktrees share; the command. *)
+(** Say whether the command in the working tree's {!Index_command.file} may run,
+    in the repository's own git config, which its worktrees share; the command.
+    Fails with {!Error.Index_command_in_git_config} for one set there. *)
 
 type indexed = Navigation.Indexing.indexed = {
   commit : Oid.t;
@@ -205,7 +225,7 @@ type indexed = Navigation.Indexing.indexed = {
   occurrences : int;
 }
 
-val index : env -> Index_command.t -> log:_ Eio.Flow.sink -> indexed
+val index : env -> index_command -> log:_ Eio.Flow.sink -> indexed
 (** {!Navigation.Indexing.run} in the working tree with a command, which must be
     allowed. *)
 

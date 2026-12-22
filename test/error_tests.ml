@@ -24,6 +24,14 @@ let tests =
     case "a command that isn't allowed"
       "`.git-nit` wants to run `echo \"a b\"`; run `git nit allow` to let it"
       (Index_command_not_allowed {|echo "a b"|});
+    case "no index command"
+      "no index command: set `index.command` in `.git-nit` or, without that \
+       file, `nit.index-command` in git config"
+      No_index_command;
+    case "a command in git config"
+      "`make scip` is set as `nit.index-command` in git config, so it runs \
+       without being allowed; unset that to stop it"
+      (Index_command_in_git_config "make scip");
     case "a command that failed" "`make scip` exited with code 2"
       (Index_command_failed ("make scip", Exited 2));
     case "a command that wrote nothing"

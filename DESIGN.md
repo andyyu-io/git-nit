@@ -284,6 +284,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
   ```
 
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
+- Where there is no `.git-nit`, the command is git config's `nit.index-command`, for someone who wants an index without committing a file to the project. The user's call, over a `.git/git-nit` file: `nit.port`, the keys and the themes are in git config already, and `--global` sets a default for every repository. As the last resort, that default doesn't override a project's own command. It runs without `git nit allow`, as a clone doesn't bring git config, so whoever uses the repository set it; `git nit allow` and `git nit deny` fail with `index_command_in_git_config`.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
 - `git nit index` runs the command in the working tree and stores the result as the index of the commit checked out.
 - `serve` does the same by itself for the head of each open or approved review, in the worktree that has its branch checked out, the user's call. It looks every 2 s and runs one command at a time.

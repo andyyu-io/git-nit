@@ -1,7 +1,8 @@
 (** What [git nit serve] does to keep reviews indexed: it runs the index command
     on the head of each open or approved review, and on each commit someone
     views, in a worktree that has it checked out. A worktree without a
-    [.git-nit] uses the one in the worktree serve runs in. *)
+    [.git-nit] uses the one in the worktree serve runs in or, if that has none
+    either, git config's command. *)
 
 open Model
 open Types
