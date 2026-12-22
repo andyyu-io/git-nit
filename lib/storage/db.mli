@@ -5,7 +5,7 @@
 (** A statement. Every one is made at startup with {!Sql.v} and recorded, so a
     test can check the query plan of each. *)
 module Sql : sig
-  type ('a, 'b, 'm) t = ('a, 'b, 'm) Caqti.Template.Request.t
+  type ('a, 'b, 'm) t constraint 'm = [< `Zero | `One | `Many ]
 
   val v : ('a, 'b, 'm) Caqti.Template.Request_type.t -> string -> ('a, 'b, 'm) t
   (** A statement with its parameter type, row type and how many rows it

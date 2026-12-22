@@ -1,6 +1,25 @@
 open Model
 open Code_index
 
+module Log =
+  (val Logging.source "git-nit.indexer" ~doc:"Indexing a repository's code")
+
+let path_field = Logging.string "path" ~doc:"A file in the repository."
+let files_field = Logging.int "files" ~doc:"How many files."
+let names_field = Logging.int "names" ~doc:"How many names a file has."
+
+let undefined_field =
+  Logging.int "undefined"
+    ~doc:"How many of the names aren't defined in the repository."
+
+let jobs_field = Logging.int "jobs" ~doc:"How many servers run at once."
+let definitions_field = Logging.int "definitions" ~doc:"How many were found."
+let references_field = Logging.int "references" ~doc:"How many were found."
+
+let command_field =
+  Logging.field "command" ~doc:"The language server's command." (fun words ->
+      `List (List.map (fun word -> `String word) words))
+
 type language = { extension : string; id : string }
 type server = { command : string list; languages : language list }
 
@@ -101,6 +120,7 @@ let declarations client project names =
     (Site_map.bindings (used_from_elsewhere names))
 
 let resolve_file client project { path; language; text } =
+  let elapsed = Logging.stopwatch () in
   let file = absolute project path in
   Lsp_client.open_file client ~path:file ~language:language.id text;
   let names =
@@ -116,6 +136,16 @@ let resolve_file client project { path; language; text } =
   in
   let declarations = declarations client project names in
   Lsp_client.close_file client ~path:file;
+  Log.debug (fun m ->
+      m "indexed a file"
+        ~tags:
+          Logs.Tag.(
+            empty |> add path_field path
+            |> add names_field (List.length names)
+            |> add undefined_field
+                 (List.length
+                    (List.filter (fun name -> name.definitions = []) names))
+            |> add Logging.duration (elapsed ())));
   { names; declarations }
 
 let rec resolve_queue client project queue =
@@ -197,8 +227,30 @@ let files project : file list =
   |> List.of_seq
   |> List.sort (fun (a : file) (b : file) -> String.compare a.path b.path)
 
+let log_started project ~command ~jobs =
+  Log.info (fun m ->
+      m "indexing the repository"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add files_field (Hashtbl.length project.sources)
+            |> add jobs_field jobs |> add command_field command))
+
+let log_indexed index elapsed =
+  Log.info (fun m ->
+      m "indexed the repository"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add files_field (List.length index.files)
+            |> add definitions_field (List.length index.definitions)
+            |> add references_field (List.length index.references)
+            |> add Logging.duration elapsed))
+
 let index proc ~clock repo { command; languages } ~jobs =
+  let elapsed = Logging.stopwatch () in
   let project = open_project repo languages in
+  log_started project ~command ~jobs;
   let { names; declarations } = resolve proc ~clock project ~command ~jobs in
   let uses = uses names in
   if uses = [] then
@@ -208,11 +260,15 @@ let index proc ~clock repo { command; languages } ~jobs =
       (fun lengths (name : name) -> Site_map.add name.at name.length lengths)
       Site_map.empty names
   in
-  {
-    files = files project;
-    definitions = definitions project lengths uses;
-    references =
-      List.stable_sort
-        (fun (a : reference) (b : reference) -> compare_site a.at b.at)
-        (uses @ List.map (declared lengths) declarations);
-  }
+  let index =
+    {
+      files = files project;
+      definitions = definitions project lengths uses;
+      references =
+        List.stable_sort
+          (fun (a : reference) (b : reference) -> compare_site a.at b.at)
+          (uses @ List.map (declared lengths) declarations);
+    }
+  in
+  log_indexed index (elapsed ());
+  index

@@ -1,6 +1,7 @@
 open Model
 open Review
 open Types
+module Log = (val Logging.source "git-nit.server" ~doc:"The web API and UI")
 
 type t = {
   env : Core.env;
@@ -10,6 +11,7 @@ type t = {
   themes : themes;  (** Read from git config when the server started. *)
   mutable synced_at : float option;
       (** When branches were last checked for new revisions. *)
+  mutable requests : int;  (** How many have come in, which numbers them. *)
 }
 
 (* How often reading events also checks branches for new revisions. *)
@@ -24,7 +26,21 @@ let port socket =
 
 let url_at port = Format.asprintf "http://127.0.0.1:%a/" Port.pp port
 let url socket = url_at (port socket)
-let port_tag = Logs.Tag.def "port" ~doc:"The port a log is about." Port.pp
+
+let port_field =
+  Logging.field "port" ~doc:"The port a log is about." (fun (p : Port.t) ->
+      `Int p)
+
+let request_field =
+  Logging.int "request" ~doc:"The request being answered, by number."
+
+let method_field = Logging.string "method" ~doc:"A request's method."
+let target_field = Logging.string "target" ~doc:"A request's path and query."
+let status_field = Logging.int "status" ~doc:"The response's status."
+let refusal_field = Logging.string "refusal" ~doc:"The code of our error."
+
+let backtrace_field =
+  Logging.string "backtrace" ~doc:"Where the exception was raised."
 
 (* How long a second [serve] waits for whatever holds its port to answer. *)
 let probe_seconds = 2.0
@@ -50,9 +66,9 @@ let served_at net clock port =
   | exception
       (( Eio.Io _ | Failure _ | End_of_file | Eio.Buf_read.Buffer_limit_exceeded
        | Yojson.Json_error _ | Atdgen_runtime.Oj_run.Error _ ) as e) ->
-      Logs.info (fun m ->
-          m "what holds the port isn't git nit serve: %a" Fmt.exn e
-            ~tags:Logs.Tag.(empty |> add port_tag port));
+      Log.info (fun m ->
+          m "what holds the port isn't git nit serve"
+            ~tags:Logs.Tag.(empty |> add port_field port |> add Logging.error e));
       None
 
 type 'tag bound =
@@ -467,6 +483,49 @@ let api t meth uri path body =
   | Some (Any r) -> encode r (answer t uri body r)
   | None -> no_route meth uri
 
+let about request =
+  Logs.Tag.(
+    empty
+    |> add method_field (Http.Method.to_string (Http.Request.meth request))
+    |> add target_field (Http.Request.resource request))
+
+let log_refused request e =
+  Log.info (fun m ->
+      m "refused a request"
+        ~tags:Logs.Tag.(about request |> add refusal_field (Error.kind e)))
+
+(* A request that takes this long is logged at info, not debug. *)
+let slow = Mtime.Span.(1 * s)
+
+let log_answered request (response : response) elapsed =
+  let level : Logs.level =
+    if Mtime.Span.is_longer elapsed ~than:slow then Info else Debug
+  in
+  Log.msg level (fun m ->
+      m "answered a request"
+        ~tags:
+          Logs.Tag.(
+            about request
+            |> add status_field (Http.Status.to_int response.status)
+            |> add Logging.duration elapsed))
+
+(* Ends the connection of a request whose failure is already logged. *)
+exception Failed_to_answer
+
+let log_failed request e backtrace =
+  Log.err (fun m ->
+      m "failed to answer a request"
+        ~tags:
+          Logs.Tag.(
+            about request |> add Logging.error e
+            |> add backtrace_field (Printexc.raw_backtrace_to_string backtrace)))
+
+let log_broken_connection = function
+  | Failed_to_answer -> ()
+  | e ->
+      Log.warn (fun m ->
+          m "a connection failed" ~tags:Logs.Tag.(empty |> add Logging.error e))
+
 let handle t (request : Http.Request.t) body =
   let headers = Http.Request.headers request in
   let uri = Uri.of_string (Http.Request.resource request) in
@@ -486,6 +545,7 @@ let handle t (request : Http.Request.t) body =
   with
   | response -> response
   | exception Error.Error e ->
+      log_refused request e;
       json (status e) (Yojson.Safe.to_string (Error.json e))
 
 (* A request that declares no length has no body (RFC 9112, 6.3); cohttp
@@ -494,6 +554,21 @@ let read_body request body =
   match Http.Request.has_body request with
   | `Yes -> Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024 * 1024)
   | `No | `Unknown -> ""
+
+(* Answers a request, logging how it went. *)
+let answer_logged t request body =
+  t.requests <- t.requests + 1;
+  Logging.with_fields Logs.Tag.(empty |> add request_field t.requests)
+  @@ fun () ->
+  let elapsed = Logging.stopwatch () in
+  match handle t request body with
+  | response ->
+      log_answered request response (elapsed ());
+      response
+  | exception (Eio.Cancel.Cancelled _ as e) -> raise e
+  | exception e ->
+      log_failed request e (Printexc.get_raw_backtrace ());
+      raise Failed_to_answer
 
 let run env ~clock ~keymap ~themes ?stop socket =
   let p = port socket in
@@ -504,12 +579,13 @@ let run env ~clock ~keymap ~themes ?stop socket =
       hosts =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];
       synced_at = None;
+      requests = 0;
       keymap;
       themes;
     }
   in
   let callback _conn request body =
-    let r = handle t request (read_body request body) in
+    let r = answer_logged t request (read_body request body) in
     let headers =
       Http.Header.of_list
         [
@@ -519,7 +595,7 @@ let run env ~clock ~keymap ~themes ?stop socket =
     in
     Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body:r.body ()
   in
-  let on_error exn = Logs.err (fun m -> m "request failed: %a" Fmt.exn exn) in
+  let on_error = log_broken_connection in
   match stop with
   | Some stop ->
       Cohttp_eio.Server.run ~stop ~on_error socket

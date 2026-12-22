@@ -225,6 +225,17 @@ On the command line these are `git nit <name> <positional args> [--flag value]`,
 
 Everything done on a review from the command line (new threads, replies, addressed, resolve, reopen) is a draft until it is `submit`ted as one batch, author and reviewer alike. So others see a coherent set of changes, and `watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `watch` and decides what to do, e.g. open the PR. Shipping a short skill or CLAUDE.md snippet that teaches this loop is part of the tool.
 
+## Logs
+
+- `Logs` is the library, which Caqti and cohttp-eio also log with. `git-nit` and `lsp2scip` write logs to stderr, so stdout stays JSON.
+- `-v` shows info, `-vv` debug and `-q` nothing. `--verbosity` and `--log-format` (`text` or `json`, one object a line) can also be set as `GIT_NIT_LOG` and `GIT_NIT_LOG_FORMAT`, or `LSP2SCIP_LOG` and `LSP2SCIP_LOG_FORMAT`. The default is warnings, as text. The user's call.
+- Info is for what changed: a review requested, an entry drafted, a batch submitted, a new revision, a migration, an index written. Reading logs nothing at info. The server adds the requests it refuses and those that take over a second.
+- Debug is for how: each git command, SQL statement, request and indexed file, with how long it took.
+- What people wrote (titles, comments, SQL values) is never logged, at any level.
+- What the server logs while answering a request carries the request's number.
+- The libraries we use are held to warnings, since cohttp-eio logs whole requests at debug and each connection at info.
+- An operation's failure isn't logged by the CLI, which already prints it.
+
 ## Syntax highlighting
 
 Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not TextMate grammars.

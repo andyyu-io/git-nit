@@ -1,5 +1,11 @@
 open Model
 
+module Log =
+  (val Logging.source "git-nit.migrations" ~doc:"Changes to the schema")
+
+let version_field = Logging.int "version" ~doc:"A version of the schema."
+let steps_field = Logging.int "steps" ~doc:"How many migrations ran."
+
 type migration = { version : int; name : string; up : string; down : string }
 type direction = Up | Down
 
@@ -191,6 +197,16 @@ let steps last ~target migrations stack =
       |> Result.map (fun planned -> revert @ planned)
       |> Result.map_error (fun p -> [ p ])
 
+let log_migrated ~target = function
+  | [] -> ()
+  | _ :: _ as steps ->
+      Log.info (fun m ->
+          m "migrated the database"
+            ~tags:
+              Logs.Tag.(
+                empty |> add version_field target
+                |> add steps_field (List.length steps)))
+
 let log_table_sql =
   Db.Sql.v
     Ty.(unit -->? string)
@@ -212,7 +228,11 @@ let is_current db last ~target migrations =
 let migrate db last ~target migrations =
   Db.immediate db (fun () ->
       Db.exec_script db log_schema;
-      pending db last ~target migrations |> Result.map (List.iter (apply db)))
+      pending db last ~target migrations
+      |> Result.map (fun steps ->
+          List.iter (apply db) steps;
+          steps))
+  |> Result.map (log_migrated ~target)
 
 (* Takes the write lock only when there is something to change, so opening a
    database doesn't wait for whoever is writing to it. *)
