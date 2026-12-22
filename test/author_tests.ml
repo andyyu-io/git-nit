@@ -130,7 +130,6 @@ INSERT INTO revisions (review, n, base, head, seen_at)
               Core.close env (Review_id.of_int 1))))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "each author has their kind" each_author_has_their_kind;
     case "an agent can't act as a person" an_agent_cannot_act_as_a_person;

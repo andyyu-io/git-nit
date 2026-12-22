@@ -87,7 +87,6 @@ let an_unknown_setting_fails () =
     | e -> Alcotest.failf "got %s" (Error.kind e))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "GitHub's is the default" github_is_the_default;
     case "git config sets each" git_config_sets_each;

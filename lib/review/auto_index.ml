@@ -18,7 +18,7 @@ type t = {
   warned : (string, unit) Hashtbl.t;  (** The warnings given. *)
 }
 
-let poll_seconds = 2.0
+let default_poll_seconds = 2.0
 let settle t commit outcome = Hashtbl.replace t.settled commit outcome
 
 let warn_once t warning =
@@ -141,12 +141,12 @@ let rec index_wanted t stdenv ~tried =
   | None when t.viewed == viewed -> t.viewed <- []
   | None -> index_wanted t stdenv ~tried
 
-let rec run t stdenv =
+let rec run t stdenv ~poll_seconds =
   or_warn t "not indexing" (fun () -> index_wanted t stdenv ~tried:[]);
   Eio.Fiber.first
     (fun () -> Eio.Condition.await_no_mutex t.asked)
     (fun () -> Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds);
-  run t stdenv
+  run t stdenv ~poll_seconds
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
 let checkout_state t ({ commit = _; review = _; worktree; env } : Core.checkout)

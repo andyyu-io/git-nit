@@ -40,9 +40,9 @@ let summary ppf (r : review_summary) =
   Format.fprintf ppf "#%a %s" Review_id.pp r.id r.title;
   below
     (fun ppf () ->
-      Format.fprintf ppf "%a@,%s into %s, by %a, revision %a@,%a, %d addressed"
-        review_state r.state r.branch r.base author r.author Revision_no.pp
-        r.latest_revision (count "open thread") r.open_threads
+      Format.fprintf ppf "%a@,%s into %s, by %a, patchset %a@,%a, %d addressed"
+        review_state r.state r.branch r.base author r.author Patchset_no.pp
+        r.latest_patchset (count "open thread") r.open_threads
         r.addressed_threads)
     ppf ()
 
@@ -58,11 +58,11 @@ let summary_of_review
        branch;
        base;
        state;
-       latest_revision;
+       latest_patchset;
        open_threads;
        addressed_threads;
        body = _;
-       revisions = _;
+       patchsets = _;
      } :
       review) : review_summary =
   {
@@ -72,13 +72,13 @@ let summary_of_review
     branch;
     base;
     state;
-    latest_revision;
+    latest_patchset;
     open_threads;
     addressed_threads;
   }
 
-let revision ppf ({ n; base; head; seen_at } : revision) =
-  Format.fprintf ppf "Revision %a, %a: %a..%a" Revision_no.pp n Time.pp_minute
+let patchset ppf ({ n; base; head; seen_at } : patchset) =
+  Format.fprintf ppf "Patchset %a, %a: %a..%a" Patchset_no.pp n Time.pp_minute
     seen_at Oid.pp_short base Oid.pp_short head
 
 (* Each item after a blank line; nothing for none. *)
@@ -87,7 +87,7 @@ let sections pp ppf = List.iter (Format.fprintf ppf "@,@,%a" pp)
 let review ppf (r : review) =
   summary ppf (summary_of_review r);
   sections lines ppf (Option.to_list (written r.body));
-  sections (list revision) ppf [ r.revisions ]
+  sections (list patchset) ppf [ r.patchsets ]
 
 let verdict ppf : verdict -> unit = function
   | `Comment -> Format.pp_print_string ppf "commented"
@@ -103,9 +103,9 @@ let batch_threads ppf = function
         threads
 
 let batch ppf (b : batch) =
-  Format.fprintf ppf "Batch %a, %a: %a %a on revision %a%a" Batch_no.pp b.n
+  Format.fprintf ppf "Batch %a, %a: %a %a on patchset %a%a" Batch_no.pp b.n
     Time.pp_minute b.submitted_at author b.author verdict b.verdict
-    Revision_no.pp b.revision batch_threads b.threads;
+    Patchset_no.pp b.patchset batch_threads b.threads;
   below_if_any lines ppf (Option.bind b.body written)
 
 let line_range ppf ({ first; last } : Line_range.t) =
@@ -140,14 +140,14 @@ let comment ppf (c : comment) =
   below_if_any suggestion ppf c.suggestion
 
 let addressed_in ppf =
-  Option.iter (Format.fprintf ppf " in revision %a" Revision_no.pp)
+  Option.iter (Format.fprintf ppf " in patchset %a" Patchset_no.pp)
 
 let thread ppf (t : thread) =
   let range : Line_range.t = { first = t.line_start; last = t.line_end } in
-  Format.fprintf ppf "Thread %a, %a%a: %a on revision %a%a" Thread_no.pp t.n
+  Format.fprintf ppf "Thread %a, %a%a: %a on patchset %a%a" Thread_no.pp t.n
     Thread_state.pp t.state addressed_in t.addressed_in
     (place ~path:t.path ~side:t.side)
-    range Revision_no.pp t.revision
+    range Patchset_no.pp t.patchset
     (anchor ~path:t.path ~range)
     t.anchor;
   below quote ppf t.quoted;
@@ -165,11 +165,11 @@ let review_of_detail
        branch;
        base;
        state;
-       latest_revision;
+       latest_patchset;
        open_threads;
        addressed_threads;
        body;
-       revisions;
+       patchsets;
        batches = _;
        threads = _;
        verdicts = _;
@@ -183,11 +183,11 @@ let review_of_detail
     branch;
     base;
     state;
-    latest_revision;
+    latest_patchset;
     open_threads;
     addressed_threads;
     body;
-    revisions;
+    patchsets;
   }
 
 let review_detail ppf (r : review_detail) =
@@ -241,8 +241,8 @@ let submitted ppf (s : submitted) =
   sections conflict ppf s.conflicts
 
 let event ppf : event -> unit = function
-  | `Revision { review; revision = moved } ->
-      Format.fprintf ppf "#%a %a" Review_id.pp review revision moved
+  | `Patchset { review; patchset = moved } ->
+      Format.fprintf ppf "#%a %a" Review_id.pp review patchset moved
   | `Batch b ->
       Format.fprintf ppf "#%a %a" Review_id.pp b.review batch b.batch;
       List.iter (below thread ppf) b.threads

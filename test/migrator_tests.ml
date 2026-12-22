@@ -235,7 +235,7 @@ let the_log_is_append_only () =
       refused "DELETE FROM migration_log")
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
+  let case = Fixtures.case in
   [
     case "a checksum is of the exact sql" a_checksum_is_of_the_exact_sql;
     case "replaying leaves the ups not reverted"

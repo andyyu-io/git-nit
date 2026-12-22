@@ -17,14 +17,14 @@ val thread :
 
 val draft_entry :
   anchor:
-    (revision:Revision_no.t ->
+    (patchset:Patchset_no.t ->
     side:Side.t ->
     path:string ->
     Line_range.t ->
     anchor) ->
   Store.Drafts.row ->
   draft_entry
-(** An entry of a draft; [anchor] gives where lines of a revision are now. *)
+(** An entry of a draft; [anchor] gives where lines of a patchset are now. *)
 
 val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
 
@@ -36,15 +36,15 @@ val touched :
 (** Threads a batch has comments or state changes on. *)
 
 val summary :
-  Store.Reviews.row -> revision list -> thread list -> review_summary
+  Store.Reviews.row -> patchset list -> thread list -> review_summary
 
-val review : Store.Reviews.row -> revision list -> thread list -> review
+val review : Store.Reviews.row -> patchset list -> thread list -> review
 
 val detail :
   verdicts:verdict list ->
   valid_transitions:review_state_kind list ->
   Store.Reviews.row ->
-  revision list ->
+  patchset list ->
   thread list ->
   batch list ->
   review_detail

@@ -35,7 +35,7 @@ function conflictText(c: A.ConflictingChange): string {
 
 /** The "Submit review" button and its panel: a note, a verdict, and your draft
     published as one batch. The panel lists the drafted threads that the latest
-    revision's diff, of `files`, doesn't draw. */
+    patchset's diff, of `files`, doesn't draw. */
 export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | undefined; verdicts: A.Verdict[] }) {
   const [open, setOpen] = createSignal(false);
   const [body, setBody] = createSignal("");

@@ -292,23 +292,23 @@ let locate env commit query ~path position =
 
 let names env commit ~path = Lookup.names env.stdenv env.repo commit ~path
 
-let latest_in tx rid : revision =
-  match List.rev (Store.Revisions.all tx rid) with
+let latest_in tx rid : patchset =
+  match List.rev (Store.Patchsets.all tx rid) with
   | r :: _ -> r
   | [] ->
-      Format.kasprintf failwith "review %a has no revisions" Review_id.pp rid
+      Format.kasprintf failwith "review %a has no patchsets" Review_id.pp rid
 
-let latest_revision env rid = Store.read env.store (fun tx -> latest_in tx rid)
+let latest_patchset env rid = Store.read env.store (fun tx -> latest_in tx rid)
 
 let find_review env rid =
   match Store.read env.store (fun tx -> Store.Reviews.find tx rid) with
   | Some r -> r
   | None -> Error.fail (Review_not_found rid)
 
-let next_revision_no n = Revision_no.of_int (Revision_no.to_int n + 1)
+let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 
-(* Record [head] as the review's next revision, unless another process has. *)
-let record_revision env (review : Store.Reviews.row) head =
+(* Record [head] as the review's next patchset, unless another process has. *)
+let record_patchset env (review : Store.Reviews.row) head =
   let base = Git.merge_base env.repo ~base:review.base head in
   let seen_at = Time.now () in
   let recorded =
@@ -316,51 +316,51 @@ let record_revision env (review : Store.Reviews.row) head =
         let current = latest_in tx review.id in
         if Oid.equal current.head head then None
         else begin
-          let next : revision =
-            { n = next_revision_no current.n; base; head; seen_at }
+          let next : patchset =
+            { n = next_patchset_no current.n; base; head; seen_at }
           in
-          Store.Revisions.insert tx review.id next;
-          Store.Events.insert tx review.id (Revision_published next.n)
+          Store.Patchsets.insert tx review.id next;
+          Store.Events.insert tx review.id (Patchset_published next.n)
             ~author:review.author.name ~occurred_at:seen_at;
           Some next
         end)
   in
   Option.iter
-    (fun (next : revision) ->
+    (fun (next : patchset) ->
       Log.info (fun m ->
-          m "recorded a new revision"
+          m "recorded a new patchset"
             ~tags:
               Logs.Tag.(
                 empty |> add Log.review review.id
                 |> add Log.branch review.branch
-                |> add Log.revision next.n |> add Log.head head)))
+                |> add Log.patchset next.n |> add Log.head head)))
     recorded;
   Option.is_some recorded
 
-(* Record a new revision if the review's branch has moved; whether it did. *)
-let sync_revisions env (review : Store.Reviews.row) =
+(* Record a new patchset if the review's branch has moved; whether it did. *)
+let sync_patchsets env (review : Store.Reviews.row) =
   match review.state with
   | `Closed _ -> false
   | `Open | `Approved -> (
       match Git.resolve_branch env.repo review.branch with
       | None -> false
-      | Some head when Oid.equal head (latest_revision env review.id).head ->
+      | Some head when Oid.equal head (latest_patchset env review.id).head ->
           false
-      | Some head -> record_revision env review head)
+      | Some head -> record_patchset env review head)
 
-(* The review, after recording a revision if its branch has moved. *)
+(* The review, after recording a patchset if its branch has moved. *)
 let synced_review env rid =
   let review = find_review env rid in
-  ignore (sync_revisions env review);
+  ignore (sync_patchsets env review);
   review
 
-let side_oid (side : Side.t) (rev : revision) =
-  match side with `Old -> rev.base | `New -> rev.head
+let side_oid (side : Side.t) (patchset : patchset) =
+  match side with `Old -> patchset.base | `New -> patchset.head
 
 (* Everything published on a review, read at one moment. *)
 type snapshot = {
   review : Store.Reviews.row;
-  revisions : revision list;
+  patchsets : patchset list;
   threads : Store.Threads.row list;
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
@@ -373,7 +373,7 @@ let snapshot_in tx rid =
       (match Store.Reviews.find tx rid with
       | Some r -> r
       | None -> Error.fail (Review_not_found rid));
-    revisions = Store.Revisions.all tx rid;
+    patchsets = Store.Patchsets.all tx rid;
     threads = Store.Threads.all tx rid;
     comments = Store.Comments.all tx rid;
     states = Store.State_changes.all tx rid;
@@ -385,14 +385,14 @@ let snapshot env rid = Store.read env.store (fun tx -> snapshot_in tx rid)
 let current path (r : Line_range.t) : anchor =
   `Current { path; line_start = r.first; line_end = r.last }
 
-(* Follows lines from the revision a thread was started or drafted on to the
-   latest, through a rename of their file. If that revision's commit is gone
+(* Follows lines from the patchset a thread was started or drafted on to the
+   latest, through a rename of their file. If that patchset's commit is gone
    the thread is outdated: there is nothing to follow. *)
-let anchors env revisions =
+let anchors env patchsets =
   let latest =
-    match List.rev revisions with
+    match List.rev patchsets with
     | r :: _ -> r
-    | [] -> failwith "a review has at least one revision"
+    | [] -> failwith "a review has at least one patchset"
   in
   let memo f =
     let table = Hashtbl.create 8 in
@@ -409,12 +409,12 @@ let anchors env revisions =
     memo (fun (from, to_, from_path, to_path) ->
         Git.diff_hunks env.repo ~from ~to_ ~from_path ~to_path)
   in
-  fun ~revision ~side ~path lines ->
+  fun ~patchset ~side ~path lines ->
     let from =
       side_oid side
         (List.find
-           (fun (r : revision) -> Revision_no.equal r.n revision)
-           revisions)
+           (fun (r : patchset) -> Patchset_no.equal r.n patchset)
+           patchsets)
     in
     let to_ = side_oid side latest in
     if Oid.equal from to_ then current path lines
@@ -432,11 +432,11 @@ let thread_views env (s : snapshot) =
   let valid_transitions from =
     Rules.valid_thread_transitions ~review:s.review env.actor.name ~from
   in
-  let anchor = anchors env s.revisions in
+  let anchor = anchors env s.patchsets in
   List.map
     (fun (t : Store.Threads.row) ->
       let anchor =
-        anchor ~revision:t.revision ~side:t.side ~path:t.path
+        anchor ~patchset:t.patchset ~side:t.side ~path:t.path
           { first = t.first; last = t.last }
       in
       Views.thread ~review:rid ~anchor ~valid_transitions
@@ -458,7 +458,7 @@ let batch_views (s : snapshot) =
 let review_view env rid =
   let row = find_review env rid in
   let s = snapshot env rid in
-  Views.review row s.revisions (thread_views env s)
+  Views.review row s.patchsets (thread_views env s)
 
 (* Reviews *)
 
@@ -482,11 +482,11 @@ let request env ?head ~title ~body ~base () =
           Store.Reviews.insert tx ~title ~body ~author:env.actor.name ~branch
             ~base ~created_at:now
         in
-        let first : revision =
-          { n = Revision_no.of_int 1; base = fork; head; seen_at = now }
+        let first : patchset =
+          { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }
         in
-        Store.Revisions.insert tx rid first;
-        Store.Events.insert tx rid (Revision_published first.n)
+        Store.Patchsets.insert tx rid first;
+        Store.Events.insert tx rid (Patchset_published first.n)
           ~author:env.actor.name ~occurred_at:now;
         rid)
   in
@@ -501,9 +501,9 @@ let request env ?head ~title ~body ~base () =
 let list env state =
   List.map
     (fun (row : Store.Reviews.row) ->
-      ignore (sync_revisions env row);
+      ignore (sync_patchsets env row);
       let s = snapshot env row.id in
-      Views.summary row s.revisions (thread_views env s))
+      Views.summary row s.patchsets (thread_views env s))
     (Store.read env.store (fun tx -> Store.Reviews.list tx state))
 
 let show env rid =
@@ -512,7 +512,7 @@ let show env rid =
   Views.detail
     ~verdicts:(Rules.verdicts ~review:row env.actor.name)
     ~valid_transitions:(Rules.valid_review_transitions row)
-    row s.revisions (thread_views env s) (batch_views s)
+    row s.patchsets (thread_views env s) (batch_views s)
 
 let thread env rid tn =
   ignore (synced_review env rid);
@@ -545,8 +545,8 @@ let close env rid =
 (* Drafts *)
 
 let entry_view env rid =
-  let revisions = Store.read env.store (fun tx -> Store.Revisions.all tx rid) in
-  Views.draft_entry ~anchor:(anchors env revisions)
+  let patchsets = Store.read env.store (fun tx -> Store.Patchsets.all tx rid) in
+  Views.draft_entry ~anchor:(anchors env patchsets)
 
 let draft_view env rid entries : draft =
   let view = entry_view env rid in
@@ -585,13 +585,13 @@ let log_drafted env rid (e : Store.Drafts.row) =
 let add_entry env rid ?(check = fun _ -> ()) action =
   let review = synced_review env rid in
   Rules.require_live review;
-  let latest = latest_revision env rid in
+  let latest = latest_patchset env rid in
   let drafted_at = Time.now () in
   let entry =
     act env (fun tx ->
         check tx;
         let id =
-          Store.Drafts.insert tx rid ~author:env.actor.name ~revision:latest.n
+          Store.Drafts.insert tx rid ~author:env.actor.name ~patchset:latest.n
             ~drafted_at action
         in
         find_entry tx rid ~author:env.actor.name id)
@@ -600,10 +600,10 @@ let add_entry env rid ?(check = fun _ -> ()) action =
   entry_view env rid entry
 
 let quoted_lines env rid (nt : New_thread.t) =
-  let oid = side_oid nt.side (latest_revision env rid) in
+  let oid = side_oid nt.side (latest_patchset env rid) in
   match Git.file_lines env.repo oid nt.path with
   | Some lines -> Rules.quote nt.lines ~path:nt.path lines
-  | None -> Error.fail (Path_not_in_revision (nt.path, oid))
+  | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
 
 let comment env rid (nt : New_thread.t) =
   ignore (find_review env rid);
@@ -687,7 +687,7 @@ let apply_start_thread a (e : Store.Drafts.row) (s : Store.Drafts.start) =
   Store.Threads.insert a.tx a.rid
     {
       n = tn;
-      revision = e.revision;
+      patchset = e.patchset;
       path = t.path;
       side = t.side;
       first = t.lines.first;
@@ -722,7 +722,7 @@ let apply_set_state a (e : Store.Drafts.row) (c : state_change) :
     match Rules.transition ~from:found ~to_:c.state with
     | Allowed ->
         Store.State_changes.insert a.tx a.rid c.thread ~author:a.author.name
-          ~state:c.state ~revision:e.revision ~batch:a.bn
+          ~state:c.state ~patchset:e.patchset ~batch:a.bn
           ~changed_at:a.submitted_at;
         None
     | Already_there -> None
@@ -747,7 +747,7 @@ let submit env rid verdict ~body =
   Option.iter
     (fun action -> Rules.require_role As_reviewer action ~review env.actor.name)
     (Rules.verdict_action verdict);
-  let latest = latest_revision env rid in
+  let latest = latest_patchset env rid in
   let submitted_at = Time.now () in
   let bn, entries, conflicts =
     act env (fun tx ->
@@ -761,7 +761,7 @@ let submit env rid verdict ~body =
             author = env.actor;
             verdict;
             body;
-            revision = latest.n;
+            patchset = latest.n;
             submitted_at;
           };
         let a = { tx; rid; author = env.actor; bn; submitted_at } in
@@ -835,15 +835,15 @@ let closure (review : Store.Reviews.row) =
       Format.kasprintf failwith "review %a has a closed event but is %a"
         Review_id.pp review.id Review_state.pp review.state
 
-let event_view (review : Store.Reviews.row) revisions threads batches
+let event_view (review : Store.Reviews.row) patchsets threads batches
     (e : Store.Events.row) : event =
   let rid = review.id in
   match e.kind with
-  | Revision_published n ->
-      let revision =
-        List.find (fun (r : revision) -> Revision_no.equal r.n n) revisions
+  | Patchset_published n ->
+      let patchset =
+        List.find (fun (r : patchset) -> Patchset_no.equal r.n n) patchsets
       in
-      `Revision ({ review = rid; revision } : revision_event)
+      `Patchset ({ review = rid; patchset } : patchset_event)
   | Batch_published n ->
       let batch = List.find (fun (b : batch) -> Batch_no.equal b.n n) batches in
       let threads =
@@ -857,7 +857,7 @@ let event_view (review : Store.Reviews.row) revisions threads batches
 
 (* Turns a review's event rows into what callers see, from one snapshot. *)
 let events_of env (s : snapshot) =
-  event_view s.review s.revisions (thread_views env s) (batch_views s)
+  event_view s.review s.patchsets (thread_views env s) (batch_views s)
 
 let event_viewer env rid = events_of env (snapshot env rid)
 
@@ -889,7 +889,7 @@ let latest_event env : event_page =
 
 let sync_reviews env =
   List.iter
-    (fun row -> ignore (sync_revisions env row))
+    (fun row -> ignore (sync_patchsets env row))
     (Store.read env.store (fun tx -> Store.Reviews.list tx None))
 
 let pending_events env rid =
@@ -922,7 +922,7 @@ let watch env rid mode emit =
   let rec go seen tick =
     let moved =
       tick mod polls_per_git_check = 0
-      && sync_revisions env (find_review env rid)
+      && sync_patchsets env (find_review env rid)
     in
     let version = Store.read env.store Store.data_version in
     if seen = Some version && not moved then begin
