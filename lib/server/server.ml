@@ -179,6 +179,7 @@ type _ request =
   | Show_commit : Oid.t -> commit request
   | Show_file : Oid.t * string -> file_version request
   | Index_state : Oid.t -> index_state request
+  | View_index : Oid.t -> index_state request
   | Names : Oid.t * string -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
@@ -253,6 +254,8 @@ let route (meth : Http.Method.t) path =
         (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; "index" ] ->
       Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
+  | `POST, [ "api"; "commits"; c; "index" ] ->
+      Option.map (fun c -> Any (View_index c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -425,6 +428,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Show_commit oid -> Core.commit t.env oid
   | Show_file (commit, path) -> Core.file t.env commit path
   | Index_state commit -> Auto_index.state t.auto_index commit
+  | View_index commit -> Auto_index.view t.auto_index commit
   | Names (commit, path) -> Core.names t.env commit ~path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Core.branches t.env
@@ -465,6 +469,7 @@ let encode : type a. a request -> a -> response = function
   | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
+  | View_index _ -> fresh (Api_j.string_of_index_state ?len:None)
   | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)

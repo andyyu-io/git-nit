@@ -19,6 +19,15 @@ export function ago(time: A.Time, now = Date.now()): string {
   return "just now";
 }
 
+/** How long something has taken so far, as "1m 10s". */
+export function elapsed(since: A.Time, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes === 0) return `${seconds}s`;
+  const hours = Math.floor(minutes / 60);
+  return hours === 0 ? `${minutes}m ${seconds % 60}s` : `${hours}h ${minutes % 60}m`;
+}
+
 /** A time in full, for tooltips. */
 export const fullTime = (time: A.Time) =>
   new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });

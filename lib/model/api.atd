@@ -625,13 +625,28 @@ type problem = {
     : string;
 }
 
-(* A worktree with a review's branch checked out, and the index command to run
-   in it. *)
+(* A worktree with the commit checked out, and the index command to run in it. *)
 type index_checkout = {
   worktree <doc text="Its root, as an absolute path.">
     : string;
   command <doc text="What index.command says to run.">
     : string;
+}
+
+(* The index command running in a worktree. *)
+type indexing = {
+  worktree <doc text="Its root, as an absolute path.">
+    : string;
+  command : string;
+  started_at : time;
+  ?last_line <doc text="What the command printed last, for people: one line, cut short if long. Absent until it prints.">
+    : string option;
+}
+
+(* A commit no worktree has checked out. *)
+type not_checked_out = {
+  ?branch <doc text="A local branch whose head it is.">
+    : string option;
 }
 
 (* An index command, and the .git-nit it is from. *)
@@ -653,7 +668,7 @@ type index_failure = {
 type index_state = [
   | Indexed <json name="indexed">
   | Indexing <json name="indexing"> <doc text="The command is running on it.">
-      of index_checkout
+      of indexing
   | Queued <json name="queued">
       <doc text="serve will run the command on it when it next can.">
       of index_checkout
@@ -672,9 +687,9 @@ type index_state = [
       <doc text="The command, or whether it may run, can't be read.">
       of problem
   | Not_checked_out <json name="not_checked_out">
-      <doc text="It is the head of an open or approved review's branch, which no worktree has checked out. The value is the branch.">
-      of string
+      <doc text="serve runs the command only in a worktree that has the commit checked out.">
+      of not_checked_out
   | Not_followed <json name="not_followed">
-      <doc text="It isn't the head of an open or approved review's branch, and serve indexes no others.">
+      <doc text="A worktree has it checked out, but it isn't the head of an open or approved review's branch, and nobody is viewing it.">
   | No_command <json name="no_command"> <doc text="Its .git-nit sets none, or neither it nor the worktree serve runs in has a .git-nit.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">

@@ -4,7 +4,7 @@ open Types
 type outcome = Indexed | Failed of problem
 
 (* A commit the command is running on. *)
-type running = { commit : Oid.t; at : index_checkout }
+type running = { commit : Oid.t; at : index_checkout; started_at : Time.t }
 
 type t = {
   env : Core.env;
@@ -12,6 +12,9 @@ type t = {
   settled : (Oid.t, outcome) Hashtbl.t;
       (** The commits that won't be indexed again. *)
   mutable running : running option;
+  mutable viewed : Oid.t list;
+      (** Asked for since the last check, the latest first. *)
+  asked : Eio.Condition.t;  (** Someone asked for a commit. *)
   warned : (string, unit) Hashtbl.t;  (** The warnings given. *)
 }
 
@@ -60,6 +63,8 @@ let create env =
         Filename.concat (Core.repository env).common_dir "git-nit-index.log";
       settled = Hashtbl.create 16;
       running = None;
+      viewed = [];
+      asked = Eio.Condition.create ();
       warned = Hashtbl.create 16;
     }
   in
@@ -72,14 +77,14 @@ let while_running t running f =
 
 let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
     command =
-  let { commit; worktree; env } : Core.checkout = checkout in
+  let { commit; review = _; worktree; env } : Core.checkout = checkout in
   match
-    while_running t
-      { commit; at = { worktree; command } }
-      (fun () ->
-        Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
-          Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
-          (fun log -> Core.index env command ~log))
+    Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
+      Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
+      (fun log ->
+        while_running t
+          { commit; at = { worktree; command }; started_at = Time.now () }
+          (fun () -> Core.index env command ~log))
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -92,29 +97,60 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
            (Code.pp Oid.pp_short) commit problem.message Code.string t.log_file)
 
 let index t stdenv (checkout : Core.checkout) =
-  if not (Hashtbl.mem t.settled checkout.commit) then
-    match allowed_command t checkout.env with
-    | None -> ()
-    | Some _ when Core.has_index checkout.env checkout.commit ->
-        settle t checkout.commit Indexed
-    | Some command -> run_command t stdenv checkout command
+  match allowed_command t checkout.env with
+  | None -> ()
+  | Some _ when Core.has_index checkout.env checkout.commit ->
+      settle t checkout.commit Indexed
+  | Some command -> run_command t stdenv checkout command
 
-let index_all t stdenv =
-  List.iter
-    (fun (checkout : Core.checkout) ->
+let has_checked_out commit (checkout : Core.checkout) =
+  Oid.equal checkout.commit commit
+
+let same_checkout (a : Core.checkout) (b : Core.checkout) =
+  Oid.equal a.commit b.commit && String.equal a.worktree b.worktree
+
+(* The checkouts to index, those viewed first. *)
+let wanted t (checkouts : Core.checkout list) =
+  let viewed =
+    List.concat_map
+      (fun commit -> List.filter (has_checked_out commit) checkouts)
+      t.viewed
+  in
+  let reviewed =
+    List.filter
+      (fun (checkout : Core.checkout) -> Option.is_some checkout.review)
+      checkouts
+  in
+  viewed @ reviewed
+
+(* Indexes the checkouts that aren't settled, except those [tried] already,
+   looking again after each for what has been viewed meanwhile. *)
+let rec index_wanted t stdenv ~tried =
+  let viewed = t.viewed in
+  let is_waiting (checkout : Core.checkout) =
+    not
+      (Hashtbl.mem t.settled checkout.commit
+      || List.exists (same_checkout checkout) tried)
+  in
+  match List.find_opt is_waiting (wanted t (Core.checkouts t.env)) with
+  | Some checkout ->
       or_warn t
         (Format.asprintf "not indexing %a" Code.string checkout.worktree)
-        (fun () -> index t stdenv checkout))
-    (Core.review_checkouts t.env)
+        (fun () -> index t stdenv checkout);
+      index_wanted t stdenv ~tried:(checkout :: tried)
+  | None when t.viewed == viewed -> t.viewed <- []
+  | None -> index_wanted t stdenv ~tried
 
 let rec run t stdenv =
-  or_warn t "not indexing" (fun () -> index_all t stdenv);
-  Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds;
+  or_warn t "not indexing" (fun () -> index_wanted t stdenv ~tried:[]);
+  Eio.Fiber.first
+    (fun () -> Eio.Condition.await_no_mutex t.asked)
+    (fun () -> Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds);
   run t stdenv
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
-let checkout_state t ({ commit = _; worktree; env } : Core.checkout) :
-    index_state =
+let checkout_state t ({ commit = _; review = _; worktree; env } : Core.checkout)
+    : index_state =
   match Core.index_command_or ~fallback:t.env env with
   | None -> `No_command
   | Some ({ source = _; command } as found) -> (
@@ -125,30 +161,58 @@ let checkout_state t ({ commit = _; worktree; env } : Core.checkout) :
       | Some true when Core.has_changes env -> `Uncommitted_changes at
       | Some true -> `Queued at)
 
-let elsewhere_state t commit : index_state =
+(* The state of a commit that isn't waiting for the command, if there is one. *)
+let not_waiting t commit (state : index_state) : index_state =
   match Core.index_command_at t.env commit with
   | None -> `No_command
-  | Some _ -> (
-      match Core.live_branch_at t.env commit with
-      | Some branch -> `Not_checked_out branch
-      | None -> `Not_followed)
+  | Some _ -> state
+
+let is_queued : index_state -> bool = function
+  | `Queued _ -> true
+  | `Indexed | `Indexing _ | `Uncommitted_changes _ | `Not_allowed _ | `Denied _
+  | `Failed _ | `Unreadable _ | `Not_checked_out _ | `Not_followed | `No_command
+    ->
+      false
 
 let waiting_state t commit : index_state =
-  let is_here (checkout : Core.checkout) = Oid.equal checkout.commit commit in
-  match
-    match List.find_opt is_here (Core.review_checkouts t.env) with
-    | Some checkout -> checkout_state t checkout
-    | None -> elsewhere_state t commit
-  with
-  | state -> state
-  | exception (Error.Error _ as e) -> `Unreadable (problem_of e)
+  let here = List.filter (has_checked_out commit) (Core.checkouts t.env) in
+  match List.map (checkout_state t) (wanted t here) with
+  | first :: _ as states ->
+      Option.value (List.find_opt is_queued states) ~default:first
+  | [] when here = [] ->
+      not_waiting t commit
+        (`Not_checked_out { branch = Core.branch_at t.env commit })
+  | [] -> not_waiting t commit `Not_followed
+
+let indexing_state t ({ commit = _; at; started_at } : running) : index_state =
+  `Indexing
+    {
+      worktree = at.worktree;
+      command = at.command;
+      started_at;
+      last_line = Last_line.of_file t.log_file;
+    }
 
 let unindexed_state t commit : index_state =
   match (t.running, Hashtbl.find_opt t.settled commit) with
-  | Some running, _ when Oid.equal running.commit commit -> `Indexing running.at
+  | Some running, _ when Oid.equal running.commit commit ->
+      indexing_state t running
   | _, Some (Failed problem) -> `Failed { problem; log_file = t.log_file }
-  | _, (Some Indexed | None) -> waiting_state t commit
+  | _, (Some Indexed | None) -> (
+      match waiting_state t commit with
+      | state -> state
+      | exception (Error.Error _ as e) -> `Unreadable (problem_of e))
 
 let state t commit : index_state =
   Core.require_commit t.env commit;
   if Core.has_index t.env commit then `Indexed else unindexed_state t commit
+
+let ask t commit =
+  t.viewed <-
+    commit :: List.filter (fun other -> not (Oid.equal commit other)) t.viewed;
+  Eio.Condition.broadcast t.asked
+
+let view t commit =
+  Core.require_commit t.env commit;
+  if not (Hashtbl.mem t.settled commit) then ask t commit;
+  state t commit

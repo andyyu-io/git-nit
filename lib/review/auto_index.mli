@@ -1,7 +1,7 @@
 (** What [git nit serve] does to keep reviews indexed: it runs the index command
-    on the head of each open or approved review, in the worktree that has its
-    branch checked out. A worktree without a [.git-nit] uses the one in the
-    worktree serve runs in. *)
+    on the head of each open or approved review, and on each commit someone
+    views, in a worktree that has it checked out. A worktree without a
+    [.git-nit] uses the one in the worktree serve runs in. *)
 
 open Model
 open Types
@@ -16,11 +16,17 @@ val state : t -> Oid.t -> index_state
 (** Whether a commit has an index now, whoever made it, and if not, why {!run}
     hasn't made one. Fails with {!Error.Commit_not_found}. *)
 
-val run : t -> Eio_unix.Stdenv.base -> 'a
-(** Check every 2 s for heads with no index, and index them one at a time, until
-    cancelled. Failures are logged as warnings, never raised.
+val view : t -> Oid.t -> index_state
+(** Ask for a commit someone is viewing to be indexed next, once the command
+    running now has finished; its {!state} then. Views count until {!run} has
+    next looked at them all, so a page asks again while it waits. *)
 
-    A head waits while its worktree has uncommitted changes, or while nobody has
-    allowed the command. One whose command ran and failed isn't tried again.
+val run : t -> Eio_unix.Stdenv.base -> 'a
+(** Check every 2 s, and at once when a commit is viewed, for commits with no
+    index, and index them one at a time, until cancelled. Failures are logged as
+    warnings, never raised.
+
+    A commit waits while its worktree has uncommitted changes, or while nobody
+    has allowed the command. One whose command ran and failed isn't tried again.
     What the command prints goes to [git-nit-index.log] in the git directory the
     worktrees share. *)

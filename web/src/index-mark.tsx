@@ -1,5 +1,6 @@
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import type * as A from "./api";
+import { elapsed } from "./format";
 import { words, type Words } from "./index-state";
 import { CopyButton, Message } from "./ui";
 
@@ -8,6 +9,14 @@ export function IndexMark(props: { state: A.IndexState | undefined; note?: strin
   return (
     <Show when={props.state}>{(state) => <Mark words={words(state())} note={props.note} />}</Show>
   );
+}
+
+/** How long it is since a time, counting up. */
+function Elapsed(props: { since: A.Time }) {
+  const [now, setNow] = createSignal(Date.now());
+  const timer = window.setInterval(() => setNow(Date.now()), 1000);
+  onCleanup(() => window.clearInterval(timer));
+  return <> {elapsed(props.since, now())}</>;
 }
 
 /** What the mark says is shown while the pointer or the focus is on it, until
@@ -43,6 +52,7 @@ function Mark(props: { words: Words; note?: string }) {
         onClick={() => setFocused(true)}
       >
         {props.words.label}
+        <Show when={props.words.since}>{(since) => <Elapsed since={since()} />}</Show>
       </button>
       <div class="index-details" classList={{ "index-details-shown": pointed() || focused() }}>
         <div class="index-card">

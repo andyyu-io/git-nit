@@ -821,8 +821,8 @@ export function DiffView(props: {
     if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
     setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
   };
-  const oldIndex = followIndex(() => props.range.from);
-  const newIndex = followIndex(() => props.range.to);
+  const oldIndex = followIndex(() => props.range.from, "follow");
+  const newIndex = followIndex(() => props.range.to, "view");
   /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
   const oldNote = () =>
     isIndexed(newIndex(), props.range.to) && oldIndex() && !isIndexed(oldIndex(), props.range.from)

@@ -228,7 +228,9 @@ let index_state body = Api_j.index_state_of_string body
 (* The variant's name, and what it says about where to look or what failed. *)
 let describe : index_state -> string = function
   | `Indexed -> "indexed"
-  | `Indexing at -> Format.asprintf "indexing %s" at.worktree
+  | `Indexing { worktree; command = _; started_at = _; last_line } ->
+      Format.asprintf "indexing %s%s" worktree
+        (Option.fold last_line ~none:"" ~some:(Format.asprintf ": %s"))
   | `Queued at -> Format.asprintf "queued %s" at.worktree
   | `Uncommitted_changes at ->
       Format.asprintf "uncommitted_changes %s" at.worktree
@@ -241,7 +243,8 @@ let describe : index_state -> string = function
         (Filename.basename log_file)
   | `Unreadable problem ->
       Format.asprintf "unreadable %s" (Option.value problem.error ~default:"-")
-  | `Not_checked_out branch -> Format.asprintf "not_checked_out %s" branch
+  | `Not_checked_out { branch } ->
+      Format.asprintf "not_checked_out %s" (Option.value branch ~default:"-")
   | `Not_followed -> "not_followed"
   | `No_command -> "no_command"
 
@@ -274,7 +277,7 @@ let a_commit_says_why_it_has_no_index () =
       check "unanswered"
         (Format.asprintf "not_allowed make scip in %s" root)
         "feature";
-      check "a commit without one uses serve's" "not_followed" "main";
+      check "a commit without one uses serve's" "not_checked_out main" "main";
       approve false;
       check "denied" (Format.asprintf "denied make scip in %s" root) "feature";
       approve true;
@@ -285,7 +288,7 @@ let a_commit_says_why_it_has_no_index () =
         "git checkout -q a.txt && git add .git-nit && git commit -q -m command \
          && git commit -q --allow-empty -m next";
       check "the head" (Format.asprintf "queued %s" root) "feature";
-      check "an older revision" "not_followed" "feature~1";
+      check "an older revision" "not_checked_out -" "feature~1";
       sh dir "git config 'nit.index-command.make scip.approved' maybe";
       check "a bad answer" "unreadable invalid_index_approval" "feature";
       approve true;
@@ -301,8 +304,9 @@ let a_commit_says_why_it_has_no_index () =
       Server_tests.fails 404 "commit_not_found"
         (s.call `GET (state_path (String.make 40 '0'))))
 
-(* The state of the commit checked out, from a server process. *)
-let served_state (s : Cli_tests.serving) dir =
+(* The state of a commit, by default the one checked out in [dir], from a server
+   process. *)
+let served_state ?(meth = `GET) (s : Cli_tests.serving) dir =
   let url = Uri.of_string s.url in
   Eio_main.run (fun stdenv ->
       Eio.Switch.run (fun sw ->
@@ -310,7 +314,7 @@ let served_state (s : Cli_tests.serving) dir =
             Cohttp_eio.Client.make ~https:None (Eio.Stdenv.net stdenv)
           in
           let _, body =
-            Cohttp_eio.Client.get client ~sw
+            Cohttp_eio.Client.call client ~sw meth
               (Uri.with_path url (state_path (head dir)))
           in
           describe
@@ -369,6 +373,163 @@ let the_state_follows_the_command () =
           finish ();
           eventually "indexed"))
 
+let view s dir = served_state ~meth:`POST s dir
+
+let worktree dir name start =
+  sh dir (Format.asprintf "git worktree add -q .git/%s %s" name start);
+  scratch dir name
+
+(* What the command has run in, in order, when it notes it with [notes]. *)
+let notes dir = Format.asprintf "pwd >> %s" (scratch dir "order")
+
+let ran_in dir =
+  if exists dir "order" then
+    List.map Filename.basename
+      (List.filter
+         (fun line -> not (String.equal line ""))
+         (String.split_on_char '\n' (Cli_tests.read (scratch dir "order"))))
+  else []
+
+let a_viewed_commit_goes_first () =
+  with_review (fun dir ->
+      let add name =
+        let other = worktree dir name (Format.asprintf "-b %s main" name) in
+        commit other name;
+        other
+      in
+      let waiting = add "a-reviewed" in
+      ignore (Cli_tests.request ~as_:"agent" waiting);
+      let viewed = add "viewed" in
+      Code_index_tests.set_command dir
+        (Format.asprintf "%s; while ! test -e %s; do sleep 0.05; done; exit 1"
+           (notes dir) (scratch dir "go"));
+      serve dir (fun s ->
+          Cli_tests.eventually "the first" (fun () ->
+              List.length (ran_in dir) = 1);
+          Alcotest.(check string)
+            "queued"
+            (Format.asprintf "queued %s" (Unix.realpath viewed))
+            (view s viewed);
+          write dir ".git/go" "";
+          Cli_tests.eventually "all three" (fun () ->
+              List.length (ran_in dir) = 3);
+          Alcotest.(check (list string))
+            "order"
+            [ Filename.basename dir; "viewed"; "a-reviewed" ]
+            (ran_in dir)))
+
+let without_a_review_it_is_indexed_when_viewed () =
+  with_repo (fun dir ->
+      Code_index_tests.set_command dir (writes_index dir);
+      serve dir (fun s ->
+          let once_viewed what =
+            over_a_check ();
+            Alcotest.(check string) what "not_followed" (served_state s dir);
+            Alcotest.(check bool) what false (indexed dir);
+            ignore (view s dir);
+            eventually_indexed dir
+          in
+          once_viewed "a branch";
+          sh dir "git checkout -q --detach";
+          commit dir "detached";
+          once_viewed "a detached head"))
+
+let a_failed_commit_is_not_rerun_when_viewed () =
+  with_repo (fun dir ->
+      Code_index_tests.set_command dir
+        (Format.asprintf "%s; exit 1" (notes dir));
+      serve dir (fun s ->
+          ignore (view s dir);
+          let failed = "failed index_command_failed git-nit-index.log" in
+          Cli_tests.eventually failed (fun () ->
+              String.equal failed (served_state s dir));
+          Alcotest.(check string) "viewed again" failed (view s dir);
+          over_a_check ();
+          Alcotest.(check int) "once" 1 (List.length (ran_in dir))))
+
+let viewing_does_not_allow_the_command () =
+  with_repo (fun dir ->
+      let root = Unix.realpath dir in
+      serve dir (fun s ->
+          let check what approved expected =
+            Code_index_tests.set_command ~approved dir (notes dir);
+            Alcotest.(check string)
+              what
+              (Format.asprintf "%s %s in %s" expected (notes dir) root)
+              (view s dir);
+            over_a_check ();
+            Alcotest.(check (list string)) what [] (ran_in dir)
+          in
+          check "denied" false "denied";
+          sh dir
+            (Format.asprintf
+               "git config --unset 'nit.index-command.%s.approved'" (notes dir));
+          Alcotest.(check string)
+            "unanswered"
+            (Format.asprintf "not_allowed %s in %s" (notes dir) root)
+            (view s dir);
+          over_a_check ();
+          Alcotest.(check (list string)) "not run" [] (ran_in dir)))
+
+let another_origin_can_not_view () =
+  Server_tests.with_server (fun s ->
+      write s.dir Index_command.file {|[index]
+	command = make scip
+|};
+      s.as_ Server_tests.you (fun env ->
+          ignore (Core.approve_index_command env ~approved:true));
+      sh s.dir "git checkout -q main";
+      let path = state_path (head s.dir) in
+      let state (_, body) = describe (index_state body) in
+      Server_tests.fails 403 "origin_not_allowed"
+        (s.call ~headers:[ ("origin", "http://evil.example") ] `POST path);
+      Alcotest.(check string)
+        "not asked for" "not_followed"
+        (state (s.call `GET path));
+      Alcotest.(check string)
+        "asked for"
+        (Format.asprintf "queued %s" (Unix.realpath s.dir))
+        (state (s.call `POST path)))
+
+let the_state_has_the_last_line_printed () =
+  with_review (fun dir ->
+      Code_index_tests.set_command dir
+        (Format.asprintf
+           "while ! test -e %s; do sleep 0.05; done; echo 1/2 files; while ! \
+            test -e %s; do sleep 0.05; done; exit 1"
+           (scratch dir "print") (scratch dir "go"));
+      serve dir (fun s ->
+          let indexing = Format.asprintf "indexing %s" (Unix.realpath dir) in
+          let eventually state =
+            Cli_tests.eventually state (fun () ->
+                String.equal state (served_state s dir))
+          in
+          eventually indexing;
+          write dir ".git/print" "";
+          eventually (Format.asprintf "%s: 1/2 files" indexing);
+          write dir ".git/go" ""))
+
+let the_last_line_is_fit_to_show () =
+  let check what output expected =
+    Alcotest.(check (option string)) what expected (Last_line.of_output output)
+  in
+  check "nothing" "" None;
+  check "blank lines" "\n \r\n" None;
+  check "a line being written" "one\ntwo" (Some "two");
+  check "blank lines after" "one\r\n\n  \n" (Some "one");
+  check "a line redrawn" "1/3 files\r2/3 files" (Some "2/3 files");
+  check "a line cleared" "2/3 files\r\027[K" (Some "2/3 files");
+  check "colours" "\027[1;31mred\027[0m\tline" (Some "red line");
+  check "a title and a link"
+    "\027]0;title\007a \027]8;;http://x\027\\link\027]8;;\027\\" (Some "a link");
+  check "a character set" "\027(Btext" (Some "text");
+  check "an escape cut off" "text\027[3" (Some "text");
+  check "control characters" "a\bb\000\194\155c" (Some "abc");
+  check "not UTF-8" "a\255b" (Some "a\239\191\189b");
+  check "a long line"
+    (String.concat "" (List.init 300 (fun _ -> "é")))
+    (Some (String.concat "" (List.init 200 (fun _ -> "é") @ [ "…" ])))
+
 let tests =
   let case name f = Alcotest.test_case name `Quick f in
   [
@@ -388,4 +549,14 @@ let tests =
     case "the server answers meanwhile" the_server_answers_meanwhile;
     case "a commit says why it has no index" a_commit_says_why_it_has_no_index;
     case "the state follows the command" the_state_follows_the_command;
+    case "a viewed commit goes first" a_viewed_commit_goes_first;
+    case "without a review it is indexed when viewed"
+      without_a_review_it_is_indexed_when_viewed;
+    case "a failed commit isn't rerun when viewed"
+      a_failed_commit_is_not_rerun_when_viewed;
+    case "viewing doesn't allow the command" viewing_does_not_allow_the_command;
+    case "another origin can't view" another_origin_can_not_view;
+    case "the state has the last line printed"
+      the_state_has_the_last_line_printed;
+    case "the last line is fit to show" the_last_line_is_fit_to_show;
   ]

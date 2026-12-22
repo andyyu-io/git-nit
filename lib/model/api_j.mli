@@ -324,6 +324,10 @@ type problem = Api_t.problem = {
   message: string (** What went wrong, for people. *)
 }
 
+type not_checked_out = Api_t.not_checked_out = {
+  branch: string option (** A local branch whose head it is. *)
+}
+
 type new_thread_request = Api_t.new_thread_request = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
@@ -411,6 +415,17 @@ type keymap = Api_t.keymap = {
     (**
       One binding for every action, in the order the help lists them; no two
       share a key.
+    *)
+}
+
+type indexing = Api_t.indexing = {
+  worktree: string (** Its root, as an absolute path. *);
+  command: string;
+  started_at: time;
+  last_line: string option
+    (**
+      What the command printed last, for people: one line, cut short if long.
+      Absent until it prints.
     *)
 }
 
@@ -1483,6 +1498,26 @@ val problem_of_string :
   string -> problem
   (** Deserialize JSON data of type {!type:problem}. *)
 
+val write_not_checked_out :
+  Buffer.t -> not_checked_out -> unit
+  (** Output a JSON value of type {!type:not_checked_out}. *)
+
+val string_of_not_checked_out :
+  ?len:int -> not_checked_out -> string
+  (** Serialize a value of type {!type:not_checked_out}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_not_checked_out :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> not_checked_out
+  (** Input JSON data of type {!type:not_checked_out}. *)
+
+val not_checked_out_of_string :
+  string -> not_checked_out
+  (** Deserialize JSON data of type {!type:not_checked_out}. *)
+
 val write_new_thread_request :
   Buffer.t -> new_thread_request -> unit
   (** Output a JSON value of type {!type:new_thread_request}. *)
@@ -1802,6 +1837,26 @@ val read_keymap :
 val keymap_of_string :
   string -> keymap
   (** Deserialize JSON data of type {!type:keymap}. *)
+
+val write_indexing :
+  Buffer.t -> indexing -> unit
+  (** Output a JSON value of type {!type:indexing}. *)
+
+val string_of_indexing :
+  ?len:int -> indexing -> string
+  (** Serialize a value of type {!type:indexing}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_indexing :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> indexing
+  (** Input JSON data of type {!type:indexing}. *)
+
+val indexing_of_string :
+  string -> indexing
+  (** Deserialize JSON data of type {!type:indexing}. *)
 
 val write_index_failure :
   Buffer.t -> index_failure -> unit

@@ -9,8 +9,10 @@ const pollMs = 2000;
 /** What was last heard about a commit's index. */
 export type Heard = { commit: A.Oid; state: A.IndexState };
 
-/** Follows whether a commit has an index, for as long as that may change. */
-export function followIndex(commit: () => A.Oid): () => Heard | undefined {
+/** Follows whether a commit has an index, for as long as that may change.
+    Viewing it asks for it to be indexed next, while the page is in sight. */
+export function followIndex(commit: () => A.Oid, how: "view" | "follow"): () => Heard | undefined {
+  const read = how === "view" ? client.viewIndex : client.indexState;
   const [heard, setHeard] = createSignal<Heard>();
   let timer: number | undefined;
   /** Counts the questions, so an answer that comes after a later one is dropped. */
@@ -19,7 +21,7 @@ export function followIndex(commit: () => A.Oid): () => Heard | undefined {
     const mine = ++turn;
     window.clearTimeout(timer);
     const asked = commit();
-    const state = await client.indexState(asked).catch((e: unknown) => {
+    const state = await read(asked).catch((e: unknown) => {
       console.warn("couldn't ask about the index of", asked, e);
       return undefined;
     });

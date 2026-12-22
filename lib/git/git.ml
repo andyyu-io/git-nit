@@ -347,7 +347,7 @@ let branches repo =
             heads_prefix;
           ]))
 
-type checkout = { branch : branch_head; repo : repo }
+type checkout = { head : Oid.t; branch : string option; repo : repo }
 
 (* The records of [git worktree list --porcelain -z]: each line ends in a NUL,
    and each record in another. *)
@@ -366,19 +366,15 @@ let checkout repo record =
   let attribute name =
     List.find_map (after_prefix (Format.asprintf "%s " name)) record
   in
-  match
-    ( attribute "worktree",
-      attribute "HEAD",
-      Option.bind (attribute "branch") (after_prefix heads_prefix),
-      attribute "prunable" )
-  with
-  | Some root, Some head, Some name, None ->
+  match (attribute "worktree", attribute "HEAD", attribute "prunable") with
+  | Some root, Some head, None ->
       Some
         {
-          branch = { name; head = Oid.of_string head };
+          head = Oid.of_string head;
+          branch = Option.bind (attribute "branch") (after_prefix heads_prefix);
           repo = { repo with root };
         }
-  | _, _, _, _ -> None
+  | _, _, _ -> None
 
 let checkouts repo =
   List.filter_map (checkout repo)

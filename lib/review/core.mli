@@ -215,20 +215,22 @@ val require_commit : env -> Oid.t -> unit
 (** Fail with {!Error.Commit_not_found} unless the repository has the commit. *)
 
 type checkout = {
-  commit : Oid.t;  (** The branch's head. *)
+  commit : Oid.t;
+  review : Review_id.t option;
+      (** The open or approved review of the branch, if any. *)
   worktree : string;  (** The worktree's root. *)
   env : env;  (** The caller's, in the worktree. *)
 }
-(** A worktree with a review's branch checked out. *)
+(** A commit checked out in a worktree. *)
 
-val review_checkouts : env -> checkout list
-(** The worktrees with the branch of an open or approved review checked out. *)
+val checkouts : env -> checkout list
+(** What each worktree has checked out. *)
 
 val has_changes : env -> bool
 (** Whether files git tracks have uncommitted changes in the working tree. *)
 
-val live_branch_at : env -> Oid.t -> string option
-(** The branch of an open or approved review that points at a commit, if any. *)
+val branch_at : env -> Oid.t -> string option
+(** The first local branch, by name, that points at a commit. *)
 
 val locate :
   env ->
