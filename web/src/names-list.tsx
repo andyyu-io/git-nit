@@ -5,6 +5,7 @@ import type { CodePage } from "./look-up";
 import { excerpt, splitPath, type Entry, type FileEntries, type Section, type SectionKind, type Spot } from "./names";
 import type { Source, Sources } from "./sources";
 import { Text } from "./text";
+import { Message } from "./ui";
 
 const titles: Record<SectionKind, string> = {
   definition: "Definition",
@@ -80,7 +81,7 @@ function FileView(props: ListProps & { file: FileEntries }) {
         <span class="names-file-dir">{path.dir}</span>
         <span class="counter">{props.file.count}</span>
       </h4>
-      <Show when={failure(source())}>{(e) => <p class="error">{e()}</p>}</Show>
+      <Show when={failure(source())}>{(e) => <p class="error"><Message text={e()} /></p>}</Show>
       <For each={props.file.entries}>{(entry) => <EntryView {...props} entry={entry} source={source()} />}</For>
     </div>
   );

@@ -1,0 +1,227 @@
+open Fixtures
+open Cli_tests
+
+let text ?as_ dir args = ok ?as_ dir (args @ [ "-o"; "text" ])
+
+let has what printed part =
+  if not (Str_contains.contains printed part) then
+    Alcotest.failf "%s: expected %S in:@.%s" what part printed
+
+(* A review by [agent] with a thread by [you] on a.txt's second line. *)
+let with_thread ?(body = "why?") f =
+  with_repo (fun dir ->
+      let rid = request ~as_:"agent" dir in
+      ignore (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; body ]);
+      ignore (ok ~as_:"you" dir [ "submit"; rid ]);
+      f dir rid)
+
+let reviews_as_text () =
+  with_repo (fun dir ->
+      Alcotest.check string "none" {|No reviews.
+|}
+        (text ~as_:"you" dir [ "list" ]);
+      ignore (request ~as_:"agent" dir);
+      Alcotest.check string "one"
+        {|#1 Change a
+  open
+  feature into main, by agent, revision 1
+  0 open threads, 0 addressed
+|}
+        (text ~as_:"you" dir [ "list" ]))
+
+let an_agent_is_marked () =
+  with_repo (fun dir ->
+      has "author"
+        (text ~as_:"claude" dir [ "request"; "Change a"; "--agent" ])
+        "by claude (agent)")
+
+let a_draft_as_text () =
+  with_repo (fun dir ->
+      let rid = request ~as_:"agent" dir in
+      Alcotest.check string "empty" {|Nothing drafted on review 1.
+|}
+        (text ~as_:"you" dir [ "draft"; rid ]);
+      Alcotest.check string "a thread"
+        {|Draft entry 1: start a thread on a.txt:2 (old side)
+  > two
+  why?
+  suggestion:
+    > deux
+|}
+        (text ~as_:"you" dir
+           [
+             "comment";
+             rid;
+             "a.txt";
+             "2";
+             "--side";
+             "old";
+             "-m";
+             "why?";
+             "--suggestion";
+             "deux";
+           ]))
+
+let a_thread_as_text () =
+  with_thread (fun dir rid ->
+      let start =
+        {|Thread 1, open: a.txt:2 on revision 1
+  > two changed
+  you, |}
+      in
+      let threads () = text ~as_:"you" dir [ "threads"; rid ] in
+      let printed = threads () in
+      has "thread" printed start;
+      has "its comment" printed {| UTC:
+    why?
+|};
+      has "shown with the review" (text ~as_:"you" dir [ "show"; rid ]) start;
+      write dir "a.txt" {|zero
+one
+two changed
+|};
+      sh dir "git commit -q -am down";
+      has "moved" (threads ()) "on revision 1, now at a.txt:3";
+      write dir "a.txt" {|gone
+|};
+      sh dir "git commit -q -am gone";
+      has "outdated" (threads ()) "on revision 1, outdated")
+
+let changes_as_text () =
+  with_thread (fun dir rid ->
+      Alcotest.check string "drafted"
+        {|Draft entry 1: move thread 1 to addressed
+  done
+|}
+        (text ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
+      has "submitted"
+        (text ~as_:"agent" dir [ "submit"; rid ])
+        "agent commented on revision 1, on thread 1";
+      has "addressed"
+        (text ~as_:"you" dir [ "threads"; rid ])
+        "Thread 1, addressed in revision 1: a.txt:2")
+
+let a_conflict_as_text () =
+  with_thread (fun dir rid ->
+      ignore (ok ~as_:"you" dir [ "resolve"; rid; "1" ]);
+      ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1" ]);
+      ignore (ok ~as_:"you" dir [ "submit"; rid ]);
+      has "conflict"
+        (text ~as_:"agent" dir [ "submit"; rid ])
+        "Thread 1 wasn't moved to addressed: you had moved it to resolved")
+
+let events_as_text () =
+  with_thread (fun dir rid ->
+      sh dir "git commit -q --allow-empty -m more";
+      ignore (ok ~as_:"you" dir [ "close"; rid ]);
+      let printed = text ~as_:"agent" dir [ "watch"; rid; "--once" ] in
+      has "batch" printed "#1 Batch 1, ";
+      has "its threads" printed "  Thread 1, open: a.txt:2";
+      has "closed" printed "#1 closed by you, ")
+
+let the_index_command_as_text () =
+  with_repo (fun dir ->
+      write dir ".git-nit" {|[index]
+	command = make scip
+|};
+      let answer command = text ~as_:"you" dir [ command ] in
+      Alcotest.check string "allow" {|Allowed: make scip
+|} (answer "allow");
+      Alcotest.check string "deny" {|Denied: make scip
+|} (answer "deny"))
+
+let control_characters_are_replaced () =
+  with_thread ~body:"\027[31mred\tline\r" (fun dir rid ->
+      let printed = text ~as_:"you" dir [ "threads"; rid ] in
+      has "replaced" printed "?[31mred\tline";
+      Alcotest.(check bool) "no escape" false (String.contains printed '\027'))
+
+type streams = { out : string; err : string; status : Unix.process_status }
+
+let streams dir args =
+  let out, stdin, err =
+    Unix.open_process_args_full exe
+      (Array.of_list (exe :: args))
+      (Array.append
+         [| "GIT_NIT_AUTHOR=you"; Format.asprintf "GIT_DIR=%s/.git" dir |]
+         (Unix.environment ()))
+  in
+  let printed = In_channel.input_all out in
+  let errors = In_channel.input_all err in
+  let status = Unix.close_process_full (out, stdin, err) in
+  { out = printed; err = errors; status }
+
+let a_failure_as_text () =
+  with_repo (fun dir ->
+      let { out; err; status } = streams dir [ "show"; "99"; "-o"; "text" ] in
+      Alcotest.check string "stdout" "" out;
+      Alcotest.check string "stderr" {|git-nit: no review 99
+|} err;
+      Alcotest.(check bool) "exit code" true (status = WEXITED 1))
+
+external open_pty : unit -> Unix.file_descr * string = "git_nit_test_open_pty"
+
+(* What is written to a terminal until every program has closed it, which Linux
+   reports as EIO. *)
+let read_terminal master =
+  let chunk = Bytes.create 4096 in
+  let text = Buffer.create 4096 in
+  let rec go () =
+    match Unix.read master chunk 0 (Bytes.length chunk) with
+    | 0 | (exception Unix.Unix_error (EIO, _, _)) -> ()
+    | n ->
+        Buffer.add_subbytes text chunk 0 n;
+        go ()
+    | exception Unix.Unix_error (EINTR, _, _) -> go ()
+  in
+  go ();
+  String.concat "" (String.split_on_char '\r' (Buffer.contents text))
+
+(* What the CLI prints in [dir] with a terminal as its stdout. *)
+let on_a_terminal dir args =
+  let master, slave = open_pty () in
+  let terminal = Unix.openfile slave [ O_RDWR; O_NOCTTY; O_CLOEXEC ] 0 in
+  let command =
+    Format.asprintf "cd %s && exec %s %s" (Filename.quote dir)
+      (Filename.quote exe)
+      (String.concat " " (List.map Filename.quote args))
+  in
+  let pid =
+    Unix.create_process "/bin/sh"
+      [| "/bin/sh"; "-c"; command |]
+      Unix.stdin terminal Unix.stderr
+  in
+  Unix.close terminal;
+  Fun.protect
+    ~finally:(fun () ->
+      Unix.close master;
+      reap pid)
+    (fun () -> read_terminal master)
+
+let a_terminal_gets_text () =
+  with_repo (fun dir ->
+      let list = [ "list"; "--as"; "you" ] in
+      Alcotest.check string "by default" {|No reviews.
+|}
+        (on_a_terminal dir list);
+      Alcotest.check string "asked for JSON" {|[]
+|}
+        (on_a_terminal dir (list @ [ "-o"; "json" ]));
+      Alcotest.check string "not a terminal" {|[]
+|} (ok dir list))
+
+let tests =
+  let case name f = Alcotest.test_case name `Quick f in
+  [
+    case "reviews" reviews_as_text;
+    case "an agent is marked" an_agent_is_marked;
+    case "a draft" a_draft_as_text;
+    case "a thread" a_thread_as_text;
+    case "changes to a thread" changes_as_text;
+    case "a conflict" a_conflict_as_text;
+    case "events" events_as_text;
+    case "the index command's answer" the_index_command_as_text;
+    case "control characters are replaced" control_characters_are_replaced;
+    case "a failure goes to stderr" a_failure_as_text;
+    case "a terminal gets text" a_terminal_gets_text;
+  ]

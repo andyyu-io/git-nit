@@ -8,6 +8,7 @@ import { isPlain, NamesList } from "./names-list";
 import { peekHeight, type Look, type Peek } from "./peek";
 import { Preview } from "./preview";
 import type { Source } from "./sources";
+import { Message } from "./ui";
 
 type Found = Extract<Answer, { kind: "found" }>;
 
@@ -147,7 +148,7 @@ function LookView(props: {
     <>
       <Head peek={peek} look={look} spot={spot()} />
       <Show when={nothing(look.answer())} keyed>
-        {(why) => ("error" in why ? <p class="error peek-nothing">{why.error}</p> : <p class="muted peek-nothing">{why.note}</p>)}
+        {(why) => ("error" in why ? <p class="error peek-nothing"><Message text={why.error} /></p> : <p class="muted peek-nothing">{why.note}</p>)}
       </Show>
       <Show when={selected() && answer()} keyed>
         {(a) => (

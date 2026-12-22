@@ -132,6 +132,10 @@ module Time : sig
   val to_string : t -> string
   val of_string : string -> t
   val pp : Format.formatter -> t -> unit
+
+  val pp_minute : Format.formatter -> t -> unit
+  (** To the minute, as people read it: [2026-01-31 09:05 UTC]. *)
+
   val wrap : string -> t
   val unwrap : t -> string
 end = struct
@@ -147,6 +151,11 @@ end = struct
     | Error _ -> Format.kasprintf invalid_arg "not an RFC 3339 timestamp: %s" s
 
   let pp ppf t = Format.pp_print_string ppf (to_string t)
+
+  let pp_minute ppf t =
+    let (year, month, day), ((hour, minute, _), _) = Ptime.to_date_time t in
+    Format.fprintf ppf "%04d-%02d-%02d %02d:%02d UTC" year month day hour minute
+
   let wrap = of_string
   let unwrap = to_string
 end

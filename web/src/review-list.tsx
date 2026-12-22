@@ -5,7 +5,8 @@ import * as client from "./client";
 import { CommentIcon } from "./icons";
 import { lastEvent } from "./live";
 import * as format from "./format";
-import { AuthorName, BranchLink, ReviewStateIcon } from "./ui";
+import * as links from "./links";
+import { AuthorName, BranchLink, Message, ReviewStateIcon } from "./ui";
 
 const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
 
@@ -30,9 +31,16 @@ export function ReviewList() {
   );
   return (
     <main class="page">
-      <h1 class="page-title">Reviews</h1>
+      <header class="review-list-header">
+        <h1 class="page-title">Reviews</h1>
+        <Link href={links.branches} class="button button-primary">
+          Request review
+        </Link>
+      </header>
       <Show when={reviews.error}>
-        <p class="error">{String(reviews.error)}</p>
+        <p class="error">
+          <Message text={String(reviews.error)} />
+        </p>
       </Show>
       <Show when={reviews.latest}>
         {(rs) => (
@@ -55,7 +63,8 @@ export function ReviewList() {
                 <div class="blank">
                   <h2>No reviews yet</h2>
                   <p class="muted">
-                    An agent starts one with <code>git nit request</code>.
+                    Request one from <Link href={links.branches}>a branch</Link>, yours or an agent's. An agent starts one with{" "}
+                    <code>git nit request</code>.
                   </p>
                 </div>
               }

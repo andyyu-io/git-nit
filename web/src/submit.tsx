@@ -4,6 +4,7 @@ import type { ParsedFile } from "./diffs";
 import { MarkdownEditor } from "./editor";
 import { threadState } from "./format";
 import { UndrawnThreadView, undrawnThreads, useAction, type Drafting } from "./threads";
+import { Message } from "./ui";
 
 function verdictLabel(v: A.Verdict): string {
   switch (v.kind) {
@@ -105,7 +106,7 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
               <For each={conflicts()}>{(c) => <div>{conflictText(c)}</div>}</For>
             </div>
           </Show>
-          <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+          <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
           <div class="composer-actions">
             <span class="muted">
               {count() === 1 ? "1 pending entry" : `${count()} pending entries`}

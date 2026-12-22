@@ -6,7 +6,7 @@ import { ApiError } from "./failure";
 import { ago, fullTime } from "./format";
 import { Markdown } from "./markdown";
 import { me } from "./me";
-import { AuthorAvatar, AuthorName, ThreadStatePill } from "./ui";
+import { AuthorAvatar, AuthorName, Message, ThreadStatePill } from "./ui";
 
 export function Comments(props: { comments: A.Comment[] }) {
   return (
@@ -222,7 +222,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
                 onInput={setText}
                 submit={reply}
               />
-              <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+              <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
               <div class="reply-actions">
                 <span class="muted reply-hint">⌘/Ctrl+Enter to {reviewing(d()) ? "add to your review" : "reply"}.</span>
                 <Show when={!changing()}>
@@ -353,7 +353,7 @@ function PendingComment(props: {
             </div>
           </div>
         </Show>
-        <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+        <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
       </div>
       <Show when={text() === undefined}>
         <div class="comment-actions">
@@ -461,7 +461,7 @@ export function Composer(props: {
           onInput={(t) => props.setText(t)}
           submit={add}
         />
-        <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+        <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
         <div class="composer-actions">
           <span class="muted">Markdown. ⌘/Ctrl+Enter to {reviewing(props.drafting) ? "add" : "start a review"}.</span>
           <button class="button" onClick={() => props.cancel()}>

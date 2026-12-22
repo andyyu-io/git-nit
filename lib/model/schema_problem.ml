@@ -19,14 +19,14 @@ let message = function
         "log entry %d reverts version %d but version %d is current" seq version
         current
   | Missing_from_code { version; name } ->
-      Format.asprintf "version %d (%s) is applied but isn't in the code" version
-        name
+      Format.asprintf "version %d (%a) is applied but isn't in the code" version
+        Code.string name
   | Renamed { version; applied_as; in_code } ->
-      Format.asprintf "version %d was applied as %s but is %s in the code"
-        version applied_as in_code
+      Format.asprintf "version %d was applied as %a but is %a in the code"
+        version Code.string applied_as Code.string in_code
   | Edited { version; name } ->
-      Format.asprintf "version %d (%s) was edited after it was applied" version
-        name
+      Format.asprintf "version %d (%a) was edited after it was applied" version
+        Code.string name
   | No_such_version { target; latest } ->
       Format.asprintf "no version %d: the versions are 0 to %d" target latest
 

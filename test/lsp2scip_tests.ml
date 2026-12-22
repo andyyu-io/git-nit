@@ -89,7 +89,7 @@ let a_failure_says_why () =
   with_repo (fun dir ->
       let server = [ "--"; "ocamllsp" ] in
       check_failure "no files" dir (languages @ server) ~code:123
-        "git tracks no files ending in .ml, .mli";
+        "git tracks no files ending in `.ml`, `.mli`";
       check_failure "a malformed language" dir
         ([ "--language"; "ml" ] @ server)
         ~code:124 "expected EXTENSION=LANGUAGE_ID";

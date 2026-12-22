@@ -5,7 +5,7 @@ import { A as Link } from "@solidjs/router";
 import { CommitIcon } from "./icons";
 import * as links from "./links";
 import { useReview } from "./review-page";
-import { Avatar, CopyButton } from "./ui";
+import { Avatar, CopyButton, Message } from "./ui";
 
 type Day = { day: string; commits: A.Commit[] };
 
@@ -29,7 +29,9 @@ export function Commits() {
   return (
     <>
       <Show when={commits.error}>
-        <p class="error">{String(commits.error)}</p>
+        <p class="error">
+          <Message text={String(commits.error)} />
+        </p>
       </Show>
       <Show when={commits.latest}>{(cs) => <CommitList commits={cs()} href={href} />}</Show>
     </>

@@ -89,6 +89,10 @@
   border-color: var(--muted);
 }
 
+a.button:hover {
+  text-decoration: none;
+}
+
 .icon-button {
   all: unset;
   display: inline-grid;

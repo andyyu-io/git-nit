@@ -1,5 +1,11 @@
 /* Review list */
 
+.review-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
 .review-counts {
   font-weight: 500;
   color: var(--muted);

@@ -1,12 +1,12 @@
 import { createResource, createSignal, For, Show } from "solid-js";
-import { useNavigate } from "@solidjs/router";
+import { A as Link, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
 import { MarkdownEditor } from "./editor";
 import * as links from "./links";
 import { me } from "./me";
 import { useAction } from "./threads";
-import { AuthorAvatar, AuthorName, BranchLink } from "./ui";
+import { AuthorAvatar, AuthorName, BranchLink, Message } from "./ui";
 
 /** Who a review is requested by: you, or an agent you request it for. */
 type Requester = { kind: "Me" } | { kind: "Agent"; name: string };
@@ -29,7 +29,8 @@ function author(r: Requester): A.Author | undefined {
 }
 
 /** The "Request review" form on a branch without a live review, as GitHub's
-    "Open a pull request". */
+    "Open a pull request". It's open when the URL says so, so that other pages
+    can link to it. */
 export function RequestReview(props: { branch: A.BranchDetail }) {
   const b = () => props.branch;
   const navigate = useNavigate();
@@ -38,7 +39,8 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
   const agents = () => (authors() ?? []).filter((a) => a.kind.kind === "Agent").map((a) => a.name);
   const bases = () => (branches() ?? []).map((x) => x.name).filter((n) => n !== b().name);
   const initial = defaults(b());
-  const [open, setOpen] = createSignal(false);
+  const [search] = useSearchParams();
+  const open = () => links.requestOpen(search.request);
   const [base, setBase] = createSignal(b().compared?.base ?? "");
   const [title, setTitle] = createSignal(initial.title);
   const [body, setBody] = createSignal(initial.body);
@@ -87,9 +89,9 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
           compare: <BranchLink name={b().name} />
         </span>
         <Show when={!open()}>
-          <button class="button button-primary request-open" onClick={() => setOpen(true)}>
+          <Link href={links.requestReview(b().name)} class="button button-primary request-open">
             Request review
-          </button>
+          </Link>
         </Show>
       </div>
       <Show when={open()}>
@@ -151,9 +153,9 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
               </datalist>
             </Show>
           </fieldset>
-          <Show when={action.error()}>{(e) => <div class="composer-error">{e()}</div>}</Show>
+          <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
           <div class="composer-actions">
-            <button class="button" onClick={() => setOpen(false)}>
+            <button class="button" onClick={() => navigate(links.branch(b().name), { replace: true })}>
               Cancel
             </button>
             <button class="button button-primary" disabled={!ready() || action.busy()} onClick={submit}>

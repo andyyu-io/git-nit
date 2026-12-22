@@ -1,7 +1,7 @@
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import type * as A from "./api";
 import { words, type Words } from "./index-state";
-import { CopyButton } from "./ui";
+import { CopyButton, Message } from "./ui";
 
 /** Says whether the names of a commit can be clicked, and if not, why.
     Nothing for a project that doesn't say how to index it. */
@@ -62,7 +62,7 @@ function Mark(props: { words: Words; note?: string }) {
                 {(fact) => (
                   <>
                     <dt>{fact.name}</dt>
-                    <dd>{fact.value}</dd>
+                    <dd>{fact.kind === "code" ? <code>{fact.value}</code> : <Message text={fact.value} />}</dd>
                   </>
                 )}
               </For>
