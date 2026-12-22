@@ -48,6 +48,9 @@ jobs:
       - name: Format
         run: dune build @fmt
       - run: dune test
+      - name: Check scip-lsp
+        run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+        working-directory: scip-lsp
 
       - name: Cache the dev shell
         if: github.event_name == 'push'

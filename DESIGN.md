@@ -230,6 +230,16 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 - Files with no grammar are shown as plain text.
 - Later, the syntax tree can also give: the enclosing function as a hunk header, comments anchored to a function rather than lines, and diffs that ignore reformatting.
 
+## Code navigation
+
+Not in the web UI yet. It will read SCIP indexes built locally, not guess at names with tree-sitter.
+
+- TypeScript has its own indexer, scip-typescript. OCaml has `scip-lsp` (`scip-lsp/`), which asks the project's own `ocamllsp` for a file's identifiers (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
+- It is in Rust for the `scip` crate, and a separate program, so git-nit itself stays OCaml.
+- The project has to be built first. From its root: `scip-lsp --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`.
+- A symbol is named by where it's defined, so it means nothing in another index. An `.mli`'s declaration is a forward definition of the `.ml`'s symbol, known only when another file uses it.
+- Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
+
 ## Prior art
 
 - **git-appraise** (Google, archived 2023). Reviews and comments are JSON lines in git notes on commits (`refs/notes/devtools/*`); identity is git config. Taken: no setup beyond git config. Left: notes on commits, which lose track of comments when a branch is rebased; no web UI you can write in (git-appraise-web is read-only).
