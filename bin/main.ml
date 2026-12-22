@@ -27,6 +27,42 @@ let with_env stdenv identity f =
   let actor = match identity with Ok i -> i | Error e -> Error.fail e in
   Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ()) ~actor f
 
+(* Ends the process as a signal nobody handles does. *)
+let die_of signal =
+  Sys.set_signal signal Signal_default;
+  Unix.kill (Unix.getpid ()) signal
+
+(* Runs [f] until it returns, or until a signal to stop, which it gives after
+   [f] is cancelled and has stopped what it started. A signal that comes while
+   it does so changes nothing: git sends its own on to us, after the terminal
+   has. *)
+let until_signalled f =
+  let received = Atomic.make None in
+  let changed = Eio.Condition.create () in
+  let handle signal =
+    Atomic.set received (Some signal);
+    Eio.Condition.broadcast changed
+  in
+  let catch signal =
+    match Sys.signal signal (Signal_handle handle) with
+    | Signal_ignore -> Sys.set_signal signal Signal_ignore
+    | Signal_default | Signal_handle _ -> ()
+  in
+  List.iter catch [ Sys.sigint; Sys.sigterm; Sys.sighup ];
+  Eio.Fiber.first
+    (fun () ->
+      f ();
+      None)
+    (fun () ->
+      Some (Eio.Condition.loop_no_mutex changed (fun () -> Atomic.get received)))
+
+(* As {!run}, for an operation that starts processes it has to stop. *)
+let run_until_signalled identity f =
+  guard (fun () ->
+      Option.iter die_of
+        (Eio_main.run (fun stdenv ->
+             until_signalled (fun () -> with_env stdenv identity (f stdenv)))))
+
 (* Runs an operation as the caller in the working directory; the exit code. *)
 let run identity f =
   guard (fun () -> Eio_main.run (fun stdenv -> with_env stdenv identity f))
@@ -330,35 +366,19 @@ let index =
      \\$SCIP_OUTDIR as the index of the commit checked out."
     Term.(
       const (fun who ->
-          guard (fun () ->
-              Eio_main.run (fun stdenv ->
-                  with_env stdenv who (fun env ->
-                      let { commit; files; occurrences } : Core.indexed =
-                        Core.index env ~log:(Eio.Stdenv.stderr stdenv)
-                      in
-                      print_line
-                        (Yojson.Safe.to_string
-                           (`Assoc
-                              [
-                                ("commit", `String (Oid.to_string commit));
-                                ("files", `Int files);
-                                ("occurrences", `Int occurrences);
-                              ]))))))
+          run_until_signalled who (fun _ env ->
+              let { commit; files; occurrences } : Core.indexed =
+                Core.index env ~log:Stderr
+              in
+              print_line
+                (Yojson.Safe.to_string
+                   (`Assoc
+                      [
+                        ("commit", `String (Oid.to_string commit));
+                        ("files", `Int files);
+                        ("occurrences", `Int occurrences);
+                      ]))))
       $ identity)
-
-(* Warns of an index command nobody has allowed or denied. *)
-let check_index_command env =
-  match Core.index_command env with
-  | None -> ()
-  | Some command -> (
-      match Core.index_approved env command with
-      | Some (true | false) -> ()
-      | None ->
-          Logs.warn (fun m ->
-              m
-                "not indexing: %s wants to run %a; run git nit allow or git \
-                 nit deny"
-                Index_command.file Index_command.pp command))
 
 let url_tag = Logs.Tag.def "url" ~doc:"The URL a log is about." Fmt.string
 
@@ -399,9 +419,11 @@ let announce stdenv ~no_open url =
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
 
-let serve_on stdenv env ~sw ~keymap ~themes ~no_open socket =
+let serve_on stdenv env ~sw ~keymap ~themes ~auto_index ~no_open socket =
+  let clock = Eio.Stdenv.clock stdenv in
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
-  Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap ~themes socket
+  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index ~clock);
+  Server.run env ~clock ~keymap ~themes socket
 
 let serve =
   let port =
@@ -433,21 +455,19 @@ let serve =
      browser there."
     Term.(
       const (fun who port no_open ->
-          guard (fun () ->
-              Eio_main.run (fun stdenv ->
-                  with_env stdenv who (fun env ->
-                      let keymap = Core.keymap env in
-                      let themes = Core.themes env in
-                      check_index_command env;
-                      Eio.Switch.run (fun sw ->
-                          match
-                            listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
-                              (Eio.Stdenv.net stdenv) env port
-                          with
-                          | Listening socket ->
-                              serve_on stdenv env ~sw ~keymap ~themes ~no_open
-                                socket
-                          | Served_already url -> announce stdenv ~no_open url)))))
+          run_until_signalled who (fun stdenv env ->
+              let keymap = Core.keymap env in
+              let themes = Core.themes env in
+              let auto_index = Auto_index.create env in
+              Eio.Switch.run (fun sw ->
+                  match
+                    listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
+                      (Eio.Stdenv.net stdenv) env port
+                  with
+                  | Listening socket ->
+                      serve_on stdenv env ~sw ~keymap ~themes ~auto_index
+                        ~no_open socket
+                  | Served_already url -> announce stdenv ~no_open url)))
       $ identity $ port $ no_open)
 
 let version =

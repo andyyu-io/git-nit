@@ -191,11 +191,23 @@ type indexed = {
   occurrences : int;  (** Of symbols in them. *)
 }
 
-val index : env -> log:_ Eio.Flow.sink -> indexed
+val index : env -> log:Command.output -> indexed
 (** Run the working tree's command, which must be allowed, and store the SCIP
     files it writes to {!Index_command.out_dir_variable} as the index of the
     commit checked out, in place of any it has. What the command prints goes to
-    [log]. If anything fails, nothing is stored. *)
+    [log]. If anything fails or is cancelled, nothing is stored. *)
+
+val has_index : env -> Oid.t -> bool
+
+type checkout = {
+  commit : Oid.t;  (** The branch's head. *)
+  worktree : string;  (** The worktree's root. *)
+  env : env;  (** The caller's, in the worktree. *)
+}
+(** A worktree with a review's branch checked out. *)
+
+val review_checkouts : env -> checkout list
+(** The worktrees with the branch of an open or approved review checked out. *)
 
 val locate :
   env ->

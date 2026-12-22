@@ -19,7 +19,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
   - `git`: `Git` (the `git` command).
   - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table), `Index_store` (the code indexes', in a database of their own).
-  - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
+  - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), `Auto_index` (what `serve` indexes by itself, through `Core`), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
   - `scip`: `Scip`, generated from `scip.proto` by ocaml-protoc. It uses none of the others.

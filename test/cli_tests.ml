@@ -274,11 +274,13 @@ let failing_browser _ = {|#!/bin/sh
 exit 1
 |}
 
-(* Waits for [pid] to exit, through the test's other signals. *)
+(* How [pid] ended, waiting for it through the test's other signals, or [None]
+   if that has been asked before. *)
 let rec reap pid =
   match Unix.waitpid [] pid with
-  | _ -> ()
+  | _, status -> Some status
   | exception Unix.Unix_error (EINTR, _, _) -> reap pid
+  | exception Unix.Unix_error (ECHILD, _, _) -> None
 
 (* Runs [git nit serve] with [args] in [dir], as [you], with [browser] first
    on the PATH, until [f] returns. *)
@@ -312,8 +314,8 @@ let with_serve ~browser args dir f =
   let ic = Unix.in_channel_of_descr out_r in
   Fun.protect
     ~finally:(fun () ->
-      Unix.kill pid Sys.sigterm;
-      reap pid;
+      (try Unix.kill pid Sys.sigterm with Unix.Unix_error (ESRCH, _, _) -> ());
+      ignore (reap pid : Unix.process_status option);
       close_in ic;
       ignore (Sys.command (Format.asprintf "rm -rf %s" (Filename.quote bin))))
     (fun () ->

@@ -11,6 +11,7 @@
   model
   review
   server
+  unix
   yojson))
 
 (rule

@@ -203,28 +203,23 @@ let with_temp_dir env f =
   let name = Filename.temp_dir "git-nit-index" "" in
   let dir = Eio.Path.(Eio.Stdenv.fs env.stdenv / name) in
   Fun.protect
-    ~finally:(fun () -> Eio.Path.rmtree ~missing_ok:true dir)
+    ~finally:(fun () ->
+      Eio.Cancel.protect (fun () -> Eio.Path.rmtree ~missing_ok:true dir))
     (fun () -> f name dir)
 
 let run_index_command env command ~out_dir ~log =
-  Eio.Switch.run @@ fun sw ->
   let variable = Format.asprintf "%s=" Index_command.out_dir_variable in
   let inherited =
     List.filter
       (fun entry -> not (String.starts_with ~prefix:variable entry))
       (Array.to_list (Unix.environment ()))
   in
-  let child =
-    Eio.Process.spawn ~sw
-      (Eio.Stdenv.process_mgr env.stdenv)
-      ~cwd:Eio.Path.(Eio.Stdenv.fs env.stdenv / Git.root env.repo)
-      ~stdin:(Eio.Flow.string_source "")
-      ~stdout:log ~stderr:log
+  match
+    Command.run env.stdenv ~cwd:(Git.root env.repo)
       ~env:
         (Array.of_list (Format.asprintf "%s%s" variable out_dir :: inherited))
-      [ "sh"; "-c"; command ]
-  in
-  match Eio.Process.await child with
+      ~output:log command
+  with
   | `Exited 0 -> ()
   | `Exited code -> Error.fail (Index_command_failed (command, Exited code))
   | `Signaled signal ->
@@ -287,6 +282,28 @@ let index env ~log =
     Error.fail Changed_while_indexing;
   with_index_store env (fun store -> Index_store.replace store commit documents);
   indexed commit documents
+
+let has_index env commit =
+  with_index_store env (fun store ->
+      Index_store.read store (fun tx ->
+          Option.is_some (Index_store.find tx commit)))
+
+type checkout = { commit : Oid.t; worktree : string; env : env }
+
+let review_checkouts env =
+  let checkouts = Git.checkouts env.repo in
+  Store.read env.store (fun tx ->
+      List.filter_map
+        (fun ({ branch; repo } : Git.checkout) ->
+          Option.map
+            (fun (_ : Review_id.t) ->
+              {
+                commit = branch.head;
+                worktree = Git.root repo;
+                env = { env with repo };
+              })
+            (Store.Reviews.live_on_branch tx branch.name))
+        checkouts)
 
 let locate env commit query ~path position =
   with_index_store env (fun store ->
