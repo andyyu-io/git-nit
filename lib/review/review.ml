@@ -1,0 +1,14 @@
+(* What callers may use. The library's other modules, such as [Context], are for
+   the operations alone. *)
+
+module Auto_index = Auto_index
+module Drafts = Drafts
+module Events = Events
+module Indexes = Indexes
+module Keys = Keys
+module Line_map = Line_map
+module Repository = Repository
+module Reviews = Reviews
+module Session = Session
+module Settings = Settings
+module Themes = Themes

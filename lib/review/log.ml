@@ -1,4 +1,4 @@
-(* What Core logs: a line at info for each change to a review, once it's
+(* What the operations log: a line at info for each change to a review, once it's
    committed. *)
 
 open Model

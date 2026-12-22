@@ -22,8 +22,8 @@ type server = {
     string ->
     int * string;
       (** Status and body of a request to a path. *)
-  as_ : 'a. author -> (Core.env -> 'a) -> 'a;
-      (** Act through Core, as another process would. *)
+  as_ : 'a. author -> (Session.t -> 'a) -> 'a;
+      (** Act through the operations, as another process would. *)
   host : string;  (** What [Host] should say. *)
   dir : string;  (** The repository. *)
   raw : string -> string;
@@ -38,12 +38,12 @@ let with_server ?(serving = you) f =
   with_repo @@ fun dir ->
   Eio_main.run @@ fun stdenv ->
   let as_ (who : author) g =
-    Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who) g
+    Session.with_open stdenv ~dir ~actor:(Named who) g
   in
   ignore
-    (as_ agent (fun env ->
-         Core.request env ~title:"Change a" ~body:"" ~base:"main" ()));
-  as_ serving @@ fun env ->
+    (as_ agent (fun session ->
+         Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()));
+  as_ serving @@ fun session ->
   Eio.Switch.run @@ fun sw ->
   let net = Eio.Stdenv.net stdenv in
   let socket =
@@ -52,9 +52,10 @@ let with_server ?(serving = you) f =
   in
   let stop, stopped = Eio.Promise.create () in
   Eio.Fiber.fork ~sw (fun () ->
-      Server.run env ~clock:(Eio.Stdenv.clock stdenv)
-        ~auto_index:(Auto_index.create env) ~keymap:(Core.keymap env)
-        ~themes:(Core.themes env) ~stop socket);
+      Server.run session ~clock:(Eio.Stdenv.clock stdenv)
+        ~auto_index:(Auto_index.create session)
+        ~keymap:(Settings.keymap session) ~themes:(Settings.themes session)
+        ~stop socket);
   let client = Cohttp_eio.Client.make ~https:None net in
   let base = Server.url socket in
   let request ?(headers = []) ?body meth path =
@@ -185,7 +186,8 @@ let events_include_your_own () =
 let events_from_other_processes () =
   with_server @@ fun s ->
   let from = (page s "/api/events/latest").as_of in
-  s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
+  s.as_ agent (fun session ->
+      ignore (Reviews.close session (Review_id.of_int 1)));
   let p = page s (Format.asprintf "/api/events?after=%a" Event_seq.pp from) in
   Alcotest.check strings "events" [ "closed" ] (kinds p);
   match p.events with
@@ -195,7 +197,8 @@ let events_from_other_processes () =
 
 let events_come_in_pages () =
   with_server @@ fun s ->
-  s.as_ agent (fun env -> ignore (Core.close env (Review_id.of_int 1)));
+  s.as_ agent (fun session ->
+      ignore (Reviews.close session (Review_id.of_int 1)));
   let first = page s "/api/events?after=0&limit=1" in
   Alcotest.check strings "first page" [ "patchset" ] (kinds first);
   let next =

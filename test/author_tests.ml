@@ -10,7 +10,7 @@ let you : author = { name = Author.of_string "you"; kind = `Person }
 
 let as_ (who : author) dir f =
   Eio_main.run @@ fun stdenv ->
-  Core.with_env stdenv ~last_migration:Frozen ~dir ~actor:(Named who) f
+  Session.with_open stdenv ~dir ~actor:(Named who) f
 
 let as_other_kind (who : author) : author =
   match who.kind with
@@ -27,13 +27,13 @@ let expect_mismatch f =
       Alcotest.check string "error" "author_kind_mismatch" (Error.kind e)
 
 let request who dir =
-  as_ who dir @@ fun env ->
-  (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id
+  as_ who dir @@ fun session ->
+  (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
 let comment_and_submit who dir rid =
-  as_ who dir @@ fun env ->
+  as_ who dir @@ fun session ->
   ignore
-    (Core.comment env rid
+    (Drafts.comment session rid
        {
          path = "a.txt";
          side = `New;
@@ -41,14 +41,14 @@ let comment_and_submit who dir rid =
          body = "why?";
          suggestion = None;
        });
-  ignore (Core.submit env rid `Comment ~body:None)
+  ignore (Drafts.submit session rid `Comment ~body:None)
 
 let each_author_has_their_kind () =
   with_repo @@ fun dir ->
   let rid = request claude dir in
   comment_and_submit you dir rid;
-  as_ you dir (fun env ->
-      let d = Core.show env rid in
+  as_ you dir (fun session ->
+      let d = Reviews.show session rid in
       Alcotest.check string "review author" "agent" (kind d.author.kind);
       let t = List.hd d.threads in
       Alcotest.check string "thread starter" "person" (kind t.created_by.kind);
@@ -56,24 +56,25 @@ let each_author_has_their_kind () =
         (kind (List.hd t.comments).author.kind);
       Alcotest.check string "batch author" "person"
         (kind (List.hd d.batches).author.kind));
-  as_ claude dir @@ fun env ->
-  Alcotest.check string "the actor" "agent" (kind (Core.actor env).kind);
+  as_ claude dir @@ fun session ->
+  Alcotest.check string "the actor" "agent" (kind (Session.actor session).kind);
   Alcotest.check string "draft author" "agent"
-    (kind (Core.draft env rid).author.kind)
+    (kind (Drafts.show session rid).author.kind)
 
 let an_agent_cannot_act_as_a_person () =
   with_repo @@ fun dir ->
   let rid = request claude dir in
   let person = as_other_kind claude in
   expect_mismatch (fun () -> comment_and_submit person dir rid);
-  expect_mismatch (fun () -> as_ person dir (fun env -> Core.close env rid));
-  as_ person dir @@ fun env ->
+  expect_mismatch (fun () ->
+      as_ person dir (fun session -> Reviews.close session rid));
+  as_ person dir @@ fun session ->
   Alcotest.(check int)
     "reading still works" 1
-    (List.length (Core.list env None));
+    (List.length (Reviews.list session None));
   Alcotest.(check int)
     "nothing drafted" 0
-    (List.length (Core.draft env rid).entries)
+    (List.length (Drafts.show session rid).entries)
 
 let a_person_cannot_act_as_an_agent () =
   with_repo @@ fun dir ->
@@ -81,12 +82,14 @@ let a_person_cannot_act_as_an_agent () =
   comment_and_submit you dir rid;
   let agent = as_other_kind you in
   expect_mismatch @@ fun () ->
-  as_ agent dir (fun env -> Core.submit env rid `Approve ~body:None)
+  as_ agent dir (fun session -> Drafts.submit session rid `Approve ~body:None)
 
 let the_mismatch_names_both_kinds () =
   with_repo @@ fun dir ->
   let rid = request claude dir in
-  match as_ (as_other_kind claude) dir (fun env -> Core.close env rid) with
+  match
+    as_ (as_other_kind claude) dir (fun session -> Reviews.close session rid)
+  with
   | _ -> Alcotest.fail "expected a failure"
   | exception Error.Error e ->
       let f = json_object (Yojson.Safe.to_string (Error.json e)) in
@@ -122,11 +125,12 @@ INSERT INTO revisions (review, n, base, head, seen_at)
                base head));
       Db.close db);
   let old : author = { name = Author.of_string "old"; kind = `Person } in
-  as_ old dir (fun env ->
+  as_ old dir (fun session ->
       Alcotest.check string "kind" "person"
-        (kind (Core.show env (Review_id.of_int 1)).author.kind));
+        (kind (Reviews.show session (Review_id.of_int 1)).author.kind));
   expect_mismatch @@ fun () ->
-  as_ (as_other_kind old) dir @@ fun env -> Core.close env (Review_id.of_int 1)
+  as_ (as_other_kind old) dir @@ fun session ->
+  Reviews.close session (Review_id.of_int 1)
 
 let tests =
   [

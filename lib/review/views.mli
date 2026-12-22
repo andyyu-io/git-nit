@@ -48,3 +48,15 @@ val detail :
   thread list ->
   batch list ->
   review_detail
+
+val viewed_file : Store.Viewed_files.row -> viewed_file
+
+val event :
+  Store.Reviews.row ->
+  patchset list ->
+  thread list ->
+  batch list ->
+  Store.Events.row ->
+  event
+(** An event on a review, from all the review's patchsets, threads and batches.
+*)

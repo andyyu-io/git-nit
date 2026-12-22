@@ -7,7 +7,7 @@ open Fixtures
 
 let as_ name dir f =
   Eio_main.run @@ fun stdenv ->
-  Core.with_env stdenv ~last_migration:Frozen ~dir
+  Session.with_open stdenv ~dir
     ~actor:(Named { name = Author.of_string name; kind = `Person })
     f
 
@@ -40,13 +40,13 @@ let rows path sql =
    with a thread addressed on the second, and a draft. *)
 let review_with_history dir =
   let rid =
-    as_ "agent" dir (fun env ->
-        (Core.request env ~title:"Change a" ~body:"" ~base:"main" ()).id)
+    as_ "agent" dir (fun session ->
+        (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id)
   in
-  let start line env =
+  let start line session =
     let lines : Line_range.t = { first = line; last = line } in
     ignore
-      (Core.comment env rid
+      (Drafts.comment session rid
          {
            path = "a.txt";
            side = `New;
@@ -55,25 +55,26 @@ let review_with_history dir =
            suggestion = None;
          })
   in
-  let submit env = ignore (Core.submit env rid `Comment ~body:None) in
-  as_ "you" dir (fun env ->
-      start 2 env;
-      submit env);
+  let submit session = ignore (Drafts.submit session rid `Comment ~body:None) in
+  as_ "you" dir (fun session ->
+      start 2 session;
+      submit session);
   sh dir "echo five >> a.txt && git commit -q -am more";
-  as_ "agent" dir (fun env ->
-      ignore (Core.set_state env rid (Thread_no.of_int 1) `Addressed ~body:None);
-      submit env);
+  as_ "agent" dir (fun session ->
+      ignore
+        (Drafts.set_state session rid (Thread_no.of_int 1) `Addressed ~body:None);
+      submit session);
   as_ "you" dir (start 1);
   rid
 
 (* All that is read of the review, as JSON. *)
 let everything dir rid =
-  as_ "you" dir @@ fun env ->
+  as_ "you" dir @@ fun session ->
   [
-    Api_j.string_of_review_detail (Core.show env rid);
-    Api_j.string_of_draft (Core.draft env rid);
+    Api_j.string_of_review_detail (Reviews.show session rid);
+    Api_j.string_of_draft (Drafts.show session rid);
     Api_j.string_of_event_page
-      (Core.events_since env (Event_seq.of_int 0) ~limit:10);
+      (Events.since session (Event_seq.of_int 0) ~limit:10);
   ]
 
 let strings = Alcotest.(list string)

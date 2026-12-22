@@ -30,20 +30,20 @@ let guard format f =
             |> add Logging.duration (elapsed ())));
   code
 
-let with_env stdenv identity f =
+let with_session stdenv identity f =
   let actor = match identity with Ok i -> i | Error e -> Error.fail e in
-  Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ()) ~actor f
+  Session.with_open stdenv ~dir:(Sys.getcwd ()) ~actor f
 
 (* Runs an operation, which prints with the function it is given, as the caller
    in the working directory; the exit code. *)
 let run_printing output identity f format =
   guard format @@ fun () ->
   Eio_main.run @@ fun stdenv ->
-  with_env stdenv identity (f stdenv (Output.print format output))
+  with_session stdenv identity (f stdenv (Output.print format output))
 
 (* Runs an operation and prints its result. *)
 let run output identity f =
-  run_printing output identity (fun _ print env -> print (f env))
+  run_printing output identity (fun _ print session -> print (f session))
 
 let identity =
   let named =
@@ -168,7 +168,7 @@ let request =
   let base =
     Arg.(
       value
-      & opt string Core.default_base
+      & opt string Repository.default_base
       & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
   in
   let head =
@@ -181,8 +181,8 @@ let request =
   cmd "request" "Open a review of a branch, by default the one checked out."
     Term.(
       const (fun who title body base head ->
-          run Output.review who @@ fun env ->
-          Core.request env ?head ~title
+          run Output.review who @@ fun session ->
+          Reviews.request session ?head ~title
             ~body:(Option.value body ~default:"")
             ~base ())
       $ identity $ title $ body $ base $ head)
@@ -191,7 +191,7 @@ let list =
   cmd "list" "List the repository's reviews."
     Term.(
       const (fun who state ->
-          run Output.reviews who (fun env -> Core.list env state))
+          run Output.reviews who (fun session -> Reviews.list session state))
       $ identity
       $ state_filter Review_state_kind.all Review_state_kind.to_string)
 
@@ -199,14 +199,15 @@ let show =
   cmd "show" "Show a review with its batches and threads."
     Term.(
       const (fun who rid ->
-          run Output.review_detail who (fun env -> Core.show env rid))
+          run Output.review_detail who (fun session -> Reviews.show session rid))
       $ identity $ review)
 
 let threads =
   cmd "threads" "List a review's threads."
     Term.(
       const (fun who rid state ->
-          run Output.threads who (fun env -> Core.threads env rid state))
+          run Output.threads who (fun session ->
+              Reviews.threads session rid state))
       $ identity $ review
       $ state_filter Thread_state.all Thread_state.to_string)
 
@@ -214,7 +215,7 @@ let draft =
   cmd "draft" "Show your draft on a review."
     Term.(
       const (fun who rid ->
-          run Output.draft who (fun env -> Core.draft env rid))
+          run Output.draft who (fun session -> Drafts.show session rid))
       $ identity $ review)
 
 let comment =
@@ -231,16 +232,16 @@ let comment =
   cmd "comment" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
-          run Output.draft_entry who @@ fun env ->
-          Core.comment env rid { path; side; lines; body; suggestion })
+          run Output.draft_entry who @@ fun session ->
+          Drafts.comment session rid { path; side; lines; body; suggestion })
       $ identity $ review $ path $ range $ required_body $ side $ suggestion)
 
 let reply =
   cmd "reply" "Draft a comment on a thread."
     Term.(
       const (fun who rid tn body suggestion ->
-          run Output.draft_entry who @@ fun env ->
-          Core.reply env rid tn ~body ~suggestion)
+          run Output.draft_entry who @@ fun session ->
+          Drafts.reply session rid tn ~body ~suggestion)
       $ identity $ review $ thread $ required_body $ suggestion)
 
 (* A command that drafts moving a thread to [state]. *)
@@ -248,8 +249,8 @@ let state_command name doc state =
   cmd name doc
     Term.(
       const (fun who rid tn body ->
-          run Output.draft_entry who @@ fun env ->
-          Core.set_state env rid tn state ~body)
+          run Output.draft_entry who @@ fun session ->
+          Drafts.set_state session rid tn state ~body)
       $ identity $ review $ thread $ body)
 
 let addressed =
@@ -266,14 +267,15 @@ let edit =
   cmd "edit" "Replace the text of an entry in your draft."
     Term.(
       const (fun who rid e body ->
-          run Output.draft_entry who (fun env -> Core.edit env rid e ~body))
+          run Output.draft_entry who (fun session ->
+              Drafts.edit session rid e ~body))
       $ identity $ review $ entry $ required_body)
 
 let discard =
   cmd "discard" "Remove an entry from your draft."
     Term.(
       const (fun who rid e ->
-          run Output.draft who (fun env -> Core.discard env rid e))
+          run Output.draft who (fun session -> Drafts.discard session rid e))
       $ identity $ review $ entry)
 
 let submit =
@@ -287,15 +289,15 @@ let submit =
   cmd "submit" "Publish your draft as one batch."
     Term.(
       const (fun who rid verdict body ->
-          run Output.submitted who @@ fun env ->
-          Core.submit env rid verdict ~body)
+          run Output.submitted who @@ fun session ->
+          Drafts.submit session rid verdict ~body)
       $ identity $ review $ verdict $ body)
 
 let close =
   cmd "close" "Close a review, as its author or a reviewer."
     Term.(
       const (fun who rid ->
-          run Output.review who (fun env -> Core.close env rid))
+          run Output.review who (fun session -> Reviews.close session rid))
       $ identity $ review)
 
 let watch =
@@ -308,9 +310,9 @@ let watch =
   cmd "watch" "Print what others publish on a review, as it happens."
     Term.(
       const (fun who rid once ->
-          let mode : Core.watch_mode = if once then Once else Follow in
-          run_printing Output.event who @@ fun _ print env ->
-          Core.watch env rid mode print)
+          let mode : Events.mode = if once then Once else Follow in
+          run_printing Output.event who @@ fun _ print session ->
+          Events.watch session rid mode print)
       $ identity $ review $ once)
 
 (* A command that says whether the project's index command may run, and prints
@@ -319,8 +321,8 @@ let index_approval name doc ~approved =
   cmd name doc
     Term.(
       const (fun who ->
-          run Output.index_approval who @@ fun env : Text.index_approval ->
-          let command = Core.approve_index_command env ~approved in
+          run Output.index_approval who @@ fun session : Text.index_approval ->
+          let command = Indexes.approve_command session ~approved in
           { command; approved })
       $ identity)
 
@@ -340,10 +342,10 @@ let index =
      as the index of the commit checked out."
     Term.(
       const (fun who ->
-          run_printing Output.indexed who @@ fun stdenv print env ->
+          run_printing Output.indexed who @@ fun stdenv print session ->
           print
-            (Core.index env
-               (Core.require_index_command env)
+            (Indexes.run session
+               (Indexes.require_command session)
                ~log:(Eio.Stdenv.stderr stdenv)))
       $ identity)
 
@@ -368,12 +370,12 @@ let open_browser proc ~out url =
 (* A socket on the port given, else the one git config stores, else a free
    one, which it then stores; or the URL of this repository's server already
    on the port. *)
-let listen ~sw ~clock net env given =
-  match (given, Core.stored_port env) with
-  | Some port, _ | None, Some port -> Server.listen ~sw net ~clock env port
+let listen ~sw ~clock net session given =
+  match (given, Settings.stored_port session) with
+  | Some port, _ | None, Some port -> Server.listen ~sw net ~clock session port
   | None, None ->
       let socket = Server.listen_free ~sw net in
-      Core.store_port env (Server.port socket);
+      Settings.store_port session (Server.port socket);
       Listening socket
 
 (* Prints where the web UI is and opens the browser there, unless [no_open]. *)
@@ -387,7 +389,7 @@ let announce stdenv ~print ~no_open url =
 let log_serving message url =
   Log.info (fun m -> m "%s" message ~tags:Logs.Tag.(empty |> add url_field url))
 
-let serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
+let serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
     ~no_open socket =
   let clock = Eio.Stdenv.clock stdenv in
   log_serving "serving the web UI" (Server.url socket);
@@ -395,7 +397,7 @@ let serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
       announce stdenv ~print ~no_open (Server.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Auto_index.run auto_index stdenv ~poll_seconds);
-  Server.run env ~clock ~auto_index ~keymap ~themes socket
+  Server.run session ~clock ~auto_index ~keymap ~themes socket
 
 let serve =
   let port =
@@ -447,17 +449,17 @@ let serve =
     Term.(
       const (fun who port no_open poll_seconds ->
           Printexc.record_backtrace true;
-          run_printing Output.serving who @@ fun stdenv print env ->
-          let keymap = Core.keymap env in
-          let themes = Core.themes env in
-          let auto_index = Auto_index.create env in
+          run_printing Output.serving who @@ fun stdenv print session ->
+          let keymap = Settings.keymap session in
+          let themes = Settings.themes session in
+          let auto_index = Auto_index.create session in
           Eio.Switch.run @@ fun sw ->
           match
             listen ~sw ~clock:(Eio.Stdenv.clock stdenv) (Eio.Stdenv.net stdenv)
-              env port
+              session port
           with
           | Listening socket ->
-              serve_on stdenv env ~print ~sw ~keymap ~themes ~auto_index
+              serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index
                 ~poll_seconds ~no_open socket
           | Served_already url ->
               log_serving "already served by another process" url;

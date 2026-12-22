@@ -40,12 +40,13 @@ let set_command ?(approved = true) dir command =
     (Format.asprintf {|[index]
 	command = "%s"
 |} command);
-  ignore (with_config dir (fun env -> Core.approve_index_command env ~approved))
+  ignore
+    (with_config dir (fun session -> Indexes.approve_command session ~approved))
 
 let index dir =
-  with_config dir @@ fun env ->
-  Core.index env
-    (Core.require_index_command env)
+  with_config dir @@ fun session ->
+  Indexes.run session
+    (Indexes.require_command session)
     ~log:(Eio.Flow.buffer_sink (Buffer.create 64))
 
 (* Index with a command that writes files with these names and contents. *)
@@ -100,7 +101,7 @@ let strings = Alcotest.(check (list string))
 
 let expect_error kind text f =
   match f () with
-  | (_ : Core.indexed) -> Alcotest.failf "expected %s" kind
+  | (_ : Indexes.indexed) -> Alcotest.failf "expected %s" kind
   | exception Error.Error e ->
       Alcotest.(check string) "error" kind (Error.kind e);
       if not (Str_contains.contains (Error.message e) text) then
@@ -273,8 +274,8 @@ let locate ?(commit = "HEAD") dir query path (line, character) =
     (fun ({ path; range = { start; end_ } } : location) ->
       Format.asprintf "%s %d:%d-%d" path start.line start.character
         end_.character)
-    (with_config dir (fun env ->
-         Core.locate env commit query ~path { line; character }))
+    (with_config dir (fun session ->
+         Indexes.locate session commit query ~path { line; character }))
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -393,7 +394,7 @@ let a_definition_may_be_elsewhere () =
 
 let file_names dir path =
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
-  with_config dir (fun env -> Core.names env head ~path)
+  with_config dir (fun session -> Indexes.names session head ~path)
 
 let names_are_what_has_an_answer () =
   with_repo @@ fun dir ->
@@ -645,11 +646,11 @@ let set_server_command (s : Server_tests.server) =
 	command = cp %s $SCIP_OUTDIR
 |} file)
 
-let answer_and_index env =
-  ignore (Core.approve_index_command env ~approved:true);
+let answer_and_index session =
+  ignore (Indexes.approve_command session ~approved:true);
   ignore
-    (Core.index env
-       (Core.require_index_command env)
+    (Indexes.run session
+       (Indexes.require_command session)
        ~log:(Eio.Flow.buffer_sink (Buffer.create 64)))
 
 let the_web_api_answers () =

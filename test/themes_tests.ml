@@ -3,7 +3,7 @@ open Review
 open Types
 open Fixtures
 
-let themes ?global dir = with_config ?global dir Core.themes
+let themes ?global dir = with_config ?global dir Settings.themes
 
 let check_themes expected (t : themes) =
   Alcotest.(check string)

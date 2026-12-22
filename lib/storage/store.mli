@@ -1,5 +1,5 @@
 (** The database: schema and queries, one submodule per table. No rules live
-    here; see {!Rules} and {!Core}.
+    here; see [Rules] and the operations in [Review].
 
     Every query runs inside {!read} or {!write}, which hold the connection's
     lock for the whole transaction. Caqti runs each statement in a system

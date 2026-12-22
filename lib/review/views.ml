@@ -136,3 +136,33 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
     verdicts;
     valid_transitions;
   }
+
+let viewed_file (r : Store.Viewed_files.row) : viewed_file =
+  { path = r.path; blobs = r.blobs }
+
+let closure (review : Store.Reviews.row) =
+  match review.state with
+  | `Closed c -> c
+  | `Open | `Approved ->
+      Format.kasprintf failwith "review %a has a closed event but is %a"
+        Review_id.pp review.id Review_state.pp review.state
+
+let event (review : Store.Reviews.row) patchsets threads batches
+    (e : Store.Events.row) : event =
+  let rid = review.id in
+  match e.kind with
+  | Patchset_published n ->
+      let patchset =
+        List.find (fun (r : patchset) -> Patchset_no.equal r.n n) patchsets
+      in
+      `Patchset ({ review = rid; patchset } : patchset_event)
+  | Batch_published n ->
+      let batch = List.find (fun (b : batch) -> Batch_no.equal b.n n) batches in
+      let threads =
+        List.filter
+          (fun (t : thread) -> List.exists (Thread_no.equal t.n) batch.threads)
+          threads
+      in
+      `Batch ({ review = rid; batch; threads } : batch_event)
+  | Review_closed ->
+      `Closed ({ review = rid; closed = closure review } : closed_event)

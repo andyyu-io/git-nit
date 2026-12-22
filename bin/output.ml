@@ -85,7 +85,7 @@ let index_approval =
   { json; text = Text.index_approval }
 
 let indexed =
-  let json ({ commit; files; occurrences } : Core.indexed) =
+  let json ({ commit; files; occurrences } : Indexes.indexed) =
     Yojson.Safe.to_string
       (`Assoc
          [

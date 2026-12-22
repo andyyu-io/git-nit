@@ -1,0 +1,39 @@
+(** Everything published on a review, read at one moment, and what callers see
+    of it. For the operations alone. *)
+
+open Model
+open Storage
+open Types
+
+type t = {
+  review : Store.Reviews.row;
+  patchsets : patchset list;
+  threads : Store.Threads.row list;
+  comments : Store.Comments.row list;
+  states : Store.State_changes.row list;
+  batches : Store.Batches.row list;
+}
+
+val read_in : Store.tx -> Review_id.t -> t
+(** Fails with {!Error.Review_not_found}. *)
+
+val read : Context.t -> Review_id.t -> t
+(** As {!read_in}, in a transaction of its own. *)
+
+val side_oid : Side.t -> patchset -> Oid.t
+
+val anchors :
+  Context.t ->
+  patchset list ->
+  patchset:Patchset_no.t ->
+  side:Side.t ->
+  path:string ->
+  Line_range.t ->
+  anchor
+(** Follows lines from the patchset a thread was started or drafted on to the
+    latest, through a rename of their file. If that patchset's commit is gone
+    the thread is outdated: there is nothing to follow. *)
+
+val thread_views : Context.t -> t -> thread list
+val batch_views : t -> batch list
+val review_view : Context.t -> Review_id.t -> review

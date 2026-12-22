@@ -265,8 +265,8 @@ let set_unanswered_command (s : Server_tests.server) command =
 |} command)
 
 let answer (s : Server_tests.server) ~approved =
-  s.as_ Server_tests.you @@ fun env ->
-  ignore (Core.approve_index_command env ~approved)
+  s.as_ Server_tests.you @@ fun session ->
+  ignore (Indexes.approve_command session ~approved)
 
 let queued (s : Server_tests.server) =
   Format.asprintf "queued %s" (Unix.realpath s.dir)
@@ -359,8 +359,8 @@ let a_worktrees_own_command_wins () =
   set dir "serves";
   check "serve's"
     (Format.asprintf "not_allowed serves in %s" (Unix.realpath dir));
-  s.as_ Server_tests.you (fun env ->
-      ignore (Core.approve_index_command env ~approved:true));
+  s.as_ Server_tests.you (fun session ->
+      ignore (Indexes.approve_command session ~approved:true));
   check "allowed" (Format.asprintf "queued %s" (Unix.realpath other));
   set other "its own";
   check "its own"
@@ -500,8 +500,8 @@ let another_origin_can_not_view () =
   write s.dir Index_command.file {|[index]
 	command = make scip
 |};
-  s.as_ Server_tests.you (fun env ->
-      ignore (Core.approve_index_command env ~approved:true));
+  s.as_ Server_tests.you (fun session ->
+      ignore (Indexes.approve_command session ~approved:true));
   sh s.dir "git checkout -q main";
   let path = state_path (head s.dir) in
   let state (_, body) = describe (index_state body) in

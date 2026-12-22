@@ -1,0 +1,90 @@
+(** The code indexes of the repository's commits: the project's command that
+    makes them, whether it may run, and what they know. *)
+
+open Model
+open Types
+
+(** {1 The index command} *)
+
+type command =
+  | From_file of index_command_source
+      (** Set in a worktree's {!Index_command.file}. *)
+  | From_git_config of Index_command.t
+      (** Set as {!Index_command.config_setting}. *)
+
+val command_line : command -> Index_command.t
+
+val command : Session.t -> command option
+(** The command in the working tree's {!Index_command.file}, or in git config if
+    the working tree has no such file. *)
+
+val require_command : Session.t -> command
+(** As {!command}, but fails with {!Error.No_index_command}. *)
+
+val command_or : fallback:Session.t -> Session.t -> command option
+(** The command in the working tree's {!Index_command.file}, or [fallback]'s
+    {!command} if the working tree has no such file. *)
+
+val has_command_at : Session.t -> Oid.t -> bool
+(** Whether a commit's {!Index_command.file} sets a command or, if the commit
+    has no such file, whether the working tree has a {!command}. *)
+
+val approved : Session.t -> Index_command.t -> bool option
+(** What was answered for a command in an {!Index_command.file}, or [None] if
+    nobody has said. *)
+
+type permission =
+  | Allowed
+  | Denied of index_command_source
+  | Unanswered of index_command_source
+
+val permission : Session.t -> command -> permission
+(** Whether the command may run here. One in git config always may: a clone
+    doesn't bring it, so whoever uses the repository set it. *)
+
+val approve_command : Session.t -> approved:bool -> Index_command.t
+(** Say whether the command in the working tree's {!Index_command.file} may run,
+    in the repository's own git config, which its worktrees share; the command.
+    Fails with {!Error.Index_command_in_git_config} for one set there. *)
+
+type indexed = Navigation.Indexing.indexed = {
+  commit : Oid.t;
+  files : int;
+  occurrences : int;
+}
+
+val run : Session.t -> command -> log:_ Eio.Flow.sink -> indexed
+(** {!Navigation.Indexing.run} in the working tree with a command, which must be
+    allowed. *)
+
+val exists : Session.t -> Oid.t -> bool
+
+type checkout = {
+  commit : Oid.t;
+  review : Review_id.t option;
+      (** The open or approved review of the branch, if any. *)
+  worktree : string;  (** The worktree's root. *)
+  session : Session.t;  (** The caller's, in the worktree. *)
+}
+(** A commit checked out in a worktree. *)
+
+val checkouts : Session.t -> checkout list
+(** What each worktree has checked out. *)
+
+val has_changes : Session.t -> bool
+(** Whether files git tracks have uncommitted changes in the working tree. *)
+
+val locate :
+  Session.t ->
+  Oid.t ->
+  Symbol_query.t ->
+  path:string ->
+  code_position ->
+  location list
+(** {!Navigation.Lookup.locate} in this repository. *)
+
+val names : Session.t -> Oid.t -> path:string -> file_names
+(** The names in a file at a commit that a query of {!locate} finds something
+    for, by position, each once: not those the index doesn't know, such as a
+    library's. Fails with {!Error.Commit_not_indexed} if the commit has no
+    index. *)

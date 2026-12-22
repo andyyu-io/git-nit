@@ -9,9 +9,9 @@ open Types
 
 type t
 
-val create : Core.env -> t
-(** Fails if the index command of [env]'s own working tree, or the answer to it,
-    can't be read. *)
+val create : Session.t -> t
+(** Fails if the index command of [session]'s own working tree, or the answer to
+    it, can't be read. *)
 
 val state : t -> Oid.t -> index_state
 (** Whether a commit has an index now, whoever made it, and if not, why {!run}

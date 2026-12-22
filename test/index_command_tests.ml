@@ -15,16 +15,17 @@ let with_command ?(text = make_scip) f =
 let check_command dir expected =
   Alcotest.(check (option string))
     "command" expected
-    (Option.map Core.command_line (with_config dir Core.index_command))
+    (Option.map Indexes.command_line (with_config dir Indexes.command))
 
 let approved dir command =
-  with_config dir (fun env -> Core.index_approved env command)
+  with_config dir (fun session -> Indexes.approved session command)
 
 let check_approved dir command expected =
   Alcotest.(check (option bool)) command expected (approved dir command)
 
 let approve dir approved =
-  ignore (with_config dir (fun env -> Core.approve_index_command env ~approved))
+  ignore
+    (with_config dir (fun session -> Indexes.approve_command session ~approved))
 
 let expect_error kind f =
   match f () with
@@ -59,14 +60,14 @@ let global_git_config_sets_the_command () =
   with_repo @@ fun dir ->
   Alcotest.(check (option string))
     "command" (Some "make mine")
-    (Option.map Core.command_line
-       (with_config ~global:in_git_config dir Core.index_command))
+    (Option.map Indexes.command_line
+       (with_config ~global:in_git_config dir Indexes.command))
 
 let a_command_in_git_config_needs_no_answer () =
   with_repo @@ fun dir ->
   local dir in_git_config;
-  let allowed env =
-    match Core.index_permission env (Core.require_index_command env) with
+  let allowed session =
+    match Indexes.permission session (Indexes.require_command session) with
     | Allowed -> true
     | Denied _ | Unanswered _ -> false
   in
@@ -79,7 +80,7 @@ let a_command_in_git_config_needs_no_answer () =
 
 let a_malformed_file_fails () =
   with_command ~text:"[index" @@ fun dir ->
-  expect_error "git_failed" (fun () -> with_config dir Core.index_command)
+  expect_error "git_failed" (fun () -> with_config dir Indexes.command)
 
 let an_answer_is_for_one_command () =
   with_command ~text:{|[index]
