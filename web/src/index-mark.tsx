@@ -1,6 +1,5 @@
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import type * as A from "./api";
-import { BracesIcon } from "./icons";
 import { words, type Words } from "./index-state";
 import { CopyButton } from "./ui";
 
@@ -40,12 +39,11 @@ function Mark(props: { words: Words; note?: string }) {
       }}
     >
       <button
-        class={`index-button index-${props.words.look}`}
-        aria-label={`Code index: ${props.words.name}`}
+        class={`index-button index-${props.words.tone}`}
         aria-describedby={details}
         onClick={() => setFocused(true)}
       >
-        <BracesIcon look={props.words.look} />
+        {props.words.label}
       </button>
       <div class="index-details" classList={{ "index-details-shown": pointed() || focused() }}>
         <div class="index-card">
