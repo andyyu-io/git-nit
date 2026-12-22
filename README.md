@@ -31,6 +31,8 @@ The agent names itself in its environment, once:
 export GIT_NIT_AUTHOR=claude GIT_NIT_AGENT=1
 ```
 
+Or it passes `--as claude --agent` to each command instead, as in `git nit show 1 --as claude --agent`.
+
 1. On its branch, the agent asks for a review, which prints the review's id:
 
    ```
