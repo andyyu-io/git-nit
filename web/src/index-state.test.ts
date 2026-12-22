@@ -35,10 +35,10 @@ test("every state has its own words", () => {
   }
 });
 
-test("without a command, the page says to commit .git-nit", () => {
+test("without a command, the page says where to set one", () => {
   const w = words(states.No_command);
-  assert.equal(w.label, "Not indexed: no .git-nit command");
-  assert.equal(w.sentence, "Commit a .git-nit with an index command to the branch.");
+  assert.equal(w.label, "Not indexed: no index command");
+  assert.equal(w.sentence, "Commit a .git-nit with an index command to the branch, or set nit.index-command in git config.");
 });
 
 test("the states an answer changes give the command to run", () => {

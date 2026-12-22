@@ -15,7 +15,7 @@ let with_command ?(text = make_scip) f =
 let check_command dir expected =
   Alcotest.(check (option string))
     "command" expected
-    (with_config dir Core.index_command)
+    (Option.map Core.command_line (with_config dir Core.index_command))
 
 let approved dir command =
   with_config dir (fun env -> Core.index_approved env command)
@@ -36,11 +36,46 @@ let expect_error kind f =
 let the_file_sets_the_command () =
   with_command (fun dir -> check_command dir (Some "make scip"))
 
-let only_the_file_sets_the_command () =
+let the_files_setting_is_not_read_from_git_config () =
   with_repo @@ fun dir ->
   local dir make_scip;
   check_command dir None;
   expect_error "no_index_command" (fun () -> approve dir true)
+
+let in_git_config = {|[nit]
+	index-command = make mine
+|}
+
+let git_config_sets_the_command_without_a_file () =
+  with_repo @@ fun dir ->
+  local dir in_git_config;
+  check_command dir (Some "make mine");
+  write dir Index_command.file make_scip;
+  check_command dir (Some "make scip");
+  write dir Index_command.file "";
+  check_command dir None
+
+let global_git_config_sets_the_command () =
+  with_repo @@ fun dir ->
+  Alcotest.(check (option string))
+    "command" (Some "make mine")
+    (Option.map Core.command_line
+       (with_config ~global:in_git_config dir Core.index_command))
+
+let a_command_in_git_config_needs_no_answer () =
+  with_repo @@ fun dir ->
+  local dir in_git_config;
+  let allowed env =
+    match Core.index_permission env (Core.require_index_command env) with
+    | Allowed -> true
+    | Denied _ | Unanswered _ -> false
+  in
+  Alcotest.(check bool) "allowed" true (with_config dir allowed);
+  let refuses approved =
+    expect_error "index_command_in_git_config" (fun () -> approve dir approved)
+  in
+  refuses true;
+  refuses false
 
 let a_malformed_file_fails () =
   with_command ~text:"[index" @@ fun dir ->
@@ -75,7 +110,13 @@ let another_answer_fails () =
 let tests =
   [
     case "the file sets the command" the_file_sets_the_command;
-    case "only the file sets the command" only_the_file_sets_the_command;
+    case "the file's setting isn't read from git config"
+      the_files_setting_is_not_read_from_git_config;
+    case "git config sets the command without a file"
+      git_config_sets_the_command_without_a_file;
+    case "global git config sets the command" global_git_config_sets_the_command;
+    case "a command in git config needs no answer"
+      a_command_in_git_config_needs_no_answer;
     case "a malformed file fails" a_malformed_file_fails;
     case "an answer is for one command" an_answer_is_for_one_command;
     case "worktrees share the answer" worktrees_share_the_answer;

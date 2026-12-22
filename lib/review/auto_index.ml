@@ -43,11 +43,11 @@ let or_warn t what f =
 let allowed_command t env =
   match Core.index_command_or ~fallback:t.env env with
   | None -> None
-  | Some { source = _; command } -> (
-      match Core.index_approved env command with
-      | Some true -> Some command
-      | Some false -> None
-      | None ->
+  | Some found -> (
+      match Core.index_permission env found with
+      | Allowed -> Some found
+      | Denied _ -> None
+      | Unanswered { source = _; command } ->
           warn_once t
             (Format.asprintf
                "not indexing: %a wants to run %a; run `git nit allow` or `git \
@@ -68,7 +68,7 @@ let create env =
       warned = Hashtbl.create 16;
     }
   in
-  ignore (allowed_command t env : Index_command.t option);
+  ignore (allowed_command t env : Core.index_command option);
   t
 
 let while_running t running f =
@@ -80,7 +80,11 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Core.checkout)
   let { commit; review = _; worktree; env } : Core.checkout = checkout in
   match
     while_running t
-      { commit; at = { worktree; command }; started_at = Time.now () }
+      {
+        commit;
+        at = { worktree; command = Core.command_line command };
+        started_at = Time.now ();
+      }
       (fun () ->
         Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
           Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
@@ -154,19 +158,17 @@ let checkout_state t ({ commit = _; review = _; worktree; env } : Core.checkout)
     : index_state =
   match Core.index_command_or ~fallback:t.env env with
   | None -> `No_command
-  | Some ({ source = _; command } as found) -> (
-      let at = { worktree; command } in
-      match Core.index_approved env command with
-      | None -> `Not_allowed found
-      | Some false -> `Denied found
-      | Some true when Core.has_changes env -> `Uncommitted_changes at
-      | Some true -> `Queued at)
+  | Some found -> (
+      let at = { worktree; command = Core.command_line found } in
+      match Core.index_permission env found with
+      | Unanswered source -> `Not_allowed source
+      | Denied source -> `Denied source
+      | Allowed when Core.has_changes env -> `Uncommitted_changes at
+      | Allowed -> `Queued at)
 
 (* The state of a commit that isn't waiting for the command, if there is one. *)
 let not_waiting t commit (state : index_state) : index_state =
-  match Core.index_command_at t.env commit with
-  | None -> `No_command
-  | Some _ -> state
+  if Core.has_index_command_at t.env commit then state else `No_command
 
 let is_queued : index_state -> bool = function
   | `Queued _ -> true

@@ -96,7 +96,11 @@ type t =
       (** The value set for the appearance, if any, which names no theme. *)
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
-  | No_index_command  (** {!Index_command.file} is missing or sets none. *)
+  | No_index_command
+      (** {!Index_command.file} sets none, or is missing and git config sets
+          none. *)
+  | Index_command_in_git_config of Index_command.t
+      (** It runs without being allowed, so there is nothing to answer. *)
   | Invalid_index_approval of Index_command.t * string
       (** The value of the command's {!Index_command.approved_setting}, which is
           neither [y] nor [n]. *)
@@ -156,6 +160,7 @@ let kind = function
   | Unknown_theme _ -> "unknown_theme"
   | Invalid_port _ -> "invalid_port"
   | No_index_command -> "no_index_command"
+  | Index_command_in_git_config _ -> "index_command_in_git_config"
   | Index_command_not_allowed _ -> "index_command_not_allowed"
   | Commit_not_indexed _ -> "commit_not_indexed"
   | File_not_found _ -> "file_not_found"
@@ -387,8 +392,16 @@ let message = function
         "git config's %a is %a, which isn't a port from 1 to 65535" Code.string
         Port.setting Code.string value
   | No_index_command ->
-      Format.asprintf "no %a in %a" Code.string Index_command.setting
-        Code.string Index_command.file
+      Format.asprintf
+        "no index command: set %a in %a or, without that file, %a in git config"
+        Code.string Index_command.setting Code.string Index_command.file
+        Code.string Index_command.config_setting
+  | Index_command_in_git_config command ->
+      Format.asprintf
+        "%a is set as %a in git config, so it runs without being allowed; \
+         unset that to stop it"
+        (Code.pp Index_command.pp) command Code.string
+        Index_command.config_setting
   | Index_command_not_allowed command ->
       Format.asprintf "%a wants to run %a; run `git nit allow` to let it"
         Code.string Index_command.file (Code.pp Index_command.pp) command
@@ -505,7 +518,9 @@ let fields = function
         ("value", match value with Some value -> `String value | None -> `Null);
       ]
   | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
-  | Index_command_not_allowed command | No_scip_files command ->
+  | Index_command_in_git_config command
+  | Index_command_not_allowed command
+  | No_scip_files command ->
       [ text "command" command ]
   | Index_command_failed (command, ended) ->
       [ text "command" command; command_end_field ended ]

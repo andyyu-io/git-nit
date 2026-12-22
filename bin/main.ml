@@ -335,8 +335,9 @@ let deny =
 
 let index =
   cmd "index"
-    "Run the command in .git-nit and store the SCIP files it writes to \
-     \\$SCIP_OUTDIR as the index of the commit checked out."
+    "Run the command in .git-nit or, without that file, git config's \
+     nit.index-command, and store the SCIP files it writes to \\$SCIP_OUTDIR \
+     as the index of the commit checked out."
     Term.(
       const (fun who ->
           run_printing Output.indexed who @@ fun stdenv print env ->

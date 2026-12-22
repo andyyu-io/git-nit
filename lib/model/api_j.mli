@@ -443,7 +443,7 @@ type index_command_source = Api_t.index_command_source = {
 
 type index_checkout = Api_t.index_checkout = {
   worktree: string (** Its root, as an absolute path. *);
-  command: string (** What index.command says to run. *)
+  command: string (** What .git-nit or git config says to run. *)
 }
 
 type index_state = Api_t.index_state

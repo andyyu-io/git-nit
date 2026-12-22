@@ -536,7 +536,7 @@ type index_command_source = {
 
 type index_checkout = {
   worktree: string (** Its root, as an absolute path. *);
-  command: string (** What index.command says to run. *)
+  command: string (** What .git-nit or git config says to run. *)
 }
 
 type index_state = [
@@ -572,7 +572,7 @@ type index_state = [
   | `No_command
       (**
         Its .git-nit sets none, or neither it nor the worktree serve runs in
-        has a .git-nit.
+        has a .git-nit and git config sets none.
       *)
 ]
 
