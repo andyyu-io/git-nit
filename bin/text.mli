@@ -1,0 +1,24 @@
+(** What the CLI prints for people: each result as short plain text, over as
+    many lines as it needs. *)
+
+open Model
+open Review
+open Types
+
+type 'a printer = Format.formatter -> 'a -> unit
+
+type index_approval = { command : Index_command.t; approved : bool }
+(** Whether a project's index command may run, as someone just said. *)
+
+val reviews : review_summary list printer
+val review : review printer
+val review_detail : review_detail printer
+val threads : thread list printer
+val draft : draft printer
+val draft_entry : draft_entry printer
+val submitted : submitted printer
+val event : event printer
+val serving : serving printer
+val index_approval : index_approval printer
+val indexed : Core.indexed printer
+val error : Error.t printer
