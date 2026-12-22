@@ -38,12 +38,13 @@ test("every state has its own words", () => {
 test("without a command, the page says where to set one", () => {
   const w = words(states.No_command);
   assert.equal(w.label, "Not indexed: no index command");
-  assert.equal(w.sentence, "Commit a .git-nit with an index command to the branch, or set nit.index-command in git config.");
+  assert.equal(w.run, "git nit index setup");
+  assert.equal(w.sentence, "No command indexes this project. Commit a .git-nit with one or, to set one in git config, run what this prints:");
 });
 
-test("the states an answer changes give the command to run", () => {
+test("the states a command changes give it to run", () => {
   const runs = Object.values(states).filter((s) => words(s).run !== undefined);
-  assert.deepEqual(runs, [states.Not_allowed, states.Denied]);
+  assert.deepEqual(runs, [states.Not_allowed, states.Denied, states.No_command]);
 });
 
 test("a failure says why and where the output is", () => {

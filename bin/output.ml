@@ -84,6 +84,14 @@ let index_approval =
   in
   { json; text = Text.index_approval }
 
+let index_setup =
+  let json ({ command; git_config } : Indexes.setup) =
+    Yojson.Safe.to_string
+      (`Assoc
+         [ ("command", `String command); ("git_config", `String git_config) ])
+  in
+  { json; text = Text.index_setup }
+
 let indexed =
   let json ({ commit; files; occurrences } : Indexes.indexed) =
     Yojson.Safe.to_string

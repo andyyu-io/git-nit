@@ -82,28 +82,24 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 Point at a name in a diff to highlight its uses. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. This needs an index of the code, which a command of your choice builds.
 
-1. Say how to index the project in a file called `.git-nit` at its root, and commit it:
-
-   ```ini
-   [index]
-       command = rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip
-   ```
-
-2. Let that command run in your clone. You are asked again only if the command changes:
-
-   ```
-   git nit allow
-   ```
-
-   A branch without the file uses the one where `git nit serve` runs.
-
-   To keep the command to yourself, set it in git config instead of steps 1 and 2. It is used where there is no `.git-nit`, and needs no `git nit allow`:
+1. Run `git nit index setup`. It looks for Rust, TypeScript, Go, Python and OCaml projects in the repository, and prints a `git config` command to run, such as:
 
    ```
    git config nit.index-command 'rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip'
    ```
 
-3. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
+   It sets nothing itself, so change the command first if it isn't right. Run it again when you add a project.
+
+2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
+
+To share the command with everyone who works on the project, commit it in a file called `.git-nit` at the root instead:
+
+```ini
+[index]
+    command = rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip
+```
+
+It is used rather than the one in git config, once you let it run in your clone with `git nit allow`. You are asked again only if the command changes. A branch without the file uses the one where `git nit serve` runs.
 
 The command runs with `sh` at the root of the worktree. It has to write one or more [SCIP](https://github.com/sourcegraph/scip) files, named `*.scip`, to the directory in `$SCIP_OUTDIR`, and leave the files git tracks as they were. Some that work:
 
@@ -117,7 +113,7 @@ The command runs with `sh` at the root of the worktree. It has to write one or m
 
 `lsp2scip` is installed with git-nit. For several languages, or a build first, call a script or a make target. git-nit's own is `nix develop -c make scip OUT=$SCIP_OUTDIR`, and its [Makefile](Makefile) writes an OCaml index and a TypeScript one.
 
-The file is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`.
+`.git-nit` is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index run`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`.
 
 ## Keys and themes
 

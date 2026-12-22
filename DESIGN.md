@@ -217,7 +217,8 @@ watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object pe
 // whether .git-nit's index command may run (see Code navigation)
 allow(): { command: string, approved: true }
 deny(): { command: string, approved: false }
-index(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
+index_run(): { commit: Oid, files: number, occurrences: number }   // git nit index run: runs it and stores the commit's index
+index_setup(): { command: string, git_config: string }   // git nit index setup: suggests one, and what sets it
 ```
 
 On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
@@ -283,16 +284,17 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
       approved = y
   ```
 
+- `git nit index setup` suggests a command, by the files projects have at their root (`Cargo.toml`, `tsconfig.json`, `go.mod`, `pyproject.toml` or `setup.py`, `dune-project`) anywhere git tracks them, and prints the `git config` command that sets it. The user's calls: a one-off setup, over git-nit working the command out each time it indexes, and printing what to run, over setting it. So what runs is there to see and change, but a project added later needs setup again. One run covers the projects in directories below, except that each Go module has its own. With a `.git-nit` it fails, as that is used rather than git config.
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
 - Where there is no `.git-nit`, the command is git config's `nit.index-command`, for someone who wants an index without committing a file to the project. The user's call, over a `.git/git-nit` file: `nit.port`, the keys and the themes are in git config already, and `--global` sets a default for every repository. As the last resort, that default doesn't override a project's own command. It runs without `git nit allow`, as a clone doesn't bring git config, so whoever uses the repository set it; `git nit allow` and `git nit deny` fail with `index_command_in_git_config`.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
-- `git nit index` runs the command in the working tree and stores the result as the index of the commit checked out.
+- `git nit index run` runs the command in the working tree and stores the result as the index of the commit checked out.
 - `serve` does the same by itself for the head of each open or approved review, in the worktree that has its branch checked out, the user's call. It looks every 2 s and runs one command at a time.
 - It also indexes the commit someone is viewing, the head of a diff or a file's page, whether or not it is of a review. The user's call. It goes ahead of the others, at once if no command is running. The page asks with `POST /api/commits/:oid/index`, not a `GET`, as it can run the allowed command, which another site must not. It asks again every 2 s while in sight, so a commit nobody views any more isn't waited for.
 - A commit checked out nowhere isn't indexed, so neither are older patchsets, and the page says so. The user's call: a worktree of `serve`'s own could index any commit, but it is rarely needed, so there is none for now.
-- A commit or worktree without a `.git-nit` uses the one in the worktree `serve` runs in, tracked or not, so a branch cut before the file was committed is still indexed. The user's call. One of its own always wins, even if it sets no command. `git nit allow` and `git nit index` use only their own working tree's, so the page names the worktree to answer in.
+- A commit or worktree without a `.git-nit` uses the one in the worktree `serve` runs in, tracked or not, so a branch cut before the file was committed is still indexed. The user's call. One of its own always wins, even if it sets no command. `git nit allow` and `git nit index run` use only their own working tree's, so the page names the worktree to answer in.
 - It waits, without a warning, while the worktree has uncommitted changes, and tries again if they were made while indexing. A commit whose command failed is a warning once and isn't tried again until `serve` restarts. An unanswered command is a warning once, and `git nit allow` is picked up without a restart. No failure stops the web server.
-- Ctrl-C in the terminal stops the command along with `serve` or `git nit index`, as they are one process group. Killing `serve` alone leaves the command to finish, and its index isn't stored. Stopping it then too would need signal handlers and a process group of its own, which isn't worth the code. The temporary directory is left for the system to clean up.
+- Ctrl-C in the terminal stops the command along with `serve` or `git nit index run`, as they are one process group. Killing `serve` alone leaves the command to finish, and its index isn't stored. Stopping it then too would need signal handlers and a process group of its own, which isn't worth the code. The temporary directory is left for the system to clean up.
 - The command gets an empty directory in `$SCIP_OUTDIR`, and every `.scip` file it leaves there is part of the one index. The user's call, over a path in `.git-nit`: nothing is written to the worktree, and an earlier run's file can't be taken for this one's. The command can hand it to a script that knows nothing of git-nit, as git-nit's own does: `make scip OUT=$SCIP_OUTDIR`.
 - An index is of one commit exactly, so files git tracks must have no changes before the command runs or after, and the commit must be the same. Untracked files don't count. If the command fails, writes no `.scip` file, or one of them can't be read, nothing is stored and the index before stays.
 - What it prints goes to stderr, or from `serve` to `.git/git-nit-index.log`, which each run overwrites, so that builds don't fill its terminal.

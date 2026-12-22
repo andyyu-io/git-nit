@@ -335,8 +335,16 @@ let deny =
     "Don't run the command in .git-nit, and don't warn about it."
     ~approved:false
 
-let index =
-  cmd "index"
+let index_setup =
+  cmd "setup"
+    "Print a git config command that sets nit.index-command to index the \
+     projects found in this repository. It changes nothing itself."
+    Term.(
+      const (fun who -> run Output.index_setup who Indexes.suggest_command)
+      $ identity)
+
+let index_run =
+  cmd "run"
     "Run the command in .git-nit or, without that file, git config's \
      nit.index-command, and store the SCIP files it writes to \\$SCIP_OUTDIR \
      as the index of the commit checked out."
@@ -348,6 +356,11 @@ let index =
                (Indexes.require_command session)
                ~log:(Eio.Stdenv.stderr stdenv)))
       $ identity)
+
+let index =
+  Cmd.group
+    (Cmd.info "index" ~doc:"Index the code, so that names can be looked up.")
+    [ index_setup; index_run ]
 
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
