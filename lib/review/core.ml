@@ -1,4 +1,5 @@
 open Model
+open Navigation
 open Storage
 open Types
 
@@ -7,6 +8,7 @@ type env = {
   store : Store.t;
   actor : author;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
+  stdenv : Eio_unix.Stdenv.base;
 }
 
 let git_user repo =
@@ -39,7 +41,9 @@ let with_env (stdenv : Eio_unix.Stdenv.base) ~last_migration ~dir ~actor f =
             |> add Log.database database |> add Log.actor actor.name));
   Fun.protect
     ~finally:(fun () -> Store.close store)
-    (fun () -> f { repo; store; actor; clock = Eio.Stdenv.clock stdenv })
+    (fun () ->
+      let clock = Eio.Stdenv.clock stdenv in
+      f { repo; store; actor; clock; stdenv })
 
 (* Record the kind the actor acts as the first time their name acts; fail if
    it acted as the other kind before. *)
@@ -202,6 +206,23 @@ let approve_index_command env ~approved =
             (if approved then "allowed" else "denied")
             ~tags:Logs.Tag.(empty |> add Log.command command));
       command
+
+let allowed_index_command env =
+  match index_command env with
+  | None -> Error.fail No_index_command
+  | Some command -> (
+      match index_approved env command with
+      | Some true -> command
+      | Some false | None -> Error.fail (Index_command_not_allowed command))
+
+type indexed = Indexing.indexed = {
+  commit : Oid.t;
+  files : int;
+  occurrences : int;
+}
+
+let index env ~log =
+  Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
 
 let latest_in tx rid : revision =
   match List.rev (Store.Revisions.all tx rid) with

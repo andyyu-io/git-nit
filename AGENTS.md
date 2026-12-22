@@ -19,11 +19,12 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
   - `logging`: `Logging` (log sources, typed fields and output). It uses none of the others, and any but `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
-  - `storage`: `Db` (SQLite), `Migrator`, `Store` (schema and queries, one submodule per table).
+  - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table).
+  - `navigation`: `Indexing` (runs a project's index command), `Index_store` (the code indexes, in a database of their own). It knows nothing of reviews.
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
-  - `scip`: `Scip`, generated from `scip.proto` by ocaml-protoc. It uses none of the others.
+  - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `model`.
 - `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Core` only.
 - Rules live in `Rules` and `Core`, never in `Store`. `Store` doesn't start transactions; `Core` groups each operation's writes in one.
@@ -52,7 +53,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Timestamps are named for what happened, with `_at` (`created_at`).
 - A table alias is a word, not a letter.
 - Don't put lists of application values (states, kinds, verdicts) in `CHECK` constraints; the OCaml types check them at the boundary, and SQLite needs a table rebuild to change a `CHECK`.
-- Change the schema with a new migration in `lib/storage/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it.
+- Change the schema with a new migration in `lib/storage/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it. The code indexes have no migrations: edit `lib/navigation/index_schema.ml`, and a database with another schema is emptied and made again.
 - Tables are `STRICT`. A table keyed by its parent and a number, such as `(review, n)`, is `WITHOUT ROWID`.
 - Order every list by an explicit timestamp, then by id to break ties, never by insertion order alone. The event log is the exception: cursors need its sequence number.
 - Make every statement with `Db.Sql.v` at the top level of its module. The query plan test checks each one, and fails on a table scan or a sort in a temporary B-tree; add the index rather than an exception.

@@ -688,9 +688,10 @@ let closers_come_from_closed_events () =
                     Alcotest.failf "migrating to version %d failed" target
               in
               migrate 3;
-              Db.exec_script db
-                (Format.asprintf
-                   {|INSERT INTO authors (name, kind) VALUES ('old', 'person');
+              Db.write db (fun tx ->
+                  Db.exec_script tx
+                    (Format.asprintf
+                       {|INSERT INTO authors (name, kind) VALUES ('old', 'person');
 INSERT INTO reviews (id, title, body, author, branch, base, state, created_at) VALUES
   (1, 'Closed', '', 'old', 'feature', 'main', 'closed', '2026-01-01T00:00:00.000000Z'),
   (2, 'Open', '', 'old', 'feature', 'main', 'open', '2026-01-01T00:00:00.000000Z');
@@ -699,7 +700,7 @@ INSERT INTO revisions (review, n, base, head, seen_at) VALUES
   (2, 1, '%s', '%s', '2026-01-01T00:00:00.000000Z');
 INSERT INTO events (review, kind, author, occurred_at)
   VALUES (1, 'closed', 'old', '2026-01-02T00:00:00.000000Z');|}
-                   base head base head);
+                       base head base head));
               migrate 4;
               migrate 3;
               migrate 4;
@@ -728,7 +729,7 @@ let tamper dir sql =
               ~stdenv:(stdenv :> Caqti_eio.stdenv)
               (Store.path ~common_dir:(Filename.concat dir ".git"))
           in
-          Db.exec_script db sql;
+          Db.write db (fun tx -> Db.exec_script tx sql);
           Db.close db))
 
 let expect_broken_row what f =
@@ -1280,6 +1281,7 @@ let () =
       ("keys", Keys_tests.tests);
       ("themes", Themes_tests.tests);
       ("index command", Index_command_tests.tests);
+      ("code index", Code_index_tests.tests);
       ("diffs", Diff_tests.tests);
       ("commits and branches", History_tests.tests);
       ("migrator", Migrator_tests.tests);

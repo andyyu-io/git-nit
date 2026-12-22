@@ -166,7 +166,7 @@ let read_log_sql =
     "SELECT seq, version, name, direction, checksum, down, applied_at FROM \
      migration_log ORDER BY seq"
 
-let read_log db = Db.collect db read_log_sql ()
+let read_log tx = Db.collect tx read_log_sql ()
 
 let record_sql =
   Db.Sql.v
@@ -174,9 +174,9 @@ let record_sql =
     "INSERT INTO migration_log (version, name, direction, checksum, down, \
      applied_at) VALUES (?, ?, ?, ?, ?, ?)"
 
-let apply db (s : step) =
-  Db.exec_script db s.sql;
-  Db.exec db record_sql
+let apply tx (s : step) =
+  Db.exec_script tx s.sql;
+  Db.exec tx record_sql
     (s.version, s.name, s.direction, s.checksum, s.down, Ids.Time.now ())
 
 let drop_last xs = List.rev (List.tl (List.rev xs))
@@ -207,14 +207,35 @@ let log_migrated ~target = function
                 empty |> add version_field target
                 |> add steps_field (List.length steps)))
 
-let run db last ~target migrations =
-  Db.immediate db (fun () ->
-      Db.exec_script db log_schema;
-      match applied (read_log db) with
-      | Error p -> Error [ p ]
-      | Ok stack ->
-          steps last ~target migrations stack
-          |> Result.map (fun steps ->
-              List.iter (apply db) steps;
-              steps))
+let log_table_sql =
+  Db.Sql.v
+    Ty.(unit -->? string)
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = \
+     'migration_log'"
+
+let pending tx last ~target migrations =
+  match applied (read_log tx) with
+  | Error p -> Error [ p ]
+  | Ok stack -> steps last ~target migrations stack
+
+let is_current tx last ~target migrations =
+  Option.is_some (Db.find_opt tx log_table_sql ())
+  &&
+  match pending tx last ~target migrations with
+  | Ok [] -> true
+  | Ok (_ :: _) | Error _ -> false
+
+let migrate db last ~target migrations =
+  Db.write db (fun tx ->
+      Db.exec_script tx log_schema;
+      pending tx last ~target migrations
+      |> Result.map (fun steps ->
+          List.iter (apply tx) steps;
+          steps))
   |> Result.map (log_migrated ~target)
+
+(* Takes the write lock only when there is something to change, so opening a
+   database doesn't wait for whoever is writing to it. *)
+let run db last ~target migrations =
+  if Db.read db (fun tx -> is_current tx last ~target migrations) then Ok ()
+  else migrate db last ~target migrations

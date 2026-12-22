@@ -20,7 +20,8 @@ module Sql = struct
   let all () = List.rev !made
 end
 
-type t = { conn : Caqti_eio.connection }
+type tx = { conn : Caqti_eio.connection }
+type t = { tx : tx; lock : Eio.Mutex.t }
 
 let or_fail = Caqti_eio.or_fail
 let sql_field = Logging.string "sql" ~doc:"A statement, without its values."
@@ -42,32 +43,34 @@ let logged (sql : _ Sql.t) run =
             |> add Logging.duration (elapsed ())));
   result
 
-let exec_unlogged (t : t) req params =
-  let module C = (val t.conn) in
+let exec_unlogged (tx : tx) req params =
+  let module C = (val tx.conn) in
   or_fail (C.exec req params)
 
-let find_unlogged (t : t) req params =
-  let module C = (val t.conn) in
+let find_unlogged (tx : tx) req params =
+  let module C = (val tx.conn) in
   or_fail (C.find req params)
 
-let collect_unlogged (t : t) req params =
-  let module C = (val t.conn) in
+let collect_unlogged (tx : tx) req params =
+  let module C = (val tx.conn) in
   or_fail (C.collect_list req params)
 
-let exec t sql params = logged sql (fun req -> exec_unlogged t req params)
-let find t sql params = logged sql (fun req -> find_unlogged t req params)
-let collect t sql params = logged sql (fun req -> collect_unlogged t req params)
+let exec tx sql params = logged sql (fun req -> exec_unlogged tx req params)
+let find tx sql params = logged sql (fun req -> find_unlogged tx req params)
 
-let affected (t : t) sql params =
-  let module C = (val t.conn) in
+let collect tx sql params =
+  logged sql (fun req -> collect_unlogged tx req params)
+
+let affected (tx : tx) sql params =
+  let module C = (val tx.conn) in
   logged sql @@ fun req ->
   match C.exec_with_affected_count req params with
   | Ok n -> n
   | Error `Unsupported -> failwith "the sqlite3 driver can't count changed rows"
   | Error (#Caqti.Error.t as e) -> raise (Caqti.Error.Exn e)
 
-let find_opt (t : t) sql params =
-  let module C = (val t.conn) in
+let find_opt (tx : tx) sql params =
+  let module C = (val tx.conn) in
   logged sql (fun req -> or_fail (C.find_opt req params))
 
 (* Statements of the connection itself, which the query plan test skips. They
@@ -90,34 +93,62 @@ let synchronous =
 let data_version_sql =
   own Caqti.Templater.T.(unit -->! int) "PRAGMA data_version"
 
-let open_ ~sw ~stdenv path =
+let is_busy : Caqti.Error.t -> bool = function
+  | `Request_failed
+      { msg = Caqti_driver_sqlite3.Error_msg { errcode = BUSY; _ }; _ }
+  | `Response_failed
+      { msg = Caqti_driver_sqlite3.Error_msg { errcode = BUSY; _ }; _ } ->
+      true
+  | _ -> false
+
+let busy_seconds = 5.0
+
+(* Two connections putting a new file in WAL mode at once fail as busy without
+   waiting for [busy_timeout]. *)
+let use_wal tx clock =
+  let deadline = Eio.Time.now clock +. busy_seconds in
+  let rec go () =
+    match find_unlogged tx journal_mode () with
+    | (_ : string) -> ()
+    | exception Caqti.Error.Exn e
+      when is_busy e && Eio.Time.now clock < deadline ->
+        Eio.Time.sleep clock 0.01;
+        go ()
+  in
+  go ()
+
+let open_ ~sw ~(stdenv : Caqti_eio.stdenv) path =
   let uri =
     Uri.make ~scheme:"sqlite3" ~path ~query:[ ("busy_timeout", [ "5000" ]) ] ()
   in
   let conn = or_fail (Caqti_eio_unix.connect ~sw ~stdenv uri) in
-  let t = { conn } in
-  ignore (find_unlogged t journal_mode ());
-  exec_unlogged t foreign_keys ();
-  exec_unlogged t synchronous ();
-  t
+  let tx = { conn } in
+  use_wal tx stdenv#clock;
+  exec_unlogged tx foreign_keys ();
+  exec_unlogged tx synchronous ();
+  { tx; lock = Eio.Mutex.create () }
 
-let close (t : t) =
-  let module C = (val t.conn) in
-  C.disconnect ()
+let locked t f = Eio.Mutex.use_ro t.lock (fun () -> f t.tx)
+
+let close t =
+  locked t (fun tx ->
+      let module C = (val tx.conn) in
+      C.disconnect ())
 
 let in_transaction t begin_ f =
-  exec_unlogged t begin_ ();
-  match f () with
+  locked t @@ fun tx ->
+  exec_unlogged tx begin_ ();
+  match f tx with
   | v ->
-      exec_unlogged t commit ();
+      exec_unlogged tx commit ();
       v
   | exception e ->
       let bt = Printexc.get_raw_backtrace () in
-      (try exec_unlogged t rollback () with Caqti.Error.Exn _ -> ());
+      (try exec_unlogged tx rollback () with Caqti.Error.Exn _ -> ());
       Printexc.raise_with_backtrace e bt
 
-let deferred t f = in_transaction t begin_deferred f
-let immediate t f = in_transaction t begin_immediate f
+let read t f = in_transaction t begin_deferred f
+let write t f = in_transaction t begin_immediate f
 
 (* Run as written, without Caqti parsing it. With no parameters and no rows,
    the driver hands the text to sqlite3_exec, which runs every statement in
@@ -127,7 +158,7 @@ let script_sql text =
     Caqti.Templater.T.(unit -->. unit)
     (fun _ -> Caqti.Template.Query.lit text)
 
-let exec_script t script = exec_unlogged t (script_sql script) ()
+let exec_script tx script = exec_unlogged tx (script_sql script) ()
 
 (* Unbound parameters are NULL to SQLite, which is enough for a plan. *)
 let plan_sql (sql : Sql.any) =
@@ -137,9 +168,17 @@ let plan_sql (sql : Sql.any) =
       Caqti.Template.Query.lit
         (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text))
 
-let query_plan t sql =
+let query_plan tx sql =
   List.map
     (fun (_, _, _, detail) -> detail)
-    (collect_unlogged t (plan_sql sql) ())
+    (collect_unlogged tx (plan_sql sql) ())
 
-let data_version t = find_unlogged t data_version_sql ()
+let data_version tx = find_unlogged tx data_version_sql ()
+
+let user_version_sql =
+  own Caqti.Templater.T.(unit -->! int) "PRAGMA user_version"
+
+let user_version tx = find_unlogged tx user_version_sql ()
+
+let set_user_version tx version =
+  exec_script tx (Format.asprintf "PRAGMA user_version = %d" version)

@@ -1,8 +1,8 @@
 open Model
 open Types
 
-type t = { db : Db.t; lock : Eio.Mutex.t }
-type tx = Db.t
+type t = Db.t
+type tx = Db.tx
 
 let path ~common_dir = Filename.concat common_dir "git-nit.db"
 
@@ -10,24 +10,15 @@ let open_ ~sw ~stdenv file last =
   let db = Db.open_ ~sw ~stdenv file in
   let target = List.length Migrations.all in
   match Migrator.run db last ~target Migrations.all with
-  | Ok () -> { db; lock = Eio.Mutex.create () }
+  | Ok () -> db
   | Error problems ->
       Db.close db;
       Error.fail (Schema_mismatch problems)
 
-let locked t f = Eio.Mutex.use_ro t.lock (fun () -> f t.db)
-let close t = locked t Db.close
-let read t f = locked t (fun db -> Db.deferred db (fun () -> f db))
-let write t f = locked t (fun db -> Db.immediate db (fun () -> f db))
+let close = Db.close
+let read = Db.read
+let write = Db.write
 let data_version = Db.data_version
-
-type plan = { sql : string; steps : string list }
-
-let query_plans t =
-  read t (fun db ->
-      List.map
-        (fun sql -> { sql = Db.Sql.text sql; steps = Db.query_plan db sql })
-        (Db.Sql.all ()))
 
 (* The domain's enums, stored by name. *)
 

@@ -176,7 +176,8 @@ let tables_sql =
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('one', \
      'two')"
 
-let tables db = List.sort String.compare (Db.collect db tables_sql ())
+let tables db =
+  List.sort String.compare (Db.read db (fun tx -> Db.collect tx tables_sql ()))
 
 let columns_sql =
   Db.Sql.v Ty.(unit -->* string) "SELECT name FROM pragma_table_info('two')"
@@ -214,7 +215,7 @@ let an_edited_last_migration_is_redone_when_mutable () =
       in
       Alcotest.check strings "redone" [] (run db Mutable ~target:2 edited);
       Alcotest.check strings "new schema" [ "id"; "n" ]
-        (Db.collect db columns_sql ());
+        (Db.read db (fun tx -> Db.collect tx columns_sql ()));
       Alcotest.check strings "then it's current" []
         (run db Frozen ~target:2 edited))
 
@@ -222,7 +223,7 @@ let the_log_is_append_only () =
   with_db (fun db ->
       ignore (run db Frozen ~target:1 migrations);
       let refused sql =
-        match Db.exec_script db sql with
+        match Db.write db (fun tx -> Db.exec_script tx sql) with
         | () -> Alcotest.failf "expected %s to fail" sql
         | exception Caqti.Error.Exn e ->
             let msg = Caqti.Error.show e in

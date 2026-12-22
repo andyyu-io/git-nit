@@ -4,6 +4,7 @@
  (libraries
   alcotest
   caqti-eio
+  caqti-eio.unix
   cohttp-eio
   eio_main
   git
@@ -11,9 +12,11 @@
   logging
   logs
   model
+  navigation
   pbrt
   review
   scip
+  scip_proto
   server
   sqlite3
   storage

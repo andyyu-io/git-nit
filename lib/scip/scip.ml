@@ -1,0 +1,170 @@
+open Model
+open Types
+
+type position = { line : int; character : int }
+type range = { start : position; end_ : position }
+type symbol = Global of string | Local of string
+type occurrence = { range : range; symbol : symbol; role : Symbol_role.t }
+
+type relationship = {
+  symbol : symbol;
+  relation : Symbol_relation.t;
+  other : symbol;
+}
+
+type document = {
+  path : string;
+  occurrences : occurrence list;
+  relationships : relationship list;
+}
+
+(* The bits of an occurrence's [symbol_roles] for the first two, which the
+   schema doesn't number for the generated type. An occurrence may have others,
+   such as for a test. *)
+let definition_bit = 0x1l
+let declaration_bit = 0x40l
+
+let role_bits : Symbol_role.t -> int32 = function
+  | Definition -> definition_bit
+  | Declaration -> declaration_bit
+  | Reference -> 0l
+
+let role_of_bits bits : Symbol_role.t =
+  let has bit = not (Int32.equal (Int32.logand bits bit) 0l) in
+  if has definition_bit then Definition
+  else if has declaration_bit then Declaration
+  else Reference
+
+exception Invalid of Error.scip_problem
+
+let decode bytes =
+  match Scip_proto.decode_pb_index (Pbrt.Decoder.of_string bytes) with
+  | index -> index
+  | exception ((Pbrt.Decoder.Failure _ | Invalid_argument _) as e) ->
+      raise (Invalid (Not_scip e))
+
+(* The index's root as a prefix of paths from the repository's: [""], or a
+   directory with its slash. *)
+let prefix ~root (index : Scip_proto.index) =
+  let uri = match index.metadata with Some m -> m.project_root | None -> "" in
+  let outside = Invalid (Outside_repository uri) in
+  match Unix.realpath (Uri.pct_decode (Uri.path (Uri.of_string uri))) with
+  | exception Unix.Unix_error _ -> raise outside
+  | directory when String.equal directory root -> ""
+  | directory ->
+      let inside = Format.asprintf "%s/" root in
+      if String.starts_with ~prefix:inside directory then
+        let start = String.length inside in
+        Format.asprintf "%s/"
+          (String.sub directory start (String.length directory - start))
+      else raise outside
+
+let encoding (document : Scip_proto.document) : Position_encoding.t =
+  match document.position_encoding with
+  | Utf8_code_unit_offset_from_line_start -> Utf8
+  | Utf16_code_unit_offset_from_line_start -> Utf16
+  | Utf32_code_unit_offset_from_line_start -> Utf32
+  | Unspecified_position_encoding ->
+      raise (Invalid (No_position_encoding document.relative_path))
+
+let range (occurrence : Scip_proto.occurrence) : range option =
+  let range line character end_line end_character : range option =
+    let position line character : position =
+      { line = Int32.to_int line; character = Int32.to_int character }
+    in
+    Some
+      {
+        start = position line character;
+        end_ = position end_line end_character;
+      }
+  in
+  match (occurrence.typed_range, occurrence.range) with
+  | Some (Single_line_range r), _ ->
+      range r.line r.start_character r.line r.end_character
+  | Some (Multi_line_range r), _ ->
+      range r.start_line r.start_character r.end_line r.end_character
+  | None, [ line; start; end_ ] -> range line start line end_
+  | None, [ line; start; end_line; end_ ] -> range line start end_line end_
+  | None, _ -> None
+
+let symbol name : symbol =
+  if String.starts_with ~prefix:"local " name then Local name else Global name
+
+(* A position in a document counted in one encoding, in UTF-16. *)
+let in_utf16 encoding ~document lines ({ line; character } : position) :
+    position =
+  let lines = Lazy.force lines in
+  let found =
+    if line < 0 || line >= Array.length lines then None
+    else Position_encoding.to_utf16 encoding lines.(line) character
+  in
+  match found with
+  | Some character -> { line; character }
+  | None -> raise (Invalid (Outside_document (document, line)))
+
+let occurrences ~load path (document : Scip_proto.document) =
+  let position =
+    match encoding document with
+    | Utf16 -> Fun.id
+    | (Utf8 | Utf32) as encoding ->
+        let lines =
+          lazy (Array.of_list (String.split_on_char '\n' (load path)))
+        in
+        in_utf16 encoding ~document:document.relative_path lines
+  in
+  let occurrence (o : Scip_proto.occurrence) : occurrence option =
+    match (o.symbol, range o) with
+    | "", _ -> None
+    | _, None -> raise (Invalid (Malformed_range document.relative_path))
+    | name, Some { start; end_ } ->
+        Some
+          {
+            range = { start = position start; end_ = position end_ };
+            symbol = symbol name;
+            role = role_of_bits o.symbol_roles;
+          }
+  in
+  List.sort_uniq compare (List.filter_map occurrence document.occurrences)
+
+let relations (r : Scip_proto.relationship) : Symbol_relation.t list =
+  List.filter_map
+    (fun (relation, holds) -> if holds then Some relation else None)
+    [
+      (Symbol_relation.Implements, r.is_implementation);
+      (Referenced_with, r.is_reference);
+      (Defined_by, r.is_definition);
+      (Has_type, r.is_type_definition);
+    ]
+
+let relationships (document : Scip_proto.document) =
+  let of_symbol (s : Scip_proto.symbol_information) =
+    List.concat_map
+      (fun (r : Scip_proto.relationship) ->
+        List.map
+          (fun relation : relationship ->
+            { symbol = symbol s.symbol; relation; other = symbol r.symbol })
+          (relations r))
+      s.relationships
+  in
+  List.sort_uniq compare (List.concat_map of_symbol document.symbols)
+
+let read ~root ~tracked ~load bytes =
+  let documents () =
+    let index = decode bytes in
+    let prefix = prefix ~root index in
+    List.filter_map
+      (fun (d : Scip_proto.document) : document option ->
+        let path = Format.asprintf "%s%s" prefix d.relative_path in
+        if tracked path then
+          Some
+            {
+              path;
+              occurrences = occurrences ~load path d;
+              relationships = relationships d;
+            }
+        else None)
+      index.documents
+  in
+  match documents () with
+  | documents -> Ok documents
+  | exception Invalid problem -> Error problem

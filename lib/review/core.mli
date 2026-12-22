@@ -185,6 +185,16 @@ val approve_index_command : env -> approved:bool -> Index_command.t
 (** Say whether the working tree's command may run, in the repository's own git
     config, which its worktrees share; the command. *)
 
+type indexed = Navigation.Indexing.indexed = {
+  commit : Oid.t;
+  files : int;
+  occurrences : int;
+}
+
+val index : env -> log:_ Eio.Flow.sink -> indexed
+(** {!Navigation.Indexing.run} with the working tree's command, which must be
+    allowed. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list
