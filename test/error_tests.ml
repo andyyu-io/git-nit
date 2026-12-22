@@ -8,7 +8,7 @@ let says name expected error () =
 
 let tests =
   let case name expected error =
-    Alcotest.test_case name `Quick (says name expected error)
+    Fixtures.case name (says name expected error)
   in
   [
     case "a branch" "no branch `topic/x`" (Branch_not_found "topic/x");

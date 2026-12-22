@@ -261,7 +261,6 @@ let a_failure_is_logged_once () =
     (field "target" log)
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "nothing by default" nothing_by_default;
     case "info says what changed" info_says_what_changed;

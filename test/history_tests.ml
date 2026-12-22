@@ -116,7 +116,6 @@ let unpushed_commits_are_on_the_base () =
         (summary (branch_named dir "feature")))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "a commit by id" a_commit_by_id;
     case "an unknown commit fails" an_unknown_commit_fails;

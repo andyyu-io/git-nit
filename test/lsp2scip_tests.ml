@@ -100,7 +100,6 @@ let a_failure_says_why () =
       check_failure "no server" dir languages ~code:124 "SERVER")
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "it writes a SCIP index" it_writes_a_scip_index;
     case "a failure says why" a_failure_says_why;

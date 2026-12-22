@@ -15,9 +15,12 @@ val state : t -> Oid.t -> index_state
 (** Whether a commit has an index now, whoever made it, and if not, why {!run}
     hasn't made one. Fails with {!Error.Commit_not_found}. *)
 
-val run : t -> Eio_unix.Stdenv.base -> 'a
-(** Check every 2 s for heads with no index, and index them one at a time, until
-    cancelled. Failures are logged as warnings, never raised.
+val default_poll_seconds : float
+(** How often [git nit serve] checks for heads with no index. *)
+
+val run : t -> Eio_unix.Stdenv.base -> poll_seconds:float -> 'a
+(** Check every [poll_seconds] for heads with no index, and index them one at a
+    time, until cancelled. Failures are logged as warnings, never raised.
 
     A head waits while its worktree has uncommitted changes, or while nobody has
     allowed the command. One whose command ran and failed isn't tried again.
