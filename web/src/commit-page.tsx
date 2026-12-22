@@ -3,7 +3,7 @@ import { A as Link, useParams } from "@solidjs/router";
 import type * as A from "./api";
 import * as client from "./client";
 import { parse } from "./diffs";
-import { DiffView } from "./files";
+import { DiffView } from "./diff-view";
 import { ago, fullTime, shortOid } from "./format";
 import * as links from "./links";
 import { Avatar, Message } from "./ui";

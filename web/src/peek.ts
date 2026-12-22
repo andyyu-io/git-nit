@@ -1,7 +1,7 @@
 import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import type { LineName } from "./links";
 import { follow, goToDefinition, lookUp, type Answer, type CodePage, type Went } from "./look-up";
-import { scrollToShow, type Asked, type Name, type Spot } from "./names";
+import { peekHeight, scrollToShow, type Asked, type Name, type Spot } from "./names";
 import { mark, type Pointed } from "./pointing";
 
 /** A name asked about, and as it is written. */
@@ -37,9 +37,6 @@ type Host<Row> = {
   /** The element of the row at an index, while it is drawn. */
   element: (index: number) => HTMLElement | undefined;
 };
-
-/** How tall a peek is, in px: always the same, so that nothing in it moves the code around it. */
-export const peekHeight = 360;
 
 /** How far the pointer moves, in px, for a click to be the end of a drag. */
 const dragged = 4;
