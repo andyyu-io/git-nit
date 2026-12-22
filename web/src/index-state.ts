@@ -9,16 +9,17 @@ export function settled(state: A.IndexState): Settled {
     case "Indexed":
       return "for good";
     case "Failed":
-    case "Not_followed":
     case "No_command":
       return "until something is done";
+    case "Not_checked_out":
+      return state.value.branch === undefined ? "until something is done" : "not yet";
     case "Indexing":
     case "Queued":
     case "Uncommitted_changes":
     case "Not_allowed":
     case "Denied":
     case "Unreadable":
-    case "Not_checked_out":
+    case "Not_followed":
       return "not yet";
   }
 }
@@ -32,14 +33,22 @@ export type Fact = { kind: "code" | "message"; name: string; value: string };
 
 /** What the page says of a state: in a few words, always shown, then in a
     sentence that the command to run follows, if there is one. */
-export type Words = { tone: Tone; label: string; sentence: string; run?: string; facts: Fact[] };
+export type Words = {
+  tone: Tone;
+  label: string;
+  /** When what the label says began: the time since then follows it. */
+  since?: A.Time;
+  sentence: string;
+  run?: string;
+  facts: Fact[];
+};
 
 const sourceFacts = ({ command, source }: A.IndexCommandSource): Fact[] => [
   { kind: "code", name: "Command", value: command },
   { kind: "code", name: "Worktree", value: source },
 ];
 
-const checkoutFacts = ({ command, worktree }: A.IndexCheckout): Fact[] => [
+const indexingFacts = ({ command, worktree }: A.Indexing): Fact[] => [
   { kind: "code", name: "Command", value: command },
   { kind: "code", name: "Worktree", value: worktree },
 ];
@@ -57,8 +66,9 @@ export function words(state: A.IndexState): Words {
       return {
         tone: "plain",
         label: "Indexing…",
+        since: state.value.started_at,
         sentence: "Indexing this commit. Names can be clicked when it is done.",
-        facts: checkoutFacts(state.value),
+        facts: indexingFacts(state.value),
       };
     case "Queued":
       return {
@@ -110,15 +120,15 @@ export function words(state: A.IndexState): Words {
     case "Not_checked_out":
       return {
         tone: "plain",
-        label: "Not indexed: branch not checked out",
-        sentence: "This commit is indexed once a worktree has its branch checked out.",
-        facts: [{ kind: "code", name: "Branch", value: state.value }],
+        label: "Not indexed: not checked out",
+        sentence: "This commit is indexed once a worktree has it checked out.",
+        facts: state.value.branch === undefined ? [] : [{ kind: "code", name: "Branch", value: state.value.branch }],
       };
     case "Not_followed":
       return {
         tone: "plain",
         label: "Not indexed",
-        sentence: "Only the latest commit of an open review is indexed.",
+        sentence: "This commit is indexed when it is viewed.",
         facts: [],
       };
     case "No_command":

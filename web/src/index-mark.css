@@ -19,6 +19,7 @@
 
 .index-button {
   all: unset;
+  font-variant-numeric: tabular-nums;
   border-radius: 6px;
   color: var(--muted);
   cursor: default;

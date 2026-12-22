@@ -7,16 +7,18 @@ const checkout: A.IndexCheckout = { worktree: "/w", command: "make scip" };
 
 const source: A.IndexCommandSource = { source: "/serve", command: "make scip" };
 
+const indexing: A.Indexing = { ...checkout, started_at: "2026-01-01T00:00:00Z" };
+
 const states: Record<A.IndexState["kind"], A.IndexState> = {
   Indexed: { kind: "Indexed" },
-  Indexing: { kind: "Indexing", value: checkout },
+  Indexing: { kind: "Indexing", value: indexing },
   Queued: { kind: "Queued", value: checkout },
   Uncommitted_changes: { kind: "Uncommitted_changes", value: checkout },
   Not_allowed: { kind: "Not_allowed", value: source },
   Denied: { kind: "Denied", value: source },
   Failed: { kind: "Failed", value: { problem: { message: "it broke" }, log_file: "/log" } },
   Unreadable: { kind: "Unreadable", value: { error: "git_failed", message: "bad config" } },
-  Not_checked_out: { kind: "Not_checked_out", value: "feature" },
+  Not_checked_out: { kind: "Not_checked_out", value: { branch: "feature" } },
   Not_followed: { kind: "Not_followed" },
   No_command: { kind: "No_command" },
 };
@@ -51,4 +53,15 @@ test("a failure says why and where the output is", () => {
     { kind: "code", name: "Output", value: "/log" },
   ]);
   assert.deepEqual(words(states.Unreadable).facts, [{ kind: "message", name: "Error", value: "bad config" }]);
+});
+
+test("indexing says since when, and which command and where", () => {
+  const w = words(states.Indexing);
+  assert.equal(w.since, indexing.started_at);
+  assert.deepEqual(w.facts.map((f) => f.name), ["Command", "Worktree"]);
+});
+
+test("a commit no branch is at may never be checked out, so it isn't asked about", () => {
+  assert.equal(settled(states.Not_checked_out), "not yet");
+  assert.equal(settled({ kind: "Not_checked_out", value: {} }), "until something is done");
 });

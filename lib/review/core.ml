@@ -259,36 +259,33 @@ let index env command ~log =
 
 let has_index env commit = Lookup.is_indexed env.stdenv env.repo commit
 
-type checkout = { commit : Oid.t; worktree : string; env : env }
+type checkout = {
+  commit : Oid.t;
+  review : Review_id.t option;
+  worktree : string;
+  env : env;
+}
 
-let review_checkouts env =
+let checkouts env =
   let checkouts = Git.checkouts env.repo in
   Store.read env.store (fun tx ->
-      List.filter_map
-        (fun ({ branch; repo } : Git.checkout) ->
-          Option.map
-            (fun (_ : Review_id.t) ->
-              {
-                commit = branch.head;
-                worktree = Git.root repo;
-                env = { env with repo };
-              })
-            (Store.Reviews.live_on_branch tx branch.name))
+      List.map
+        (fun ({ head; branch; repo } : Git.checkout) ->
+          {
+            commit = head;
+            review = Option.bind branch (Store.Reviews.live_on_branch tx);
+            worktree = Git.root repo;
+            env = { env with repo };
+          })
         checkouts)
 
 let has_changes env = Git.has_changes env.repo
 
-let live_branch_at env commit =
-  let heads = Git.branches env.repo in
-  Store.read env.store (fun tx ->
-      List.find_map
-        (fun ({ name; head } : Git.branch_head) ->
-          if Oid.equal head commit then
-            Option.map
-              (fun (_ : Review_id.t) -> name)
-              (Store.Reviews.live_on_branch tx name)
-          else None)
-        heads)
+let branch_at env commit =
+  List.find_map
+    (fun ({ name; head } : Git.branch_head) ->
+      if Oid.equal head commit then Some name else None)
+    (Git.branches env.repo)
 
 let locate env commit query ~path position =
   Lookup.locate env.stdenv env.repo commit query ~path position

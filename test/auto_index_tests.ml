@@ -5,9 +5,9 @@ open Fixtures
 
 (* What [git nit serve] indexes by itself. *)
 
-let serve dir f =
+let serve ?(index_poll = "0.1") dir f =
   Cli_tests.with_serve ~browser:Cli_tests.recording_browser
-    [ "--no-open"; "--index-poll"; "0.1" ]
+    [ "--no-open"; "--index-poll"; index_poll ]
     dir f
 
 let head dir = git_out dir [ "rev-parse"; "HEAD" ]
@@ -229,7 +229,8 @@ let index_state body = Api_j.index_state_of_string body
 (* The variant's name, and what it says about where to look or what failed. *)
 let describe : index_state -> string = function
   | `Indexed -> "indexed"
-  | `Indexing at -> Format.asprintf "indexing %s" at.worktree
+  | `Indexing { worktree; command = _; started_at = _ } ->
+      Format.asprintf "indexing %s" worktree
   | `Queued at -> Format.asprintf "queued %s" at.worktree
   | `Uncommitted_changes at ->
       Format.asprintf "uncommitted_changes %s" at.worktree
@@ -242,7 +243,8 @@ let describe : index_state -> string = function
         (Filename.basename log_file)
   | `Unreadable problem ->
       Format.asprintf "unreadable %s" (Option.value problem.error ~default:"-")
-  | `Not_checked_out branch -> Format.asprintf "not_checked_out %s" branch
+  | `Not_checked_out { branch } ->
+      Format.asprintf "not_checked_out %s" (Option.value branch ~default:"-")
   | `Not_followed -> "not_followed"
   | `No_command -> "no_command"
 
@@ -277,7 +279,7 @@ let a_commit_without_an_index_says_what_it_waits_for () =
       check "unanswered"
         (Format.asprintf "not_allowed make scip in %s" (Unix.realpath s.dir))
         "feature";
-      check "a commit without one uses serve's" "not_followed" "main";
+      check "a commit without one uses serve's" "not_checked_out main" "main";
       answer s ~approved:false;
       check "denied"
         (Format.asprintf "denied make scip in %s" (Unix.realpath s.dir))
@@ -298,7 +300,7 @@ let only_a_checked_out_head_is_queued () =
         "git add .git-nit && git commit -q -m command && git commit -q \
          --allow-empty -m next";
       check "the head" (queued s) "feature";
-      check "an older commit" "not_followed" "feature~1";
+      check "an older commit" "not_checked_out -" "feature~1";
       sh s.dir "git checkout -q main";
       check "not checked out" "not_checked_out feature" "feature")
 
@@ -322,8 +324,9 @@ let an_indexed_commit_says_so () =
       Server_tests.fails 404 "commit_not_found"
         (s.call `GET (state_path (String.make 40 '0'))))
 
-(* The state of the commit checked out, from a server process. *)
-let served_state (s : Cli_tests.serving) dir =
+(* The state of a commit, by default the one checked out in [dir], from a server
+   process. *)
+let served_state ?(meth = `GET) (s : Cli_tests.serving) dir =
   let url = Uri.of_string s.url in
   Eio_main.run (fun stdenv ->
       Eio.Switch.run (fun sw ->
@@ -331,7 +334,7 @@ let served_state (s : Cli_tests.serving) dir =
             Cohttp_eio.Client.make ~https:None (Eio.Stdenv.net stdenv)
           in
           let _, body =
-            Cohttp_eio.Client.get client ~sw
+            Cohttp_eio.Client.call client ~sw meth
               (Uri.with_path url (state_path (head dir)))
           in
           describe
@@ -390,6 +393,133 @@ let the_state_follows_the_command () =
           finish ();
           eventually "indexed"))
 
+let view s dir = served_state ~meth:`POST s dir
+
+let worktree dir name start =
+  sh dir (Format.asprintf "git worktree add -q .git/%s %s" name start);
+  scratch dir name
+
+(* What the command has run in, in order, when it notes it with [notes]. *)
+let notes dir = Format.asprintf "pwd >> %s" (scratch dir "order")
+
+let ran_in dir =
+  if exists dir "order" then
+    List.map Filename.basename
+      (List.filter
+         (fun line -> not (String.equal line ""))
+         (String.split_on_char '\n' (Cli_tests.read (scratch dir "order"))))
+  else []
+
+let a_viewed_commit_goes_first () =
+  with_review (fun dir ->
+      let add name =
+        let other = worktree dir name (Format.asprintf "-b %s main" name) in
+        commit other name;
+        other
+      in
+      let waiting = add "a-reviewed" in
+      ignore (Cli_tests.request ~as_:"agent" waiting);
+      let viewed = add "viewed" in
+      Code_index_tests.set_command dir
+        (Format.asprintf "%s; while ! test -e %s; do sleep 0.05; done; exit 1"
+           (notes dir) (scratch dir "go"));
+      serve dir (fun s ->
+          Cli_tests.eventually "the first" (fun () ->
+              List.length (ran_in dir) = 1);
+          Alcotest.(check string)
+            "queued"
+            (Format.asprintf "queued %s" (Unix.realpath viewed))
+            (view s viewed);
+          write dir ".git/go" "";
+          Cli_tests.eventually "all three" (fun () ->
+              List.length (ran_in dir) = 3);
+          Alcotest.(check (list string))
+            "order"
+            [ Filename.basename dir; "viewed"; "a-reviewed" ]
+            (ran_in dir)))
+
+let a_viewed_commit_does_not_wait_for_a_check () =
+  with_repo (fun dir ->
+      Code_index_tests.set_command dir (writes_index dir);
+      serve ~index_poll:"3600" dir (fun s ->
+          over_a_check ();
+          Alcotest.(check bool) "not viewed" false (indexed dir);
+          ignore (view s dir);
+          eventually_indexed dir))
+
+let without_a_review_it_is_indexed_when_viewed () =
+  with_repo (fun dir ->
+      Code_index_tests.set_command dir (writes_index dir);
+      serve dir (fun s ->
+          let once_viewed what =
+            over_a_check ();
+            Alcotest.(check string) what "not_followed" (served_state s dir);
+            Alcotest.(check bool) what false (indexed dir);
+            ignore (view s dir);
+            eventually_indexed dir
+          in
+          once_viewed "a branch";
+          sh dir "git checkout -q --detach";
+          commit dir "detached";
+          once_viewed "a detached head"))
+
+let a_failed_commit_is_not_rerun_when_viewed () =
+  with_repo (fun dir ->
+      Code_index_tests.set_command dir
+        (Format.asprintf "%s; exit 1" (notes dir));
+      serve dir (fun s ->
+          ignore (view s dir);
+          let failed = "failed index_command_failed git-nit-index.log" in
+          Cli_tests.eventually failed (fun () ->
+              String.equal failed (served_state s dir));
+          Alcotest.(check string) "viewed again" failed (view s dir);
+          over_a_check ();
+          Alcotest.(check int) "once" 1 (List.length (ran_in dir))))
+
+let viewing_does_not_allow_the_command () =
+  with_repo (fun dir ->
+      let root = Unix.realpath dir in
+      serve dir (fun s ->
+          let check what approved expected =
+            Code_index_tests.set_command ~approved dir (notes dir);
+            Alcotest.(check string)
+              what
+              (Format.asprintf "%s %s in %s" expected (notes dir) root)
+              (view s dir);
+            over_a_check ();
+            Alcotest.(check (list string)) what [] (ran_in dir)
+          in
+          check "denied" false "denied";
+          sh dir
+            (Format.asprintf
+               "git config --unset 'nit.index-command.%s.approved'" (notes dir));
+          Alcotest.(check string)
+            "unanswered"
+            (Format.asprintf "not_allowed %s in %s" (notes dir) root)
+            (view s dir);
+          over_a_check ();
+          Alcotest.(check (list string)) "not run" [] (ran_in dir)))
+
+let another_origin_can_not_view () =
+  Server_tests.with_server (fun s ->
+      write s.dir Index_command.file {|[index]
+	command = make scip
+|};
+      s.as_ Server_tests.you (fun env ->
+          ignore (Core.approve_index_command env ~approved:true));
+      sh s.dir "git checkout -q main";
+      let path = state_path (head s.dir) in
+      let state (_, body) = describe (index_state body) in
+      Server_tests.fails 403 "origin_not_allowed"
+        (s.call ~headers:[ ("origin", "http://evil.example") ] `POST path);
+      Alcotest.(check string)
+        "not asked for" "not_followed"
+        (state (s.call `GET path));
+      Alcotest.(check string)
+        "asked for"
+        (Format.asprintf "queued %s" (Unix.realpath s.dir))
+        (state (s.call `POST path)))
+
 let tests =
   [
     case "a review's heads are indexed" a_reviews_heads_are_indexed;
@@ -413,4 +543,13 @@ let tests =
       an_unreadable_command_or_answer_says_so;
     case "an indexed commit says so" an_indexed_commit_says_so;
     case "the state follows the command" the_state_follows_the_command;
+    case "a viewed commit goes first" a_viewed_commit_goes_first;
+    case "a viewed commit doesn't wait for a check"
+      a_viewed_commit_does_not_wait_for_a_check;
+    case "without a review it is indexed when viewed"
+      without_a_review_it_is_indexed_when_viewed;
+    case "a failed commit isn't rerun when viewed"
+      a_failed_commit_is_not_rerun_when_viewed;
+    case "viewing doesn't allow the command" viewing_does_not_allow_the_command;
+    case "another origin can't view" another_origin_can_not_view;
   ]

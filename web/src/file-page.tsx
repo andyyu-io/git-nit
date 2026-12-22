@@ -34,7 +34,7 @@ export function FilePage() {
       return { version, text: await blobText(version.blob) };
     },
   );
-  const index = followIndex(() => params.oid!);
+  const index = followIndex(() => params.oid!, "view");
   createEffect(() => {
     const f = file.error ? undefined : file();
     if (f && isIndexed(index(), params.oid!)) void readNames(params.oid!, f.version.path);

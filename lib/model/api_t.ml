@@ -385,6 +385,10 @@ type patchset_event = {
   patchset: patchset (** The new patchset. *)
 }
 
+type not_checked_out = {
+  branch: string option (** A local branch whose head it is. *)
+}
+
 type new_thread_request = {
   path: string (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
@@ -507,6 +511,12 @@ type keymap = {
     *)
 }
 
+type indexing = {
+  worktree: string (** Its root, as an absolute path. *);
+  command: string;
+  started_at: time
+}
+
 type index_failure = {
   problem: problem;
   log_file: string
@@ -531,7 +541,7 @@ type index_checkout = {
 
 type index_state = [
     `Indexed
-  | `Indexing of index_checkout (** The command is running on it. *)
+  | `Indexing of indexing (** The command is running on it. *)
   | `Queued of index_checkout
       (** serve will run the command on it when it next can. *)
   | `Uncommitted_changes of index_checkout
@@ -549,15 +559,15 @@ type index_state = [
       *)
   | `Unreadable of problem
       (** The command, or whether it may run, can't be read. *)
-  | `Not_checked_out of string
+  | `Not_checked_out of not_checked_out
       (**
-        It is the head of an open or approved review's branch, which no
-        worktree has checked out. The value is the branch.
+        serve runs the command only in a worktree that has the commit checked
+        out.
       *)
   | `Not_followed
       (**
-        It isn't the head of an open or approved review's branch, and serve
-        indexes no others.
+        A worktree has it checked out, but it isn't the head of an open or
+        approved review's branch, and nobody is viewing it.
       *)
   | `No_command
       (**

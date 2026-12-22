@@ -76,6 +76,9 @@ export const names = (oid: A.Oid, path: string) =>
 /** Whether a commit has an index to look names up in. */
 export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index`, A.readIndexState);
 
+/** As indexState, and asks for a commit being viewed to be indexed next. */
+export const viewIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index`, A.readIndexState);
+
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
 

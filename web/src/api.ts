@@ -485,6 +485,16 @@ export type IndexCheckout = {
   command: string;
 }
 
+export type Indexing = {
+  worktree: string;
+  command: string;
+  started_at: Time;
+}
+
+export type NotCheckedOut = {
+  branch?: string;
+}
+
 export type IndexCommandSource = {
   source: string;
   command: string;
@@ -497,14 +507,14 @@ export type IndexFailure = {
 
 export type IndexState =
 | { kind: 'Indexed' /* JSON: "indexed" */ }
-| { kind: 'Indexing' /* JSON: "indexing" */; value: IndexCheckout }
+| { kind: 'Indexing' /* JSON: "indexing" */; value: Indexing }
 | { kind: 'Queued' /* JSON: "queued" */; value: IndexCheckout }
 | { kind: 'Uncommitted_changes' /* JSON: "uncommitted_changes" */; value: IndexCheckout }
 | { kind: 'Not_allowed' /* JSON: "not_allowed" */; value: IndexCommandSource }
 | { kind: 'Denied' /* JSON: "denied" */; value: IndexCommandSource }
 | { kind: 'Failed' /* JSON: "failed" */; value: IndexFailure }
 | { kind: 'Unreadable' /* JSON: "unreadable" */; value: Problem }
-| { kind: 'Not_checked_out' /* JSON: "not_checked_out" */; value: string }
+| { kind: 'Not_checked_out' /* JSON: "not_checked_out" */; value: NotCheckedOut }
 | { kind: 'Not_followed' /* JSON: "not_followed" */ }
 | { kind: 'No_command' /* JSON: "no_command" */ }
 
@@ -2041,6 +2051,34 @@ export function readIndexCheckout(x: any, context: any = x): IndexCheckout {
   };
 }
 
+export function writeIndexing(x: Indexing, context: any = x): any {
+  return {
+    'worktree': _atd_write_required_field('Indexing', 'worktree', _atd_write_string, x.worktree, x),
+    'command': _atd_write_required_field('Indexing', 'command', _atd_write_string, x.command, x),
+    'started_at': _atd_write_required_field('Indexing', 'started_at', writeTime, x.started_at, x),
+  };
+}
+
+export function readIndexing(x: any, context: any = x): Indexing {
+  return {
+    worktree: _atd_read_required_field('Indexing', 'worktree', _atd_read_string, x['worktree'], x),
+    command: _atd_read_required_field('Indexing', 'command', _atd_read_string, x['command'], x),
+    started_at: _atd_read_required_field('Indexing', 'started_at', readTime, x['started_at'], x),
+  };
+}
+
+export function writeNotCheckedOut(x: NotCheckedOut, context: any = x): any {
+  return {
+    'branch': _atd_write_optional_field(_atd_write_string, x.branch, x),
+  };
+}
+
+export function readNotCheckedOut(x: any, context: any = x): NotCheckedOut {
+  return {
+    branch: _atd_read_optional_field(_atd_read_string, x['branch'], x),
+  };
+}
+
 export function writeIndexCommandSource(x: IndexCommandSource, context: any = x): any {
   return {
     'source': _atd_write_required_field('IndexCommandSource', 'source', _atd_write_string, x.source, x),
@@ -2074,7 +2112,7 @@ export function writeIndexState(x: IndexState, context: any = x): any {
     case 'Indexed':
       return 'indexed'
     case 'Indexing':
-      return { 'indexing': writeIndexCheckout(x.value, x) }
+      return { 'indexing': writeIndexing(x.value, x) }
     case 'Queued':
       return { 'queued': writeIndexCheckout(x.value, x) }
     case 'Uncommitted_changes':
@@ -2088,7 +2126,7 @@ export function writeIndexState(x: IndexState, context: any = x): any {
     case 'Unreadable':
       return { 'unreadable': writeProblem(x.value, x) }
     case 'Not_checked_out':
-      return { 'not_checked_out': _atd_write_string(x.value, x) }
+      return { 'not_checked_out': writeNotCheckedOut(x.value, x) }
     case 'Not_followed':
       return 'not_followed'
     case 'No_command':
@@ -2114,7 +2152,7 @@ export function readIndexState(x: any, context: any = x): IndexState {
     const key = Object.keys(x)[0];
     switch (key) {
       case 'indexing':
-        return { kind: 'Indexing', value: readIndexCheckout(x['indexing'], x) }
+        return { kind: 'Indexing', value: readIndexing(x['indexing'], x) }
       case 'queued':
         return { kind: 'Queued', value: readIndexCheckout(x['queued'], x) }
       case 'uncommitted_changes':
@@ -2128,7 +2166,7 @@ export function readIndexState(x: any, context: any = x): IndexState {
       case 'unreadable':
         return { kind: 'Unreadable', value: readProblem(x['unreadable'], x) }
       case 'not_checked_out':
-        return { kind: 'Not_checked_out', value: _atd_read_string(x['not_checked_out'], x) }
+        return { kind: 'Not_checked_out', value: readNotCheckedOut(x['not_checked_out'], x) }
       default:
         _atd_bad_json('IndexState', x, context)
         throw new Error('impossible')
