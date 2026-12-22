@@ -41,6 +41,9 @@ type Host<Row> = {
 /** How tall a peek is, in px: always the same, so that nothing in it moves the code around it. */
 export const peekHeight = 360;
 
+/** How far the pointer moves, in px, for a click to be the end of a drag. */
+const dragged = 4;
+
 const onMac = /^Mac/.test(navigator.platform);
 
 /** What a click on a name asks for, by the keys held: as in VS Code, cmd, or
@@ -60,6 +63,10 @@ function look(at: AskedName, answered: Answer | undefined, first = 0): Look {
 
 const asked = ({ spot, character, name, range }: Pointed): AskedName => ({ spot, character, name, text: range.toString() });
 
+/** Whether a click is on something that isn't a peek and does nothing of its own. */
+const isOutside = (e: MouseEvent) =>
+  !e.composedPath().some((on) => on instanceof Element && on.matches(".peek, a, button, input, label, select, textarea"));
+
 const onScreen = (el: HTMLElement) => {
   const { top, bottom } = el.getBoundingClientRect();
   return bottom > 0 && top < window.innerHeight;
@@ -77,6 +84,10 @@ export function createPeek<Row>(host: Host<Row>) {
   let turn = 0;
   /** What opening scrolled the page by to show the peek, and where to. */
   let shown: { by: number; at: number } | undefined;
+  /** The click on a name handled last, which the page is told of too. */
+  let onName: MouseEvent | undefined;
+  /** Where the pointer was last pressed. */
+  let pressed = { x: 0, y: 0 };
   /** Whether the peek takes the focus when it is next drawn. */
   let wantsFocus = false;
 
@@ -141,6 +152,11 @@ export function createPeek<Row>(host: Host<Row>) {
     });
     setPending({ line, name: at.name });
   };
+  /** Whether the peek is of this name, whatever has been followed in it. */
+  const isOf = (line: LineName, { name }: AskedName) => {
+    const o = open();
+    return o?.line === line && o.looks[0]!.at.name.start === name.start && o.looks[0]!.at.name.end === name.end;
+  };
   const goTo = async (at: AskedName): Promise<Went | undefined> => goToDefinition(at, host.page()).catch(() => undefined);
   /** The code the peek was over is what is gone to, so it closes; another page leaves it to come back to. */
   const went = (where: Went) => {
@@ -166,16 +182,26 @@ export function createPeek<Row>(host: Host<Row>) {
       e.preventDefault();
       close();
     };
+    const onClick = (e: MouseEvent) => {
+      const selects = e.detail > 1 || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > dragged;
+      if (e !== onName && !selects && (open() || pending()) && isOutside(e)) close();
+    };
     const usePage = () => {
       wantsFocus = false;
     };
+    const onPointerDown = (e: PointerEvent) => {
+      pressed = { x: e.clientX, y: e.clientY };
+      usePage();
+    };
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("click", onClick);
     window.addEventListener("keydown", usePage, { capture: true });
-    window.addEventListener("pointerdown", usePage, { capture: true });
+    window.addEventListener("pointerdown", onPointerDown, { capture: true });
     onCleanup(() => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("click", onClick);
       window.removeEventListener("keydown", usePage, { capture: true });
-      window.removeEventListener("pointerdown", usePage, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       mark("name-open", undefined);
     });
   });
@@ -210,10 +236,11 @@ export function createPeek<Row>(host: Host<Row>) {
     page: host.page,
     /** Handles a click on a name of a line of the page. */
     click: (e: MouseEvent, pointed: Pointed, line: LineName) => {
+      onName = e;
       const at = asked(pointed);
       switch (wanted(e)) {
         case "look up":
-          return openAt(line, at);
+          return isOf(line, at) ? close() : openAt(line, at);
         case "go to definition":
           return void goTo(at).then((where) => where ?? openAt(line, at));
         case undefined:
