@@ -47,6 +47,17 @@ val approve_command : Session.t -> approved:bool -> Index_command.t
     in the repository's own git config, which its worktrees share; the command.
     Fails with {!Error.Index_command_in_git_config} for one set there. *)
 
+type setup = {
+  command : Index_command.t;
+  git_config : string;  (** The shell command that sets it in git config. *)
+}
+
+val suggest_command : Session.t -> setup
+(** A command that indexes the projects git tracks in the working tree, by the
+    files their languages have at a project's root. It sets nothing. Fails with
+    {!Error.No_projects_found}, or with {!Error.Index_command_file_exists} if
+    the working tree has an {!Index_command.file}. *)
+
 type indexed = Navigation.Indexing.indexed = {
   commit : Oid.t;
   files : int;

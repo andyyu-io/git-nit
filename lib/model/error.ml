@@ -101,6 +101,10 @@ type t =
           none. *)
   | Index_command_in_git_config of Index_command.t
       (** It runs without being allowed, so there is nothing to answer. *)
+  | Index_command_file_exists
+      (** {!Index_command.file} is used rather than what git config sets. *)
+  | No_projects_found of string list
+      (** Git tracks no file with these names, which projects have. *)
   | Invalid_index_approval of Index_command.t * string
       (** The value of the command's {!Index_command.approved_setting}, which is
           neither [y] nor [n]. *)
@@ -161,6 +165,8 @@ let kind = function
   | Invalid_port _ -> "invalid_port"
   | No_index_command -> "no_index_command"
   | Index_command_in_git_config _ -> "index_command_in_git_config"
+  | Index_command_file_exists -> "index_command_file_exists"
+  | No_projects_found _ -> "no_projects_found"
   | Index_command_not_allowed _ -> "index_command_not_allowed"
   | Commit_not_indexed _ -> "commit_not_indexed"
   | File_not_found _ -> "file_not_found"
@@ -393,9 +399,19 @@ let message = function
         Port.setting Code.string value
   | No_index_command ->
       Format.asprintf
-        "no index command: set %a in %a or, without that file, %a in git config"
+        "no index command: set %a in %a or, without that file, %a in git \
+         config; `git nit index setup` suggests one"
         Code.string Index_command.setting Code.string Index_command.file
         Code.string Index_command.config_setting
+  | Index_command_file_exists ->
+      Format.asprintf
+        "%a is used rather than git config, so set %a there instead" Code.string
+        Index_command.file Code.string Index_command.setting
+  | No_projects_found markers ->
+      Format.asprintf
+        "found no project to suggest an index command for: git tracks none of \
+         %a"
+        (pp_list Code.string) markers
   | Index_command_in_git_config command ->
       Format.asprintf
         "%a is set as %a in git config, so it runs without being allowed; \
@@ -464,7 +480,7 @@ let fields = function
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
-  | Uncommitted_changes | Changed_while_indexing ->
+  | Index_command_file_exists | Uncommitted_changes | Changed_while_indexing ->
       []
   | Author_kind_mismatch { author; acted_as; claimed } ->
       [
@@ -534,6 +550,8 @@ let fields = function
   | Port_in_use port -> [ ("port", `Int port) ]
   | Language_server_failed (program, problem) ->
       [ text "server" program; text "problem" (server_problem_code problem) ]
+  | No_projects_found markers ->
+      [ ("files", `List (List.map (fun m -> `String m) markers)) ]
   | No_files_to_index extensions ->
       [ ("extensions", `List (List.map (fun e -> `String e) extensions)) ]
 

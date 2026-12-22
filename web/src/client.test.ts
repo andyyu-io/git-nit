@@ -42,7 +42,7 @@ test("a name is located at an indexed commit, through a path that needs escaping
     index(root, document("f.ml", occurrence(0, 4, 5, definition)), document(uses, occurrence(1, 8, 9, 0))),
   );
   cli(dir, "you", "allow");
-  cli(dir, "you", "index");
+  cli(dir, "you", "index", "run");
   const indexed = git(dir, "rev-parse", "HEAD").trim();
   git(dir, "commit", "-q", "--allow-empty", "-m", "not indexed");
   const later = git(dir, "rev-parse", "HEAD").trim();

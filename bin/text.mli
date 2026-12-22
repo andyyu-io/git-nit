@@ -20,5 +20,9 @@ val submitted : submitted printer
 val event : event printer
 val serving : serving printer
 val index_approval : index_approval printer
+
+val index_setup : Indexes.setup printer
+(** Only the shell command, to copy or run. *)
+
 val indexed : Indexes.indexed printer
 val error : Error.t printer

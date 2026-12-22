@@ -85,6 +85,16 @@ let approve_command session ~approved =
         ~tags:Logs.Tag.(empty |> add Log.command command));
   command
 
+type setup = { command : Index_command.t; git_config : string }
+
+let suggest_command session =
+  if has_command_file session then Error.fail Index_command_file_exists;
+  let repo = Context.repo session in
+  let repository = Filename.basename (Git.root repo) in
+  match Index_setup.command ~repository (Git.tracked_files repo) with
+  | Some command -> { command; git_config = Index_setup.git_config command }
+  | None -> Error.fail (No_projects_found Index_setup.all_markers)
+
 let require_allowed session command =
   match permission session command with
   | Allowed -> ()

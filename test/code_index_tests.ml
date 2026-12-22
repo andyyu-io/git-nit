@@ -5,7 +5,7 @@ open Database
 open Types
 open Fixtures
 
-(* [git nit index], with SCIP files as indexers write them. *)
+(* [git nit index run], with SCIP files as indexers write them. *)
 
 let single_line line start end_ =
   Scip_proto.Single_line_range
@@ -712,7 +712,7 @@ let the_cli_indexes () =
     "printed"
     (Format.asprintf {|{"commit":"%s","files":1,"occurrences":1}|}
        (git_out dir [ "rev-parse"; "HEAD" ]))
-    (String.trim (Cli_tests.ok ~as_:"you" dir [ "index" ]))
+    (String.trim (Cli_tests.ok ~as_:"you" dir [ "index"; "run" ]))
 
 let tests =
   [

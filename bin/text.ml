@@ -254,6 +254,9 @@ let serving ppf ({ url } : serving) = Format.fprintf ppf "Serving at %s" url
 let index_approval ppf ({ command; approved } : index_approval) =
   Format.fprintf ppf "%s: %s" (if approved then "Allowed" else "Denied") command
 
+let index_setup ppf ({ command = _; git_config } : Indexes.setup) =
+  Format.pp_print_string ppf git_config
+
 let indexed ppf ({ commit; files; occurrences } : Indexes.indexed) =
   Format.fprintf ppf "Indexed %a: %a, %a" Oid.pp_short commit (count "file")
     files (count "occurrence") occurrences

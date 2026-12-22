@@ -26,8 +26,17 @@ let tests =
       (Index_command_not_allowed {|echo "a b"|});
     case "no index command"
       "no index command: set `index.command` in `.git-nit` or, without that \
-       file, `nit.index-command` in git config"
+       file, `nit.index-command` in git config; `git nit index setup` suggests \
+       one"
       No_index_command;
+    case "a file that git config doesn't override"
+      "`.git-nit` is used rather than git config, so set `index.command` there \
+       instead"
+      Index_command_file_exists;
+    case "no projects"
+      "found no project to suggest an index command for: git tracks none of \
+       `go.mod`, `setup.py`"
+      (No_projects_found [ "go.mod"; "setup.py" ]);
     case "a command in git config"
       "`make scip` is set as `nit.index-command` in git config, so it runs \
        without being allowed; unset that to stop it"
