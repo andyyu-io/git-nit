@@ -97,6 +97,21 @@ button {
   font-weight: 700;
 }
 
+.repository {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.repository::before {
+  content: "/";
+  margin-right: 16px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .appbar-nav {
   display: flex;
   gap: 4px;
