@@ -29,6 +29,12 @@ export const branches = "/branches";
 
 export const branch = (name: string) => `${branches}/${name.split("/").map(encodeURIComponent).join("/")}`;
 
+/** A branch's page with the form to request a review of it open. */
+export const requestReview = (name: string) => `${branch(name)}?request=open`;
+
+/** Whether `?request=` says the form is open. */
+export const requestOpen = (param: string | string[] | undefined) => param === "open";
+
 /** A commit's own page, in the repository rather than a review. */
 export const commit = (oid: A.Oid) => `/commits/${oid}`;
 

@@ -8,6 +8,7 @@ import { BranchIcon } from "./icons";
 import { lastEvent } from "./live";
 import * as links from "./links";
 import { RequestReview } from "./request";
+import { requestable } from "./requestable";
 import { BranchLink } from "./ui";
 
 /** Reloads when anything happens in the repository, as a review's branch moving does. */
@@ -48,6 +49,11 @@ function BranchRow(props: { branch: A.Branch }) {
       <Show when={b().compared}>{(c) => <AheadBehind compared={c()} />}</Show>
       <span class="branch-review">
         <Show when={b().review}>{(id) => <Link href={links.review(id())}>Review #{id()}</Link>}</Show>
+        <Show when={requestable(b())}>
+          <Link href={links.requestReview(b().name)} class="button button-small">
+            Request review
+          </Link>
+        </Show>
       </span>
     </li>
   );

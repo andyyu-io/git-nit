@@ -65,7 +65,7 @@ Or it passes `--as claude --agent` to each command instead, as in `git nit show 
 
 ## Have an agent review yours
 
-1. Ask for a review from your branch's page in `git nit serve`, or with `git nit request`.
+1. In `git nit serve`, click "Request review" and choose your branch, or run `git nit request`.
 2. The agent, named as above, reads the branch, comments and submits:
 
    ```
