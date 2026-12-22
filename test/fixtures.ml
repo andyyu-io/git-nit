@@ -52,6 +52,23 @@ four
       sh dir "git commit -q -am change";
       f dir)
 
+(* Give [main] an upstream, [origin/main], in a bare repository. *)
+let push_main dir =
+  sh dir
+    "git init -q --bare .git/origin.git && git remote add origin \
+     .git/origin.git && git push -q -u origin main"
+
+(* [feature] is rebased onto a commit, "merged", that [origin/main] has and the
+   local [main] doesn't. *)
+let with_stale_main f =
+  with_repo (fun dir ->
+      push_main dir;
+      sh dir
+        "git checkout -q main && echo sea > c.txt && git add c.txt && git \
+         commit -q -m merged && git push -q && git checkout -q feature && git \
+         rebase -q main && git branch -f main main~1";
+      f dir)
+
 (* A field of a JSON object, written as JSON. *)
 let field name fields =
   match List.assoc_opt name fields with

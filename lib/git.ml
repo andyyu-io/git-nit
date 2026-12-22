@@ -112,14 +112,9 @@ let current_branch repo =
   | Some 1 -> Error.fail Detached_head
   | _ -> failed args o
 
-let resolve_branch repo branch =
+let resolve_ref repo ref =
   let args =
-    [
-      "rev-parse";
-      "--verify";
-      "-q";
-      Format.asprintf "refs/heads/%s^{commit}" branch;
-    ]
+    [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]
   in
   let o = run repo.proc repo.root args in
   match o.code with
@@ -127,13 +122,39 @@ let resolve_branch repo branch =
   | Some 1 -> None
   | _ -> failed args o
 
+let branch_ref branch = Format.asprintf "refs/heads/%s" branch
+let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
+
+type base_heads = { local : Oid.t; upstream : Oid.t option }
+
+let upstream_ref repo branch =
+  match
+    first_line
+      (ok repo.proc repo.root
+         [ "for-each-ref"; "--format=%(upstream)"; branch_ref branch ])
+  with
+  | "" -> None
+  | ref -> Some ref
+
+let base_heads repo branch =
+  Option.map
+    (fun local ->
+      {
+        local;
+        upstream = Option.bind (upstream_ref repo branch) (resolve_ref repo);
+      })
+    (resolve_branch repo branch)
+
+let base_revs { local; upstream } =
+  List.map Oid.to_string (local :: Option.to_list upstream)
+
 let merge_base repo ~base (head : Oid.t) =
-  let base_head =
-    match resolve_branch repo base with
-    | Some oid -> oid
+  let heads =
+    match base_heads repo base with
+    | Some heads -> heads
     | None -> Error.fail (Branch_not_found base)
   in
-  let args = [ "merge-base"; Oid.to_string base_head; Oid.to_string head ] in
+  let args = "merge-base" :: Oid.to_string head :: base_revs heads in
   let o = run repo.proc repo.root args in
   match o.code with
   | Some 0 -> Oid.of_string (first_line o.out)
@@ -208,6 +229,9 @@ let log repo args =
 let commits repo ~from ~to_ =
   log repo [ "--reverse"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
 
+let ahead_revs heads head = Oid.to_string head :: "--not" :: base_revs heads
+let ahead repo heads head = log repo ("--reverse" :: ahead_revs heads head)
+
 let commits_at repo oids =
   match oids with
   | [] -> []
@@ -249,14 +273,16 @@ let branches repo =
             heads_prefix;
           ]))
 
-let count repo ~from ~to_ =
-  let out =
-    ok repo.proc repo.root
-      [ "rev-list"; "--count"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
-  in
+let count repo revs =
+  let out = ok repo.proc repo.root ("rev-list" :: "--count" :: revs) in
   match int_of_string_opt (first_line out) with
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
+
+let count_ahead repo heads head = count repo (ahead_revs heads head)
+
+let count_behind repo heads head =
+  count repo (base_revs heads @ [ "--not"; Oid.to_string head ])
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are

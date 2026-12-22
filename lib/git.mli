@@ -38,8 +38,21 @@ val current_branch : repo -> string
 val resolve_branch : repo -> string -> Oid.t option
 (** The commit a local branch points at, if the branch exists. *)
 
+type base_heads = {
+  local : Oid.t;  (** The local branch. *)
+  upstream : Oid.t option;
+      (** Its upstream, such as [origin/main], as last fetched; [None] when none
+          is configured or its ref doesn't exist. *)
+}
+(** Where a base branch points. Either may have commits the other lacks: the
+    local branch when it has unpushed commits, the upstream when the local
+    branch is out of date. A commit on either is on the base. *)
+
+val base_heads : repo -> string -> base_heads option
+(** Where a local branch and its upstream point, if the branch exists. *)
+
 val merge_base : repo -> base:string -> Oid.t -> Oid.t
-(** Where a commit forked from the local branch [base]. *)
+(** Where a commit forked from the branch [base] or its upstream. *)
 
 val file_lines : repo -> Oid.t -> string -> string list option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
@@ -54,8 +67,15 @@ type branch_head = { name : string; head : Oid.t }
 val branches : repo -> branch_head list
 (** The local branches, by name. *)
 
-val count : repo -> from:Oid.t -> to_:Oid.t -> int
-(** How many commits are reachable from [to_] but not [from]. *)
+val ahead : repo -> base_heads -> Oid.t -> commit list
+(** The commits reachable from a commit that aren't on the base, oldest first.
+*)
+
+val count_ahead : repo -> base_heads -> Oid.t -> int
+(** How many commits {!ahead} lists. *)
+
+val count_behind : repo -> base_heads -> Oid.t -> int
+(** How many commits on the base aren't reachable from a commit. *)
 
 val blob : repo -> Blob_id.t -> string option
 (** A blob's contents, or [None] if the repository has no such blob. *)

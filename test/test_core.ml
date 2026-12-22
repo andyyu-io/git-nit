@@ -108,6 +108,38 @@ let a_batch_keeps_the_revision_it_was_submitted_on () =
                (fun (b : batch) -> Revision_no.to_int b.revision)
                d.batches)))
 
+let bases dir rid =
+  as_ you dir (fun env ->
+      List.map
+        (fun (r : revision) -> Oid.to_string r.base)
+        (Core.show env rid).revisions)
+
+let a_stale_base_uses_its_upstream () =
+  with_stale_main (fun dir ->
+      let rid = request dir in
+      sh dir "git commit -q --allow-empty -m more";
+      let upstream = git_out dir [ "rev-parse"; "origin/main" ] in
+      Alcotest.check strings "bases" [ upstream; upstream ] (bases dir rid))
+
+let unpushed_base_commits_are_not_reviewed () =
+  with_repo (fun dir ->
+      push_main dir;
+      sh dir
+        "git checkout -q main && git commit -q --allow-empty -m unpushed && \
+         git checkout -q feature && git rebase -q main";
+      let rid = request dir in
+      Alcotest.check strings "bases"
+        [ git_out dir [ "rev-parse"; "main" ] ]
+        (bases dir rid))
+
+let a_missing_upstream_is_ignored () =
+  with_stale_main (fun dir ->
+      sh dir "git update-ref -d refs/remotes/origin/main";
+      let rid = request dir in
+      Alcotest.check strings "bases"
+        [ git_out dir [ "rev-parse"; "main" ] ]
+        (bases dir rid))
+
 let a_rebase_records_the_moved_base () =
   with_repo (fun dir ->
       let rid = request dir in
@@ -1107,6 +1139,10 @@ let () =
           case "a batch keeps the revision it was submitted on"
             a_batch_keeps_the_revision_it_was_submitted_on;
           case "a rebase records the moved base" a_rebase_records_the_moved_base;
+          case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
+          case "unpushed base commits are not reviewed"
+            unpushed_base_commits_are_not_reviewed;
+          case "a missing upstream is ignored" a_missing_upstream_is_ignored;
           case "request on a detached head fails"
             request_on_a_detached_head_fails;
           case "request with a missing base fails"
