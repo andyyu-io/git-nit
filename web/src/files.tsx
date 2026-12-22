@@ -1085,7 +1085,7 @@ export function DiffView(props: {
   const jump = (t: Target, line: LineRef) => {
     const to = anchor({ path: filePath(props.files[t.file]!.file), line });
     if (to === location.hash) void reveal(t);
-    else navigate(to, { scroll: false });
+    else navigate(`${location.pathname}${location.search}${to}`, { scroll: false });
     flash(t);
   };
   /** The line on each side of each row of a file, collapsed or not, by the rows it was read from. */
