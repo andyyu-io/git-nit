@@ -45,6 +45,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Write multi-line strings with real newlines (`{|...|}`), not `\n` escapes.
 - Build strings with `Format.asprintf` (`Format.kasprintf failwith` for failures), not `^`. Print our types with their `pp` and `%a`, not `to_string` and `%s`.
 - Log through a `Logging.source`, never `print_endline`/`Printf.eprintf`: what happened as the message, in the same words each time, and what it's about as `Logging.field` tags. Info is for what changed, logged once it's committed; how it was done is debug. Never log what people wrote. The CLI's JSON output isn't a log.
+- Always pass a trailing multi-line lambda with `@@` when it saves a level of indentation: `with_repo @@ fun dir ->`, not `with_repo (fun dir -> ...)`. The lambda takes in everything after it, so keep the parentheses where something follows the call, such as a `;`.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
 - Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.
