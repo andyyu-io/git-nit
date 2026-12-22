@@ -1,0 +1,12 @@
+(library
+ (name scip_proto)
+ ; It gives some numbers two names, so the generated matches repeat cases.
+ (flags
+  (:standard -w -11))
+ (libraries pbrt))
+
+(rule
+ (targets scip_proto.ml scip_proto.mli)
+ (deps scip_proto.proto)
+ (action
+  (run ocaml-protoc --binary --ml_out . %{deps})))

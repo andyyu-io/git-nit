@@ -9,7 +9,7 @@ let version = Option.value Built_from.v ~default:"unknown"
 
 let encode index =
   let encoder = Pbrt.Encoder.create () in
-  Scip.encode_pb_index index encoder;
+  Scip_proto.encode_pb_index index encoder;
   Pbrt.Encoder.to_string encoder
 
 let write_index root output languages jobs command =

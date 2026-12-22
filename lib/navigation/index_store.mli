@@ -5,38 +5,21 @@
 open Model
 open Types
 
-type symbol =
-  | Global of string  (** The same symbol wherever the index has the name. *)
-  | Local of string  (** A symbol of the one document it is in. *)
-
-type occurrence = { range : code_range; symbol : symbol; role : Symbol_role.t }
-
-type relationship = {
-  symbol : symbol;
-  relation : Symbol_relation.t;
-  other : symbol;
-}
-
-type document = {
-  path : string;  (** From the repository's root. *)
-  occurrences : occurrence list;  (** Without duplicates. *)
-  relationships : relationship list;
-      (** Of the symbols it defines, without duplicates. *)
-}
-
 type t
 (** A connection. *)
 
 val path : common_dir:string -> string
 (** Where a repository's code indexes live. *)
 
-val open_ :
-  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> Migrator.last -> t
-(** Open a database, bringing its schema to the code's latest version. *)
+val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> t
+(** Open a database. One with another version's schema is emptied. *)
 
 val close : t -> unit
 
-val replace : t -> Oid.t -> document list -> unit
+val with_open : Eio_unix.Stdenv.base -> Git.repo -> (t -> 'a) -> 'a
+(** Open a repository's code indexes for the callback. *)
+
+val replace : t -> Oid.t -> Scip.document list -> unit
 (** Store a commit's index in place of any it has, in one transaction. A path
     may have several documents, from different indexers. *)
 
