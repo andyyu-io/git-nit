@@ -65,6 +65,9 @@ val has_changes : repo -> bool
 val tracked_files : repo -> string list
 (** The paths in git's index, from the root of the working tree. *)
 
+val file : repo -> Oid.t -> string -> file_version option
+(** A file at a commit, or [None] if the path isn't a file there. *)
+
 val file_lines : repo -> Oid.t -> string -> string list option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
 

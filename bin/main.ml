@@ -2,6 +2,12 @@ open Cmdliner
 open Model
 open Review
 open Types
+module Log = (val Logging.source "git-nit.cli" ~doc:"The git-nit command")
+
+let version_field = Logging.string "version" ~doc:"What git-nit was built from."
+let exit_code_field = Logging.int "exit_code" ~doc:"The command's exit code."
+let url_field = Logging.string "url" ~doc:"The URL a log is about."
+let version_text = Option.value Built_from.v ~default:"unknown"
 
 let print_line s =
   print_string s;
@@ -16,12 +22,25 @@ let out_list write xs =
   print_line (Buffer.contents b)
 
 (* The exit code of an operation, printing its failure. *)
-let guard f =
+let exit_code f =
   match f () with
   | () -> 0
   | exception Error.Error e ->
       print_line (Yojson.Safe.to_string (Error.json e));
       1
+
+let guard f =
+  let elapsed = Logging.stopwatch () in
+  Log.debug (fun m ->
+      m "started" ~tags:Logs.Tag.(empty |> add version_field version_text));
+  let code = exit_code f in
+  Log.debug (fun m ->
+      m "finished"
+        ~tags:
+          Logs.Tag.(
+            empty |> add exit_code_field code
+            |> add Logging.duration (elapsed ())));
+  code
 
 let with_env stdenv identity f =
   let actor = match identity with Ok i -> i | Error e -> Error.fail e in
@@ -171,7 +190,11 @@ let lines =
                  s)),
       Line_range.pp )
 
-let cmd name doc term = Cmd.v (Cmd.info name ~doc) term
+(* A command, whose term runs it once logging is set up. *)
+let cmd name doc term =
+  Cmd.v (Cmd.info name ~doc)
+    Term.(
+      const (fun () code -> code) $ Log_options.setup ~env:"GIT_NIT_LOG" $ term)
 
 let request =
   let title =
@@ -380,8 +403,6 @@ let index =
                       ]))))
       $ identity)
 
-let url_tag = Logs.Tag.def "url" ~doc:"The URL a log is about." Fmt.string
-
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
   match
@@ -396,9 +417,9 @@ let browser_command proc =
 let open_browser proc ~out url =
   try Eio.Process.run proc ~stdout:out [ browser_command proc; url ]
   with Eio.Io _ as e ->
-    Logs.warn (fun m ->
-        m "couldn't open the browser: %a" Fmt.exn e
-          ~tags:Logs.Tag.(empty |> add url_tag url))
+    Log.warn (fun m ->
+        m "couldn't open the browser"
+          ~tags:Logs.Tag.(empty |> add url_field url |> add Logging.error e))
 
 (* A socket on the port given, else the one git config stores, else a free
    one, which it then stores; or the URL of this repository's server already
@@ -419,8 +440,12 @@ let announce stdenv ~no_open url =
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
 
+let log_serving message url =
+  Log.info (fun m -> m "%s" message ~tags:Logs.Tag.(empty |> add url_field url))
+
 let serve_on stdenv env ~sw ~keymap ~themes ~auto_index ~no_open socket =
   let clock = Eio.Stdenv.clock stdenv in
+  log_serving "serving the web UI" (Server.url socket);
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index ~clock);
   Server.run env ~clock ~keymap ~themes socket
@@ -455,6 +480,7 @@ let serve =
      browser there."
     Term.(
       const (fun who port no_open ->
+          Printexc.record_backtrace true;
           run_until_signalled who (fun stdenv env ->
               let keymap = Core.keymap env in
               let themes = Core.themes env in
@@ -467,7 +493,9 @@ let serve =
                   | Listening socket ->
                       serve_on stdenv env ~sw ~keymap ~themes ~auto_index
                         ~no_open socket
-                  | Served_already url -> announce stdenv ~no_open url)))
+                  | Served_already url ->
+                      log_serving "already served by another process" url;
+                      announce stdenv ~no_open url)))
       $ identity $ port $ no_open)
 
 let version =
@@ -475,13 +503,11 @@ let version =
     "Print the version git-nit was built from, as git describe prints it."
     Term.(
       const (fun () ->
-          print_line (Option.value Built_from.v ~default:"unknown");
+          print_line version_text;
           0)
       $ const ())
 
 let () =
-  Logs.set_reporter (Logs_fmt.reporter ());
-  Logs.set_level (Some Warning);
   exit
     (Cmd.eval'
        (Cmd.group

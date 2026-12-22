@@ -1289,4 +1289,5 @@ let () =
       ("line map", Line_map_tests.tests);
       ("language server index", Lsp_index_tests.tests);
       ("lsp2scip", Lsp2scip_tests.tests);
+      ("logs", Logs_tests.tests);
     ]

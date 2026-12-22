@@ -4,15 +4,19 @@
  (libraries
   alcotest
   caqti-eio
+  caqti-eio.unix
   cohttp-eio
   eio_main
   git
   indexer
+  logging
+  logs
   model
   pbrt
   review
   scip
   server
+  sqlite3
   storage
   threads.posix
   unix

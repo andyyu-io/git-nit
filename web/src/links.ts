@@ -20,6 +20,9 @@ export function parseRange(s: string): Range | undefined {
   return from && to && rest.length === 0 ? { from, to } : undefined;
 }
 
+/** The commits a diff is between. */
+export const diffRange = (d: A.Diff): Range => ({ from: d.from_, to: d.to_ });
+
 export const review = (id: A.ReviewId) => `/reviews/${id}`;
 
 export const branches = "/branches";
@@ -28,6 +31,19 @@ export const branch = (name: string) => `${branches}/${name.split("/").map(encod
 
 /** A commit's own page, in the repository rather than a review. */
 export const commit = (oid: A.Oid) => `/commits/${oid}`;
+
+/** A file as it is at a commit, and a line of it. */
+export const file = (oid: A.Oid, path: string, line?: number) =>
+  `${commit(oid)}/files/${encodePath(path)}${line === undefined ? "" : fileLine(line)}`;
+
+/** The fragment that names a line of a file's page. */
+export const fileLine = (line: number) => `#L${line}`;
+
+/** The line a file's page's fragment names, if it names one. */
+export function parseFileLine(hash: string): number | undefined {
+  const m = /^#L([1-9]\d*)$/.exec(hash);
+  return m ? Number(m[1]) : undefined;
+}
 
 /** The review's Files tab, showing a range when given one, else its latest revision. */
 export const files = (id: A.ReviewId, range?: Range) =>

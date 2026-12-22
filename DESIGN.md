@@ -155,6 +155,7 @@ GET    /api/events?after=&limit=              EventPage
 GET    /api/events/latest                     EventPage, empty
 GET    /api/commits?from=&to=                 Commit[]                   // from..to, oldest first
 GET    /api/commits/:oid                      Commit
+GET    /api/commits/:oid/files/:path          FileVersion                // the path may hold slashes
 GET    /api/commits/:oid/definition?path=&line=&character=       Location[]
 GET    /api/commits/:oid/declaration?path=&line=&character=      Location[]
 GET    /api/commits/:oid/references?path=&line=&character=       Location[]
@@ -225,6 +226,17 @@ On the command line these are `git nit <name> <positional args> [--flag value]`,
 
 Everything done on a review from the command line (new threads, replies, addressed, resolve, reopen) is a draft until it is `submit`ted as one batch, author and reviewer alike. So others see a coherent set of changes, and `watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `watch` and decides what to do, e.g. open the PR. Shipping a short skill or CLAUDE.md snippet that teaches this loop is part of the tool.
 
+## Logs
+
+- `Logs` is the library, which Caqti and cohttp-eio also log with. `git-nit` and `lsp2scip` write logs to stderr, so stdout stays JSON.
+- `-v` shows info, `-vv` debug and `-q` nothing. `--verbosity` and `--log-format` (`text` or `json`, one object a line) can also be set as `GIT_NIT_LOG` and `GIT_NIT_LOG_FORMAT`, or `LSP2SCIP_LOG` and `LSP2SCIP_LOG_FORMAT`. The default is warnings, as text. The user's call.
+- Info is for what changed: a review requested, an entry drafted, a batch submitted, a new revision, a migration, an index written. Reading logs nothing at info. The server adds the requests it refuses and those that take over a second.
+- Debug is for how: each git command, SQL statement, request and indexed file, with how long it took.
+- What people wrote (titles, comments, SQL values) is never logged, at any level.
+- What the server logs while answering a request carries the request's number.
+- The libraries we use are held to warnings, since cohttp-eio logs whole requests at debug and each connection at info.
+- An operation's failure isn't logged by the CLI, which already prints it.
+
 ## Syntax highlighting
 
 Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not TextMate grammars.
@@ -244,7 +256,7 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Code navigation
 
-Not in the web UI yet. It uses indexes built locally, not guesses at names with tree-sitter.
+Click a name in a diff or on a file's page to see where it is defined and used. This uses indexes built locally, not guesses at names with tree-sitter.
 
 - For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
 - It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
@@ -292,6 +304,11 @@ Not in the web UI yet. It uses indexes built locally, not guesses at names with 
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
+- A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
+- Clicking a name opens a panel by it, with its definition, declaration, implementations and references, whichever there are. Each is a line of source and a link to the file's page, never to the diff, even for a line the diff has.
+- In a diff, a deleted line and the left half of the split view are asked about at the commit the diff is from, by the file's old path; every other line at the commit it is to.
+- The panel opens once all four answers are in, and reads the source of the files it lists after that. A commit with no index, or a name with no answers, opens nothing and says nothing.
+- The page finds the character clicked from the browser's caret position, so names aren't elements of their own and don't look like links. A click that selects text, or with a modifier key, doesn't ask.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

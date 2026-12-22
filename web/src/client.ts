@@ -1,5 +1,5 @@
-import * as A from "./api";
-import { send } from "./failure";
+import * as A from "./api.ts";
+import { send } from "./failure.ts";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -52,6 +52,19 @@ export const branch = (name: string) =>
   call("GET", `/api/branches/${name.split("/").map(encodeURIComponent).join("/")}`, A.readBranchDetail);
 
 export const commit = (oid: A.Oid) => call("GET", `/api/commits/${oid}`, A.readCommit);
+
+/** A file at a commit. */
+export const file = (oid: A.Oid, path: string) =>
+  call("GET", `/api/commits/${oid}/files/${path.split("/").map(encodeURIComponent).join("/")}`, A.readFileVersion);
+
+/** What to ask of the name at a position, as an editor asks a language server. */
+export type SymbolQuery = "definition" | "declaration" | "references" | "implementation";
+
+/** Where the name at a position of a file at a commit is defined, declared, used or implemented. */
+export const locate = (oid: A.Oid, query: SymbolQuery, path: string, { line, character }: A.CodePosition) => {
+  const at = new URLSearchParams({ path, line: String(line), character: String(character) });
+  return call("GET", `/api/commits/${oid}/${query}?${at}`, list(A.readLocation));
+};
 
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);

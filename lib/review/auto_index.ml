@@ -15,7 +15,7 @@ let settle t commit = Hashtbl.replace t.settled commit ()
 let warn_once t warning =
   if not (Hashtbl.mem t.warned warning) then begin
     Hashtbl.add t.warned warning ();
-    Logs.warn (fun m -> m "%s" warning)
+    Log.warn (fun m -> m "%s" warning)
   end
 
 let pp_failure ppf = function

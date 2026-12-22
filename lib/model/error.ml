@@ -105,6 +105,7 @@ type t =
   | Index_command_not_allowed of Index_command.t
       (** Someone denied it, or nobody has answered. *)
   | Commit_not_indexed of Oid.t
+  | File_not_found of string * Oid.t  (** At this commit. *)
   | Uncommitted_changes  (** In the working tree, to files git tracks. *)
   | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
   | Index_command_failed of Index_command.t * command_end
@@ -159,6 +160,7 @@ let kind = function
   | No_index_command -> "no_index_command"
   | Index_command_not_allowed _ -> "index_command_not_allowed"
   | Commit_not_indexed _ -> "commit_not_indexed"
+  | File_not_found _ -> "file_not_found"
   | Uncommitted_changes -> "uncommitted_changes"
   | Changed_while_indexing -> "changed_while_indexing"
   | Index_command_failed _ -> "index_command_failed"
@@ -297,7 +299,7 @@ let message = function
   | Lines_out_of_range (p, l, len) ->
       Format.asprintf "lines %a are outside %s, which has %d lines"
         Line_range.pp l p len
-  | Path_not_in_revision (p, oid) ->
+  | Path_not_in_revision (p, oid) | File_not_found (p, oid) ->
       Format.asprintf "%s doesn't exist in %a" p Oid.pp_short oid
   | Detached_head -> "HEAD is detached; check out the branch to review"
   | Branch_not_found b -> Format.asprintf "no branch %s" b
@@ -421,7 +423,7 @@ let fields = function
   | Invalid_line_range l -> range l
   | Lines_out_of_range (p, l, len) ->
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
-  | Path_not_in_revision (p, oid) ->
+  | Path_not_in_revision (p, oid) | File_not_found (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
   | Uncommitted_changes | Changed_while_indexing ->

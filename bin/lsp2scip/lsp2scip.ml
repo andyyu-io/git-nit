@@ -1,7 +1,10 @@
 open Cmdliner
 open Model
 open Indexer
+module Log = (val Logging.source "lsp2scip" ~doc:"The lsp2scip command")
 
+let output_field = Logging.string "output" ~doc:"The file written."
+let bytes_field = Logging.int "bytes" ~doc:"The file's size."
 let version = Option.value Built_from.v ~default:"unknown"
 
 let encode index =
@@ -18,10 +21,17 @@ let write_index root output languages jobs command =
       { command; languages } ~jobs
   in
   let scip = Scip_index.make ~version ~root:(Git.root repo) index in
+  let encoded = encode scip in
   Out_channel.with_open_bin output (fun channel ->
-      Out_channel.output_string channel (encode scip))
+      Out_channel.output_string channel encoded);
+  Log.info (fun m ->
+      m "wrote the index"
+        ~tags:
+          Logs.Tag.(
+            empty |> add output_field output
+            |> add bytes_field (String.length encoded)))
 
-let run root output languages jobs command =
+let run () root output languages jobs command =
   match write_index root output languages jobs command with
   | () -> Ok ()
   | exception Error.Error e -> Error (Error.message e)
@@ -93,4 +103,7 @@ let () =
                    "lsp2scip --language ml=ocaml --language \
                     mli=ocaml.interface -- ocamllsp";
                ])
-          Term.(const run $ root $ output $ languages $ jobs $ command)))
+          Term.(
+            const run
+            $ Log_options.setup ~env:"LSP2SCIP_LOG"
+            $ root $ output $ languages $ jobs $ command)))

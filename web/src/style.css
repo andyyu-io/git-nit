@@ -2179,3 +2179,92 @@ kbd {
   background: color-mix(in srgb, var(--addressed) 12%, transparent);
   font-size: 12px;
 }
+
+/* A file at a commit */
+
+.file-page-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+}
+
+.file-lines {
+  position: relative;
+  box-sizing: content-box;
+  border-bottom: 1px solid var(--border);
+}
+
+.file-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+/* Where a name is defined and used */
+
+.names-panel {
+  position: absolute;
+  z-index: 20;
+  width: min(720px, calc(100vw - 16px));
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+}
+
+.names-panel h3 {
+  padding: 6px 12px 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.names-panel .error {
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.names-path {
+  padding: 2px 12px;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.names-line {
+  display: flex;
+  height: 22px;
+  line-height: 22px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.names-line:hover {
+  background: var(--accent-subtle);
+  text-decoration: none;
+}
+
+.names-line .no {
+  flex: none;
+  width: 60px;
+  padding-right: 12px;
+  text-align: right;
+  color: var(--muted);
+}
+
+.names-line .text {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
