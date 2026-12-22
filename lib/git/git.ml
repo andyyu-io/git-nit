@@ -192,7 +192,12 @@ let has_changes repo =
   not
     (String.equal ""
        (ok repo.proc repo.root
-          [ "status"; "--porcelain"; "--untracked-files=no" ]))
+          [
+            "--no-optional-locks";
+            "status";
+            "--porcelain";
+            "--untracked-files=no";
+          ]))
 
 let tracked_files repo =
   List.filter
@@ -309,17 +314,20 @@ type branch_head = { name : string; head : Oid.t }
 
 let heads_prefix = "refs/heads/"
 
+let after_prefix prefix s =
+  if String.starts_with ~prefix s then
+    let n = String.length prefix in
+    Some (String.sub s n (String.length s - n))
+  else None
+
 let branch_head line =
+  let malformed () = Format.kasprintf failwith "Git.branches: a line %S" line in
   match String.split_on_char ' ' line with
-  | [ ref; oid ] when String.starts_with ~prefix:heads_prefix ref ->
-      {
-        name =
-          String.sub ref
-            (String.length heads_prefix)
-            (String.length ref - String.length heads_prefix);
-        head = Oid.of_string oid;
-      }
-  | _ -> Format.kasprintf failwith "Git.branches: a line %S" line
+  | [ ref; oid ] -> (
+      match after_prefix heads_prefix ref with
+      | Some name -> { name; head = Oid.of_string oid }
+      | None -> malformed ())
+  | _ -> malformed ()
 
 let branches repo =
   List.map branch_head
@@ -331,6 +339,44 @@ let branches repo =
             "--format=%(refname) %(objectname)";
             heads_prefix;
           ]))
+
+type checkout = { branch : branch_head; repo : repo }
+
+(* The records of [git worktree list --porcelain -z]: each line ends in a NUL,
+   and each record in another. *)
+let worktree_records out =
+  let add line = function
+    | record :: records -> (line :: record) :: records
+    | [] -> [ [ line ] ]
+  in
+  List.fold_right
+    (fun line records ->
+      if String.equal line "" then [] :: records else add line records)
+    (String.split_on_char '\000' out)
+    []
+
+let checkout repo record =
+  let attribute name =
+    List.find_map (after_prefix (Format.asprintf "%s " name)) record
+  in
+  match
+    ( attribute "worktree",
+      attribute "HEAD",
+      Option.bind (attribute "branch") (after_prefix heads_prefix),
+      attribute "prunable" )
+  with
+  | Some root, Some head, Some name, None ->
+      Some
+        {
+          branch = { name; head = Oid.of_string head };
+          repo = { repo with root };
+        }
+  | _, _, _, _ -> None
+
+let checkouts repo =
+  List.filter_map (checkout repo)
+    (worktree_records
+       (ok repo.proc repo.root [ "worktree"; "list"; "--porcelain"; "-z" ]))
 
 let count repo revs =
   let out = ok repo.proc repo.root ("rev-list" :: "--count" :: revs) in

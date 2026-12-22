@@ -45,5 +45,15 @@ let path = Logging.string "path" ~doc:"A file in the repository."
 let root = Logging.string "root" ~doc:"The worktree."
 let database = Logging.string "database" ~doc:"The file reviews are kept in."
 let command = Logging.string "command" ~doc:"The project's index command."
+
+let commit =
+  Logging.field "commit" ~doc:"The commit indexed." (fun oid ->
+      `String (Oid.to_string oid))
+
+let files = Logging.int "files" ~doc:"How many files the index covers."
+
+let occurrences =
+  Logging.int "occurrences" ~doc:"How many places the index knows names at."
+
 let events = Logging.int "events" ~doc:"How many events."
 let port = Logging.field "port" ~doc:"A port." (fun (p : Port.t) -> `Int p)

@@ -68,6 +68,11 @@ let locate_in tx index (query : Symbol_query.t) ~path position =
     | References -> references tx symbols
     | Implementation -> implementations tx symbols)
 
+let is_indexed stdenv repo commit =
+  Index_store.with_open stdenv repo (fun store ->
+      Index_store.read store (fun tx ->
+          Option.is_some (Index_store.find tx commit)))
+
 let locate stdenv repo commit query ~path position =
   Index_store.with_open stdenv repo (fun store ->
       Index_store.read store (fun tx ->

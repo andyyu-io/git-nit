@@ -81,6 +81,15 @@ type branch_head = { name : string; head : Oid.t }
 val branches : repo -> branch_head list
 (** The local branches, by name. *)
 
+type checkout = {
+  branch : branch_head;
+  repo : repo;  (** The worktree that has it checked out. *)
+}
+
+val checkouts : repo -> checkout list
+(** The branches checked out in the repository's worktrees, without worktrees
+    whose directory is gone. *)
+
 val ahead : repo -> base_heads -> Oid.t -> commit list
 (** The commits reachable from a commit that aren't on the base, oldest first.
 *)

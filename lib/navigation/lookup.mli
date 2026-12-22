@@ -3,6 +3,8 @@
 open Model
 open Types
 
+val is_indexed : Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> bool
+
 val locate :
   Eio_unix.Stdenv.base ->
   Git.repo ->

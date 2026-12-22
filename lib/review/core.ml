@@ -228,7 +228,37 @@ type indexed = Indexing.indexed = {
 }
 
 let index env ~log =
-  Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
+  let indexed =
+    Indexing.run env.stdenv env.repo (allowed_index_command env) ~log
+  in
+  Log.info (fun m ->
+      m "indexed a commit"
+        ~tags:
+          Logs.Tag.(
+            empty
+            |> add Log.commit indexed.commit
+            |> add Log.files indexed.files
+            |> add Log.occurrences indexed.occurrences));
+  indexed
+
+let has_index env commit = Lookup.is_indexed env.stdenv env.repo commit
+
+type checkout = { commit : Oid.t; worktree : string; env : env }
+
+let review_checkouts env =
+  let checkouts = Git.checkouts env.repo in
+  Store.read env.store (fun tx ->
+      List.filter_map
+        (fun ({ branch; repo } : Git.checkout) ->
+          Option.map
+            (fun (_ : Review_id.t) ->
+              {
+                commit = branch.head;
+                worktree = Git.root repo;
+                env = { env with repo };
+              })
+            (Store.Reviews.live_on_branch tx branch.name))
+        checkouts)
 
 let locate env commit query ~path position =
   Lookup.locate env.stdenv env.repo commit query ~path position

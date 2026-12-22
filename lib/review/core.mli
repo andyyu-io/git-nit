@@ -198,6 +198,18 @@ val index : env -> log:_ Eio.Flow.sink -> indexed
 (** {!Navigation.Indexing.run} with the working tree's command, which must be
     allowed. *)
 
+val has_index : env -> Oid.t -> bool
+
+type checkout = {
+  commit : Oid.t;  (** The branch's head. *)
+  worktree : string;  (** The worktree's root. *)
+  env : env;  (** The caller's, in the worktree. *)
+}
+(** A worktree with a review's branch checked out. *)
+
+val review_checkouts : env -> checkout list
+(** The worktrees with the branch of an open or approved review checked out. *)
+
 val locate :
   env ->
   Oid.t ->

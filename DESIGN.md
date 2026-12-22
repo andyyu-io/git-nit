@@ -279,10 +279,13 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
-- `git nit index` runs the command in the working tree and stores the result as the index of the commit checked out. Nothing runs it by itself yet; `serve` will, in the worktree that has the review's branch checked out.
+- `git nit index` runs the command in the working tree and stores the result as the index of the commit checked out.
+- `serve` does the same by itself for the head of each open or approved review, in the worktree that has its branch checked out, the user's call. A branch checked out nowhere isn't indexed, nor are older revisions or the base. It looks every 2 s and runs one command at a time.
+- It waits, without a warning, while the worktree has uncommitted changes, and tries again if they were made while indexing. A commit whose command failed is a warning once and isn't tried again until `serve` restarts. An unanswered command is a warning once, and `git nit allow` is picked up without a restart. No failure stops the web server.
+- Ctrl-C in the terminal stops the command along with `serve` or `git nit index`, as they are one process group. Killing `serve` alone leaves the command to finish, and its index isn't stored. Stopping it then too would need signal handlers and a process group of its own, which isn't worth the code. The temporary directory is left for the system to clean up.
 - The command gets an empty directory in `$SCIP_OUTDIR`, and every `.scip` file it leaves there is part of the one index. The user's call, over a path in `.git-nit`: nothing is written to the worktree, and an earlier run's file can't be taken for this one's. The command can hand it to a script that knows nothing of git-nit, as git-nit's own does: `make scip OUT=$SCIP_OUTDIR`.
 - An index is of one commit exactly, so files git tracks must have no changes before the command runs or after, and the commit must be the same. Untracked files don't count. If the command fails, writes no `.scip` file, or one of them can't be read, nothing is stored and the index before stays.
-- What it prints goes to stderr.
+- What it prints goes to stderr, or from `serve` to `.git/git-nit-index.log`, which each run overwrites, so that builds don't fill its terminal.
 - The indexes are in SQLite, the user's call over keeping them in memory. SCIP is made for passing indexes between tools and has no way to look up a position or a symbol. They are in `.git/git-nit-index.db`, apart from the reviews, so writing one doesn't hold up a review, and it can be deleted at the cost of indexing again:
 
   ```

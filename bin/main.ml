@@ -47,8 +47,11 @@ let with_env stdenv identity f =
   Core.with_env stdenv ~last_migration:Frozen ~dir:(Sys.getcwd ()) ~actor f
 
 (* Runs an operation as the caller in the working directory; the exit code. *)
-let run identity f =
-  guard (fun () -> Eio_main.run (fun stdenv -> with_env stdenv identity f))
+let run_stdenv identity f =
+  guard (fun () ->
+      Eio_main.run (fun stdenv -> with_env stdenv identity (f stdenv)))
+
+let run identity f = run_stdenv identity (fun _ env -> f env)
 
 let identity =
   let named =
@@ -353,35 +356,19 @@ let index =
      \\$SCIP_OUTDIR as the index of the commit checked out."
     Term.(
       const (fun who ->
-          guard (fun () ->
-              Eio_main.run (fun stdenv ->
-                  with_env stdenv who (fun env ->
-                      let { commit; files; occurrences } : Core.indexed =
-                        Core.index env ~log:(Eio.Stdenv.stderr stdenv)
-                      in
-                      print_line
-                        (Yojson.Safe.to_string
-                           (`Assoc
-                              [
-                                ("commit", `String (Oid.to_string commit));
-                                ("files", `Int files);
-                                ("occurrences", `Int occurrences);
-                              ]))))))
+          run_stdenv who (fun stdenv env ->
+              let { commit; files; occurrences } : Core.indexed =
+                Core.index env ~log:(Eio.Stdenv.stderr stdenv)
+              in
+              print_line
+                (Yojson.Safe.to_string
+                   (`Assoc
+                      [
+                        ("commit", `String (Oid.to_string commit));
+                        ("files", `Int files);
+                        ("occurrences", `Int occurrences);
+                      ]))))
       $ identity)
-
-(* Warns of an index command nobody has allowed or denied. *)
-let check_index_command env =
-  match Core.index_command env with
-  | None -> ()
-  | Some command -> (
-      match Core.index_approved env command with
-      | Some (true | false) -> ()
-      | None ->
-          Log.warn (fun m ->
-              m
-                "not indexing: %s wants to run %a; run git nit allow or git \
-                 nit deny"
-                Index_command.file Index_command.pp command))
 
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
@@ -423,10 +410,12 @@ let announce stdenv ~no_open url =
 let log_serving message url =
   Log.info (fun m -> m "%s" message ~tags:Logs.Tag.(empty |> add url_field url))
 
-let serve_on stdenv env ~sw ~keymap ~themes ~no_open socket =
+let serve_on stdenv env ~sw ~keymap ~themes ~auto_index ~no_open socket =
+  let clock = Eio.Stdenv.clock stdenv in
   log_serving "serving the web UI" (Server.url socket);
   Eio.Fiber.fork ~sw (fun () -> announce stdenv ~no_open (Server.url socket));
-  Server.run env ~clock:(Eio.Stdenv.clock stdenv) ~keymap ~themes socket
+  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_index.run auto_index stdenv);
+  Server.run env ~clock ~keymap ~themes socket
 
 let serve =
   let port =
@@ -459,24 +448,21 @@ let serve =
     Term.(
       const (fun who port no_open ->
           Printexc.record_backtrace true;
-          guard (fun () ->
-              Eio_main.run (fun stdenv ->
-                  with_env stdenv who (fun env ->
-                      let keymap = Core.keymap env in
-                      let themes = Core.themes env in
-                      check_index_command env;
-                      Eio.Switch.run (fun sw ->
-                          match
-                            listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
-                              (Eio.Stdenv.net stdenv) env port
-                          with
-                          | Listening socket ->
-                              serve_on stdenv env ~sw ~keymap ~themes ~no_open
-                                socket
-                          | Served_already url ->
-                              log_serving "already served by another process"
-                                url;
-                              announce stdenv ~no_open url)))))
+          run_stdenv who (fun stdenv env ->
+              let keymap = Core.keymap env in
+              let themes = Core.themes env in
+              let auto_index = Auto_index.create env in
+              Eio.Switch.run (fun sw ->
+                  match
+                    listen ~sw ~clock:(Eio.Stdenv.clock stdenv)
+                      (Eio.Stdenv.net stdenv) env port
+                  with
+                  | Listening socket ->
+                      serve_on stdenv env ~sw ~keymap ~themes ~auto_index
+                        ~no_open socket
+                  | Served_already url ->
+                      log_serving "already served by another process" url;
+                      announce stdenv ~no_open url)))
       $ identity $ port $ no_open)
 
 let version =
