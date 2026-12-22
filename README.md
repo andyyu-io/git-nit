@@ -79,7 +79,7 @@ Or it passes `--as claude --agent` to each command instead, as in `git nit show 
 ## Good to know
 
 - Nobody sees what a command drafts until `git nit submit`. The other verdicts are `comment`, the default, and `approve`.
-- Commands print JSON. `git nit --help` lists them all.
+- Commands print text on a terminal and JSON anywhere else, or what you ask for with `-o text` or `-o json`. `git nit --help` lists them all.
 - The base branch is `main` unless you give `--base`.
 - Click a name in the code to see where it is defined and used. While `git nit serve` runs, it indexes the latest commit of each open review in the worktree that has its branch checked out, once you have run `git nit allow`. The project says how in `.git-nit`: see [Code navigation](DESIGN.md#code-navigation).
 - Keys and themes are set in git config: see [Keys](DESIGN.md#keys) and [Themes](DESIGN.md#themes).

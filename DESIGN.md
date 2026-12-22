@@ -131,7 +131,7 @@ The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-d
 
 ### Web API
 
-`git nit serve` listens on 127.0.0.1 and prints `{"url": ...}`. The port is `--port`, else git config's `nit.port`, else any free one, which it then sets as `nit.port` in the repository's own config (`git config --local`, shared by its worktrees), so the address stays the same from run to run: bookmarks keep working, and the page's local storage, which is per origin, is kept. The user's call: a remembered port rather than a picked one each time. If the port is taken, `serve` asks what holds it for `/api/repository`, waiting up to 2 s: if it's git-nit serving the same repository (the same git common dir, so any of its worktrees), `serve` prints that server's `{"url": ...}`, opens the browser there unless given `--no-open`, and exits 0 rather than start another. The user's call. Anything else on the port (not git-nit, or git-nit for another repository) and `serve` fails with `port_in_use` and its port rather than pick another; a `nit.port` that isn't a port fails with `invalid_port`. Then it opens the browser there, with `open` on macOS and `xdg-open` elsewhere, unless given `--no-open`; what that command prints goes to stderr, so stdout stays JSON, and if it fails the server logs a warning and keeps serving. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request). Submitting an empty draft (`nothing_to_submit`) is a 409: the request is well formed, but the review's state has nothing to submit. The user's call.
+`git nit serve` listens on 127.0.0.1 and prints `{"url": ...}`. The port is `--port`, else git config's `nit.port`, else any free one, which it then sets as `nit.port` in the repository's own config (`git config --local`, shared by its worktrees), so the address stays the same from run to run: bookmarks keep working, and the page's local storage, which is per origin, is kept. The user's call: a remembered port rather than a picked one each time. If the port is taken, `serve` asks what holds it for `/api/repository`, waiting up to 2 s: if it's git-nit serving the same repository (the same git common dir, so any of its worktrees), `serve` prints that server's `{"url": ...}`, opens the browser there unless given `--no-open`, and exits 0 rather than start another. The user's call. Anything else on the port (not git-nit, or git-nit for another repository) and `serve` fails with `port_in_use` and its port rather than pick another; a `nit.port` that isn't a port fails with `invalid_port`. Then it opens the browser there, with `open` on macOS and `xdg-open` elsewhere, unless given `--no-open`; what that command prints goes to stderr, so stdout has only the URL, and if it fails the server logs a warning and keeps serving. It acts as one person for its whole life, found as the CLI finds its caller. Routes return the same JSON as the CLI, and errors the same object, with an HTTP status for their kind (404 not found, 403 role or origin, 409 conflict, 422 a check on the input, 400 a malformed request). Submitting an empty draft (`nothing_to_submit`) is a 409: the request is well formed, but the review's state has nothing to submit. The user's call.
 
 ```
 GET    /api/me                                Author                     // who the server acts as
@@ -181,7 +181,9 @@ Anyone can use the CLI, as author or reviewer; it's what agents use. Every comma
 
 To act on a repository in another directory, use git's own `-C`, before `nit`: `git -C ../other nit list`. Git changes directory before it runs `git-nit`, so there is no `-C` of our own, and a relative path such as `-F`'s is read from that directory. The user's call.
 
-Output is JSON on stdout. A failure exits 1 and prints one object with a stable code, the facts as typed fields and a message for people, as rustc's JSON diagnostics do: `{ "error": "invalid_thread_transition", "thread": 2, "from": "resolved", "to": "addressed", "message": "..." }`. `-o text`, for people, is reserved for later. A mistake on the command line itself (an unknown flag, lines that aren't numbers) is reported by the argument parser, as text on stderr with exit 124.
+Every command prints its result as text, for people, or as JSON: `-o text` or `-o json`, or without `-o`, text when stdout is a terminal and JSON when it isn't, so agents and pipes get JSON without asking. `version` has no `-o`: it prints the version alone. Text is for reading, not parsing, and may change; what's below is the JSON. In text, a failure's message goes to stderr, times are to the minute in UTC, and control characters in what people wrote are shown as `?`, so a comment can't drive the terminal.
+
+As JSON, a failure exits 1 and prints one object with a stable code, the facts as typed fields and a message for people, as rustc's JSON diagnostics do: `{ "error": "invalid_thread_transition", "thread": 2, "from": "resolved", "to": "addressed", "message": "..." }`, on stdout. In text it exits 1 too. A mistake on the command line itself (an unknown flag, lines that aren't numbers) is reported by the argument parser, as text on stderr with exit 124.
 
 ### Commands
 
@@ -207,7 +209,7 @@ submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
                                                   // approve and request_changes: reviewer only
 
 close(review: ReviewId): Review                   // author or reviewer
-watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line
+watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line, or as text
 
 // whether .git-nit's index command may run (see Code navigation)
 allow(): { command: string, approved: true }
@@ -228,7 +230,7 @@ Everything done on a review from the command line (new threads, replies, address
 
 ## Logs
 
-- `Logs` is the library, which Caqti and cohttp-eio also log with. `git-nit` and `lsp2scip` write logs to stderr, so stdout stays JSON.
+- `Logs` is the library, which Caqti and cohttp-eio also log with. `git-nit` and `lsp2scip` write logs to stderr, so stdout has only results.
 - `-v` shows info, `-vv` debug and `-q` nothing. `--verbosity` and `--log-format` (`text` or `json`, one object a line) can also be set as `GIT_NIT_LOG` and `GIT_NIT_LOG_FORMAT`, or `LSP2SCIP_LOG` and `LSP2SCIP_LOG_FORMAT`. The default is warnings, as text. The user's call.
 - Info is for what changed: a review requested, an entry drafted, a batch submitted, a new revision, a migration, an index written. Reading logs nothing at info. The server adds the requests it refuses and those that take over a second.
 - Debug is for how: each git command, SQL statement, request and indexed file, with how long it took.
