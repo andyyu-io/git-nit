@@ -7,7 +7,8 @@ exception Invalid of Error.scip_problem
 let decode bytes =
   match Scip.decode_pb_index (Pbrt.Decoder.of_string bytes) with
   | index -> index
-  | exception (Pbrt.Decoder.Failure _ as e) -> raise (Invalid (Not_scip e))
+  | exception ((Pbrt.Decoder.Failure _ | Invalid_argument _) as e) ->
+      raise (Invalid (Not_scip e))
 
 (* The index's root as a prefix of paths from the repository's: [""], or a
    directory with its slash. *)
@@ -35,10 +36,12 @@ let encoding (document : Scip.document) =
   | Unspecified_position_encoding ->
       raise (Invalid (No_position_encoding document.relative_path))
 
-let units encoding char =
+(* How much a decoded character counts for. A byte that isn't UTF-8 decodes to
+   U+FFFD, but is still one byte. *)
+let units encoding decoded =
   match encoding with
-  | Utf8 -> Uchar.utf_8_byte_length char
-  | Utf16 -> Uchar.utf_16_byte_length char / 2
+  | Utf8 -> Uchar.utf_decode_length decoded
+  | Utf16 -> Uchar.utf_16_byte_length (Uchar.utf_decode_uchar decoded) / 2
   | Utf32 -> 1
 
 (* An offset in a line of UTF-8 text, from counting in one encoding to UTF-16,
@@ -49,11 +52,10 @@ let to_utf16 encoding line offset =
     else if before > offset || byte >= String.length line then None
     else
       let decoded = String.get_utf_8_uchar line byte in
-      let char = Uchar.utf_decode_uchar decoded in
       from
         (byte + Uchar.utf_decode_length decoded)
-        ~before:(before + units encoding char)
-        ~utf16:(utf16 + units Utf16 char)
+        ~before:(before + units encoding decoded)
+        ~utf16:(utf16 + units Utf16 decoded)
   in
   from 0 ~before:0 ~utf16:0
 

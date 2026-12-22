@@ -70,4 +70,5 @@ val run :
   migration list ->
   (unit, Schema_problem.t list) result
 (** Bring the database to a version in one transaction. Nothing changes if there
-    is a problem. *)
+    is a problem. A database already at the version is only read, which doesn't
+    wait for another connection's write. *)

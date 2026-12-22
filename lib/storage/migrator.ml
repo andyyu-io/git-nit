@@ -191,11 +191,31 @@ let steps last ~target migrations stack =
       |> Result.map (fun planned -> revert @ planned)
       |> Result.map_error (fun p -> [ p ])
 
-let run db last ~target migrations =
+let log_table_sql =
+  Db.Sql.v
+    Ty.(unit -->? string)
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = \
+     'migration_log'"
+
+let pending db last ~target migrations =
+  match applied (read_log db) with
+  | Error p -> Error [ p ]
+  | Ok stack -> steps last ~target migrations stack
+
+let is_current db last ~target migrations =
+  Option.is_some (Db.find_opt db log_table_sql ())
+  &&
+  match pending db last ~target migrations with
+  | Ok [] -> true
+  | Ok (_ :: _) | Error _ -> false
+
+let migrate db last ~target migrations =
   Db.immediate db (fun () ->
       Db.exec_script db log_schema;
-      match applied (read_log db) with
-      | Error p -> Error [ p ]
-      | Ok stack ->
-          steps last ~target migrations stack
-          |> Result.map (List.iter (apply db)))
+      pending db last ~target migrations |> Result.map (List.iter (apply db)))
+
+(* Takes the write lock only when there is something to change, so opening a
+   database doesn't wait for whoever is writing to it. *)
+let run db last ~target migrations =
+  if Db.deferred db (fun () -> is_current db last ~target migrations) then Ok ()
+  else migrate db last ~target migrations
