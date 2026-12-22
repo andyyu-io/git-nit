@@ -583,7 +583,6 @@ let a_missing_required_body_fails () =
         (Str_contains.contains r.out "the text is required"))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;

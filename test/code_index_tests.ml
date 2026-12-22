@@ -730,7 +730,6 @@ let the_cli_indexes () =
         (String.trim (Cli_tests.ok ~as_:"you" dir [ "index" ])))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "it stores what indexers write" it_stores_what_indexers_write;
     case "paths are from the repository" paths_are_from_the_repository;

@@ -346,7 +346,6 @@ let the_state_follows_the_command () =
           eventually "indexed"))
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "a review's heads are indexed" a_reviews_heads_are_indexed;
     case "only live reviews are indexed" only_live_reviews_are_indexed;

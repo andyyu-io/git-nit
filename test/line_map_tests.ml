@@ -38,7 +38,7 @@ let hunks_above_add_up () =
   check "two hunks" "4-5" [ hunk 1 0 2 1; hunk 2 2 3 0 ] (lines 5 6)
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
+  let case = Fixtures.case in
   [
     case "no hunks keep the lines" no_hunks_keep_the_lines;
     case "lines added above move them down" lines_added_above_move_them_down;

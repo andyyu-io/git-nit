@@ -2,6 +2,26 @@ open Model
 open Review
 open Types
 
+exception Too_slow of { took : Mtime.Span.t; limit : Mtime.Span.t }
+
+let () =
+  Printexc.register_printer (function
+    | Too_slow { took; limit } ->
+        Some
+          (Format.asprintf "the test took %a, over the limit of %a"
+             Mtime.Span.pp took Mtime.Span.pp limit)
+    | _ -> None)
+
+(* Runs [f], then fails if it took longer than [limit]. *)
+let within limit f =
+  let elapsed = Logging.stopwatch () in
+  f ();
+  let took = elapsed () in
+  if Mtime.Span.is_longer took ~than:limit then raise (Too_slow { took; limit })
+
+let case name f =
+  Alcotest.test_case name `Quick (fun () -> within Mtime.Span.(5 * s) f)
+
 (* A repository with a base branch [main] and a branch [feature] that changes
    a.txt, checked out. *)
 

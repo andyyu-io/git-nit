@@ -207,7 +207,6 @@ let a_repository_without_the_language_is_refused () =
             "extensions" [ ".ml"; ".mli" ] extensions)
 
 let tests =
-  let case name f = Alcotest.test_case name `Quick f in
   [
     case "names resolve across files and scopes"
       names_resolve_across_files_and_scopes;
