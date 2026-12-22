@@ -161,12 +161,73 @@ module Index_command = struct
   let file = ".git-nit"
   let setting = "index.command"
 
+  (* The environment variable that tells the command where to write its SCIP
+     files. *)
+  let out_dir_variable = "SCIP_OUTDIR"
+
   (* The git config variable that says whether a command is approved, [y] or
      [n]. *)
   let approved_setting (command : t) =
     Format.asprintf "nit.index-command.%s.approved" command
 
   let pp ppf (command : t) = Format.fprintf ppf "%S" command
+end
+
+(* What an occurrence of a symbol in code does. *)
+module Symbol_role = struct
+  type t =
+    | Definition
+    | Declaration  (** Without its definition, as in an [.mli]. *)
+    | Reference
+
+  let to_string = function
+    | Definition -> "definition"
+    | Declaration -> "declaration"
+    | Reference -> "reference"
+
+  let of_string = function
+    | "definition" -> Some Definition
+    | "declaration" -> Some Declaration
+    | "reference" -> Some Reference
+    | _ -> None
+
+  (* SCIP's bits for the first two, which the type generated from its schema
+     doesn't number. An occurrence may have others, such as for a test. *)
+  let definition_bit = 0x1l
+  let declaration_bit = 0x40l
+
+  let to_scip = function
+    | Definition -> definition_bit
+    | Declaration -> declaration_bit
+    | Reference -> 0l
+
+  let of_scip roles =
+    let has bit = not (Int32.equal (Int32.logand roles bit) 0l) in
+    if has definition_bit then Definition
+    else if has declaration_bit then Declaration
+    else Reference
+end
+
+(* How an indexer says one symbol relates to another. *)
+module Symbol_relation = struct
+  type t =
+    | Implements  (** Such as a class's method to its interface's. *)
+    | Referenced_with  (** References to either are references to the other. *)
+    | Defined_by  (** The other's definition is this one's. *)
+    | Has_type  (** The other's definition is this one's type's. *)
+
+  let to_string = function
+    | Implements -> "implements"
+    | Referenced_with -> "referenced_with"
+    | Defined_by -> "defined_by"
+    | Has_type -> "has_type"
+
+  let of_string = function
+    | "implements" -> Some Implements
+    | "referenced_with" -> Some Referenced_with
+    | "defined_by" -> Some Defined_by
+    | "has_type" -> Some Has_type
+    | _ -> None
 end
 
 module Named_key = struct

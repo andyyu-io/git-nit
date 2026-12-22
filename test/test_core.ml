@@ -1280,6 +1280,7 @@ let () =
       ("keys", Keys_tests.tests);
       ("themes", Themes_tests.tests);
       ("index command", Index_command_tests.tests);
+      ("code index", Code_index_tests.tests);
       ("diffs", Diff_tests.tests);
       ("commits and branches", History_tests.tests);
       ("migrator", Migrator_tests.tests);

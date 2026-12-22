@@ -31,6 +31,20 @@ type server_problem =
   | No_utf8_positions
   | No_definitions  (** In the whole project: it probably isn't built. *)
 
+(* How the index command ended when it failed. *)
+type command_end = Exited of int | Signaled of int
+
+(* What is wrong with a SCIP file. Paths are from its own root. *)
+type scip_problem =
+  | Not_scip of exn  (** The decoder's error. *)
+  | Outside_repository of string
+      (** Its root, which isn't in the repository. *)
+  | No_position_encoding of string
+      (** A document that doesn't say what its positions count. *)
+  | Malformed_range of string  (** In this document. *)
+  | Outside_document of string * int
+      (** A position that isn't in this document, on this line, from 0. *)
+
 type t =
   | Review_not_found of Review_id.t
   | Thread_not_found of Review_id.t * Thread_no.t
@@ -88,6 +102,13 @@ type t =
   | Invalid_index_approval of Index_command.t * string
       (** The value of the command's {!Index_command.approved_setting}, which is
           neither [y] nor [n]. *)
+  | Index_command_not_allowed of Index_command.t
+      (** Someone denied it, or nobody has answered. *)
+  | Uncommitted_changes  (** In the working tree, to files git tracks. *)
+  | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
+  | Index_command_failed of Index_command.t * command_end
+  | No_scip_files of Index_command.t  (** It succeeded but wrote none. *)
+  | Invalid_scip_file of string * scip_problem  (** With its name. *)
   | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
   | Language_server_failed of string * server_problem  (** With its command. *)
   | No_files_to_index of string list
@@ -135,6 +156,12 @@ let kind = function
   | Unknown_theme _ -> "unknown_theme"
   | Invalid_port _ -> "invalid_port"
   | No_index_command -> "no_index_command"
+  | Index_command_not_allowed _ -> "index_command_not_allowed"
+  | Uncommitted_changes -> "uncommitted_changes"
+  | Changed_while_indexing -> "changed_while_indexing"
+  | Index_command_failed _ -> "index_command_failed"
+  | No_scip_files _ -> "no_scip_files"
+  | Invalid_scip_file _ -> "invalid_scip_file"
   | Invalid_index_approval _ -> "invalid_index_approval"
   | Port_in_use _ -> "port_in_use"
   | Language_server_failed _ -> "language_server_failed"
@@ -185,6 +212,35 @@ let server_problem_message = function
   | No_semantic_tokens -> "doesn't list the names in a file (semantic tokens)"
   | No_utf8_positions -> "doesn't give positions in UTF-8"
   | No_definitions -> "found no definitions in the project; is it built?"
+
+let pp_command_end ppf = function
+  | Exited code -> Format.fprintf ppf "exited with code %d" code
+  | Signaled signal ->
+      Format.fprintf ppf "was killed by %s" (Sys.signal_to_string signal)
+
+let command_end_field = function
+  | Exited code -> ("exit_code", `Int code)
+  | Signaled signal -> ("signal", `String (Sys.signal_to_string signal))
+
+let scip_problem_code = function
+  | Not_scip _ -> "not_scip"
+  | Outside_repository _ -> "outside_repository"
+  | No_position_encoding _ -> "no_position_encoding"
+  | Malformed_range _ -> "malformed_range"
+  | Outside_document _ -> "outside_document"
+
+let pp_scip_problem ppf = function
+  | Not_scip e ->
+      Format.fprintf ppf "isn't a SCIP index: %s" (Printexc.to_string e)
+  | Outside_repository root ->
+      Format.fprintf ppf "indexes %S, which isn't in the repository" root
+  | No_position_encoding path ->
+      Format.fprintf ppf "doesn't say what positions in %s count" path
+  | Malformed_range path ->
+      Format.fprintf ppf "has a malformed range in %s" path
+  | Outside_document (path, line) ->
+      Format.fprintf ppf "has a position on line %d of %s that isn't there"
+        (line + 1) path
 
 let pp_list pp =
   Format.pp_print_list
@@ -307,6 +363,21 @@ let message = function
         value
   | No_index_command ->
       Format.asprintf "no %s in %s" Index_command.setting Index_command.file
+  | Index_command_not_allowed command ->
+      Format.asprintf "%s wants to run %a; run git nit allow to let it"
+        Index_command.file Index_command.pp command
+  | Uncommitted_changes ->
+      "the working tree has uncommitted changes, so its index wouldn't be the \
+       commit's"
+  | Changed_while_indexing ->
+      "the commit checked out or its files changed while indexing"
+  | Index_command_failed (command, ended) ->
+      Format.asprintf "%a %a" Index_command.pp command pp_command_end ended
+  | No_scip_files command ->
+      Format.asprintf "%a wrote no .scip files to $%s" Index_command.pp command
+        Index_command.out_dir_variable
+  | Invalid_scip_file (name, problem) ->
+      Format.asprintf "%s %a" name pp_scip_problem problem
   | Invalid_index_approval (command, value) ->
       Format.asprintf "git config's %s is %S, which is neither y nor n"
         (Index_command.approved_setting command)
@@ -348,7 +419,9 @@ let fields = function
       (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_revision (p, oid) ->
       [ text "path" p; text "commit" (Oid.to_string oid) ]
-  | Detached_head | No_author | Agent_needs_name | No_index_command -> []
+  | Detached_head | No_author | Agent_needs_name | No_index_command
+  | Uncommitted_changes | Changed_while_indexing ->
+      []
   | Author_kind_mismatch { author; acted_as; claimed } ->
       [
         text "author" (Author.to_string author);
@@ -400,6 +473,12 @@ let fields = function
         ("value", match value with Some value -> `String value | None -> `Null);
       ]
   | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
+  | Index_command_not_allowed command | No_scip_files command ->
+      [ text "command" command ]
+  | Index_command_failed (command, ended) ->
+      [ text "command" command; command_end_field ended ]
+  | Invalid_scip_file (name, problem) ->
+      [ text "file" name; text "problem" (scip_problem_code problem) ]
   | Invalid_index_approval (command, value) ->
       [
         text "setting" (Index_command.approved_setting command);

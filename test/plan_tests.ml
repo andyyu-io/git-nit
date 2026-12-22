@@ -15,6 +15,19 @@ let bad_step step =
   in
   scans_table || Str_contains.contains step "TEMP B-TREE"
 
+(* Both databases' tables on one connection, which finds a table in whichever
+   has it, as the statements are recorded together. *)
+let open_both ~sw ~stdenv dir =
+  let reviews = Filename.concat dir "reviews.db" in
+  let indexes = Filename.concat dir "indexes.db" in
+  Store.close (Store.open_ ~sw ~stdenv reviews Frozen);
+  Index_store.close (Index_store.open_ ~sw ~stdenv indexes Frozen);
+  let db = Db.open_ ~sw ~stdenv reviews in
+  Db.exec_script db (Format.asprintf "ATTACH '%s' AS indexes" indexes);
+  db
+
+type plan = { sql : string; steps : string list }
+
 let every_query_uses_an_index () =
   let dir = Filename.temp_dir "git-nit-plans" "" in
   Fun.protect
@@ -23,17 +36,17 @@ let every_query_uses_an_index () =
     (fun () ->
       Eio_main.run (fun stdenv ->
           Eio.Switch.run @@ fun sw ->
-          let store =
-            Store.open_ ~sw
-              ~stdenv:(stdenv :> Caqti_eio.stdenv)
-              (Filename.concat dir "plans.db")
-              Frozen
+          let db = open_both ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) dir in
+          let plans =
+            List.map
+              (fun sql ->
+                { sql = Db.Sql.text sql; steps = Db.query_plan db sql })
+              (Db.Sql.all ())
           in
-          let plans = Store.query_plans store in
-          Store.close store;
+          Db.close db;
           let bad =
             List.concat_map
-              (fun (p : Store.plan) ->
+              (fun (p : plan) ->
                 List.filter_map
                   (fun step ->
                     if bad_step step then
@@ -49,7 +62,7 @@ let every_query_uses_an_index () =
              without one would mean the test checks nothing. *)
           let unplanned =
             List.filter_map
-              (fun (p : Store.plan) ->
+              (fun (p : plan) ->
                 let insert = String.starts_with ~prefix:"INSERT INTO" p.sql in
                 if p.steps = [] && not insert then Some p.sql else None)
               plans

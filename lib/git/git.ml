@@ -163,6 +163,17 @@ let merge_base repo ~base (head : Oid.t) =
   | Some 1 -> Error.fail (No_merge_base (base, head))
   | _ -> failed args o
 
+let head repo =
+  Oid.of_string
+    (first_line
+       (ok repo.proc repo.root [ "rev-parse"; "--verify"; "HEAD^{commit}" ]))
+
+let has_changes repo =
+  not
+    (String.equal ""
+       (ok repo.proc repo.root
+          [ "status"; "--porcelain"; "--untracked-files=no" ]))
+
 let tracked_files repo =
   List.filter
     (fun path -> not (String.equal path ""))

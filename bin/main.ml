@@ -324,6 +324,28 @@ let deny =
     "Don't run the command in .git-nit, and don't warn about it."
     ~approved:false
 
+let index =
+  cmd "index"
+    "Run the command in .git-nit and store the SCIP files it writes to \
+     \\$SCIP_OUTDIR as the index of the commit checked out."
+    Term.(
+      const (fun who ->
+          guard (fun () ->
+              Eio_main.run (fun stdenv ->
+                  with_env stdenv who (fun env ->
+                      let { commit; files; occurrences } : Core.indexed =
+                        Core.index env ~log:(Eio.Stdenv.stderr stdenv)
+                      in
+                      print_line
+                        (Yojson.Safe.to_string
+                           (`Assoc
+                              [
+                                ("commit", `String (Oid.to_string commit));
+                                ("files", `Int files);
+                                ("occurrences", `Int occurrences);
+                              ]))))))
+      $ identity)
+
 (* Warns of an index command nobody has allowed or denied. *)
 let check_index_command env =
   match Core.index_command env with
@@ -472,6 +494,7 @@ let () =
             watch;
             allow;
             deny;
+            index;
             serve;
             version;
           ]))

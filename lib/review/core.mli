@@ -185,6 +185,18 @@ val approve_index_command : env -> approved:bool -> Index_command.t
 (** Say whether the working tree's command may run, in the repository's own git
     config, which its worktrees share; the command. *)
 
+type indexed = {
+  commit : Oid.t;
+  files : int;  (** Of the repository's, those in the index. *)
+  occurrences : int;  (** Of symbols in them. *)
+}
+
+val index : env -> log:_ Eio.Flow.sink -> indexed
+(** Run the working tree's command, which must be allowed, and store the SCIP
+    files it writes to {!Index_command.out_dir_variable} as the index of the
+    commit checked out, in place of any it has. What the command prints goes to
+    [log]. If anything fails, nothing is stored. *)
+
 (** {1 Events} *)
 
 val pending_events : env -> Review_id.t -> event list

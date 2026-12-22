@@ -207,6 +207,7 @@ watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object pe
 // whether .git-nit's index command may run (see Code navigation)
 allow(): { command: string, approved: true }
 deny(): { command: string, approved: false }
+index(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
 ```
 
 On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
@@ -239,9 +240,8 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 
 ## Code navigation
 
-Not in the web UI or the database yet. It will use indexes built locally, not guess at names with tree-sitter.
+Not in the web UI yet. It uses indexes built locally, not guesses at names with tree-sitter.
 
-- `Code_index` is what every indexer produces: where names are defined, and what refers to them. SCIP files, such as scip-typescript's for TypeScript, will be read into it too.
 - For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
 - It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
@@ -263,7 +263,24 @@ Not in the web UI or the database yet. It will use indexes built locally, not gu
 
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
-- Nothing runs the command yet.
+- `git nit index` runs the command in the working tree and stores the result as the index of the commit checked out. Nothing runs it by itself yet; `serve` will, in the worktree that has the review's branch checked out.
+- The command gets an empty directory in `$SCIP_OUTDIR`, and every `.scip` file it leaves there is part of the one index. The user's call, over a path in `.git-nit`: nothing is written to the worktree, and an earlier run's file can't be taken for this one's. The command can hand it to a script that knows nothing of git-nit, as git-nit's own does: `make scip OUT=$SCIP_OUTDIR`.
+- An index is of one commit exactly, so files git tracks must have no changes before the command runs or after, and the commit must be the same. Untracked files don't count. If the command fails, writes no `.scip` file, or one of them can't be read, nothing is stored and the index before stays.
+- What it prints goes to stderr.
+- The indexes are in SQLite, the user's call over keeping them in memory. SCIP is made for passing indexes between tools and has no way to look up a position or a symbol. They are in `.git/git-nit-index.db`, apart from the reviews, so writing one doesn't hold up a review, and it can be deleted at the cost of indexing again:
+
+  ```
+  code_indexes   commit
+  documents      code_index, path
+  symbols        code_index, name
+  occurrences    document, range, symbol, role (definition, declaration or reference)
+  relationships  symbol, relation, other
+  ```
+
+- A symbol with the same name in two `.scip` files is one symbol. A SCIP `local` symbol is only within its document. A path in two files, as when two `tsconfig.json` cover it, has two documents.
+- Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
+- Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts is refused, as a guess would be wrong only on lines that aren't ASCII.
+- No old index is deleted yet.
 - Left out: hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art

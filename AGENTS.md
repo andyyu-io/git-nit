@@ -18,7 +18,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
   - `git`: `Git` (the `git` command).
-  - `storage`: `Db` (SQLite), `Migrator`, `Store` (schema and queries, one submodule per table).
+  - `storage`: `Db` (SQLite), `Migrator`, `Store` (the reviews' schema and queries, one submodule per table), `Index_store` (the code indexes', in a database of their own).
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), `Core` (the operations), and what they need.
   - `server`: `Server` (the web API and UI).
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `storage`.
@@ -51,7 +51,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Timestamps are named for what happened, with `_at` (`created_at`).
 - A table alias is a word, not a letter.
 - Don't put lists of application values (states, kinds, verdicts) in `CHECK` constraints; the OCaml types check them at the boundary, and SQLite needs a table rebuild to change a `CHECK`.
-- Change the schema with a new migration in `lib/storage/migrations.ml`, with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it.
+- Change the schema with a new migration in `lib/storage/migrations.ml` (or `index_migrations.ml`), with an up and a down. Never edit one that is applied anywhere but your own database: the runner refuses a migration whose checksum changed. While writing the last one, open the store with `Mutable` and the runner reverts and reapplies it.
 - Tables are `STRICT`. A table keyed by its parent and a number, such as `(review, n)`, is `WITHOUT ROWID`.
 - Order every list by an explicit timestamp, then by id to break ties, never by insertion order alone. The event log is the exception: cursors need its sequence number.
 - Make every statement with `Db.Sql.v` at the top level of its module. The query plan test checks each one, and fails on a table scan or a sort in a temporary B-tree; add the index rather than an exception.

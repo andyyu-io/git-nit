@@ -35,11 +35,6 @@ val write : t -> (tx -> 'a) -> 'a
 val data_version : tx -> int
 (** Changes whenever another connection commits a write. *)
 
-type plan = { sql : string; steps : string list }
-
-val query_plans : t -> plan list
-(** How SQLite would run each of the store's statements. *)
-
 module Authors : sig
   val kind : tx -> Author.t -> Author_kind.t option
   (** The kind a name acts as, if it has acted. *)

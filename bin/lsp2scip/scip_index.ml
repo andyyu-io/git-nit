@@ -1,12 +1,8 @@
+open Model.Types
 open Indexer.Code_index
 module Paths = Map.Make (String)
 
 let tool = "lsp2scip"
-
-(* The bits of [Occurrence.symbol_roles], which the generated type doesn't
-   number. *)
-let definition_role = 0x1l
-let forward_definition_role = 0x40l
 
 let symbol { path; position = { line; byte } } =
   let escaped = String.concat "``" (String.split_on_char '`' path) in
@@ -18,14 +14,15 @@ let range { line; byte } length =
 let defining ({ at; name } : definition) =
   let length = Option.fold name ~none:0 ~some:String.length in
   Scip.make_occurrence ~range:(range at.position length) ~symbol:(symbol at)
-    ~symbol_roles:definition_role ()
+    ~symbol_roles:(Symbol_role.to_scip Definition)
+    ()
 
 let referring ({ at; length; kind; definition } : reference) =
-  let symbol_roles =
-    match kind with Use -> None | Declaration -> Some forward_definition_role
+  let role : Symbol_role.t =
+    match kind with Use -> Reference | Declaration -> Declaration
   in
   Scip.make_occurrence ~range:(range at.position length)
-    ~symbol:(symbol definition) ?symbol_roles ()
+    ~symbol:(symbol definition) ~symbol_roles:(Symbol_role.to_scip role) ()
 
 let information ({ at; name } : definition) =
   Scip.make_symbol_information ~symbol:(symbol at) ?display_name:name ()
