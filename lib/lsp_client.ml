@@ -1,0 +1,277 @@
+type t = {
+  program : string;
+  clock : float Eio.Time.clock_ty Eio.Resource.t;
+  incoming : Eio.Buf_read.t;
+  outgoing : Jsonrpc.Packet.t Eio.Stream.t;
+  mutable last_id : int;
+  mutable token_types : string array;
+}
+
+let answer_seconds = 120.
+
+let failed program problem =
+  Error.fail (Language_server_failed (program, problem))
+
+module Wire =
+  Lsp.Io.Make
+    (struct
+      type 'a t = 'a
+
+      let return x = x
+      let raise = raise
+
+      module O = struct
+        let ( let+ ) x f = f x
+        let ( let* ) x f = f x
+      end
+    end)
+    (struct
+      type input = Eio.Buf_read.t
+      type output = Eio_unix.sink_ty Eio.Resource.t
+
+      let read_line input =
+        if Eio.Buf_read.at_end_of_input input then None
+        else Some (Eio.Buf_read.line input)
+
+      let read_exactly input n =
+        match Eio.Buf_read.take n input with
+        | text -> Some text
+        | exception End_of_file -> None
+
+      let write output parts =
+        Eio.Flow.copy_string (String.concat "" parts) output
+    end)
+
+(* Sending never waits for the server, which may itself be waiting for us to
+   read. A server that has gone is noticed when reading its answer. *)
+let rec write_packets sink outgoing =
+  match Wire.write sink (Eio.Stream.take outgoing) with
+  | () -> write_packets sink outgoing
+  | exception Eio.Io _ -> `Stop_daemon
+
+let rec discard source buffer =
+  match Eio.Flow.single_read source buffer with
+  | _ -> discard source buffer
+  | exception End_of_file -> `Stop_daemon
+
+let send t packet = Eio.Stream.add t.outgoing packet
+
+let notify t notification =
+  send t (Notification (Lsp.Client_notification.to_jsonrpc notification))
+
+(* Every setting is left at its default, and everything else is acknowledged. *)
+let reply t (request : Jsonrpc.Request.t) =
+  let result =
+    match Lsp.Server_request.of_jsonrpc request with
+    | Ok (E (WorkspaceConfiguration { items })) ->
+        `List (List.map (fun _ -> `Null) items)
+    | Ok (E _) | Error _ -> `Null
+  in
+  send t (Response (Jsonrpc.Response.ok request.id result))
+
+(* What [read] makes of the server's words, which the libraries refuse with
+   several exceptions. *)
+let understand t read =
+  let unexpected reason = failed t.program (Unexpected_answer reason) in
+  match read () with
+  | answer -> answer
+  | exception
+      ( Jsonrpc.Json.Of_json (reason, _)
+      | Lsp.Io.Error reason
+      | Yojson.Json_error reason ) ->
+      unexpected reason
+  | exception Ppx_yojson_conv_lib.Yojson_conv.Of_yojson_error (reason, _) ->
+      unexpected (Printexc.to_string reason)
+
+let read_packet t =
+  match understand t (fun () -> Wire.read t.incoming) with
+  | Some packet -> packet
+  | None | (exception (End_of_file | Eio.Io _)) -> failed t.program Exited
+
+let rec response t id : (Jsonrpc.Json.t, Jsonrpc.Response.Error.t) result =
+  match read_packet t with
+  | Response response when Jsonrpc.Id.equal response.id id -> response.result
+  | Request request ->
+      reply t request;
+      response t id
+  | Response _ | Notification _ | Batch_response _ | Batch_call _ ->
+      response t id
+
+let request : type answer.
+    t ->
+    answer Lsp.Client_request.t ->
+    (answer, Jsonrpc.Response.Error.t) result =
+ fun t request ->
+  t.last_id <- t.last_id + 1;
+  let id = `Int t.last_id in
+  send t (Request (Lsp.Client_request.to_jsonrpc_request request ~id));
+  let answer =
+    match
+      Eio.Time.with_timeout_exn t.clock answer_seconds (fun () -> response t id)
+    with
+    | answer -> answer
+    | exception Eio.Time.Timeout -> failed t.program No_answer
+  in
+  understand t (fun () ->
+      Result.map (Lsp.Client_request.response_of_json request) answer)
+
+let demand t asked =
+  match request t asked with
+  | Ok answer -> answer
+  | Error refusal -> failed t.program (Refused refusal.message)
+
+let capabilities =
+  let open Lsp.Types in
+  ClientCapabilities.create
+    ~general:(GeneralClientCapabilities.create ~positionEncodings:[ UTF8 ] ())
+    ~textDocument:
+      (TextDocumentClientCapabilities.create
+         ~definition:(DefinitionClientCapabilities.create ())
+         ~declaration:(DeclarationClientCapabilities.create ())
+         ~semanticTokens:
+           (SemanticTokensClientCapabilities.create ~formats:[ Relative ]
+              ~requests:
+                (SemanticTokensClientCapabilities.create_requests
+                   ~full:(`Bool true) ())
+              ~tokenModifiers:[] ~tokenTypes:[] ())
+         ())
+    ()
+
+let initialize t ~root =
+  let open Lsp.Types in
+  let folder = WorkspaceFolder.create ~name:root ~uri:(Lsp.Uri.of_path root) in
+  let { InitializeResult.capabilities = server; _ } =
+    demand t
+      (Initialize
+         (InitializeParams.create ~capabilities ~processId:(Unix.getpid ())
+            ~workspaceFolders:(Some [ folder ]) ()))
+  in
+  (match server.positionEncoding with
+  | Some UTF8 -> ()
+  | Some (UTF16 | UTF32 | Other _) | None -> failed t.program No_utf8_positions);
+  (match server.semanticTokensProvider with
+  | Some
+      ( `SemanticTokensOptions { legend; _ }
+      | `SemanticTokensRegistrationOptions { legend; _ } ) ->
+      t.token_types <- Array.of_list legend.tokenTypes
+  | None -> failed t.program No_semantic_tokens);
+  notify t Initialized
+
+let start ~sw proc ~clock ~command ~root =
+  let program = List.hd command in
+  let in_r, in_w = Eio_unix.pipe sw in
+  let out_r, out_w = Eio_unix.pipe sw in
+  let err_r, err_w = Eio_unix.pipe sw in
+  (match
+     Eio.Process.spawn ~sw proc ~stdin:in_r ~stdout:out_w ~stderr:err_w command
+   with
+  | (_ : _ Eio.Process.t) -> ()
+  | exception (Eio.Io (Eio.Process.E _, _) as reason) ->
+      failed program (Not_started reason));
+  Eio.Flow.close in_r;
+  Eio.Flow.close out_w;
+  Eio.Flow.close err_w;
+  let outgoing = Eio.Stream.create max_int in
+  Eio.Fiber.fork_daemon ~sw (fun () -> write_packets in_w outgoing);
+  Eio.Fiber.fork_daemon ~sw (fun () -> discard err_r (Cstruct.create 4096));
+  let t =
+    {
+      program;
+      clock;
+      incoming = Eio.Buf_read.of_flow ~max_size:max_int out_r;
+      outgoing;
+      last_id = 0;
+      token_types = [||];
+    }
+  in
+  initialize t ~root;
+  t
+
+let open_file t ~path ~language text =
+  notify t
+    (TextDocumentDidOpen
+       {
+         textDocument =
+           Lsp.Types.TextDocumentItem.create ~languageId:language ~text
+             ~uri:(Lsp.Uri.of_path path) ~version:1;
+       })
+
+let document path =
+  Lsp.Types.TextDocumentIdentifier.create ~uri:(Lsp.Uri.of_path path)
+
+let close_file t ~path =
+  notify t (TextDocumentDidClose { textDocument = document path })
+
+type token = { position : Code_index.position; length : int; kind : string }
+
+(* Each token is five numbers, its position a step from the one before. ocamllsp
+   sends some out of order, so a step can be negative. *)
+let decode_tokens t data =
+  let unexpected () =
+    failed t.program (Unexpected_answer "a malformed semantic token")
+  in
+  if Array.length data mod 5 <> 0 then unexpected ();
+  let previous : Code_index.position ref =
+    ref { Code_index.line = 0; byte = 0 }
+  in
+  List.init
+    (Array.length data / 5)
+    (fun i ->
+      let number n = data.((5 * i) + n) in
+      let position : Code_index.position =
+        match number 0 with
+        | 0 -> { !previous with byte = !previous.byte + number 1 }
+        | lines -> { line = !previous.line + lines; byte = number 1 }
+      in
+      let kind = number 3 in
+      if
+        position.line < 0 || position.byte < 0
+        || number 2 < 0
+        || kind < 0
+        || kind >= Array.length t.token_types
+      then unexpected ();
+      previous := position;
+      { position; length = number 2; kind = t.token_types.(kind) })
+
+let tokens t ~path =
+  match
+    demand t
+      (SemanticTokensFull
+         (Lsp.Types.SemanticTokensParams.create ~textDocument:(document path) ()))
+  with
+  | Some { data; _ } -> decode_tokens t data
+  | None -> failed t.program No_semantic_tokens
+
+type wanted = Definition | Declaration
+type location = { path : string; position : Code_index.position }
+
+let location uri (range : Lsp.Types.Range.t) =
+  {
+    path = Lsp.Uri.to_path uri;
+    position = { line = range.start.line; byte = range.start.character };
+  }
+
+let locations : Lsp.Types.Locations.t option -> location list = function
+  | None -> []
+  | Some (`Location found) ->
+      List.map (fun (l : Lsp.Types.Location.t) -> location l.uri l.range) found
+  | Some (`LocationLink found) ->
+      List.map
+        (fun (l : Lsp.Types.LocationLink.t) ->
+          location l.targetUri l.targetSelectionRange)
+        found
+
+let locate t wanted ~path (at : Code_index.position) =
+  let position = Lsp.Types.Position.create ~line:at.line ~character:at.byte in
+  let textDocument = document path in
+  Result.map locations
+    (match wanted with
+    | Definition ->
+        request t
+          (TextDocumentDefinition
+             (Lsp.Types.DefinitionParams.create ~position ~textDocument ()))
+    | Declaration ->
+        request t
+          (TextDocumentDeclaration
+             (Lsp.Types.TextDocumentPositionParams.create ~position
+                ~textDocument)))

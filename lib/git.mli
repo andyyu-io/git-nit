@@ -54,6 +54,9 @@ val base_heads : repo -> string -> base_heads option
 val merge_base : repo -> base:string -> Oid.t -> Oid.t
 (** Where a commit forked from the branch [base] or its upstream. *)
 
+val tracked_files : repo -> string list
+(** The paths in git's index, from the root of the working tree. *)
+
 val file_lines : repo -> Oid.t -> string -> string list option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
 

@@ -161,6 +161,11 @@ let merge_base repo ~base (head : Oid.t) =
   | Some 1 -> Error.fail (No_merge_base (base, head))
   | _ -> failed args o
 
+let tracked_files repo =
+  List.filter
+    (fun path -> not (String.equal path ""))
+    (String.split_on_char '\000' (ok repo.proc repo.root [ "ls-files"; "-z" ]))
+
 let file_lines repo (oid : Oid.t) path =
   let listed =
     ok repo.proc repo.root

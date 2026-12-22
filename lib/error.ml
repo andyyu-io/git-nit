@@ -20,6 +20,17 @@ type key_problem =
       (** Shift with a character key, which says itself whether it needs shift:
           [J] rather than [shift+j]. *)
 
+(* How a language server let us down. *)
+type server_problem =
+  | Not_started of exn
+  | Exited  (** While we waited for its answer. *)
+  | No_answer
+  | Refused of string  (** A request it must answer; its own message. *)
+  | Unexpected_answer of string  (** What was wrong with it. *)
+  | No_semantic_tokens
+  | No_utf8_positions
+  | No_definitions  (** In the whole project: it probably isn't built. *)
+
 type t =
   | Review_not_found of Review_id.t
   | Thread_not_found of Review_id.t * Thread_no.t
@@ -74,6 +85,9 @@ type t =
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
   | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
+  | Language_server_failed of string * server_problem  (** With its command. *)
+  | No_files_to_index of string list
+      (** Git tracks none with these extensions. *)
 
 exception Error of t
 
@@ -117,6 +131,8 @@ let kind = function
   | Unknown_theme _ -> "unknown_theme"
   | Invalid_port _ -> "invalid_port"
   | Port_in_use _ -> "port_in_use"
+  | Language_server_failed _ -> "language_server_failed"
+  | No_files_to_index _ -> "no_files_to_index"
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -141,6 +157,28 @@ let problem_code = function
   | Unknown_modifier _ -> "unknown_modifier"
   | Unknown_key _ -> "unknown_key"
   | Shift_with_character _ -> "shift_with_character"
+
+let server_problem_code = function
+  | Not_started _ -> "not_started"
+  | Exited -> "exited"
+  | No_answer -> "no_answer"
+  | Refused _ -> "refused"
+  | Unexpected_answer _ -> "unexpected_answer"
+  | No_semantic_tokens -> "no_semantic_tokens"
+  | No_utf8_positions -> "no_utf8_positions"
+  | No_definitions -> "no_definitions"
+
+let server_problem_message = function
+  | Not_started reason ->
+      Format.asprintf "couldn't be started: %a" Eio.Exn.pp reason
+  | Exited -> "exited before it answered"
+  | No_answer -> "didn't answer in time"
+  | Refused reason -> Format.asprintf "refused a request: %s" reason
+  | Unexpected_answer reason ->
+      Format.asprintf "gave an answer that wasn't expected: %s" reason
+  | No_semantic_tokens -> "doesn't list the names in a file (semantic tokens)"
+  | No_utf8_positions -> "doesn't give positions in UTF-8"
+  | No_definitions -> "found no definitions in the project; is it built?"
 
 let pp_list pp =
   Format.pp_print_list
@@ -266,6 +304,13 @@ let message = function
         "port %a on 127.0.0.1 is in use, but not by git nit serve of this \
          repository; pass --port, or set another with git config %s"
         Port.pp port Port.setting
+  | Language_server_failed (program, problem) ->
+      Format.asprintf "the language server %s %s" program
+        (server_problem_message problem)
+  | No_files_to_index extensions ->
+      Format.asprintf "git tracks no files ending in %a"
+        (pp_list Format.pp_print_string)
+        extensions
 
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
@@ -344,6 +389,10 @@ let fields = function
       ]
   | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
   | Port_in_use port -> [ ("port", `Int port) ]
+  | Language_server_failed (program, problem) ->
+      [ text "server" program; text "problem" (server_problem_code problem) ]
+  | No_files_to_index extensions ->
+      [ ("extensions", `List (List.map (fun e -> `String e) extensions)) ]
 
 (* A failure as JSON: its code, its facts and its message. *)
 let json e : Yojson.Safe.t =

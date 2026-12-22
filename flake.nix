@@ -61,6 +61,7 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            ocamlPackages.lsp
             ocamlPackages.ptime
             ocamlPackages.atdgen-runtime
             ocamlPackages.cmdliner
@@ -126,6 +127,7 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            ocamlPackages.lsp
             ocamlPackages.ptime
             ocamlPackages.atdgen
             ocamlPackages.atdgen-runtime

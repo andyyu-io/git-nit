@@ -9,8 +9,11 @@
   cohttp-eio
   eio
   fmt
+  jsonrpc
   logs
+  lsp
   eio.unix
+  ppx_yojson_conv_lib
   ptime
   ptime.clock.os
   uri

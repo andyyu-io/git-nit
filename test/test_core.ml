@@ -1282,4 +1282,5 @@ let () =
       ("migrator", Migrator_tests.tests);
       ("query plans", Plan_tests.tests);
       ("line map", Line_map_tests.tests);
+      ("language server index", Lsp_index_tests.tests);
     ]

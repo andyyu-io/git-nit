@@ -1,0 +1,209 @@
+open Code_index
+
+type language = { extension : string; id : string }
+type server = { command : string list; languages : language list }
+
+let ocaml =
+  {
+    command = [ "ocamllsp" ];
+    languages =
+      [
+        { extension = ".ml"; id = "ocaml" };
+        { extension = ".mli"; id = "ocaml.interface" };
+      ];
+  }
+
+type source = { path : string; language : language; text : string }
+type project = { root : string; sources : (string, source) Hashtbl.t }
+
+let absolute project path = Filename.concat project.root path
+
+let source project path =
+  match Hashtbl.find_opt project.sources path with
+  | Some source -> source
+  | None -> Format.kasprintf failwith "%s isn't among the indexed files" path
+
+let read_sources root languages paths =
+  let sources = Hashtbl.create 64 in
+  List.iter
+    (fun path ->
+      let extension = Filename.extension path in
+      let file = Filename.concat root path in
+      match
+        List.find_opt (fun l -> String.equal l.extension extension) languages
+      with
+      | Some language when Sys.file_exists file ->
+          let text = In_channel.with_open_bin file In_channel.input_all in
+          Hashtbl.replace sources path { path; language; text }
+      | Some _ | None -> ())
+    paths;
+  sources
+
+let open_project repo languages =
+  let root = Git.root repo in
+  let sources = read_sources root languages (Git.tracked_files repo) in
+  if Hashtbl.length sources = 0 then
+    Error.fail (No_files_to_index (List.map (fun l -> l.extension) languages));
+  { root; sources }
+
+(* A name in a file, and where the server says it is defined in the project. *)
+type name = { at : site; length : int; definitions : site list }
+type declaration = { at : site; definition : site }
+type resolved = { names : name list; declarations : declaration list }
+
+let is_name (token : Lsp_client.token) =
+  match token.kind with
+  | "keyword" | "comment" | "string" | "number" | "regexp" -> false
+  | _ -> true
+
+let site_in project (location : Lsp_client.location) =
+  let prefix = Format.asprintf "%s/" project.root in
+  if String.starts_with ~prefix location.path then
+    let start = String.length prefix in
+    let path =
+      String.sub location.path start (String.length location.path - start)
+    in
+    if Hashtbl.mem project.sources path then
+      Some { path; position = location.position }
+    else None
+  else None
+
+let locate client project wanted (at : site) =
+  match
+    Lsp_client.locate client wanted ~path:(absolute project at.path) at.position
+  with
+  | Ok locations -> List.filter_map (site_in project) locations
+  | Error _ -> []
+
+(* The first name in a file for each thing it uses from another. *)
+let used_from_elsewhere names =
+  List.fold_left
+    (fun used (name : name) ->
+      List.fold_left
+        (fun used (definition : site) ->
+          if
+            String.equal definition.path name.at.path
+            || Site_map.mem definition used
+          then used
+          else Site_map.add definition name.at used)
+        used name.definitions)
+    Site_map.empty names
+
+let declarations client project names =
+  List.concat_map
+    (fun (definition, use) ->
+      List.filter_map
+        (fun at ->
+          if compare_site at definition = 0 then None
+          else Some { at; definition })
+        (locate client project Declaration use))
+    (Site_map.bindings (used_from_elsewhere names))
+
+let resolve_file client project { path; language; text } =
+  let file = absolute project path in
+  Lsp_client.open_file client ~path:file ~language:language.id text;
+  let names =
+    List.map
+      (fun (token : Lsp_client.token) ->
+        let at = { path; position = token.position } in
+        {
+          at;
+          length = token.length;
+          definitions = locate client project Definition at;
+        })
+      (List.filter is_name (Lsp_client.tokens client ~path:file))
+  in
+  let declarations = declarations client project names in
+  Lsp_client.close_file client ~path:file;
+  { names; declarations }
+
+let rec resolve_queue client project queue =
+  match Queue.take_opt queue with
+  | None -> []
+  | Some source ->
+      let resolved = resolve_file client project source in
+      resolved :: resolve_queue client project queue
+
+let resolve proc ~clock project ~command ~jobs =
+  let queue = Queue.of_seq (Hashtbl.to_seq_values project.sources) in
+  let work _ =
+    Eio.Switch.run @@ fun sw ->
+    let client = Lsp_client.start ~sw proc ~clock ~command ~root:project.root in
+    resolve_queue client project queue
+  in
+  let files = List.concat (Eio.Fiber.List.map work (List.init jobs Fun.id)) in
+  {
+    names =
+      List.concat_map (fun file -> file.names) files
+      |> List.sort (fun (a : name) (b : name) -> compare_site a.at b.at);
+    declarations =
+      List.concat_map (fun file -> file.declarations) files
+      |> List.sort_uniq (fun a b ->
+          match compare_site a.at b.at with
+          | 0 -> compare_site a.definition b.definition
+          | order -> order);
+  }
+
+let text_at project (at : site) length =
+  let { text; _ } = source project at.path in
+  match List.nth_opt (String.split_on_char '\n' text) at.position.line with
+  | Some line when at.position.byte + length <= String.length line ->
+      Some (String.sub line at.position.byte length)
+  | Some _ | None -> None
+
+let uses names =
+  List.concat_map
+    (fun { at; length; definitions } ->
+      List.filter_map
+        (fun definition ->
+          if compare_site at definition = 0 then None
+          else Some { at; length; kind = Use; definition })
+        definitions)
+    names
+
+(* A definition's name as the source has it: the server's token there, or else
+   the text there if it's what a use calls it. *)
+let definition_name project lengths (use : reference) =
+  match Site_map.find_opt use.definition lengths with
+  | Some length -> text_at project use.definition length
+  | None ->
+      let defined_as = text_at project use.definition use.length in
+      if
+        Option.equal String.equal defined_as (text_at project use.at use.length)
+      then defined_as
+      else None
+
+let definitions project lengths uses =
+  List.fold_left
+    (fun found (use : reference) ->
+      Site_map.update use.definition
+        (function
+          | Some (Some _ as name) -> Some name
+          | Some None | None -> Some (definition_name project lengths use))
+        found)
+    Site_map.empty uses
+  |> Site_map.bindings
+  |> List.map (fun (at, name) : definition -> { at; name })
+
+let declared lengths { at; definition } =
+  let length = Option.value (Site_map.find_opt at lengths) ~default:0 in
+  { at; length; kind = Declaration; definition }
+
+let index proc ~clock repo { command; languages } ~jobs =
+  let project = open_project repo languages in
+  let { names; declarations } = resolve proc ~clock project ~command ~jobs in
+  let uses = uses names in
+  if uses = [] then
+    Error.fail (Language_server_failed (List.hd command, No_definitions));
+  let lengths =
+    List.fold_left
+      (fun lengths (name : name) -> Site_map.add name.at name.length lengths)
+      Site_map.empty names
+  in
+  {
+    definitions = definitions project lengths uses;
+    references =
+      List.stable_sort
+        (fun (a : reference) (b : reference) -> compare_site a.at b.at)
+        (uses @ List.map (declared lengths) declarations);
+  }

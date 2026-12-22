@@ -249,7 +249,7 @@ let status : Error.t -> Http.Status.t = function
   | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
   | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
   | Unknown_theme_setting _ | Unknown_theme _ | Invalid_port _ | Port_in_use _
-    ->
+  | Language_server_failed _ | No_files_to_index _ ->
       `Internal_server_error
 
 (* Requests and their answers *)
