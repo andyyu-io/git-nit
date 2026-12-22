@@ -1,5 +1,8 @@
 (test
  (name test_core)
+ (foreign_stubs
+  (language c)
+  (names pty_stubs))
  (deps ../bin/main.exe ../bin/man1 ../bin/lsp2scip/lsp2scip.exe)
  (libraries
   alcotest
