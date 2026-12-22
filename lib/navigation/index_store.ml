@@ -35,36 +35,65 @@ let relation =
   Ty.named "symbol relation" Symbol_relation.of_string Symbol_relation.to_string
 
 let delete_sql =
-  Db.Sql.v Ty.(oid -->. unit) "DELETE FROM code_indexes WHERE commit_oid = ?"
+  Db.Sql.v
+    Ty.(oid -->. unit)
+    {|
+      DELETE FROM code_indexes
+      WHERE commit_oid = ?
+    |}
 
 let insert_index_sql =
   Db.Sql.v
     Ty.(t2 oid time -->! int)
-    "INSERT INTO code_indexes (commit_oid, created_at) VALUES (?, ?) RETURNING \
-     id"
+    {|
+      INSERT INTO code_indexes (commit_oid, created_at)
+      VALUES (?, ?)
+      RETURNING id
+    |}
 
 let insert_document_sql =
   Db.Sql.v
     Ty.(t2 int string -->! int)
-    "INSERT INTO documents (code_index, path) VALUES (?, ?) RETURNING id"
+    {|
+      INSERT INTO documents (code_index, path)
+      VALUES (?, ?)
+      RETURNING id
+    |}
 
 let insert_symbol_sql =
   Db.Sql.v
     Ty.(t2 int string -->! int)
-    "INSERT INTO symbols (code_index, name) VALUES (?, ?) RETURNING id"
+    {|
+      INSERT INTO symbols (code_index, name)
+      VALUES (?, ?)
+      RETURNING id
+    |}
 
 let insert_occurrence_sql =
   Db.Sql.v
     Ty.(t5 int position position int role -->. unit)
-    "INSERT INTO occurrences (document, start_line, start_character, end_line, \
-     end_character, symbol, role) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    {|
+      INSERT INTO occurrences (
+        document,
+        start_line,
+        start_character,
+        end_line,
+        end_character,
+        symbol,
+        role
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    |}
 
 (* Two indexers' documents may give a pair of global symbols one relationship. *)
 let insert_relationship_sql =
   Db.Sql.v
     Ty.(t3 int relation int -->. unit)
-    "INSERT INTO relationships (symbol, relation, other) VALUES (?, ?, ?) ON \
-     CONFLICT DO NOTHING"
+    {|
+      INSERT INTO relationships (symbol, relation, other)
+      VALUES (?, ?, ?)
+      ON CONFLICT DO NOTHING
+    |}
 
 (* The id a name has in [ids], inserting its symbol the first time. *)
 let symbol_id db index ids name =
@@ -105,7 +134,13 @@ type symbol_id = int
 let read = Db.read
 
 let find_sql =
-  Db.Sql.v Ty.(oid -->? int) "SELECT id FROM code_indexes WHERE commit_oid = ?"
+  Db.Sql.v
+    Ty.(oid -->? int)
+    {|
+      SELECT id
+      FROM code_indexes
+      WHERE commit_oid = ?
+    |}
 
 let find db commit = Db.find_opt db find_sql commit
 
@@ -128,11 +163,22 @@ let found =
 let covering_sql =
   Db.Sql.v
     Ty.(t4 int string position position -->* found)
-    "SELECT symbol, start_line, start_character, end_line, end_character FROM \
-     documents JOIN occurrences ON occurrences.document = documents.id WHERE \
-     code_index = ? AND path = ? AND (start_line, start_character) <= (?, ?) \
-     AND (end_line, end_character) > (?, ?) ORDER BY documents.id, start_line, \
-     start_character, end_line, end_character, symbol"
+    {|
+      SELECT symbol, start_line, start_character, end_line, end_character
+      FROM documents
+      JOIN occurrences ON occurrences.document = documents.id
+      WHERE code_index = ?
+        AND path = ?
+        AND (start_line, start_character) <= (?, ?)
+        AND (end_line, end_character) > (?, ?)
+      ORDER BY
+        documents.id,
+        start_line,
+        start_character,
+        end_line,
+        end_character,
+        symbol
+    |}
 
 let covering db index ~path position =
   Db.collect db covering_sql (index, path, position, position)
@@ -147,25 +193,44 @@ let location =
 let locations_sql =
   Db.Sql.v
     Ty.(t2 int role -->* location)
-    "SELECT path, start_line, start_character, end_line, end_character FROM \
-     occurrences JOIN documents ON documents.id = occurrences.document WHERE \
-     symbol = ? AND role = ? ORDER BY occurrences.document, start_line, \
-     start_character, end_line, end_character"
+    {|
+      SELECT path, start_line, start_character, end_line, end_character
+      FROM occurrences
+      JOIN documents ON documents.id = occurrences.document
+      WHERE symbol = ?
+        AND role = ?
+      ORDER BY
+        occurrences.document,
+        start_line,
+        start_character,
+        end_line,
+        end_character
+    |}
 
 let locations db symbol role = Db.collect db locations_sql (symbol, role)
 
 let others_sql =
   Db.Sql.v
     Ty.(t2 int relation -->* int)
-    "SELECT other FROM relationships WHERE symbol = ? AND relation = ? ORDER \
-     BY other"
+    {|
+      SELECT other
+      FROM relationships
+      WHERE symbol = ?
+        AND relation = ?
+      ORDER BY other
+    |}
 
 let others db symbol relation = Db.collect db others_sql (symbol, relation)
 
 let related_to_sql =
   Db.Sql.v
     Ty.(t2 int relation -->* int)
-    "SELECT symbol FROM relationships WHERE other = ? AND relation = ? ORDER \
-     BY symbol"
+    {|
+      SELECT symbol
+      FROM relationships
+      WHERE other = ?
+        AND relation = ?
+      ORDER BY symbol
+    |}
 
 let related_to db other relation = Db.collect db related_to_sql (other, relation)

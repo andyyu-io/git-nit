@@ -123,18 +123,23 @@ let revert_edited stack migrations =
 (* The log. The runner owns this table; migrations never touch it. *)
 
 let log_schema =
-  {|CREATE TABLE IF NOT EXISTS migration_log (
+  {|
+CREATE TABLE IF NOT EXISTS migration_log (
   seq INTEGER PRIMARY KEY,
   version INTEGER NOT NULL CHECK (version > 0),
   name TEXT NOT NULL,
   direction TEXT NOT NULL CHECK (direction IN ('up', 'down')),
   checksum TEXT NOT NULL,
   down TEXT CHECK (direction = 'up' OR down IS NULL),
-  applied_at TEXT NOT NULL) STRICT;
+  applied_at TEXT NOT NULL
+) STRICT;
+
 CREATE TRIGGER IF NOT EXISTS migration_log_no_update BEFORE UPDATE ON migration_log
   BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;
+
 CREATE TRIGGER IF NOT EXISTS migration_log_no_delete BEFORE DELETE ON migration_log
-  BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;|}
+  BEGIN SELECT RAISE(ABORT, 'migration_log is append-only'); END;
+|}
 
 let direction_name = function Up -> "up" | Down -> "down"
 
@@ -163,16 +168,28 @@ let entry =
 let read_log_sql =
   Db.Sql.v
     Ty.(unit -->* entry)
-    "SELECT seq, version, name, direction, checksum, down, applied_at FROM \
-     migration_log ORDER BY seq"
+    {|
+      SELECT seq, version, name, direction, checksum, down, applied_at
+      FROM migration_log
+      ORDER BY seq
+    |}
 
 let read_log tx = Db.collect tx read_log_sql ()
 
 let record_sql =
   Db.Sql.v
     Ty.(t6 int string direction string (option string) time -->. unit)
-    "INSERT INTO migration_log (version, name, direction, checksum, down, \
-     applied_at) VALUES (?, ?, ?, ?, ?, ?)"
+    {|
+      INSERT INTO migration_log (
+        version,
+        name,
+        direction,
+        checksum,
+        down,
+        applied_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+    |}
 
 let apply tx (s : step) =
   Db.exec_script tx s.sql;
@@ -210,8 +227,12 @@ let log_migrated ~target = function
 let log_table_sql =
   Db.Sql.v
     Ty.(unit -->? string)
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = \
-     'migration_log'"
+    {|
+      SELECT name
+      FROM sqlite_schema
+      WHERE type = 'table'
+        AND name = 'migration_log'
+    |}
 
 let pending tx last ~target migrations =
   match applied (read_log tx) with
