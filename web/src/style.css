@@ -2279,37 +2279,26 @@ kbd {
   gap: 6px;
 }
 
-.file-page-header .index-mark {
-  align-self: center;
-}
-
 .index-mark {
   position: relative;
   display: inline-flex;
 }
 
+.index-mark::before {
+  content: "·" / "";
+  margin-right: 6px;
+  color: var(--muted);
+}
+
 .index-button {
   all: unset;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
   border-radius: 6px;
   color: var(--muted);
   cursor: default;
 }
 
-.index-button:hover {
-  background: var(--subtle);
-}
-
 .index-button:focus-visible {
   outline: 2px solid var(--accent);
-}
-
-.index-off,
-.index-waiting {
-  color: color-mix(in srgb, var(--muted) 75%, transparent);
 }
 
 .index-warning {
@@ -2318,16 +2307,6 @@ kbd {
 
 .index-error {
   color: var(--closed);
-}
-
-.busy-dot {
-  animation: busy 1.6s ease-in-out infinite;
-}
-
-@keyframes busy {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .index-details {
@@ -2395,10 +2374,4 @@ kbd {
 .index-facts dd {
   margin: 0;
   font-family: var(--mono);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .busy-dot {
-    animation: none;
-  }
 }
