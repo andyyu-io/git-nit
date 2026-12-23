@@ -255,22 +255,25 @@ function noLinesNote(f: A.FileDiff): string {
 
 type Layout = { rows: Row[]; fileRows: number[] };
 
-/** The rows of the diff, with collapsed files drawn as their header alone;
-    and which row each file's header is. */
+/** The rows of the diff, its files drawn in the order of `places`, with
+    collapsed files drawn as their header alone; and which row each file's
+    header is, by the file's place in the diff. */
 export function layout(
   files: ParsedFile[],
+  places: readonly number[],
   collapsed: ReadonlySet<number>,
   content: (p: ParsedFile, index: number) => Row[],
 ): Layout {
   const rows: Row[] = [];
   const fileRows: number[] = [];
-  files.forEach((parsed, index) => {
+  for (const index of places) {
+    const parsed = files[index]!;
     const isCollapsed = collapsed.has(index);
-    fileRows.push(rows.length);
+    fileRows[index] = rows.length;
     rows.push({ kind: "file", parsed, index, collapsed: isCollapsed });
     if (!isCollapsed) rows.push(...content(parsed, index));
     rows.push({ kind: "end", collapsed: isCollapsed });
-  });
+  }
   return { rows, fileRows };
 }
 

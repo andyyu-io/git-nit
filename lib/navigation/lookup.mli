@@ -22,6 +22,15 @@ val locate :
     says are referenced together. An implementation is the definition of a
     symbol that implements this one. *)
 
+val uses :
+  Eio_unix.Stdenv.base ->
+  Git.repo ->
+  Oid.t ->
+  string list ->
+  Reading_order.use list
+(** What these files of a commit use of any others, by path. Fails with
+    {!Error.Commit_not_indexed} if the commit has no index. *)
+
 val names :
   Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:string -> file_names
 (** The names in a file that a query of {!locate} finds something for, by

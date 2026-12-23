@@ -664,8 +664,14 @@ let the_web_api_answers () =
   in
   fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
   fails 404 "commit_not_indexed" (s.call `GET (names "a.txt"));
+  let order =
+    Format.asprintf "/api/diff/order?from=%s&to=%s" (rev s "main")
+      (rev s "feature")
+  in
+  fails 404 "commit_not_indexed" (s.call `GET order);
   set_server_command s;
   s.as_ you answer_and_index;
+  Alcotest.check string "order" {|["a.txt"]|} (get s order);
   let answer = get s (names "a.txt") in
   let { indexed_at; names = known } = Api_j.file_names_of_string answer in
   let symbol =
@@ -695,6 +701,38 @@ let the_web_api_answers () =
     (s.call `GET (at ~query:"path=a.txt&line=0" "definition"));
   fails 400 "invalid_query"
     (s.call `GET (at ~query:"path=a.txt&line=-1&character=0" "definition"))
+
+let reading_order ?(to_ = "HEAD") dir =
+  let oid rev = Oid.of_string (git_out dir [ "rev-parse"; rev ]) in
+  with_config dir @@ fun session ->
+  Indexes.reading_order session ~from:(oid "main") ~to_:(oid to_)
+
+let changed_files_are_ordered_by_what_they_use () =
+  with_repo @@ fun dir ->
+  sh dir
+    "echo c > c.txt && echo d > d.txt && echo e > e.txt && git rm -q b.txt && \
+     git add -A && git commit -q -m more";
+  ignore
+    (index_documents dir
+       [
+         document "a.txt"
+           [
+             occurrence ~role:Definition "own" (0, 0, 3);
+             occurrence "own" (1, 0, 3);
+             occurrence "defined" (2, 0, 3);
+             occurrence "library" (2, 3, 4);
+           ];
+         document "c.txt" [ occurrence "declared" (0, 0, 1) ];
+         document "d.txt" [ occurrence ~role:Declaration "declared" (0, 0, 1) ];
+         document "e.txt" [ occurrence ~role:Definition "defined" (0, 0, 1) ];
+       ]);
+  strings "definitions and declarations first, a deleted file by path"
+    [ "e.txt"; "a.txt"; "b.txt"; "d.txt"; "c.txt" ]
+    (reading_order dir);
+  match reading_order ~to_:"HEAD~1" dir with
+  | _ -> Alcotest.fail "expected commit_not_indexed"
+  | exception Error.Error e ->
+      Alcotest.(check string) "error" "commit_not_indexed" (Error.kind e)
 
 let the_cli_indexes () =
   with_repo @@ fun dir ->
@@ -745,5 +783,7 @@ let tests =
     case "a failed command fails" a_failed_command_fails;
     case "the commit must be what is indexed" the_commit_must_be_what_is_indexed;
     case "the web API answers" the_web_api_answers;
+    case "changed files are ordered by what they use"
+      changed_files_are_ordered_by_what_they_use;
     case "the CLI indexes" the_cli_indexes;
   ]

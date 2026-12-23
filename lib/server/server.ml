@@ -58,6 +58,7 @@ type _ request =
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
   | Diff : diff request
+  | Diff_order : string list request
   | Blob : Blob_id.t -> string request
   | Keymap : keymap request
   | Themes : themes request
@@ -137,6 +138,7 @@ let route (meth : Http.Method.t) path =
   | `GET, "api" :: "branches" :: (_ :: _ as name) ->
       Some (Any (Show_branch (String.concat "/" name)))
   | `GET, [ "api"; "diff" ] -> Some (Any Diff)
+  | `GET, [ "api"; "diff"; "order" ] -> Some (Any Diff_order)
   | `GET, [ "api"; "blobs"; b ] ->
       Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
   | `GET, [ "api"; "keymap" ] -> Some (Any Keymap)
@@ -312,6 +314,9 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Diff ->
       let from, to_ = range uri in
       Repository.diff t.session ~from ~to_
+  | Diff_order ->
+      let from, to_ = range uri in
+      Indexes.reading_order t.session ~from ~to_
   | Blob b -> Repository.blob t.session b
   | Keymap -> t.keymap
   | Themes -> t.themes
@@ -352,6 +357,7 @@ let encode : type a. a request -> a -> Response.t = function
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
+  | Diff_order -> fresh (json_list Yojson.Safe.write_string)
   | Blob _ -> lasting Binary
   | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
   | Themes -> fresh (Api_j.string_of_themes ?len:None)

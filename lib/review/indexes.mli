@@ -94,6 +94,11 @@ val locate :
   location list
 (** {!Navigation.Lookup.locate} in this repository. *)
 
+val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> string list
+(** The paths of the files that differ between two commits, the new path for a
+    rename, in {!Navigation.Reading_order.sort}'s order by what they use at
+    [to_]. Fails with {!Error.Commit_not_indexed} if [to_] has no index. *)
+
 val names : Session.t -> Oid.t -> path:string -> file_names
 (** The names in a file at a commit that a query of {!locate} finds something
     for, by position, each once: not those the index doesn't know, such as a

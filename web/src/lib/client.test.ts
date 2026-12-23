@@ -30,6 +30,8 @@ const index = (root: string, ...documents: number[][]) =>
 test("a name is located at an indexed commit, through a path that needs escaping", async () => {
   const dir = tempRepo();
   const uses = "a dir/é#&%.ml";
+  git(dir, "commit", "-q", "--allow-empty", "-m", "empty");
+  const empty = git(dir, "rev-parse", "HEAD").trim();
   mkdirSync(join(dir, "a dir"));
   writeFileSync(join(dir, "f.ml"), "let f = 1\n");
   writeFileSync(join(dir, uses), "\nlet g = f\n");
@@ -73,6 +75,7 @@ test("a name is located at an indexed commit, through a path that needs escaping
       names: [{ range: f.range, symbols: name!.symbols }],
     });
     await assert.rejects(client.names(later, uses), (e) => e instanceof ApiError && e.code === "commit_not_indexed");
+    assert.deepEqual(await client.diffOrder(empty, indexed), [".git-nit", "f.ml", uses]);
     assert.deepEqual(await client.indexState(indexed), { kind: "Indexed" });
     assert.deepEqual(await client.indexState(later), { kind: "Not_followed" });
 

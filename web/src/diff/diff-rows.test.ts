@@ -97,16 +97,27 @@ test("a file with no lines to show says why", () => {
 test("a collapsed file is its header and end alone", () => {
   const files = [io, parsed("b.ts", textChange("x\n", "y\n"))];
   const content = (p: ParsedFile, index: number) => contentRows(p, index, plain, "unified");
-  const open = layout(files, new Set(), content);
+  const open = layout(files, [0, 1], new Set(), content);
   assert.deepEqual(open.fileRows, [0, 9]);
   assert.deepEqual(sketch(open.rows.slice(9)), ["file", "hunk", "-1", "+1", "end"]);
-  const shut = layout(files, new Set([0]), content);
+  const shut = layout(files, [0, 1], new Set([0]), content);
   assert.deepEqual(shut.fileRows, [0, 2]);
   assert.deepEqual(sketch(shut.rows), ["file", "end", "file", "hunk", "-1", "+1", "end"]);
   assert.deepEqual(
     shut.rows.flatMap((r) => (r.kind === "file" || r.kind === "end" ? [r.collapsed] : [])),
     [true, true, false, false],
   );
+});
+
+test("files are drawn in the order of their places, and keep those", () => {
+  const files = [io, parsed("b.ts", textChange("x\n", "y\n"))];
+  const content = (p: ParsedFile, index: number) => contentRows(p, index, plain, "unified");
+  const { rows, fileRows } = layout(files, [1, 0], new Set(), content);
+  assert.deepEqual(fileRows, [5, 0]);
+  assert.deepEqual(rows.flatMap((r) => (r.kind === "file" ? [[r.index, r.parsed.file.new_?.path]] : [])), [
+    [1, "b.ts"],
+    [0, "io.ts"],
+  ]);
 });
 
 test("a note is under the line its side numbers", () => {
@@ -147,7 +158,7 @@ test("a line is as high as the rows it wraps to, and a pair as its longer side",
 });
 
 test("a row that isn't lines is as high at any width", () => {
-  const others = layout([io], new Set(), () => [...rowsOf("unified", withNotes(box(newSide, 4)))]).rows.filter(
+  const others = layout([io], [0], new Set(), () => [...rowsOf("unified", withNotes(box(newSide, 4)))]).rows.filter(
     (r) => r.kind !== "line",
   );
   assert.deepEqual(sketch(others), ["file", "hunk", "composer", "end"]);
@@ -157,7 +168,7 @@ test("a row that isn't lines is as high at any width", () => {
 for (const mode of ["unified", "split"] as const) {
   const files = [io, parsed("b.ts", textChange(lines("a", "b"), lines("a", "B")))];
   const keys = (collapsed: ReadonlySet<number>) =>
-    layout(files, collapsed, (p, index) => contentRows(p, index, plain, mode)).rows.map((r, i) => [r, rowKey(r, i)] as const);
+    layout(files, [0, 1], collapsed, (p, index) => contentRows(p, index, plain, mode)).rows.map((r, i) => [r, rowKey(r, i)] as const);
 
   test(`no two rows of a ${mode} diff have the same key`, () => {
     const all = keys(new Set()).map(([, key]) => key);
