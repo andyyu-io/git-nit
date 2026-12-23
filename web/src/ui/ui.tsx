@@ -1,0 +1,161 @@
+import { createSignal, For, type JSX } from "solid-js";
+import { A as Link } from "@solidjs/router";
+import type * as A from "../api";
+import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
+import { reviewState, threadState } from "../lib/format";
+import * as links from "../lib/links";
+import { parts } from "../lib/message";
+
+/** A message for people, with what it has in backticks drawn as code. */
+export function Message(props: { text: string }) {
+  return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
+}
+
+/** Copies a text, and says so for a moment. */
+export function CopyButton(props: { text: string; title: string }) {
+  const [copied, setCopied] = createSignal(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(props.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
+  const title = () => (copied() ? "Copied" : props.title);
+  return (
+    <button class="icon-button" onClick={copy} title={title()} aria-label={title()}>
+      <CopyIcon />
+    </button>
+  );
+}
+
+/** A branch's name, linking to its page. */
+export function BranchLink(props: { name: string }) {
+  return (
+    <Link href={links.branch(props.name)} class="branch-link">
+      <code class="branch">{props.name}</code>
+    </Link>
+  );
+}
+
+function hue(name: string): number {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) % 360;
+  return h;
+}
+
+const avatarStyle = (name: string, size: number) => ({
+  width: `${size}px`,
+  height: `${size}px`,
+  "font-size": `${Math.round(size * 0.45)}px`,
+  "--avatar-hue": String(hue(name)),
+});
+
+/** A name drawn as its initial on a colour of its own: a person, or a commit's git author. */
+export function Avatar(props: { name: string; size?: number }) {
+  return (
+    <span class="avatar" title={props.name} style={avatarStyle(props.name, props.size ?? 32)}>
+      {props.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** An agent, drawn as a robot on a rounded square, as GitHub draws apps. */
+function AgentAvatar(props: { name: string; size?: number }) {
+  const size = () => props.size ?? 32;
+  return (
+    <span class="avatar avatar-agent" title={`${props.name} (agent)`} style={avatarStyle(props.name, size())}>
+      <RobotIcon size={Math.round(size() * 0.6)} />
+    </span>
+  );
+}
+
+/** A git-nit author's avatar, by their kind. */
+export function AuthorAvatar(props: { author: A.Author; size?: number }) {
+  switch (props.author.kind.kind) {
+    case "Person":
+      return <Avatar name={props.author.name} size={props.size} />;
+    case "Agent":
+      return <AgentAvatar name={props.author.name} size={props.size} />;
+  }
+}
+
+/** A git-nit author's name, with an "agent" label for an agent, as GitHub labels bots. */
+export function AuthorName(props: { author: A.Author }) {
+  const label = () => {
+    switch (props.author.kind.kind) {
+      case "Person":
+        return undefined;
+      case "Agent":
+        return <span class="agent-label">agent</span>;
+    }
+  };
+  return (
+    <>
+      {props.author.name}
+      {label()}
+    </>
+  );
+}
+
+export function ReviewStateIcon(props: { state: A.ReviewStateKind; class?: string }): JSX.Element {
+  switch (props.state.kind) {
+    case "Open":
+      return <OpenIcon class={props.class} />;
+    case "Approved":
+      return <ApprovedIcon class={props.class} />;
+    case "Closed":
+      return <ClosedIcon class={props.class} />;
+  }
+}
+
+/** The review's state as a filled badge, as at the top of its page. */
+export function ReviewStateBadge(props: { state: A.ReviewState }) {
+  return (
+    <span class={`badge badge-${props.state.kind.toLowerCase()}`}>
+      <ReviewStateIcon state={props.state} />
+      {reviewState(props.state)}
+    </span>
+  );
+}
+
+/** Collapses or expands what it heads: a file of the diff or a thread. */
+export function CollapseButton(props: { collapsed: boolean; toggle: () => void }) {
+  return (
+    <button
+      class={props.collapsed ? "collapse collapse-closed" : "collapse"}
+      onClick={() => props.toggle()}
+      title={props.collapsed ? "Expand" : "Collapse"}
+    >
+      <ChevronIcon />
+    </button>
+  );
+}
+
+export function ThreadStatePill(props: { state: A.ThreadState }) {
+  return <span class={`pill pill-${props.state.kind.toLowerCase()}`}>{threadState(props.state)}</span>;
+}
+
+/** Five squares sharing out a file's additions and deletions, as GitHub draws them. */
+export function DiffStat(props: { additions: number; deletions: number }) {
+  const squares = () => {
+    const total = props.additions + props.deletions;
+    if (total === 0) return Array<"none">(5).fill("none");
+    const adds = Math.round((props.additions / total) * 5);
+    const dels = Math.min(5 - adds, Math.round((props.deletions / total) * 5));
+    return [
+      ...Array<"add">(adds).fill("add"),
+      ...Array<"del">(dels).fill("del"),
+      ...Array<"none">(5 - adds - dels).fill("none"),
+    ];
+  };
+  return (
+    <span class="diffstat" title={`${props.additions} additions, ${props.deletions} deletions`}>
+      <span class="added-count">+{props.additions}</span>
+      <span class="deleted-count">−{props.deletions}</span>
+      <span class="squares">
+        {squares().map((s) => (
+          <span class={`square square-${s}`} />
+        ))}
+      </span>
+    </span>
+  );
+}

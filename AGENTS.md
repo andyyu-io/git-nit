@@ -8,8 +8,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
 - CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell.
 - An OCaml test that takes over 5 s fails, once it finishes. Make each with `Fixtures.case`, which checks.
-- The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
-- Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlighter.test.ts` highlights with.
+- The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/**/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
+- Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlight/highlighter.test.ts` highlights with.
 - `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`).
 - To work on the UI with reloading, run `git nit serve --no-open` and then `env GIT_NIT_URL=<its url> npm run dev` in `web/`.
 
@@ -27,6 +27,15 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
   - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `model`.
 - `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
+- Each directory of `web/src` imports only from `api.ts` and those before it here. A test or stylesheet sits beside what it's for; `style.css` lists the stylesheets in the order they apply.
+  - `lib`: what isn't drawn, such as the API client, links, formatting and live updates.
+  - `ui`: shared components, icons, keys, themes and scrolling.
+  - `highlight`: syntax highlighting and its worker.
+  - `code`: parsed diffs, code text, names, the peek and the state of the index.
+  - `threads`: threads, the comment editor and markdown.
+  - `diff`: a diff's files, drawn, with their tree.
+  - `review`: the review page and its tabs.
+  - `pages`: the other pages.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Session`, the operations and `Auto_index` only.
 - Rules live in `Rules` and the operations, never in `Store`. `Store` doesn't start transactions; each operation groups its writes in one.
 - SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/database/ty.ml`; a row is a `Ty.product` over its record, never read by column number.

@@ -3,7 +3,7 @@
 # is built from nixpkgs otherwise. Queries are the repository's own, at the same version,
 # or nvim-treesitter's (nvim below, pinned by commit) where the repository has none.
 #
-# A language is chosen for a file (web/src/filetype.ts) by its name (names: regular
+# A language is chosen for a file (web/src/lib/filetype.ts) by its name (names: regular
 # expressions in JavaScript's syntax, matched against the whole file name without its
 # directory), then its extension (extensions), then for a file without one, the
 # interpreter its #! line runs (interpreters, without a trailing version: python3 is

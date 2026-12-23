@@ -39,4 +39,4 @@
    GIT_NIT
    %{dep:../bin/main.exe}
    (system
-    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test src/*.test.ts"))))
+    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test \"src/**/*.test.ts\""))))
