@@ -152,9 +152,13 @@ let capabilities =
          ())
     ()
 
+let uri path = Lsp.Uri.of_path (Fs.Path.to_string path)
+
 let initialize t ~root =
   let open Lsp.Types in
-  let folder = WorkspaceFolder.create ~name:root ~uri:(Lsp.Uri.of_path root) in
+  let folder =
+    WorkspaceFolder.create ~name:(Fs.Path.to_string root) ~uri:(uri root)
+  in
   let { InitializeResult.capabilities = server; _ } =
     demand t
       (Initialize
@@ -219,11 +223,10 @@ let open_file t ~path ~language text =
        {
          textDocument =
            Lsp.Types.TextDocumentItem.create ~languageId:language ~text
-             ~uri:(Lsp.Uri.of_path path) ~version:1;
+             ~uri:(uri path) ~version:1;
        })
 
-let document path =
-  Lsp.Types.TextDocumentIdentifier.create ~uri:(Lsp.Uri.of_path path)
+let document path = Lsp.Types.TextDocumentIdentifier.create ~uri:(uri path)
 
 let close_file t ~path =
   notify t (TextDocumentDidClose { textDocument = document path })
@@ -267,11 +270,11 @@ let tokens t ~path =
   | None -> failed t.program No_semantic_tokens
 
 type wanted = Definition | Declaration
-type location = { path : string; position : Code_index.position }
+type location = { path : Fs.Path.t; position : Code_index.position }
 
 let location uri (range : Lsp.Types.Range.t) =
   {
-    path = Lsp.Uri.to_path uri;
+    path = Fs.Path.of_string (Lsp.Uri.to_path uri);
     position = { line = range.start.line; byte = range.start.character };
   }
 

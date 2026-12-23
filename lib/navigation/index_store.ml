@@ -4,7 +4,7 @@ open Database
 
 type t = Db.t
 
-let path ~common_dir = Filename.concat common_dir "git-nit-index.db"
+let path ~common_dir = Path.(common_dir / "git-nit-index.db")
 
 let open_ ~sw ~stdenv file =
   let db = Db.open_ ~sw ~stdenv file in
@@ -47,7 +47,7 @@ let insert_index_sql =
 
 let insert_document_sql =
   Db.Sql.v
-    Ty.(t2 int string -->! int)
+    Ty.(t2 int path -->! int)
     {|
       INSERT INTO documents (code_index, path)
       VALUES (?, ?)
@@ -171,7 +171,7 @@ let found =
 
 let covering_sql =
   Db.Sql.v
-    Ty.(t5 int string int int int -->* found)
+    Ty.(t5 int path int int int -->* found)
     {|
       SELECT symbol, line, start_character, end_character
       FROM documents
@@ -189,7 +189,7 @@ let covering db (index : index) ~path ({ line; character } : code_position) =
 
 let all_sql =
   Db.Sql.v
-    Ty.(t2 int string -->* found)
+    Ty.(t2 int path -->* found)
     {|
       SELECT symbol, line, start_character, end_character
       FROM documents
@@ -205,7 +205,7 @@ let all db (index : index) ~path = Db.collect db all_sql (index.id, path)
 let location =
   Ty.(
     product (fun path range -> Ok ({ path; range } : location))
-    @@ proj string (fun (l : location) -> l.path)
+    @@ proj path (fun (l : location) -> l.path)
     @@ proj range (fun (l : location) -> l.range)
     @@ proj_end)
 
@@ -229,7 +229,7 @@ let locations db symbol role = Db.collect db locations_sql (symbol, role)
 
 let used_by_sql =
   Db.Sql.v
-    Ty.(t4 int string role role -->* string)
+    Ty.(t4 int path role role -->* path)
     {|
       SELECT used.path
       FROM documents AS users
@@ -247,7 +247,7 @@ let used_by db (index : index) ~path =
   let sources role =
     Db.collect db used_by_sql (index.id, path, Symbol_role.Reference, role)
   in
-  List.sort_uniq String.compare (sources Definition @ sources Declaration)
+  List.sort_uniq Path.compare (sources Definition @ sources Declaration)
 
 let others_sql =
   Db.Sql.v

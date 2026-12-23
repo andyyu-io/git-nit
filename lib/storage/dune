@@ -1,3 +1,3 @@
 (library
  (name storage)
- (libraries caqti-eio database eio model))
+ (libraries caqti-eio database eio fs model))

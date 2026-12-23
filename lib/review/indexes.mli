@@ -74,7 +74,7 @@ type checkout = {
   commit : Oid.t;
   review : Review_id.t option;
       (** The open or approved review of the branch, if any. *)
-  worktree : string;  (** The worktree's root. *)
+  worktree : Path.t;  (** The worktree's root. *)
   session : Session.t;  (** The caller's, in the worktree. *)
 }
 (** A commit checked out in a worktree. *)
@@ -89,17 +89,17 @@ val locate :
   Session.t ->
   Oid.t ->
   Symbol_query.t ->
-  path:string ->
+  path:Path.t ->
   code_position ->
   location list
 (** {!Navigation.Lookup.locate} in this repository. *)
 
-val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> string list
+val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> Path.t list
 (** The paths of the files that differ between two commits, the new path for a
     rename, in {!Navigation.Reading_order.sort}'s order by what they use at
     [to_]. Fails with {!Error.Commit_not_indexed} if [to_] has no index. *)
 
-val names : Session.t -> Oid.t -> path:string -> file_names
+val names : Session.t -> Oid.t -> path:Path.t -> file_names
 (** The names in a file at a commit that a query of {!locate} finds something
     for, by position, each once: not those the index doesn't know, such as a
     library's. Fails with {!Error.Commit_not_indexed} if the commit has no

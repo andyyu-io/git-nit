@@ -41,9 +41,9 @@ let entries = Logging.int "entries" ~doc:"How many entries the draft had."
 let conflicts =
   Logging.int "conflicts" ~doc:"How many state changes no longer applied."
 
-let path = Logging.string "path" ~doc:"A file in the repository."
-let root = Logging.string "root" ~doc:"The worktree."
-let database = Logging.string "database" ~doc:"The file reviews are kept in."
+let path = Logging.path "path" ~doc:"A file in the repository."
+let root = Logging.path "root" ~doc:"The worktree."
+let database = Logging.path "database" ~doc:"The file reviews are kept in."
 let command = Logging.string "command" ~doc:"The project's index command."
 
 let commit =

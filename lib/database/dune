@@ -6,6 +6,7 @@
   caqti-eio
   caqti-eio.unix
   eio
+  fs
   logging
   logs
   model

@@ -1,7 +1,7 @@
 (** Builds a repository's code index by asking a language server. *)
 
 type language = {
-  extension : string;  (** With its dot, such as [.ml]. *)
+  extension : string;  (** Without its dot, such as [ml]. *)
   id : string;  (** What the protocol calls the language. *)
 }
 
@@ -19,6 +19,7 @@ val ocaml : server
 val index :
   Git.proc ->
   clock:float Eio.Time.clock_ty Eio.Resource.t ->
+  fs:Fs.t ->
   Git.repo ->
   server ->
   jobs:int ->

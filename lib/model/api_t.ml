@@ -1,6 +1,9 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
+(** A path with no empty or `.` parts and no slash at its end. *)
+type path = Fs.Path.t
+
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Ids.Blob_id.t
 
@@ -20,7 +23,7 @@ type file_blobs = [
 ]
 
 type viewed_file = {
-  path: string
+  path: path
     (**
       The path that names the file in the diff: the new one, or the old one
       if it was deleted.
@@ -67,7 +70,7 @@ type side = [
 ]
 
 type current_lines = {
-  path: string
+  path: path
     (**
       The file they are in: the thread's own, unless the file was renamed
       since.
@@ -91,7 +94,7 @@ type anchor = [
 ]
 
 type thread_start = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -152,7 +155,7 @@ type thread = {
   n: thread_no (** The thread's number in its review. *);
   patchset: patchset_no
     (** The patchset it was started on; its lines refer to that patchset. *);
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -358,7 +361,7 @@ type review = {
 }
 
 type repository = {
-  common_dir: string
+  common_dir: path
     (**
       The repository's git common dir, as an absolute path: the same from
       each of its worktrees.
@@ -390,7 +393,7 @@ type not_checked_out = {
 }
 
 type new_thread_request = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -444,7 +447,7 @@ type code_range = {
 }
 
 type location = {
-  path: string (** From the repository's root. *);
+  path: path (** From the repository's root. *);
   range: code_range
 }
 
@@ -512,21 +515,21 @@ type keymap = {
 }
 
 type indexing = {
-  worktree: string (** Its root, as an absolute path. *);
+  worktree: path (** Its root, as an absolute path. *);
   command: string;
   started_at: time
 }
 
 type index_failure = {
   problem: problem;
-  log_file: string
+  log_file: path
     (**
       Has what the command printed, as an absolute path, until another runs.
     *)
 }
 
 type index_command_source = {
-  source: string
+  source: path
     (**
       The root of the worktree whose .git-nit it is, as an absolute path:
       where to answer whether it may run.
@@ -535,7 +538,7 @@ type index_command_source = {
 }
 
 type index_checkout = {
-  worktree: string (** Its root, as an absolute path. *);
+  worktree: path (** Its root, as an absolute path. *);
   command: string (** What .git-nit or git config says to run. *)
 }
 
@@ -585,7 +588,7 @@ type file_mode = [
 ]
 
 type file_version = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
   mode: file_mode (** What kind of file it is. *)
 }

@@ -1,14 +1,14 @@
 open Response
 
-let media_of_path path =
-  match Filename.extension path with
-  | ".html" -> Html
-  | ".js" -> Javascript
-  | ".css" -> Css
-  | ".svg" -> Svg
-  | ".wasm" -> Wasm
-  | ".json" -> Json
-  | _ -> Binary
+let media_of_name name =
+  match Fs.Path.(extension (of_string name)) with
+  | Some "html" -> Html
+  | Some "js" -> Javascript
+  | Some "css" -> Css
+  | Some "svg" -> Svg
+  | Some "wasm" -> Wasm
+  | Some "json" -> Json
+  | Some _ | None -> Binary
 
 let index () =
   match Assets.read "index.html" with
@@ -22,7 +22,7 @@ let asset path =
   let name = String.concat "/" path in
   match (Assets.read name, path) with
   | Some body, "assets" :: _ ->
-      { status = `OK; media = media_of_path name; caching = Immutable; body }
+      { status = `OK; media = media_of_name name; caching = Immutable; body }
   | Some body, _ ->
-      { status = `OK; media = media_of_path name; caching = No_store; body }
+      { status = `OK; media = media_of_name name; caching = No_store; body }
   | None, _ -> index ()

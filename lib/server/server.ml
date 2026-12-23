@@ -50,26 +50,29 @@ type _ request =
   | Latest_event : event_page request
   | Commits : commit list request
   | Show_commit : Oid.t -> commit request
-  | Show_file : Oid.t * string -> file_version request
+  | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
-  | Names : Oid.t * string -> file_names request
+  | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
   | Diff : diff request
-  | Diff_order : string list request
+  | Diff_order : Path.t list request
   | Blob : Blob_id.t -> string request
   | Keymap : keymap request
   | Themes : themes request
   | Viewed : Review_id.t -> viewed_files request
-  | Mark_viewed : Review_id.t * string -> viewed_files request
-  | Unmark_viewed : Review_id.t * string -> viewed_files request
+  | Mark_viewed : Review_id.t * Path.t -> viewed_files request
+  | Unmark_viewed : Review_id.t * Path.t -> viewed_files request
 
 type any_request = Any : _ request -> any_request
 
 let ( let* ) = Option.bind
 let num of_int s = Option.map of_int (int_of_string_opt s)
+
+(* The path that the last segments of a URL spell. *)
+let path_of segments = Path.of_string (String.concat "/" segments)
 
 let route (meth : Http.Method.t) path =
   let review = num Review_id.of_int and thread = num Thread_no.of_int in
@@ -108,9 +111,9 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "reviews"; r; "viewed" ] ->
       on_review r (fun r -> Any (Viewed r))
   | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
-      on_review r (fun r -> Any (Mark_viewed (r, String.concat "/" file)))
+      on_review r (fun r -> Any (Mark_viewed (r, path_of file)))
   | `DELETE, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
-      on_review r (fun r -> Any (Unmark_viewed (r, String.concat "/" file)))
+      on_review r (fun r -> Any (Unmark_viewed (r, path_of file)))
   | `POST, [ "api"; "reviews"; r; "batches" ] ->
       on_review r (fun r -> Any (Create_batch r))
   | `GET, [ "api"; "events" ] -> Some (Any Events)
@@ -119,13 +122,9 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "commits"; c ] ->
       Option.map (fun c -> Any (Show_commit c)) (Oid.of_hex c)
   | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as file) ->
-      Option.map
-        (fun c -> Any (Show_file (c, String.concat "/" file)))
-        (Oid.of_hex c)
+      Option.map (fun c -> Any (Show_file (c, path_of file))) (Oid.of_hex c)
   | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as file) ->
-      Option.map
-        (fun c -> Any (Names (c, String.concat "/" file)))
-        (Oid.of_hex c)
+      Option.map (fun c -> Any (Names (c, path_of file))) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; "index" ] ->
       Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
   | `POST, [ "api"; "commits"; c; "index" ] ->
@@ -274,7 +273,7 @@ let create_batch session rid body =
 
 let locate t uri commit query =
   Indexes.locate t.session commit query
-    ~path:(required uri "path" Option.some)
+    ~path:(required uri "path" (fun path -> Some (Path.of_string path)))
     {
       line = required uri "line" from_zero;
       character = required uri "character" from_zero;
@@ -357,7 +356,7 @@ let encode : type a. a request -> a -> Response.t = function
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
-  | Diff_order -> fresh (json_list Yojson.Safe.write_string)
+  | Diff_order -> fresh (json_list Api_j.write_path)
   | Blob _ -> lasting Binary
   | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
   | Themes -> fresh (Api_j.string_of_themes ?len:None)

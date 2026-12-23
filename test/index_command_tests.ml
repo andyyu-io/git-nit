@@ -1,6 +1,5 @@
 open Model
 open Review
-open Types
 open Fixtures
 
 let make_scip = {|[index]
@@ -9,7 +8,7 @@ let make_scip = {|[index]
 
 let with_command ?(text = make_scip) f =
   with_repo @@ fun dir ->
-  write dir Index_command.file text;
+  write dir command_file text;
   f dir
 
 let check_command dir expected =
@@ -51,9 +50,9 @@ let git_config_sets_the_command_without_a_file () =
   with_repo @@ fun dir ->
   local dir in_git_config;
   check_command dir (Some "make mine");
-  write dir Index_command.file make_scip;
+  write dir command_file make_scip;
   check_command dir (Some "make scip");
-  write dir Index_command.file "";
+  write dir command_file "";
   check_command dir None
 
 let global_git_config_sets_the_command () =

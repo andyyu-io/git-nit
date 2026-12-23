@@ -27,7 +27,7 @@ type t
 type tx
 (** A transaction in progress. *)
 
-val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> t
+val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> Fs.Path.t -> t
 (** Open a database in WAL mode with a busy timeout, so several processes can
     use it at once. *)
 

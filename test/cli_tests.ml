@@ -118,6 +118,18 @@ let a_range_of_lines () =
 two changed|} s.quoted
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
+let a_path_can_be_written_another_way () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let entry =
+    Api_j.draft_entry_of_string
+      (ok ~as_:"you" dir [ "comment"; rid; "./a.txt"; "1"; "-m"; "why?" ])
+  in
+  match entry.action with
+  | `Start_thread s ->
+      Alcotest.check string "path" "a.txt" (Path.to_string s.path)
+  | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
+
 let editing_a_draft_entry () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
@@ -567,6 +579,7 @@ let a_missing_required_body_fails () =
 
 let tests =
   [
+    case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
     case "a range of lines" a_range_of_lines;

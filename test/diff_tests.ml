@@ -5,7 +5,7 @@ open Fixtures
 
 let in_repo dir f =
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir
+  Session.with_open stdenv ~dir:(Path.of_string dir)
     ~actor:(Named { name = Author.of_string "you"; kind = `Person })
     f
 
@@ -40,7 +40,9 @@ let status (f : file_diff) =
   | `Copied -> "copied"
   | `Type_changed -> "type_changed"
 
-let path_of = function Some (v : file_version) -> v.path | None -> "-"
+let path_of = function
+  | Some (v : file_version) -> Path.to_string v.path
+  | None -> "-"
 
 let summary (f : file_diff) =
   Format.asprintf "%s %s %s" (status f) (path_of f.old) (path_of f.new_)

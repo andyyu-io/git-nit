@@ -39,8 +39,8 @@ type scip_problem =
   | Not_scip of exn  (** The decoder's error. *)
   | Outside_repository of string
       (** Its root, which isn't in the repository. *)
-  | Malformed_range of string  (** In this document. *)
-  | Outside_document of string * int
+  | Malformed_range of Path.t  (** In this document. *)
+  | Outside_document of Path.t * int
       (** A position that isn't in this document, on this line, from 0. *)
 
 type t =
@@ -54,8 +54,8 @@ type t =
   | Invalid_thread_transition of Thread_no.t * Thread_state.t * Thread_state.t
   | Nothing_to_submit of Review_id.t
   | Invalid_line_range of Line_range.t
-  | Lines_out_of_range of string * Line_range.t * int
-  | Path_not_in_patchset of string * Oid.t
+  | Lines_out_of_range of Path.t * Line_range.t * int
+  | Path_not_in_patchset of Path.t * Oid.t
   | Detached_head
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
@@ -111,12 +111,12 @@ type t =
   | Index_command_not_allowed of Index_command.t
       (** Someone denied it, or nobody has answered. *)
   | Commit_not_indexed of Oid.t
-  | File_not_found of string * Oid.t  (** At this commit. *)
+  | File_not_found of Path.t * Oid.t  (** At this commit. *)
   | Uncommitted_changes  (** In the working tree, to files git tracks. *)
   | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
   | Index_command_failed of Index_command.t * command_end
   | No_scip_files of Index_command.t  (** It succeeded but wrote none. *)
-  | Invalid_scip_file of string * scip_problem  (** With its name. *)
+  | Invalid_scip_file of Path.t * scip_problem  (** With its name. *)
   | Port_in_use of Port.t  (** A port on 127.0.0.1 something else listens on. *)
   | Language_server_failed of string * server_problem  (** With its command. *)
   | No_files_to_index of string list
@@ -249,10 +249,10 @@ let pp_scip_problem ppf = function
       Format.fprintf ppf "indexes %a, which isn't in the repository" Code.string
         root
   | Malformed_range path ->
-      Format.fprintf ppf "has a malformed range in %a" Code.string path
+      Format.fprintf ppf "has a malformed range in %a" Code.path path
   | Outside_document (path, line) ->
       Format.fprintf ppf "has a position on line %d of %a that isn't there"
-        (line + 1) Code.string path
+        (line + 1) Code.path path
 
 let pp_list pp =
   Format.pp_print_list
@@ -312,9 +312,9 @@ let message = function
         Line_range.pp l
   | Lines_out_of_range (p, l, len) ->
       Format.asprintf "lines %a are outside %a, which has %d lines"
-        Line_range.pp l Code.string p len
+        Line_range.pp l Code.path p len
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
-      Format.asprintf "%a doesn't exist in %a" Code.string p
+      Format.asprintf "%a doesn't exist in %a" Code.path p
         (Code.pp Oid.pp_short) oid
   | Detached_head -> "`HEAD` is detached; check out the branch to review"
   | Branch_not_found b -> Format.asprintf "no branch %a" Code.string b
@@ -401,11 +401,11 @@ let message = function
       Format.asprintf
         "no index command: set %a in %a or, without that file, %a in git \
          config, as `eval \"$(git nit index setup)\"` does"
-        Code.string Index_command.setting Code.string Index_command.file
+        Code.string Index_command.setting Code.path Index_command.file
         Code.string Index_command.config_setting
   | Index_command_file_exists ->
       Format.asprintf
-        "%a is used rather than git config, so set %a there instead" Code.string
+        "%a is used rather than git config, so set %a there instead" Code.path
         Index_command.file Code.string Index_command.setting
   | No_projects_found markers ->
       Format.asprintf
@@ -420,7 +420,7 @@ let message = function
         Index_command.config_setting
   | Index_command_not_allowed command ->
       Format.asprintf "%a wants to run %a; run `git nit allow` to let it"
-        Code.string Index_command.file (Code.pp Index_command.pp) command
+        Code.path Index_command.file (Code.pp Index_command.pp) command
   | Commit_not_indexed oid ->
       Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid
   | Uncommitted_changes ->
@@ -437,7 +437,7 @@ let message = function
         (Code.pp (fun ppf -> Format.fprintf ppf "$%s"))
         Index_command.out_dir_variable
   | Invalid_scip_file (name, problem) ->
-      Format.asprintf "%a %a" Code.string name pp_scip_problem problem
+      Format.asprintf "%a %a" Code.path name pp_scip_problem problem
   | Invalid_index_approval (command, value) ->
       Format.asprintf "git config's %a is %a, which is neither `y` nor `n`"
         Code.string
@@ -458,6 +458,7 @@ let message = function
 let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
 let text name s = (name, `String s)
+let path name p = text name (Path.to_string p)
 let range (l : Line_range.t) = [ ("start", `Int l.first); ("end", `Int l.last) ]
 
 (* The facts of a failure, as the fields of its JSON object. *)
@@ -476,9 +477,9 @@ let fields = function
       ]
   | Invalid_line_range l -> range l
   | Lines_out_of_range (p, l, len) ->
-      (text "path" p :: range l) @ [ ("file_lines", `Int len) ]
+      (path "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
-      [ text "path" p; text "commit" (Oid.to_string oid) ]
+      [ path "path" p; text "commit" (Oid.to_string oid) ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
   | Index_command_file_exists | Uncommitted_changes | Changed_while_indexing ->
       []
@@ -541,7 +542,7 @@ let fields = function
   | Index_command_failed (command, ended) ->
       [ text "command" command; command_end_field ended ]
   | Invalid_scip_file (name, problem) ->
-      [ text "file" name; text "problem" (scip_problem_code problem) ]
+      [ path "file" name; text "problem" (scip_problem_code problem) ]
   | Invalid_index_approval (command, value) ->
       [
         text "setting" (Index_command.approved_setting command);

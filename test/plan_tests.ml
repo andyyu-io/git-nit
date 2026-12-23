@@ -20,13 +20,14 @@ let bad_step step =
 (* Both databases' tables on one connection, which finds a table in whichever
    has it, as the statements are recorded together. *)
 let open_both ~sw ~stdenv dir =
-  let reviews = Filename.concat dir "reviews.db" in
-  let indexes = Filename.concat dir "indexes.db" in
+  let reviews = Fs.Path.(of_string dir / "reviews.db") in
+  let indexes = Fs.Path.(of_string dir / "indexes.db") in
   Store.close (Store.open_ ~sw ~stdenv reviews Frozen);
   Index_store.close (Index_store.open_ ~sw ~stdenv indexes);
   let db = Db.open_ ~sw ~stdenv reviews in
   Db.read db (fun tx ->
-      Db.exec_script tx (Format.asprintf "ATTACH '%s' AS indexes" indexes));
+      Db.exec_script tx
+        (Format.asprintf "ATTACH '%a' AS indexes" Fs.Path.pp indexes));
   db
 
 type plan = { sql : string; steps : string list }

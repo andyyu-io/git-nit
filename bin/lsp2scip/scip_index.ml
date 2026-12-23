@@ -1,11 +1,13 @@
 open Model.Types
 open Indexer.Code_index
-module Paths = Map.Make (String)
+module Paths = Map.Make (Path)
 
 let tool = "lsp2scip"
 
 let symbol { path; position = { line; byte } } =
-  let escaped = String.concat "``" (String.split_on_char '`' path) in
+  let escaped =
+    String.concat "``" (String.split_on_char '`' (Path.to_string path))
+  in
   Format.asprintf "%s . . . `%s`/`%d:%d`." tool escaped line byte
 
 let range { line; byte } length =
@@ -49,14 +51,14 @@ let documents { files; definitions; references } =
       let occurrences =
         List.map defining defined @ List.map referring (at_path path references)
       in
-      Scip_proto.make_document ~language ~relative_path:path
+      Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
         ~occurrences:(List.sort in_order occurrences)
         ~symbols:(List.map information defined)
         ~position_encoding:Utf8_code_unit_offset_from_line_start ())
     files
 
 let metadata ~version ~root =
-  let directory = Lsp.Uri.of_path (Format.asprintf "%s/" root) in
+  let directory = Lsp.Uri.of_path (Format.asprintf "%a/" Path.pp root) in
   Scip_proto.make_metadata
     ~tool_info:(Scip_proto.make_tool_info ~name:tool ~version ())
     ~project_root:(Lsp.Uri.to_string directory)

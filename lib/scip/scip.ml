@@ -18,7 +18,7 @@ type relationship = {
 }
 
 type document = {
-  path : string;
+  path : Path.t;
   occurrences : occurrence list;
   relationships : relationship list;
 }
@@ -48,21 +48,15 @@ let decode bytes =
   | exception ((Pbrt.Decoder.Failure _ | Invalid_argument _) as e) ->
       raise (Invalid (Not_scip e))
 
-(* The index's root as a prefix of paths from the repository's: [""], or a
-   directory with its slash. *)
-let prefix ~root (index : Scip_proto.index) =
+(* The index's root, from the repository's. *)
+let directory ~root (index : Scip_proto.index) =
   let uri = match index.metadata with Some m -> m.project_root | None -> "" in
   let outside = Invalid (Outside_repository uri) in
-  match Unix.realpath (Uri.pct_decode (Uri.path (Uri.of_string uri))) with
-  | exception Unix.Unix_error _ -> raise outside
-  | directory when String.equal directory root -> ""
-  | directory ->
-      let inside = Format.asprintf "%s/" root in
-      if String.starts_with ~prefix:inside directory then
-        let start = String.length inside in
-        Format.asprintf "%s/"
-          (String.sub directory start (String.length directory - start))
-      else raise outside
+  let path = Path.of_string (Uri.pct_decode (Uri.path (Uri.of_string uri))) in
+  let found = if Path.is_absolute path then Fs.canonicalize path else None in
+  match Option.bind found (Path.strip_prefix ~prefix:root) with
+  | Some directory -> directory
+  | None -> raise outside
 
 let encoding (document : Scip_proto.document) : Position_encoding.t =
   match document.position_encoding with
@@ -107,6 +101,7 @@ let in_utf16 encoding ~document lines ({ line; character } : code_position) :
   | None -> raise (Invalid (Outside_document (document, line)))
 
 let occurrences ~load path (document : Scip_proto.document) =
+  let relative_path = Path.of_string document.relative_path in
   let position =
     match encoding document with
     | Utf16 -> Fun.id
@@ -114,12 +109,12 @@ let occurrences ~load path (document : Scip_proto.document) =
         let lines =
           lazy (Array.of_list (String.split_on_char '\n' (load path)))
         in
-        in_utf16 encoding ~document:document.relative_path lines
+        in_utf16 encoding ~document:relative_path lines
   in
   let occurrence (o : Scip_proto.occurrence) : occurrence option =
     match (o.symbol, range o) with
     | "", _ -> None
-    | _, None -> raise (Invalid (Malformed_range document.relative_path))
+    | _, None -> raise (Invalid (Malformed_range relative_path))
     | _, Some { start; end_ } when start.line <> end_.line -> None
     | name, Some { start; end_ } ->
         Some
@@ -158,10 +153,10 @@ let relationships (document : Scip_proto.document) =
 let read ~root ~tracked ~load bytes =
   let documents () =
     let index = decode bytes in
-    let prefix = prefix ~root index in
+    let directory = directory ~root index in
     List.filter_map
       (fun (d : Scip_proto.document) : document option ->
-        let path = Format.asprintf "%s%s" prefix d.relative_path in
+        let path = Path.(directory / d.relative_path) in
         if tracked path then
           Some
             {

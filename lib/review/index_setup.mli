@@ -7,7 +7,7 @@ open Types
 val all_markers : string list
 (** The names of the files that say a directory is a project. *)
 
-val command : repository:string -> string list -> Index_command.t option
+val command : repository:string -> Path.t list -> Index_command.t option
 (** A command that indexes every project among these paths, which are from the
     repository's root, or [None] if there are none. [repository] names a project
     at the root. *)

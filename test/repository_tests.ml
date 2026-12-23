@@ -5,7 +5,7 @@ open Fixtures
 
 let as_you dir f =
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir
+  Session.with_open stdenv ~dir:(Path.of_string dir)
     ~actor:(Named { name = Author.of_string "you"; kind = `Person })
     f
 

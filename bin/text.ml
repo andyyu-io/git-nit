@@ -113,7 +113,7 @@ let line_range ppf ({ first; last } : Line_range.t) =
   else Format.fprintf ppf "%d-%d" first last
 
 let place ~path ~(side : side) ppf range =
-  Format.fprintf ppf "%s:%a%s" path line_range range
+  Format.fprintf ppf "%a:%a%s" Path.pp path line_range range
     (match side with `New -> "" | `Old -> " (old side)")
 
 (* Where the lines at [path] and [range] are now, if they moved or changed. *)
@@ -123,8 +123,8 @@ let anchor ~path ~(range : Line_range.t) ppf : anchor -> unit = function
       let current : Line_range.t =
         { first = now.line_start; last = now.line_end }
       in
-      if not (String.equal now.path path && current = range) then
-        Format.fprintf ppf ", now at %s:%a" now.path line_range current
+      if not (Path.equal now.path path && current = range) then
+        Format.fprintf ppf ", now at %a:%a" Path.pp now.path line_range current
 
 let quote ppf text =
   list

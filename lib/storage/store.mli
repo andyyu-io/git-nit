@@ -17,11 +17,11 @@ type t
 type tx
 (** A transaction in progress. *)
 
-val path : common_dir:string -> string
+val path : common_dir:Path.t -> Path.t
 (** Where a repository's database lives. *)
 
 val open_ :
-  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> Migrator.last -> t
+  sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> Path.t -> Migrator.last -> t
 (** Open a database, bringing its schema to the code's latest version. *)
 
 val close : t -> unit
@@ -91,7 +91,7 @@ module Threads : sig
   type row = {
     n : Thread_no.t;
     patchset : Patchset_no.t;
-    path : string;
+    path : Path.t;
     side : Side.t;
     first : int;
     last : int;
@@ -248,7 +248,7 @@ end
 
 module Viewed_files : sig
   type row = {
-    path : string;
+    path : Path.t;
         (** The file's path in the diff: the new one, or the old one if it was
             deleted. *)
     blobs : file_blobs;
@@ -262,7 +262,7 @@ module Viewed_files : sig
   val set : tx -> Review_id.t -> viewer:Author.t -> row -> unit
   (** Mark a file viewed, replacing any earlier mark of the same path. *)
 
-  val delete : tx -> Review_id.t -> viewer:Author.t -> string -> unit
+  val delete : tx -> Review_id.t -> viewer:Author.t -> Path.t -> unit
 
   val all : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Oldest first. *)

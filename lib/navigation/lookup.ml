@@ -12,7 +12,7 @@ let compare_range (a : code_range) (b : code_range) =
   | order -> order
 
 let compare_location (a : location) (b : location) =
-  match String.compare a.path b.path with
+  match Path.compare a.path b.path with
   | 0 -> compare_range a.range b.range
   | order -> order
 

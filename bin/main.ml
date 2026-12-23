@@ -32,7 +32,7 @@ let guard format f =
 
 let with_session stdenv identity f =
   let actor = match identity with Ok i -> i | Error e -> Error.fail e in
-  Session.with_open stdenv ~dir:(Sys.getcwd ()) ~actor f
+  Session.with_open stdenv ~dir:Path.here ~actor f
 
 (* Runs an operation, which prints with the function it is given, as the caller
    in the working directory; the exit code. *)
@@ -44,6 +44,11 @@ let run_printing output identity f format =
 (* Runs an operation and prints its result. *)
 let run output identity f =
   run_printing output identity (fun _ print session -> print (f session))
+
+(* The same for an operation that takes a text, which [read] gets. *)
+let run_reading output identity read f =
+  run_printing output identity (fun stdenv print session ->
+      print (f session (read stdenv)))
 
 let identity =
   let named =
@@ -94,10 +99,12 @@ let message_file =
     & info [ "F"; "file" ] ~docv:"FILE"
         ~doc:"Read the text from $(docv), or from stdin when it is $(b,-).")
 
-let read_file = function
-  | "-" -> In_channel.input_all stdin
-  | path -> In_channel.with_open_bin path In_channel.input_all
+let read_file name (stdenv : Eio_unix.Stdenv.base) =
+  match name with
+  | "-" -> Eio.Flow.read_all (Eio.Stdenv.stdin stdenv)
+  | path -> Fs.read (Eio.Stdenv.fs stdenv) (Path.of_string path)
 
+(* What reads the text, if one is given: files are read once Eio runs. *)
 let body =
   Term.(
     ret
@@ -105,10 +112,14 @@ let body =
            match (text, path) with
            | Some _, Some _ ->
                `Error (true, "give the text with -m or -F, not both")
-           | Some text, None -> `Ok (Some text)
+           | Some text, None -> `Ok (Some (fun _ -> text))
            | None, Some path -> `Ok (Some (read_file path))
            | None, None -> `Ok None)
       $ message $ message_file))
+
+let optional_body =
+  Term.(
+    const (fun read stdenv -> Option.map (fun read -> read stdenv) read) $ body)
 
 let required_body =
   Term.(
@@ -180,11 +191,11 @@ let request =
   cmd "request" "Open a review of a branch, by default the one checked out."
     Term.(
       const (fun who title body base head ->
-          run Output.review who @@ fun session ->
+          run_reading Output.review who body @@ fun session body ->
           Reviews.request session ?head ~title
             ~body:(Option.value body ~default:"")
             ~base ())
-      $ identity $ title $ body $ base $ head)
+      $ identity $ title $ optional_body $ base $ head)
 
 let list =
   cmd "list" "List the repository's reviews."
@@ -218,7 +229,11 @@ let draft =
       $ identity $ review)
 
 let comment =
-  let path = Arg.(required & pos 1 (some string) None & info [] ~docv:"PATH") in
+  let path =
+    Term.(
+      const Path.of_string
+      $ Arg.(required & pos 1 (some string) None & info [] ~docv:"PATH"))
+  in
   let range =
     Arg.(required & pos 2 (some lines) None & info [] ~docv:"LINES")
   in
@@ -231,7 +246,7 @@ let comment =
   cmd "comment" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
-          run Output.draft_entry who @@ fun session ->
+          run_reading Output.draft_entry who body @@ fun session body ->
           Drafts.comment session rid { path; side; lines; body; suggestion })
       $ identity $ review $ path $ range $ required_body $ side $ suggestion)
 
@@ -239,7 +254,7 @@ let reply =
   cmd "reply" "Draft a comment on a thread."
     Term.(
       const (fun who rid tn body suggestion ->
-          run Output.draft_entry who @@ fun session ->
+          run_reading Output.draft_entry who body @@ fun session body ->
           Drafts.reply session rid tn ~body ~suggestion)
       $ identity $ review $ thread $ required_body $ suggestion)
 
@@ -248,9 +263,9 @@ let state_command name doc state =
   cmd name doc
     Term.(
       const (fun who rid tn body ->
-          run Output.draft_entry who @@ fun session ->
+          run_reading Output.draft_entry who body @@ fun session body ->
           Drafts.set_state session rid tn state ~body)
-      $ identity $ review $ thread $ body)
+      $ identity $ review $ thread $ optional_body)
 
 let addressed =
   state_command "addressed" "Draft marking a thread addressed. Author only."
@@ -266,7 +281,7 @@ let edit =
   cmd "edit" "Replace the text of an entry in your draft."
     Term.(
       const (fun who rid e body ->
-          run Output.draft_entry who (fun session ->
+          run_reading Output.draft_entry who body (fun session body ->
               Drafts.edit session rid e ~body))
       $ identity $ review $ entry $ required_body)
 
@@ -288,9 +303,9 @@ let submit =
   cmd "submit" "Publish your draft as one batch."
     Term.(
       const (fun who rid verdict body ->
-          run Output.submitted who @@ fun session ->
+          run_reading Output.submitted who body @@ fun session body ->
           Drafts.submit session rid verdict ~body)
-      $ identity $ review $ verdict $ body)
+      $ identity $ review $ verdict $ optional_body)
 
 let close =
   cmd "close" "Close a review, as its author or a reviewer."

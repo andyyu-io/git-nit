@@ -8,13 +8,13 @@ type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo
 (** A working tree and the git directory shared by all its worktrees. *)
 
-val discover : proc -> string -> repo
-val root : repo -> string
-val common_dir : repo -> string
+val discover : proc -> Path.t -> repo
+val root : repo -> Path.t
+val common_dir : repo -> Path.t
 
 type config_source =
   | Config  (** Git config, as git reads it for the repository. *)
-  | File of string
+  | File of Path.t
       (** This file alone, by path from the working tree's root. *)
   | Blob of Blob_id.t  (** A file's contents alone. *)
 
@@ -67,13 +67,13 @@ val has_changes : repo -> bool
 (** Whether files git tracks differ from the commit checked out, in its index or
     the working tree. *)
 
-val tracked_files : repo -> string list
+val tracked_files : repo -> Path.t list
 (** The paths in git's index, from the root of the working tree. *)
 
-val file : repo -> Oid.t -> string -> file_version option
+val file : repo -> Oid.t -> Path.t -> file_version option
 (** A file at a commit, or [None] if the path isn't a file there. *)
 
-val file_lines : repo -> Oid.t -> string -> string list option
+val file_lines : repo -> Oid.t -> Path.t -> string list option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
 
 val commit_exists : repo -> Oid.t -> bool
@@ -119,7 +119,7 @@ val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines
     of context. *)
 
-val renames : repo -> from:Oid.t -> to_:Oid.t -> (string * string) list
+val renames : repo -> from:Oid.t -> to_:Oid.t -> (Path.t * Path.t) list
 (** The files renamed between two commits, old path and new, as git finds
     renames by default. *)
 
@@ -127,8 +127,8 @@ val diff_hunks :
   repo ->
   from:Oid.t ->
   to_:Oid.t ->
-  from_path:string ->
-  to_path:string ->
+  from_path:Path.t ->
+  to_path:Path.t ->
   Hunk_span.t list
 (** The hunks of one file's diff between two commits, without context lines, in
     order: from [from_path] to [to_path], which differ when it was renamed. A

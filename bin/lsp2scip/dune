@@ -5,6 +5,7 @@
   built_from
   cmdliner
   eio_main
+  fs
   git
   indexer
   log_options

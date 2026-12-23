@@ -5,7 +5,7 @@ open Types
 type t = Db.t
 type tx = Db.tx
 
-let path ~common_dir = Filename.concat common_dir "git-nit.db"
+let path ~common_dir = Path.(common_dir / "git-nit.db")
 
 let open_ ~sw ~stdenv file last =
   let db = Db.open_ ~sw ~stdenv file in
@@ -329,7 +329,7 @@ module Threads = struct
   type row = {
     n : Thread_no.t;
     patchset : Patchset_no.t;
-    path : string;
+    path : Path.t;
     side : Side.t;
     first : int;
     last : int;
@@ -343,7 +343,7 @@ module Threads = struct
       product make
       @@ proj thread_no (fun r -> r.n)
       @@ proj patchset_no (fun r -> r.patchset)
-      @@ proj string (fun r -> r.path)
+      @@ proj path (fun r -> r.path)
       @@ proj side (fun r -> r.side)
       @@ proj int (fun r -> r.first)
       @@ proj int (fun r -> r.last)
@@ -677,7 +677,7 @@ module Drafts = struct
   type columns = {
     kind : string;
     thread : Thread_no.t option;
-    path : string option;
+    path : Path.t option;
     side : Side.t option;
     first : int option;
     last : int option;
@@ -706,7 +706,7 @@ module Drafts = struct
             })
       @@ proj string (fun c -> c.kind)
       @@ proj (option thread_no) (fun c -> c.thread)
-      @@ proj (option string) (fun c -> c.path)
+      @@ proj (option path) (fun c -> c.path)
       @@ proj (option side) (fun c -> c.side)
       @@ proj (option int) (fun c -> c.first)
       @@ proj (option int) (fun c -> c.last)
@@ -1026,7 +1026,7 @@ module Cursors = struct
 end
 
 module Viewed_files = struct
-  type row = { path : string; blobs : file_blobs; viewed_at : Time.t }
+  type row = { path : Path.t; blobs : file_blobs; viewed_at : Time.t }
 
   let old_blob = function
     | `Added _ -> None
@@ -1044,7 +1044,7 @@ module Viewed_files = struct
     | Some b, None -> Ok (`Deleted b)
     | Some old_blob, Some new_blob -> Ok (`Changed { old_blob; new_blob })
     | None, None ->
-        Error (Format.asprintf "viewed file %s has neither blob" path)
+        Error (Format.asprintf "viewed file %a has neither blob" Path.pp path)
 
   let row =
     Ty.(
@@ -1052,7 +1052,7 @@ module Viewed_files = struct
           Result.map
             (fun blobs -> { path; blobs; viewed_at })
             (blobs path old_blob new_blob))
-      @@ proj string (fun r -> r.path)
+      @@ proj path (fun r -> r.path)
       @@ proj (option blob_id) (fun r -> old_blob r.blobs)
       @@ proj (option blob_id) (fun r -> new_blob r.blobs)
       @@ proj time (fun r -> r.viewed_at)
@@ -1081,7 +1081,7 @@ module Viewed_files = struct
 
   let delete_sql =
     Db.Sql.v
-      Ty.(t3 review_id author_name string -->. unit)
+      Ty.(t3 review_id author_name path -->. unit)
       {|
         DELETE FROM viewed_files
         WHERE review = ?

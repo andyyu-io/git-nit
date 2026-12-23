@@ -20,6 +20,8 @@ type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type blob_id <doc text="A git blob id, in full: a file's contents."> =
   string wrap <ocaml module="Ids.Blob_id">
+type path <doc text="A path with no empty or `.` parts and no slash at its end."> =
+  string wrap <ocaml module="Fs.Path">
 type author_name <doc text="The name a person or agent acts under."> =
   string wrap <ocaml module="Ids.Author">
 type event_seq <doc text="A position in the repository's event log: events are numbered from 1, so 0 is before the first.">=
@@ -76,7 +78,7 @@ type verdict = [
 (* Where a thread's lines are in the latest patchset. *)
 type current_lines = {
   path <doc text="The file they are in: the thread's own, unless the file was renamed since.">
-    : string;
+    : path;
   line_start <doc text="The first line, 1-based."> : int;
   line_end <doc text="The last line, inclusive."> : int;
 }
@@ -167,7 +169,7 @@ type thread = {
   patchset <doc text="The patchset it was started on; its lines refer to that patchset.">
     : patchset_no;
   path <doc text="The file, relative to the repository root.">
-    : string;
+    : path;
   side <doc text="Which side of the diff the lines are on.">
     : side;
   line_start <doc text="The first line, 1-based.">
@@ -194,7 +196,7 @@ type thread = {
 
 (* A new thread, as drafted. *)
 type thread_start = {
-  path <doc text="The file, relative to the repository root."> : string;
+  path <doc text="The file, relative to the repository root."> : path;
   side <doc text="Which side of the diff the lines are on."> : side;
   line_start <doc text="The first line, 1-based."> : int;
   line_end <doc text="The last line, inclusive."> : int;
@@ -393,7 +395,7 @@ type file_mode = [
 
 (* A file on one side of a diff. *)
 type file_version = {
-  path <doc text="The file, relative to the repository root."> : string;
+  path <doc text="The file, relative to the repository root."> : path;
   blob <doc text="Its contents, to fetch from /api/blobs."> : blob_id;
   mode <doc text="What kind of file it is."> : file_mode;
 }
@@ -434,7 +436,7 @@ type file_blobs = [
 
 (* A file a person has viewed, with the blobs it had in the diff they saw. *)
 type viewed_file = {
-  path <doc text="The path that names the file in the diff: the new one, or the old one if it was deleted."> : string;
+  path <doc text="The path that names the file in the diff: the new one, or the old one if it was deleted."> : path;
   blobs <doc text="Its blobs in that diff."> : file_blobs;
 }
 
@@ -446,7 +448,7 @@ type viewed_files = {
 
 (* What the web API takes to draft a thread. *)
 type new_thread_request = {
-  path <doc text="The file, relative to the repository root."> : string;
+  path <doc text="The file, relative to the repository root."> : path;
   ~side <ocaml default="`New"> <ts default="{kind: 'New'}"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
   line_start <doc text="The first line, 1-based."> : int;
   line_end <doc text="The last line, inclusive."> : int;
@@ -494,7 +496,7 @@ type serving = {
 (* The repository a server serves, which a second [serve] on its port asks for
    to tell whether it can show that server rather than start another. *)
 type repository = {
-  common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : string;
+  common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : path;
 }
 
 (* The colours the web UI is drawn in. Its name is the one git config sets. *)
@@ -598,7 +600,7 @@ type code_range = {
 (* Where a symbol occurs in the files of a commit. *)
 type location = {
   path <doc text="From the repository's root.">
-    : string;
+    : path;
   range : code_range;
 }
 
@@ -628,7 +630,7 @@ type problem = {
 (* A worktree with the commit checked out, and the index command to run in it. *)
 type index_checkout = {
   worktree <doc text="Its root, as an absolute path.">
-    : string;
+    : path;
   command <doc text="What .git-nit or git config says to run.">
     : string;
 }
@@ -636,7 +638,7 @@ type index_checkout = {
 (* The index command running in a worktree. *)
 type indexing = {
   worktree <doc text="Its root, as an absolute path.">
-    : string;
+    : path;
   command : string;
   started_at : time;
 }
@@ -650,7 +652,7 @@ type not_checked_out = {
 (* An index command set in a .git-nit. *)
 type index_command_source = {
   source <doc text="The root of the worktree whose .git-nit it is, as an absolute path: where to answer whether it may run.">
-    : string;
+    : path;
   command <doc text="What index.command says to run.">
     : string;
 }
@@ -658,7 +660,7 @@ type index_command_source = {
 type index_failure = {
   problem : problem;
   log_file <doc text="Has what the command printed, as an absolute path, until another runs.">
-    : string;
+    : path;
 }
 
 (* Whether a commit has a code index, so that its names can be looked up; if

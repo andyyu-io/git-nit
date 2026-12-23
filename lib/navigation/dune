@@ -1,3 +1,14 @@
 (library
  (name navigation)
- (libraries caqti-eio database eio eio.unix git logging logs model scip unix))
+ (libraries
+  caqti-eio
+  database
+  eio
+  eio.unix
+  fs
+  git
+  logging
+  logs
+  model
+  scip
+  unix))

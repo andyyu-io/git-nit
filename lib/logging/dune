@@ -4,6 +4,7 @@
   eio
   fmt
   fmt.tty
+  fs
   logs
   logs.threaded
   mtime

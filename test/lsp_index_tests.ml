@@ -64,13 +64,16 @@ let reading_built_project f = f (Lazy.force shared_project)
 let index ?(server = Lsp_index.ocaml) ?(jobs = 2) ?(on_progress = ignore) dir =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
-  Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) (Git.discover proc dir)
+  Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv)
+    ~fs:(Eio.Stdenv.fs stdenv)
+    (Git.discover proc (Fs.Path.of_string dir))
     server ~jobs ~on_progress
 
-let site path line byte : Code_index.site = { path; position = { line; byte } }
+let site path line byte : Code_index.site =
+  { path = Fs.Path.of_string path; position = { line; byte } }
 
 let show ({ path; position = { line; byte } } : Code_index.site) =
-  Format.asprintf "%s:%d:%d" path line byte
+  Format.asprintf "%a:%d:%d" Fs.Path.pp path line byte
 
 let definitions_of (index : Code_index.t) at =
   List.filter_map

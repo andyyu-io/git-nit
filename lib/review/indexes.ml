@@ -11,8 +11,9 @@ let command_line = function
   | From_file { source = _; command } | From_git_config command -> command
 
 let has_command_file session =
-  Sys.file_exists
-    (Filename.concat (Git.root (Context.repo session)) Index_command.file)
+  Fs.exists
+    (Eio.Stdenv.fs (Context.stdenv session))
+    (Path.join (Git.root (Context.repo session)) Index_command.file)
 
 let command_in_file session =
   let repo = Context.repo session in
@@ -90,7 +91,10 @@ type setup = { command : Index_command.t; git_config : string }
 let suggest_command session =
   if has_command_file session then Error.fail Index_command_file_exists;
   let repo = Context.repo session in
-  let repository = Filename.basename (Git.root repo) in
+  let repository =
+    let root = Git.root repo in
+    Option.value (Path.file_name root) ~default:(Path.to_string root)
+  in
   match Index_setup.command ~repository (Git.tracked_files repo) with
   | Some command -> { command; git_config = Index_setup.git_config command }
   | None -> Error.fail (No_projects_found Index_setup.all_markers)
@@ -129,7 +133,7 @@ let exists session commit =
 type checkout = {
   commit : Oid.t;
   review : Review_id.t option;
-  worktree : string;
+  worktree : Path.t;
   session : Session.t;
 }
 

@@ -1,9 +1,10 @@
 open Cmdliner
 open Model
+open Types
 open Indexer
 module Log = (val Logging.source "lsp2scip" ~doc:"The lsp2scip command")
 
-let output_field = Logging.string "output" ~doc:"The file written."
+let output_field = Logging.path "output" ~doc:"The file written."
 let bytes_field = Logging.int "bytes" ~doc:"The file's size."
 let version = Option.value Built_from.v ~default:"unknown"
 
@@ -14,20 +15,26 @@ let encode index =
 
 let status = Status_line.create ()
 
+exception Unwritable of Path.t * Eio.Exn.err
+
+let write_file fs path text =
+  try Fs.write fs path text
+  with Eio.Io (reason, _) -> raise (Unwritable (path, reason))
+
 let write_index logs root output languages jobs command =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
+  let fs = Eio.Stdenv.fs stdenv in
   let repo = Git.discover proc root in
   let index =
     Progress.with_shown logs status (fun on_progress ->
-        Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) repo
+        Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) ~fs repo
           { command; languages } ~jobs ~on_progress)
   in
   let elapsed = Logging.stopwatch () in
   let scip = Scip_index.make ~version ~root:(Git.root repo) index in
   let encoded = encode scip in
-  Out_channel.with_open_bin output (fun channel ->
-      Out_channel.output_string channel encoded);
+  write_file fs output encoded;
   Log.info @@ fun m ->
   m "wrote the index"
     ~tags:
@@ -40,24 +47,28 @@ let run logs root output languages jobs command =
   match write_index logs root output languages jobs command with
   | () -> Ok ()
   | exception Error.Error e -> Error (Error.message e)
-  | exception Sys_error reason -> Error reason
+  | exception Unwritable (path, reason) ->
+      Error (Format.asprintf "%a: %s" Path.pp path (Fs.reason reason))
+
+let path term = Term.(const Path.of_string $ term)
 
 let root =
-  Arg.(
-    value & opt dir "."
-    & info [ "root" ] ~docv:"DIR"
-        ~doc:"A directory in the git repository to index.")
+  path
+    Arg.(
+      value & opt dir "."
+      & info [ "root" ] ~docv:"DIR"
+          ~doc:"A directory in the git repository to index.")
 
 let output =
-  Arg.(
-    value & opt string "index.scip"
-    & info [ "output" ] ~docv:"FILE" ~doc:"Where to write the index.")
+  path
+    Arg.(
+      value & opt string "index.scip"
+      & info [ "output" ] ~docv:"FILE" ~doc:"Where to write the index.")
 
 let language =
   let parse text : (Lsp_index.language, string) result =
     match String.split_on_char '=' text with
-    | [ extension; id ] when extension <> "" && id <> "" ->
-        Ok { extension = Format.asprintf ".%s" extension; id }
+    | [ extension; id ] when extension <> "" && id <> "" -> Ok { extension; id }
     | _ -> Error "expected EXTENSION=LANGUAGE_ID, such as ml=ocaml"
   in
   let pp ppf ({ extension; id } : Lsp_index.language) =

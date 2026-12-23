@@ -32,6 +32,8 @@ export type Oid = string
 
 export type BlobId = string
 
+export type Path = string
+
 export type AuthorName = string
 
 export type EventSeq = number /*int*/
@@ -67,7 +69,7 @@ export type Verdict =
 | { kind: 'Request_changes' /* JSON: "request_changes" */ }
 
 export type CurrentLines = {
-  path: string;
+  path: Path;
   line_start: number /*int*/;
   line_end: number /*int*/;
 }
@@ -131,7 +133,7 @@ export type Thread = {
   review: ReviewId;
   n: ThreadNo;
   patchset: PatchsetNo;
-  path: string;
+  path: Path;
   side: Side;
   line_start: number /*int*/;
   line_end: number /*int*/;
@@ -146,7 +148,7 @@ export type Thread = {
 }
 
 export type ThreadStart = {
-  path: string;
+  path: Path;
   side: Side;
   line_start: number /*int*/;
   line_end: number /*int*/;
@@ -303,7 +305,7 @@ export type FileMode =
 | { kind: 'Submodule' /* JSON: "submodule" */ }
 
 export type FileVersion = {
-  path: string;
+  path: Path;
   blob: BlobId;
   mode: FileMode;
 }
@@ -337,7 +339,7 @@ export type FileBlobs =
 | { kind: 'Changed' /* JSON: "changed" */; value: ChangedBlobs }
 
 export type ViewedFile = {
-  path: string;
+  path: Path;
   blobs: FileBlobs;
 }
 
@@ -347,7 +349,7 @@ export type ViewedFiles = {
 }
 
 export type NewThreadRequest = {
-  path: string;
+  path: Path;
   side: Side;
   line_start: number /*int*/;
   line_end: number /*int*/;
@@ -386,7 +388,7 @@ export type Serving = {
 }
 
 export type Repository = {
-  common_dir: string;
+  common_dir: Path;
 }
 
 export type Theme =
@@ -461,7 +463,7 @@ export type CodeRange = {
 }
 
 export type Location = {
-  path: string;
+  path: Path;
   range: CodeRange;
 }
 
@@ -481,12 +483,12 @@ export type Problem = {
 }
 
 export type IndexCheckout = {
-  worktree: string;
+  worktree: Path;
   command: string;
 }
 
 export type Indexing = {
-  worktree: string;
+  worktree: Path;
   command: string;
   started_at: Time;
 }
@@ -496,13 +498,13 @@ export type NotCheckedOut = {
 }
 
 export type IndexCommandSource = {
-  source: string;
+  source: Path;
   command: string;
 }
 
 export type IndexFailure = {
   problem: Problem;
-  log_file: string;
+  log_file: Path;
 }
 
 export type IndexState =
@@ -587,6 +589,14 @@ export function writeBlobId(x: BlobId, context: any = x): any {
 }
 
 export function readBlobId(x: any, context: any = x): BlobId {
+  return _atd_read_string(x, context);
+}
+
+export function writePath(x: Path, context: any = x): any {
+  return _atd_write_string(x, context);
+}
+
+export function readPath(x: any, context: any = x): Path {
   return _atd_read_string(x, context);
 }
 
@@ -747,7 +757,7 @@ export function readVerdict(x: any, context: any = x): Verdict {
 
 export function writeCurrentLines(x: CurrentLines, context: any = x): any {
   return {
-    'path': _atd_write_required_field('CurrentLines', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('CurrentLines', 'path', writePath, x.path, x),
     'line_start': _atd_write_required_field('CurrentLines', 'line_start', _atd_write_int, x.line_start, x),
     'line_end': _atd_write_required_field('CurrentLines', 'line_end', _atd_write_int, x.line_end, x),
   };
@@ -755,7 +765,7 @@ export function writeCurrentLines(x: CurrentLines, context: any = x): any {
 
 export function readCurrentLines(x: any, context: any = x): CurrentLines {
   return {
-    path: _atd_read_required_field('CurrentLines', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('CurrentLines', 'path', readPath, x['path'], x),
     line_start: _atd_read_required_field('CurrentLines', 'line_start', _atd_read_int, x['line_start'], x),
     line_end: _atd_read_required_field('CurrentLines', 'line_end', _atd_read_int, x['line_end'], x),
   };
@@ -944,7 +954,7 @@ export function writeThread(x: Thread, context: any = x): any {
     'review': _atd_write_required_field('Thread', 'review', writeReviewId, x.review, x),
     'n': _atd_write_required_field('Thread', 'n', writeThreadNo, x.n, x),
     'patchset': _atd_write_required_field('Thread', 'patchset', writePatchsetNo, x.patchset, x),
-    'path': _atd_write_required_field('Thread', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('Thread', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
     'line_start': _atd_write_required_field('Thread', 'line_start', _atd_write_int, x.line_start, x),
     'line_end': _atd_write_required_field('Thread', 'line_end', _atd_write_int, x.line_end, x),
@@ -964,7 +974,7 @@ export function readThread(x: any, context: any = x): Thread {
     review: _atd_read_required_field('Thread', 'review', readReviewId, x['review'], x),
     n: _atd_read_required_field('Thread', 'n', readThreadNo, x['n'], x),
     patchset: _atd_read_required_field('Thread', 'patchset', readPatchsetNo, x['patchset'], x),
-    path: _atd_read_required_field('Thread', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('Thread', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
     line_start: _atd_read_required_field('Thread', 'line_start', _atd_read_int, x['line_start'], x),
     line_end: _atd_read_required_field('Thread', 'line_end', _atd_read_int, x['line_end'], x),
@@ -981,7 +991,7 @@ export function readThread(x: any, context: any = x): Thread {
 
 export function writeThreadStart(x: ThreadStart, context: any = x): any {
   return {
-    'path': _atd_write_required_field('ThreadStart', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('ThreadStart', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('ThreadStart', 'side', writeSide, x.side, x),
     'line_start': _atd_write_required_field('ThreadStart', 'line_start', _atd_write_int, x.line_start, x),
     'line_end': _atd_write_required_field('ThreadStart', 'line_end', _atd_write_int, x.line_end, x),
@@ -994,7 +1004,7 @@ export function writeThreadStart(x: ThreadStart, context: any = x): any {
 
 export function readThreadStart(x: any, context: any = x): ThreadStart {
   return {
-    path: _atd_read_required_field('ThreadStart', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('ThreadStart', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('ThreadStart', 'side', readSide, x['side'], x),
     line_start: _atd_read_required_field('ThreadStart', 'line_start', _atd_read_int, x['line_start'], x),
     line_end: _atd_read_required_field('ThreadStart', 'line_end', _atd_read_int, x['line_end'], x),
@@ -1437,7 +1447,7 @@ export function readFileMode(x: any, context: any = x): FileMode {
 
 export function writeFileVersion(x: FileVersion, context: any = x): any {
   return {
-    'path': _atd_write_required_field('FileVersion', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('FileVersion', 'path', writePath, x.path, x),
     'blob': _atd_write_required_field('FileVersion', 'blob', writeBlobId, x.blob, x),
     'mode': _atd_write_required_field('FileVersion', 'mode', writeFileMode, x.mode, x),
   };
@@ -1445,7 +1455,7 @@ export function writeFileVersion(x: FileVersion, context: any = x): any {
 
 export function readFileVersion(x: any, context: any = x): FileVersion {
   return {
-    path: _atd_read_required_field('FileVersion', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('FileVersion', 'path', readPath, x['path'], x),
     blob: _atd_read_required_field('FileVersion', 'blob', readBlobId, x['blob'], x),
     mode: _atd_read_required_field('FileVersion', 'mode', readFileMode, x['mode'], x),
   };
@@ -1560,14 +1570,14 @@ export function readFileBlobs(x: any, context: any = x): FileBlobs {
 
 export function writeViewedFile(x: ViewedFile, context: any = x): any {
   return {
-    'path': _atd_write_required_field('ViewedFile', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('ViewedFile', 'path', writePath, x.path, x),
     'blobs': _atd_write_required_field('ViewedFile', 'blobs', writeFileBlobs, x.blobs, x),
   };
 }
 
 export function readViewedFile(x: any, context: any = x): ViewedFile {
   return {
-    path: _atd_read_required_field('ViewedFile', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('ViewedFile', 'path', readPath, x['path'], x),
     blobs: _atd_read_required_field('ViewedFile', 'blobs', readFileBlobs, x['blobs'], x),
   };
 }
@@ -1588,7 +1598,7 @@ export function readViewedFiles(x: any, context: any = x): ViewedFiles {
 
 export function writeNewThreadRequest(x: NewThreadRequest, context: any = x): any {
   return {
-    'path': _atd_write_required_field('NewThreadRequest', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('NewThreadRequest', 'path', writePath, x.path, x),
     'side': _atd_write_field_with_default(writeSide, {kind: 'New'}, x.side, x),
     'line_start': _atd_write_required_field('NewThreadRequest', 'line_start', _atd_write_int, x.line_start, x),
     'line_end': _atd_write_required_field('NewThreadRequest', 'line_end', _atd_write_int, x.line_end, x),
@@ -1599,7 +1609,7 @@ export function writeNewThreadRequest(x: NewThreadRequest, context: any = x): an
 
 export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest {
   return {
-    path: _atd_read_required_field('NewThreadRequest', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('NewThreadRequest', 'path', readPath, x['path'], x),
     side: _atd_read_field_with_default(readSide, {kind: 'New'}, x['side'], x),
     line_start: _atd_read_required_field('NewThreadRequest', 'line_start', _atd_read_int, x['line_start'], x),
     line_end: _atd_read_required_field('NewThreadRequest', 'line_end', _atd_read_int, x['line_end'], x),
@@ -1706,13 +1716,13 @@ export function readServing(x: any, context: any = x): Serving {
 
 export function writeRepository(x: Repository, context: any = x): any {
   return {
-    'common_dir': _atd_write_required_field('Repository', 'common_dir', _atd_write_string, x.common_dir, x),
+    'common_dir': _atd_write_required_field('Repository', 'common_dir', writePath, x.common_dir, x),
   };
 }
 
 export function readRepository(x: any, context: any = x): Repository {
   return {
-    common_dir: _atd_read_required_field('Repository', 'common_dir', _atd_read_string, x['common_dir'], x),
+    common_dir: _atd_read_required_field('Repository', 'common_dir', readPath, x['common_dir'], x),
   };
 }
 
@@ -1983,14 +1993,14 @@ export function readCodeRange(x: any, context: any = x): CodeRange {
 
 export function writeLocation(x: Location, context: any = x): any {
   return {
-    'path': _atd_write_required_field('Location', 'path', _atd_write_string, x.path, x),
+    'path': _atd_write_required_field('Location', 'path', writePath, x.path, x),
     'range': _atd_write_required_field('Location', 'range', writeCodeRange, x.range, x),
   };
 }
 
 export function readLocation(x: any, context: any = x): Location {
   return {
-    path: _atd_read_required_field('Location', 'path', _atd_read_string, x['path'], x),
+    path: _atd_read_required_field('Location', 'path', readPath, x['path'], x),
     range: _atd_read_required_field('Location', 'range', readCodeRange, x['range'], x),
   };
 }
@@ -2039,21 +2049,21 @@ export function readProblem(x: any, context: any = x): Problem {
 
 export function writeIndexCheckout(x: IndexCheckout, context: any = x): any {
   return {
-    'worktree': _atd_write_required_field('IndexCheckout', 'worktree', _atd_write_string, x.worktree, x),
+    'worktree': _atd_write_required_field('IndexCheckout', 'worktree', writePath, x.worktree, x),
     'command': _atd_write_required_field('IndexCheckout', 'command', _atd_write_string, x.command, x),
   };
 }
 
 export function readIndexCheckout(x: any, context: any = x): IndexCheckout {
   return {
-    worktree: _atd_read_required_field('IndexCheckout', 'worktree', _atd_read_string, x['worktree'], x),
+    worktree: _atd_read_required_field('IndexCheckout', 'worktree', readPath, x['worktree'], x),
     command: _atd_read_required_field('IndexCheckout', 'command', _atd_read_string, x['command'], x),
   };
 }
 
 export function writeIndexing(x: Indexing, context: any = x): any {
   return {
-    'worktree': _atd_write_required_field('Indexing', 'worktree', _atd_write_string, x.worktree, x),
+    'worktree': _atd_write_required_field('Indexing', 'worktree', writePath, x.worktree, x),
     'command': _atd_write_required_field('Indexing', 'command', _atd_write_string, x.command, x),
     'started_at': _atd_write_required_field('Indexing', 'started_at', writeTime, x.started_at, x),
   };
@@ -2061,7 +2071,7 @@ export function writeIndexing(x: Indexing, context: any = x): any {
 
 export function readIndexing(x: any, context: any = x): Indexing {
   return {
-    worktree: _atd_read_required_field('Indexing', 'worktree', _atd_read_string, x['worktree'], x),
+    worktree: _atd_read_required_field('Indexing', 'worktree', readPath, x['worktree'], x),
     command: _atd_read_required_field('Indexing', 'command', _atd_read_string, x['command'], x),
     started_at: _atd_read_required_field('Indexing', 'started_at', readTime, x['started_at'], x),
   };
@@ -2081,14 +2091,14 @@ export function readNotCheckedOut(x: any, context: any = x): NotCheckedOut {
 
 export function writeIndexCommandSource(x: IndexCommandSource, context: any = x): any {
   return {
-    'source': _atd_write_required_field('IndexCommandSource', 'source', _atd_write_string, x.source, x),
+    'source': _atd_write_required_field('IndexCommandSource', 'source', writePath, x.source, x),
     'command': _atd_write_required_field('IndexCommandSource', 'command', _atd_write_string, x.command, x),
   };
 }
 
 export function readIndexCommandSource(x: any, context: any = x): IndexCommandSource {
   return {
-    source: _atd_read_required_field('IndexCommandSource', 'source', _atd_read_string, x['source'], x),
+    source: _atd_read_required_field('IndexCommandSource', 'source', readPath, x['source'], x),
     command: _atd_read_required_field('IndexCommandSource', 'command', _atd_read_string, x['command'], x),
   };
 }
@@ -2096,14 +2106,14 @@ export function readIndexCommandSource(x: any, context: any = x): IndexCommandSo
 export function writeIndexFailure(x: IndexFailure, context: any = x): any {
   return {
     'problem': _atd_write_required_field('IndexFailure', 'problem', writeProblem, x.problem, x),
-    'log_file': _atd_write_required_field('IndexFailure', 'log_file', _atd_write_string, x.log_file, x),
+    'log_file': _atd_write_required_field('IndexFailure', 'log_file', writePath, x.log_file, x),
   };
 }
 
 export function readIndexFailure(x: any, context: any = x): IndexFailure {
   return {
     problem: _atd_read_required_field('IndexFailure', 'problem', readProblem, x['problem'], x),
-    log_file: _atd_read_required_field('IndexFailure', 'log_file', _atd_read_string, x['log_file'], x),
+    log_file: _atd_read_required_field('IndexFailure', 'log_file', readPath, x['log_file'], x),
   };
 }
 

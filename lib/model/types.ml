@@ -3,6 +3,7 @@
 
 include Ids
 include Api_t
+module Path = Fs.Path
 
 (* An enum's name in JSON and in the database: the one in [api.atd]. *)
 let enum_name write x =
@@ -158,7 +159,7 @@ end
 module Index_command = struct
   type t = string
 
-  let file = ".git-nit"
+  let file = Path.of_string ".git-nit"
   let setting = "index.command"
 
   (* The git config variable that sets it for a project without the file. *)
@@ -299,7 +300,7 @@ end
 (* What [Drafts.comment] needs to start a thread. *)
 module New_thread = struct
   type t = {
-    path : string;
+    path : Path.t;
     side : Side.t;
     lines : Line_range.t;
     body : string;

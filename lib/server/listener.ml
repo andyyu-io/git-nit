@@ -53,7 +53,7 @@ type 'tag bound =
 let taken net clock session port =
   match served_at net clock port with
   | Some (served : repository)
-    when String.equal served.common_dir (Repository.describe session).common_dir
+    when Path.equal served.common_dir (Repository.describe session).common_dir
     ->
       Served_already (url_at port)
   | Some _ | None -> Error.fail (Port_in_use port)

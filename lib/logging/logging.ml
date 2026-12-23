@@ -33,6 +33,10 @@ let field name ~doc to_json =
   tag
 
 let string name ~doc = field name ~doc (fun s -> `String s)
+
+let path name ~doc =
+  field name ~doc (fun path -> `String (Fs.Path.to_string path))
+
 let int name ~doc = field name ~doc (fun n -> `Int n)
 
 let duration =

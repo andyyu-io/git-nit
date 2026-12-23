@@ -36,8 +36,7 @@ let scip_index root documents =
   Pbrt.Encoder.to_string encoder
 
 let set_command ?(approved = true) dir command =
-  write dir Index_command.file
-    (Format.asprintf {|[index]
+  write dir command_file (Format.asprintf {|[index]
 	command = "%s"
 |} command);
   ignore
@@ -67,12 +66,12 @@ let index_documents ?(root = "") dir documents =
 let query dir typ sql =
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
-  let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
+  let path = Index_store.path ~common_dir:(git_dir dir) in
   let module Connection =
     (val Caqti_eio.or_fail
            (Caqti_eio_unix.connect ~sw
               ~stdenv:(stdenv :> Caqti_eio.stdenv)
-              (Uri.make ~scheme:"sqlite3" ~path ())))
+              (Uri.make ~scheme:"sqlite3" ~path:(Path.to_string path) ())))
   in
   Caqti_eio.or_fail
     (Connection.collect_list (Caqti.Templater.static typ sql) ())
@@ -272,10 +271,11 @@ let locate ?(commit = "HEAD") dir query path (line, character) =
   let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
   List.map
     (fun ({ path; range = { start; end_ } } : location) ->
-      Format.asprintf "%s %d:%d-%d" path start.line start.character
+      Format.asprintf "%a %d:%d-%d" Path.pp path start.line start.character
         end_.character)
     (with_config dir (fun session ->
-         Indexes.locate session commit query ~path { line; character }))
+         Indexes.locate session commit query ~path:(Path.of_string path)
+           { line; character }))
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -394,7 +394,8 @@ let a_definition_may_be_elsewhere () =
 
 let file_names dir path =
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
-  with_config dir (fun session -> Indexes.names session head ~path)
+  with_config dir (fun session ->
+      Indexes.names session head ~path:(Path.of_string path))
 
 let names_are_what_has_an_answer () =
   with_repo @@ fun dir ->
@@ -503,13 +504,23 @@ let an_invalid_file_fails () =
   expect_error "invalid_scip_file" "isn't in the repository" @@ fun () ->
   index_files dir [ ("one.scip", scip_index "/nowhere/at/all" []) ]
 
+(* From inside the repository, where an empty path would be the working
+   directory. *)
+let a_scip_file_without_a_root_is_refused () =
+  with_repo @@ fun dir ->
+  write dir ".git/one.scip" (scip_index "" []);
+  set_command dir "cp .git/one.scip $SCIP_OUTDIR";
+  let failure = Cli_tests.failure ~as_:"you" dir [ "index"; "run" ] in
+  Alcotest.(check string)
+    "problem" {|"outside_repository"|} (field "problem" failure)
+
 let opening_doesn't_wait_for_a_write () =
   with_repo @@ fun dir ->
   ignore (index_documents dir []);
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
   let stdenv' = (stdenv :> Caqti_eio.stdenv) in
-  let path = Index_store.path ~common_dir:(Filename.concat dir ".git") in
+  let path = Index_store.path ~common_dir:(git_dir dir) in
   let writer = Db.open_ ~sw ~stdenv:stdenv' path in
   Db.write writer (fun (_ : Db.tx) ->
       Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 2.0 @@ fun () ->
@@ -523,7 +534,7 @@ let a_new_database_can_be_opened_at_once () =
   let stdenv = (stdenv :> Caqti_eio.stdenv) in
   List.iter
     (fun round ->
-      let path = Filename.concat dir (Format.asprintf ".git/new-%d.db" round) in
+      let path = Path.(git_dir dir / Format.asprintf "new-%d.db" round) in
       Eio.Fiber.List.iter
         (fun (_ : int) ->
           Index_store.close (Index_store.open_ ~sw ~stdenv path))
@@ -535,8 +546,8 @@ let opening_a_new_database_waits_for_a_lock () =
   with_repo @@ fun dir ->
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
-  let path = Filename.concat dir ".git/new.db" in
-  let holder = Sqlite3.db_open path in
+  let path = Path.(git_dir dir / "new.db") in
+  let holder = Sqlite3.db_open (Path.to_string path) in
   let run sql = Sqlite3.Rc.check (Sqlite3.exec holder sql) in
   run "BEGIN IMMEDIATE";
   Eio.Fiber.both
@@ -557,7 +568,7 @@ let another_schema_is_replaced () =
       let db =
         Db.open_ ~sw
           ~stdenv:(stdenv :> Caqti_eio.stdenv)
-          (Index_store.path ~common_dir:(Filename.concat dir ".git"))
+          (Index_store.path ~common_dir:(git_dir dir))
       in
       Db.write db (fun tx ->
           Db.exec_script tx "ALTER TABLE documents RENAME COLUMN path TO file";
@@ -583,7 +594,7 @@ let a_failed_run_keeps_the_index () =
 let the_command_must_be_allowed () =
   with_repo @@ fun dir ->
   expect_error "no_index_command" "index.command" (fun () -> index dir);
-  write dir Index_command.file {|[index]
+  write dir command_file {|[index]
 	command = touch ran
 |};
   let refused () =
@@ -641,7 +652,7 @@ let set_server_command (s : Server_tests.server) =
                  occurrence "x" (1, 0, 3);
                ];
            ]));
-  write s.dir Index_command.file
+  write s.dir command_file
     (Format.asprintf {|[index]
 	command = cp %s $SCIP_OUTDIR
 |} file)
@@ -705,7 +716,8 @@ let the_web_api_answers () =
 let reading_order ?(to_ = "HEAD") dir =
   let oid rev = Oid.of_string (git_out dir [ "rev-parse"; rev ]) in
   with_config dir @@ fun session ->
-  Indexes.reading_order session ~from:(oid "main") ~to_:(oid to_)
+  List.map Path.to_string
+    (Indexes.reading_order session ~from:(oid "main") ~to_:(oid to_))
 
 let changed_files_are_ordered_by_what_they_use () =
   with_repo @@ fun dir ->
@@ -741,7 +753,7 @@ let the_cli_indexes () =
       output_string channel
         (scip_index (Unix.realpath dir)
            [ document "a.txt" [ occurrence "x" (0, 0, 1) ] ]));
-  write dir Index_command.file
+  write dir command_file
     (Format.asprintf {|[index]
 	command = cp %s $SCIP_OUTDIR
 |} file);
@@ -756,6 +768,8 @@ let tests =
   [
     case "it stores what indexers write" it_stores_what_indexers_write;
     case "paths are from the repository" paths_are_from_the_repository;
+    case "a SCIP file without a root is refused"
+      a_scip_file_without_a_root_is_refused;
     case "positions are in UTF-16" positions_are_in_utf16;
     case "a byte that isn't UTF-8 counts as one"
       a_byte_that_isn't_utf8_counts_as_one;
