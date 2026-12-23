@@ -12,6 +12,12 @@ let kind fs path =
 let exists fs path = kind fs path <> `Not_found
 let is_file fs path = kind fs path = `Regular_file
 let read fs path = Eio.Path.load (eio fs path)
+
+let read_from fs path offset =
+  Eio.Path.with_open_in (eio fs path) @@ fun file ->
+  ignore (Eio.File.seek file (Optint.Int63.of_int offset) `Set : Optint.Int63.t);
+  Eio.Flow.read_all file
+
 let create = `Or_truncate 0o666
 let write fs path text = Eio.Path.save ~create (eio fs path) text
 let with_open_out fs path f = Eio.Path.with_open_out ~create (eio fs path) f

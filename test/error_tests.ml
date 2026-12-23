@@ -43,6 +43,10 @@ let tests =
       "`make scip` is set as `nit.index-command` in git config, so it runs \
        without being allowed; unset that to stop it"
       (Index_command_in_git_config "make scip");
+    case "no output from indexing"
+      "no output from indexing `0123456789ab`: the command hasn't run on it \
+       since `git nit serve` started, or has run on another commit since"
+      (No_index_log (Oid.of_string "0123456789abcdef0123456789abcdef01234567"));
     case "a command that failed" "`make scip` exited with code 2"
       (Index_command_failed ("make scip", Exited 2));
     case "a command that wrote nothing"

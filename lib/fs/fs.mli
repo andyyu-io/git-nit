@@ -14,6 +14,9 @@ val exists : t -> Path.t -> bool
 val is_file : t -> Path.t -> bool
 val read : t -> Path.t -> string
 
+val read_from : t -> Path.t -> int -> string
+(** What a file holds from an offset in bytes: nothing if it ends before it. *)
+
 val write : t -> Path.t -> string -> unit
 (** Makes the file, or replaces what it holds. *)
 

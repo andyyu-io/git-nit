@@ -24,6 +24,26 @@ export function settled(state: A.IndexState): Settled {
   }
 }
 
+/** Whether the command that indexes the commit is running or has failed, so that
+    what it printed is of interest. */
+export function hasLog(state: A.IndexState): boolean {
+  switch (state.kind) {
+    case "Indexing":
+    case "Failed":
+      return true;
+    case "Indexed":
+    case "Queued":
+    case "Uncommitted_changes":
+    case "Not_allowed":
+    case "Denied":
+    case "Unreadable":
+    case "Not_checked_out":
+    case "Not_followed":
+    case "No_command":
+      return false;
+  }
+}
+
 /** How a state stands out: not at all, as needing someone, or as broken. */
 export type Tone = "plain" | "warning" | "error";
 

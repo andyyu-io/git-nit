@@ -79,6 +79,10 @@ export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index
 /** As indexState, and asks for a commit being viewed to be indexed next. */
 export const viewIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index`, A.readIndexState);
 
+/** What the index command printed when it last ran on a commit, from an offset in bytes. */
+export const indexLog = (oid: A.Oid, from: number) =>
+  call("GET", `/api/commits/${oid}/index/log?from=${from}`, A.readIndexLog);
+
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
 

@@ -1,13 +1,20 @@
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import type * as A from "../api";
 import { elapsed } from "../lib/format";
-import { words, type Words } from "./index-state";
+import { A as Link } from "@solidjs/router";
+import { hasLog, words, type Words } from "./index-state";
+import * as links from "../lib/links";
 import { CopyButton, Message } from "../ui/ui";
 
-/** Says whether the names of a commit can be clicked, and if not, why. */
-export function IndexMark(props: { state: A.IndexState | undefined; note?: string }) {
+/** Says whether the names of a commit can be clicked, and if not, why. Given the
+    commit, it links to its index log when there is one to read. */
+export function IndexMark(props: { state: A.IndexState | undefined; commit?: A.Oid; note?: string }) {
+  const log = (state: A.IndexState) =>
+    props.commit !== undefined && hasLog(state) ? links.indexLog(props.commit) : undefined;
   return (
-    <Show when={props.state}>{(state) => <Mark words={words(state())} note={props.note} />}</Show>
+    <Show when={props.state}>
+      {(state) => <Mark words={words(state())} log={log(state())} note={props.note} />}
+    </Show>
   );
 }
 
@@ -21,7 +28,7 @@ function Elapsed(props: { since: A.Time }) {
 
 /** What the mark says is shown while the pointer or the focus is on it, until
     Escape hides it. */
-function Mark(props: { words: Words; note?: string }) {
+function Mark(props: { words: Words; log?: string; note?: string }) {
   const [pointed, setPointed] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
   const details = createUniqueId();
@@ -77,6 +84,7 @@ function Mark(props: { words: Words; note?: string }) {
               </For>
             </dl>
           </Show>
+          <Show when={props.log}>{(log) => <Link href={log()}>View log</Link>}</Show>
           <Show when={props.note}>{(note) => <span class="muted">{note()}</span>}</Show>
         </div>
       </div>

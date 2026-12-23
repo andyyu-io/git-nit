@@ -729,6 +729,19 @@ type index_failure = {
     : path;
 }
 
+(* What the index command printed when it last ran on a commit, from the offset
+   asked for. *)
+type index_log = {
+  started_at <doc text="When that run began: another than before means another run, whose output is to be read from 0.">
+    : time;
+  text <doc text="Whole lines, unless the run has ended.">
+    : string;
+  next <doc text="The offset in bytes to ask for what follows from.">
+    : int;
+  ended <doc text="Whether this is all of it.">
+    : bool;
+}
+
 (* Whether a commit has a code index, so that its names can be looked up; if
    not, why serve hasn't made one. *)
 type index_state = [

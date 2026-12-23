@@ -433,7 +433,7 @@ export function DiffView(props: {
             <span>
               <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
             </span>
-            <IndexMark state={newIndex()?.state} note={oldNote()} />
+            <IndexMark state={newIndex()?.state} commit={newIndex()?.commit} note={oldNote()} />
           </span>
           <span class="diff-toolbar-end">
             <Show when={viewed.ticks()}>

@@ -12,6 +12,8 @@ type t = {
   settled : (Oid.t, outcome) Hashtbl.t;
       (** The commits that won't be indexed again. *)
   mutable running : running option;
+  mutable logged : running option;
+      (** The one whose output is at [log_path], running or not. *)
   mutable viewed : Oid.t list;
       (** Asked for since the last check, the latest first. *)
   asked : Eio.Condition.t;  (** Someone asked for a commit. *)
@@ -63,6 +65,7 @@ let create session =
         Path.((Repository.describe session).common_dir / "git-nit-index.log");
       settled = Hashtbl.create 16;
       running = None;
+      logged = None;
       viewed = [];
       asked = Eio.Condition.create ();
       warned = Hashtbl.create 16;
@@ -75,19 +78,26 @@ let while_running t running f =
   t.running <- Some running;
   Fun.protect ~finally:(fun () -> t.running <- None) f
 
+(* Runs [f] with the log file, emptied for what [running] prints. *)
+let with_log t (stdenv : Eio_unix.Stdenv.base) running f =
+  t.logged <- None;
+  Fs.with_open_out (Eio.Stdenv.fs stdenv) t.log_path @@ fun log ->
+  t.logged <- Some running;
+  f log
+
 let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
     command =
   let { commit; review = _; worktree; session } : Indexes.checkout = checkout in
+  let running =
+    {
+      commit;
+      at = { worktree; command = Indexes.command_line command };
+      started_at = Time.now ();
+    }
+  in
   match
-    while_running t
-      {
-        commit;
-        at = { worktree; command = Indexes.command_line command };
-        started_at = Time.now ();
-      }
-      (fun () ->
-        Fs.with_open_out (Eio.Stdenv.fs stdenv) t.log_path (fun log ->
-            Indexes.run session command ~log))
+    while_running t running @@ fun () ->
+    with_log t stdenv running @@ fun log -> Indexes.run session command ~log
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -208,6 +218,33 @@ let state_with t ~viewed commit : index_state =
 let state t commit =
   Repository.require_commit t.session commit;
   state_with t ~viewed:t.viewed commit
+
+let whole_lines text =
+  match String.rindex_opt text '\n' with
+  | Some last -> String.sub text 0 (last + 1)
+  | None -> ""
+
+let is_run run = function Some other -> other == run | None -> false
+
+(* Whether the run has ended is read before the file, so that an ended run's
+   output is all there. Another run may empty the file meanwhile. *)
+let rec log t commit ~from : index_log =
+  Repository.require_commit t.session commit;
+  match t.logged with
+  | Some run when Oid.equal run.commit commit ->
+      let ended = not (is_run run t.running) in
+      let fs = Eio.Stdenv.fs (Context.stdenv t.session) in
+      let written = Fs.read_from fs t.log_path from in
+      if is_run run t.logged then
+        let text = if ended then written else whole_lines written in
+        {
+          started_at = run.started_at;
+          text;
+          next = from + String.length text;
+          ended;
+        }
+      else log t commit ~from
+  | Some _ | None -> Error.fail (No_index_log commit)
 
 let ask t commit =
   t.viewed <-

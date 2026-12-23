@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "../api.ts";
-import { settled, words } from "./index-state.ts";
+import { hasLog, settled, words } from "./index-state.ts";
 
 const checkout: A.IndexCheckout = { worktree: "/w", command: "make scip" };
 
@@ -45,6 +45,10 @@ test("without a command, the page says where to set one", () => {
 test("the states a command changes give it to run", () => {
   const runs = Object.values(states).filter((s) => words(s).run !== undefined);
   assert.deepEqual(runs, [states.Not_allowed, states.Denied, states.No_command]);
+});
+
+test("there is a log to read while indexing and after it failed", () => {
+  assert.deepEqual(Object.values(states).filter(hasLog), [states.Indexing, states.Failed]);
 });
 
 test("a failure says why and where the output is", () => {

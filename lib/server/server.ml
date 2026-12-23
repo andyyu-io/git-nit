@@ -53,6 +53,7 @@ type _ request =
   | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
+  | Index_log : Oid.t -> index_log request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
@@ -129,6 +130,8 @@ let route (meth : Http.Method.t) path =
       Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
   | `POST, [ "api"; "commits"; c; "index" ] ->
       Option.map (fun c -> Any (View_index c)) (Oid.of_hex c)
+  | `GET, [ "api"; "commits"; c; "index"; "log" ] ->
+      Option.map (fun c -> Any (Index_log c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -151,8 +154,8 @@ let status : Error.t -> Http.Status.t = function
   | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
     ->
       `Forbidden
-  | Commit_not_found _ | Commit_not_indexed _ | File_not_found _
-  | Blob_not_found _ | Branch_not_found _ ->
+  | Commit_not_found _ | Commit_not_indexed _ | No_index_log _
+  | File_not_found _ | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
@@ -306,6 +309,9 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Show_file (commit, path) -> Repository.file t.session commit path
   | Index_state commit -> Auto_index.state t.auto_index commit
   | View_index commit -> Auto_index.view t.auto_index commit
+  | Index_log commit ->
+      Auto_index.log t.auto_index commit
+        ~from:(Option.value (query uri "from" from_zero) ~default:0)
   | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Branches.list t.session
@@ -351,6 +357,7 @@ let encode : type a. a request -> a -> Response.t = function
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
   | View_index _ -> fresh (Api_j.string_of_index_state ?len:None)
+  | Index_log _ -> fresh (Api_j.string_of_index_log ?len:None)
   | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
