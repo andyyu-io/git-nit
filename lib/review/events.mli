@@ -20,4 +20,6 @@ type mode =
   | Once  (** Until the first non-empty set of events. *)
 
 val watch : Session.t -> Review_id.t -> mode -> (event -> unit) -> unit
-(** Hand each event to the callback as others publish it. *)
+(** Hand each event to the callback as others publish it. The actor's cursor
+    moves past an event once the callback returns, so an event it raised on
+    comes again. *)

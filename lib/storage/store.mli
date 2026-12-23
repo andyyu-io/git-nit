@@ -232,8 +232,6 @@ module Events : sig
   val after : tx -> Review_id.t -> viewer:Author.t -> Event_seq.t -> row list
   (** Events after a point that someone other than the viewer caused. *)
 
-  val last_seq : tx -> Review_id.t -> Event_seq.t
-
   val since : tx -> Event_seq.t -> limit:int -> row list
   (** Up to [limit] events on any review after a point, whoever caused them. *)
 
@@ -243,7 +241,9 @@ end
 
 module Cursors : sig
   val get : tx -> Review_id.t -> Author.t -> Event_seq.t
-  val set : tx -> Review_id.t -> Author.t -> Event_seq.t -> unit
+
+  val advance : tx -> Review_id.t -> Author.t -> Event_seq.t -> unit
+  (** Moves the cursor forward to a position; one already past it stays. *)
 end
 
 module Viewed_files : sig

@@ -876,6 +876,25 @@ let watch_once_returns_waiting_events () =
   Events.watch session rid Once (fun e -> seen := e :: !seen);
   Alcotest.check strings "events" [ "patchset" ] (kinds !seen)
 
+exception Not_printed
+
+let watch_repeats_an_event_that_was_not_printed () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  ignore (submit ~verdict:`Approve you dir rid);
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  as_ agent dir @@ fun session ->
+  let seen = ref [] in
+  let print_only_one e =
+    if !seen <> [] then raise Not_printed;
+    seen := [ e ]
+  in
+  Alcotest.check_raises "the second isn't printed" Not_printed (fun () ->
+      Events.watch session rid Once print_only_one);
+  Alcotest.check strings "the first was" [ "batch" ] (kinds !seen);
+  Alcotest.check strings "only the second comes again" [ "closed" ]
+    (kinds (Events.pending session rid))
+
 (* Submitting after someone else acted *)
 
 let an_overtaken_state_change_conflicts () =
@@ -1244,6 +1263,8 @@ let suites =
           threads_on_unchanged_files_stay_current;
         case "watch once returns waiting events"
           watch_once_returns_waiting_events;
+        case "watch repeats an event that was not printed"
+          watch_repeats_an_event_that_was_not_printed;
       ] );
     ( "submitting after someone else acted",
       [
