@@ -1056,23 +1056,23 @@ export function readStateChange(x: any, context: any = x): StateChange {
 export function writeDraftAction(x: DraftAction, context: any = x): any {
   switch (x.kind) {
     case 'Start_thread':
-      return { 'start_thread': writeThreadStart(x.value, x) }
+      return { 'kind': 'start_thread', ...writeThreadStart(x.value, x) }
     case 'Reply':
-      return { 'reply': writeReply(x.value, x) }
+      return { 'kind': 'reply', ...writeReply(x.value, x) }
     case 'Set_state':
-      return { 'set_state': writeStateChange(x.value, x) }
+      return { 'kind': 'set_state', ...writeStateChange(x.value, x) }
   }
 }
 
 export function readDraftAction(x: any, context: any = x): DraftAction {
-  const key = Object.keys(x)[0];
+  const key = x['kind'];
   switch (key) {
     case 'start_thread':
-      return { kind: 'Start_thread', value: readThreadStart(x['start_thread'], x) }
+      return { kind: 'Start_thread', value: readThreadStart(x, x) }
     case 'reply':
-      return { kind: 'Reply', value: readReply(x['reply'], x) }
+      return { kind: 'Reply', value: readReply(x, x) }
     case 'set_state':
-      return { kind: 'Set_state', value: readStateChange(x['set_state'], x) }
+      return { kind: 'Set_state', value: readStateChange(x, x) }
     default:
       _atd_bad_json('DraftAction', x, context)
       throw new Error('impossible')
@@ -1274,23 +1274,23 @@ export function readClosedEvent(x: any, context: any = x): ClosedEvent {
 export function writeEvent(x: Event, context: any = x): any {
   switch (x.kind) {
     case 'Patchset':
-      return { 'patchset': writePatchsetEvent(x.value, x) }
+      return { 'kind': 'patchset', ...writePatchsetEvent(x.value, x) }
     case 'Batch':
-      return { 'batch': writeBatchEvent(x.value, x) }
+      return { 'kind': 'batch', ...writeBatchEvent(x.value, x) }
     case 'Closed':
-      return { 'closed': writeClosedEvent(x.value, x) }
+      return { 'kind': 'closed', ...writeClosedEvent(x.value, x) }
   }
 }
 
 export function readEvent(x: any, context: any = x): Event {
-  const key = Object.keys(x)[0];
+  const key = x['kind'];
   switch (key) {
     case 'patchset':
-      return { kind: 'Patchset', value: readPatchsetEvent(x['patchset'], x) }
+      return { kind: 'Patchset', value: readPatchsetEvent(x, x) }
     case 'batch':
-      return { kind: 'Batch', value: readBatchEvent(x['batch'], x) }
+      return { kind: 'Batch', value: readBatchEvent(x, x) }
     case 'closed':
-      return { kind: 'Closed', value: readClosedEvent(x['closed'], x) }
+      return { kind: 'Closed', value: readClosedEvent(x, x) }
     default:
       _atd_bad_json('Event', x, context)
       throw new Error('impossible')
@@ -1643,23 +1643,23 @@ export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest
 export function writeDraftRequest(x: DraftRequest, context: any = x): any {
   switch (x.kind) {
     case 'Start_thread':
-      return { 'start_thread': writeNewThreadRequest(x.value, x) }
+      return { 'kind': 'start_thread', ...writeNewThreadRequest(x.value, x) }
     case 'Reply':
-      return { 'reply': writeReply(x.value, x) }
+      return { 'kind': 'reply', ...writeReply(x.value, x) }
     case 'Set_state':
-      return { 'set_state': writeStateChange(x.value, x) }
+      return { 'kind': 'set_state', ...writeStateChange(x.value, x) }
   }
 }
 
 export function readDraftRequest(x: any, context: any = x): DraftRequest {
-  const key = Object.keys(x)[0];
+  const key = x['kind'];
   switch (key) {
     case 'start_thread':
-      return { kind: 'Start_thread', value: readNewThreadRequest(x['start_thread'], x) }
+      return { kind: 'Start_thread', value: readNewThreadRequest(x, x) }
     case 'reply':
-      return { kind: 'Reply', value: readReply(x['reply'], x) }
+      return { kind: 'Reply', value: readReply(x, x) }
     case 'set_state':
-      return { kind: 'Set_state', value: readStateChange(x['set_state'], x) }
+      return { kind: 'Set_state', value: readStateChange(x, x) }
     default:
       _atd_bad_json('DraftRequest', x, context)
       throw new Error('impossible')

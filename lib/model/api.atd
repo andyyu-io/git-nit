@@ -226,7 +226,7 @@ type draft_action = [
   | Reply <json name="reply"> <doc text="Comment on a thread."> of reply
   | Set_state <json name="set_state"> <doc text="Move a thread to another state.">
       of state_change
-] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
 type draft_entry = {
   id <doc text="The entry's id, for editing or discarding it."> : draft_entry_id;
@@ -329,7 +329,7 @@ type event = [
   | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
-] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
 (* An event with its place in the log. *)
 type logged_event = {
@@ -471,7 +471,7 @@ type draft_request = [
   | Start_thread <json name="start_thread"> <doc text="Start a thread on lines of the latest patchset."> of new_thread_request
   | Reply <json name="reply"> <doc text="Comment on a published thread."> of reply
   | Set_state <json name="set_state"> <doc text="Move a thread to another state: addressed by the author, resolved or reopened by a reviewer."> of state_change
-] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
+] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
 (* What the web API takes to edit an entry of a draft. *)
 type draft_entry_patch = {

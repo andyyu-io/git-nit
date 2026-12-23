@@ -987,10 +987,9 @@ let json_shape () =
   as_ you dir (fun session ->
       let e = Drafts.comment session rid (new_thread (lines 2 3)) in
       let j = Yojson.Safe.from_string (Api_j.string_of_draft_entry e) in
-      Alcotest.(check (list string))
-        "action is tagged by its kind" [ "start_thread" ]
-        (keys (member "action" j));
-      let start = member "start_thread" (member "action" j) in
+      let start = member "action" j in
+      Alcotest.check string "action's kind" {|"start_thread"|}
+        (field "kind" start);
       Alcotest.check string "line_end" "3" (field "line_end" start);
       Alcotest.check string "no suggestion" "null" (field "suggestion" start));
   ignore (submit you dir rid);
@@ -1005,7 +1004,10 @@ let json_shape () =
   | [ e ] ->
       let j = Yojson.Safe.from_string (Api_j.string_of_event e) in
       Alcotest.(check (list string))
-        "event is tagged by its kind" [ "batch" ] (keys j);
+        "event's kind is beside its fields"
+        [ "kind"; "review"; "batch"; "threads" ]
+        (keys j);
+      Alcotest.check string "event's kind" {|"batch"|} (field "kind" j);
       Alcotest.(check bool)
         "round trip" true
         (Api_j.event_of_string (Api_j.string_of_event e) = e)

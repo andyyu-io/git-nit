@@ -19,6 +19,9 @@ function repo(): string {
   return dir;
 }
 
+/** What JSON holds of a value: fields that are undefined are left out. */
+const asJson = (value: unknown) => JSON.parse(JSON.stringify(value));
+
 test("the server's JSON reads with the generated readers, and theirs with the server's", async () => {
   const dir = repo();
   const server = await serve(dir, "reviewer");
@@ -44,9 +47,16 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       { kind: "Reply", value: { thread: 1, body: "also" } },
       { kind: "Set_state", value: { thread: 1, state: { kind: "Resolved" } } },
     ];
+    const requestKinds = { Start_thread: "start_thread", Reply: "reply", Set_state: "set_state" };
     for (const request of requests) {
-      const written = A.readDraftEntry(await post(drafts, A.writeDraftRequest(request)));
+      const sent = asJson(A.writeDraftRequest(request));
+      assert.equal(sent.kind, requestKinds[request.kind]);
+      assert.deepEqual(asJson(A.readDraftRequest(sent)), asJson(request));
+      const answer = await post(drafts, sent);
+      assert.equal(answer.action.kind, requestKinds[request.kind]);
+      const written = A.readDraftEntry(answer);
       assert.equal(written.action.kind, request.kind);
+      assert.deepEqual(asJson(A.writeDraftEntry(written)), answer);
       const edited = await fetch(new URL(`${drafts}/${written.id}`, server.url), {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -58,12 +68,18 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 
     const events = cliText(dir, "you", "review", "watch", "--once", String(review.id));
-    const kinds = events
+    const batches = events
       .trim()
       .split("\n")
-      .map((l) => A.readEvent(JSON.parse(l)).kind);
-    assert.ok(kinds.includes("Batch"), kinds.join());
-    A.readEventPage(await (await fetch(new URL("/api/events?after=0", server.url))).json());
+      .map((l) => JSON.parse(l));
+    assert.deepEqual([...new Set(batches.map((e) => e.kind))], ["batch"]);
+    for (const event of batches) {
+      assert.equal(A.readEvent(event).kind, "Batch");
+      assert.deepEqual(asJson(A.writeEvent(A.readEvent(event))), event);
+    }
+    const page = await (await fetch(new URL("/api/events?after=0", server.url))).json();
+    assert.deepEqual([...new Set(page.events.map((e: { event: { kind: string } }) => e.event.kind))], ["patchset", "batch"]);
+    assert.deepEqual(asJson(A.writeEventPage(A.readEventPage(page))), page);
     const detail = A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
     assert.deepEqual(detail.state, { kind: "Open" });
     const blob = git(dir, "rev-parse", "HEAD:a.txt").trim();
