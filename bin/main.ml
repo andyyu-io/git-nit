@@ -226,6 +226,13 @@ let list_threads =
       $ identity $ review
       $ state_filter Thread_state.all Thread_state.to_string)
 
+let show_thread =
+  cmd "show" "Show a thread with its comments."
+    Term.(
+      const (fun who rid tn ->
+          run Output.thread who (fun session -> Reviews.thread session rid tn))
+      $ identity $ review $ thread)
+
 let show_draft =
   cmd "show" "Show your draft on a review."
     Term.(
@@ -330,7 +337,7 @@ let watch =
     Term.(
       const (fun who rid once ->
           let mode : Events.mode = if once then Once else Follow in
-          run_printing Output.event who @@ fun _ print session ->
+          run_printing Output.watch_event who @@ fun _ print session ->
           Events.watch session rid mode print)
       $ identity $ review $ once)
 
@@ -385,8 +392,8 @@ let review_commands =
 
 let thread_commands =
   resource "thread"
-    "List a review's threads, and draft new ones, replies and changes of state."
-    [ list_threads; start; reply; address; resolve; reopen ]
+    "Read a review's threads, and draft new ones, replies and changes of state."
+    [ list_threads; show_thread; start; reply; address; resolve; reopen ]
 
 let draft_commands =
   resource "draft" "Show, change and publish your draft on a review."

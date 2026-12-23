@@ -34,10 +34,11 @@ val reviews : review_summary list t
 val review : review t
 val review_detail : review_detail t
 val threads : thread list t
+val thread : thread t
 val draft : draft t
 val draft_entry : draft_entry t
 val submitted : submitted t
-val event : event t
+val watch_event : watch_event t
 val serving : serving t
 val index_approval : Text.index_approval t
 val index_setup : Indexes.setup t

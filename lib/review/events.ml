@@ -40,8 +40,8 @@ let latest session : event_page =
     as_of = Store.read (Context.store session) Store.Events.latest;
   }
 
-(* The cursor moves past an event only once [emit] has returned, so one that
-   wasn't printed is read again. *)
+(* The cursor moves past an event only once [emit] has returned for all that it
+   did, so one that wasn't printed whole is read again. The number emitted. *)
 let deliver session rid emit =
   ignore (Stored_review.synced session rid);
   let viewer = (Context.actor session).name in
@@ -51,13 +51,14 @@ let deliver session rid emit =
         (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid))
   in
   let event = events_of session s in
-  List.iter
-    (fun (r : Store.Events.row) ->
-      emit (event r);
+  List.fold_left
+    (fun emitted (r : Store.Events.row) ->
+      let events = Views.watch_events (event r) in
+      List.iter emit events;
       Store.write (Context.store session) (fun tx ->
-          Store.Cursors.advance tx rid viewer r.seq))
-    rows;
-  List.length rows
+          Store.Cursors.advance tx rid viewer r.seq);
+      emitted + List.length events)
+    0 rows
 
 let pending session rid =
   let events = ref [] in

@@ -93,9 +93,11 @@ let the_review_loop () =
        (String.trim (ok ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ]))
    with
   | [ line ] -> (
-      match Api_j.event_of_string line with
-      | `Batch b -> Alcotest.check int "one thread" 1 (List.length b.threads)
-      | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
+      match Api_j.watch_event_of_string line with
+      | `Comment e -> Alcotest.check string "comment" "why?" e.comment.body
+      | `Patchset _ | `Addressed _ | `Resolved _ | `Reopened _ | `Note _
+      | `Approved _ | `Changes_requested _ | `Closed _ ->
+          Alcotest.fail "expected a comment")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
   ignore (ok ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
   ignore (ok ~as_:"agent" dir [ "draft"; "submit"; rid ]);
@@ -195,6 +197,28 @@ let an_unknown_review_names_it () =
   let f = failure ~as_:"you" dir [ "review"; "show"; "99" ] in
   Alcotest.check string "error" {|"review_not_found"|} (field "error" f);
   Alcotest.check string "review" "99" (field "review" f)
+
+let one_thread_is_shown () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  List.iter
+    (fun body ->
+      ignore
+        (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; body ]))
+    [ "why?"; "and this?" ];
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid ]);
+  let show n = [ "thread"; "show"; rid; n ] in
+  let shown = Api_j.thread_of_string (ok ~as_:"agent" dir (show "2")) in
+  Alcotest.(check (list string))
+    "its comments" [ "and this?" ]
+    (List.map (fun (c : comment) -> c.body) shown.comments);
+  Alcotest.(check bool)
+    "as text" true
+    (Str_contains.contains
+       (ok ~as_:"agent" dir (show "2" @ [ "-o"; "text" ]))
+       "Thread 2, open: a.txt:2");
+  let f = failure ~as_:"agent" dir (show "3") in
+  Alcotest.check string "error" {|"thread_not_found"|} (field "error" f)
 
 let the_name_comes_from_git_config () =
   with_repo @@ fun dir ->
@@ -656,6 +680,7 @@ let tests =
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
+    case "one thread is shown" one_thread_is_shown;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;
     case "an unknown review names it" an_unknown_review_names_it;
     case "the name comes from git config" the_name_comes_from_git_config;

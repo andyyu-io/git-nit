@@ -14,10 +14,11 @@ val reviews : review_summary list printer
 val review : review printer
 val review_detail : review_detail printer
 val threads : thread list printer
+val thread : thread printer
 val draft : draft printer
 val draft_entry : draft_entry printer
 val submitted : submitted printer
-val event : event printer
+val watch_event : watch_event printer
 val serving : serving printer
 val index_approval : index_approval printer
 

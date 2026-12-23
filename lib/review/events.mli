@@ -3,7 +3,7 @@
 open Model
 open Types
 
-val pending : Session.t -> Review_id.t -> event list
+val pending : Session.t -> Review_id.t -> watch_event list
 (** What others published on the review since the actor last looked; moves the
     actor's cursor past it. *)
 
@@ -19,7 +19,7 @@ type mode =
   | Follow  (** Until the review is closed. *)
   | Once  (** Until the first non-empty set of events. *)
 
-val watch : Session.t -> Review_id.t -> mode -> (event -> unit) -> unit
+val watch : Session.t -> Review_id.t -> mode -> (watch_event -> unit) -> unit
 (** Hand each event to the callback as others publish it. The actor's cursor
-    moves past an event once the callback returns, so an event it raised on
-    comes again. *)
+    moves past a batch once the callback has returned for all of its events, so
+    if it raises on one, they all come again. *)

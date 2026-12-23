@@ -70,7 +70,22 @@ When asked to wait, run this in the background, as it blocks until there is some
 git nit review watch 1 --once --as claude --agent
 ```
 
-It prints what others have published since you last watched, one JSON object a line: a `patchset`, a `batch`, or `closed`. In a batch event, `batch.threads` is what's new: for each thread, the `comments` the batch added and the `state` it moved the thread to, if it did. The `threads` beside `batch` are those threads in full, as they are now. Address a batch as above, then watch again, until the review is approved or closed.
+It prints what others have published since you last watched, one JSON object a line, for each thing they did. Its `kind` is one of:
+
+- `comment`: `comment` is the new one, on the thread numbered `thread`, which it may have started
+- `addressed`, `resolved` or `reopened`: the thread numbered `thread` was moved
+- `note`: `body` is on the review as a whole
+- `approved` or `changes_requested`
+- `patchset`: the branch has new commits
+- `closed`
+
+Lines with the same `batch` were submitted together: read them all before you start. They have only what is new. For a thread's code and what was said on it before, read the thread:
+
+```
+git nit thread show 1 2 --as claude --agent
+```
+
+Address them as above, then watch again, until the review is approved or closed.
 
 ## Review a branch
 

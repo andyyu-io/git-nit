@@ -1,6 +1,139 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
+(** A moment, as RFC 3339 in UTC. *)
+type time = Ids.Time.t
+
+(** A review, unique in the repository; numbered from 1. *)
+type review_id = Ids.Review_id.t
+
+(**
+  A batch within its review; numbered from 1 in each review, in the order
+  they were submitted.
+*)
+type batch_no = Ids.Batch_no.t
+
+(** The name a person or agent acts under. *)
+type author_name = Ids.Author.t
+
+type author_kind = [
+    `Person (** A person, at the web page or the CLI. *)
+  | `Agent
+      (**
+        A program acting on its own, such as a coding agent. It says so with
+        --agent or GIT_NIT_AGENT=1.
+      *)
+]
+
+type author = {
+  name: author_name (** The name they act under. *);
+  kind: author_kind (** Whether they are a person or an agent. *)
+}
+
+type verdict_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *)
+}
+
+(** A thread within its review; numbered from 1 in each review. *)
+type thread_no = Ids.Thread_no.t
+
+type thread_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  thread: thread_no (** The thread that was moved. *)
+}
+
+type review_closed_event = {
+  review: review_id (** The review that was closed. *);
+  author: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
+(**
+  A patchset within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type patchset_no = Ids.Patchset_no.t
+
+(** A git commit id, in full. *)
+type oid = Ids.Oid.t
+
+type patchset = {
+  n: patchset_no (** Which patchset this is. *);
+  base: oid
+    (**
+      The merge base of the branch and the review's base branch at this
+      patchset: what the Old side shows.
+    *);
+  head: oid (** The branch head at this patchset: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
+type patchset_event = {
+  review: review_id (** The review whose branch moved. *);
+  patchset: patchset (** The new patchset. *)
+}
+
+type note_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  body: string (** A note on the review as a whole, as markdown. *)
+}
+
+(** A comment, unique in the repository. *)
+type comment_id = Ids.Comment_id.t
+
+type new_comment = {
+  id: comment_id (** The comment's id. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the comment proposes one.
+    *)
+}
+
+type comment_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  comment: new_comment (** The new comment. *);
+  thread: thread_no (** The thread it is on. *)
+}
+
+type watch_event = [
+    `Patchset of patchset_event (** The branch moved. *)
+  | `Comment of comment_event
+      (** A comment was added, which may have started its thread. *)
+  | `Addressed of thread_event (** The author marked a thread dealt with. *)
+  | `Resolved of thread_event (** A reviewer resolved a thread. *)
+  | `Reopened of thread_event (** A reviewer reopened a thread. *)
+  | `Note of note_event (** A batch had a note on the review as a whole. *)
+  | `Approved of verdict_event (** A reviewer approved the review. *)
+  | `Changes_requested of verdict_event (** A reviewer requested changes. *)
+  | `Closed of review_closed_event
+      (** The author or a reviewer closed the review. *)
+]
+
 (** A path with no empty or `.` parts and no slash at its end. *)
 type path = Path.t
 
@@ -31,9 +164,6 @@ type viewed_file = {
   blobs: file_blobs (** Its blobs in that diff. *)
 }
 
-(** A review, unique in the repository; numbered from 1. *)
-type review_id = Ids.Review_id.t
-
 type viewed_files = {
   review: review_id (** The review. *);
   files: viewed_file list
@@ -50,9 +180,6 @@ type verdict = [
   | `Request_changes
       (** Reviewer only; takes an approved review back to open. *)
 ]
-
-(** A moment, as RFC 3339 in UTC. *)
-type time = Ids.Time.t
 
 type thread_state = [
     `Open (** Waiting for the author to deal with it. *)
@@ -109,29 +236,6 @@ type thread_start = {
     *)
 }
 
-(** A thread within its review; numbered from 1 in each review. *)
-type thread_no = Ids.Thread_no.t
-
-(** A comment, unique in the repository. *)
-type comment_id = Ids.Comment_id.t
-
-(** The name a person or agent acts under. *)
-type author_name = Ids.Author.t
-
-type author_kind = [
-    `Person (** A person, at the web page or the CLI. *)
-  | `Agent
-      (**
-        A program acting on its own, such as a coding agent. It says so with
-        --agent or GIT_NIT_AGENT=1.
-      *)
-]
-
-type author = {
-  name: author_name (** The name they act under. *);
-  kind: author_kind (** Whether they are a person or an agent. *)
-}
-
 type comment = {
   id: comment_id (** The comment's id. *);
   author: author (** Who wrote it. *);
@@ -154,12 +258,6 @@ type thread_change = {
   state: thread_state option
     (** The state the batch moved it to; absent if it moved it to none. *)
 }
-
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Ids.Patchset_no.t
 
 type thread = {
   review: review_id (** The review it is on. *);
@@ -219,12 +317,6 @@ type conflicting_change = {
       Who made the latest change to the thread: the one this conflicts with.
     *)
 }
-
-(**
-  A batch within its review; numbered from 1 in each review, in the order
-  they were submitted.
-*)
-type batch_no = Ids.Batch_no.t
 
 type batch = {
   n: batch_no (** The batch's number in its review. *);
@@ -316,20 +408,6 @@ type review_patch = {
     *)
 }
 
-(** A git commit id, in full. *)
-type oid = Ids.Oid.t
-
-type patchset = {
-  n: patchset_no (** Which patchset this is. *);
-  base: oid
-    (**
-      The merge base of the branch and the review's base branch at this
-      patchset: what the Old side shows.
-    *);
-  head: oid (** The branch head at this patchset: what the New side shows. *);
-  seen_at: time (** When git-nit saw the branch move here. *)
-}
-
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -395,11 +473,6 @@ type problem = {
   error: string option
     (** The error's stable code; absent for a failure that has none. *);
   message: string (** What went wrong, for people. *)
-}
-
-type patchset_event = {
-  review: review_id (** The review whose branch moved. *);
-  patchset: patchset (** The new patchset. *)
 }
 
 type not_checked_out = {
@@ -762,6 +835,16 @@ type branch = {
     *);
   review: review_id option
     (** The review open or approved on it, if there is one. *)
+}
+
+type batched = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *)
 }
 
 type batch_request = {

@@ -324,11 +324,67 @@ type closed_event = {
     : closure;
 }
 
-(* What [watch] reports: something another person published. *)
+(* Something published on a review, as the event log keeps it. *)
 type event = [
   | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
+] <json adapter.ocaml="Kind_field"> <ts tag="kind">
+
+(* What every [watch] event that comes from a batch says of it. *)
+type batched = {
+  review <doc text="The review it was submitted on."> : review_id;
+  batch <doc text="The batch it was submitted in: the events of one batch come together."> : batch_no;
+  author <doc text="Who submitted it."> : author;
+  at <doc text="When it was submitted."> : time;
+}
+
+(* A comment, without what its event says already. *)
+type new_comment = {
+  id <doc text="The comment's id."> : comment_id;
+  body <doc text="The text, as markdown."> : string;
+  ?suggestion <doc text="Replacement text for the thread's lines, if the comment proposes one.">
+    : string option;
+}
+
+type comment_event = {
+  inherit batched;
+  comment <doc text="The new comment."> : new_comment;
+  thread <doc text="The thread it is on."> : thread_no;
+}
+
+type thread_event = {
+  inherit batched;
+  thread <doc text="The thread that was moved."> : thread_no;
+}
+
+type note_event = {
+  inherit batched;
+  body <doc text="A note on the review as a whole, as markdown."> : string;
+}
+
+type verdict_event = {
+  inherit batched;
+}
+
+type review_closed_event = {
+  review <doc text="The review that was closed."> : review_id;
+  author <doc text="Who closed it: its author or a reviewer."> : author;
+  at <doc text="When it was closed."> : time;
+}
+
+(* What [watch] prints: one thing someone else did on the review. A batch is
+   one of these for each thing it did. *)
+type watch_event = [
+  | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
+  | Comment <json name="comment"> <doc text="A comment was added, which may have started its thread."> of comment_event
+  | Addressed <json name="addressed"> <doc text="The author marked a thread dealt with."> of thread_event
+  | Resolved <json name="resolved"> <doc text="A reviewer resolved a thread."> of thread_event
+  | Reopened <json name="reopened"> <doc text="A reviewer reopened a thread."> of thread_event
+  | Note <json name="note"> <doc text="A batch had a note on the review as a whole."> of note_event
+  | Approved <json name="approved"> <doc text="A reviewer approved the review."> of verdict_event
+  | Changes_requested <json name="changes_requested"> <doc text="A reviewer requested changes."> of verdict_event
+  | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of review_closed_event
 ] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
 (* An event with its place in the log. *)
