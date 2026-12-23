@@ -2,6 +2,7 @@ let () =
   Alcotest.run "git-nit"
     (Review_tests.suites
     @ [
+        ("paths and files", Path_tests.tests);
         ("error messages", Error_tests.tests);
         ("test limit", Limit_tests.tests);
         ("authors", Author_tests.tests);
