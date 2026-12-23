@@ -137,7 +137,7 @@ let drafting_and_submitting () =
   with_server @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|});
+       {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
   let draft = Api_j.draft_of_string (get s "/api/reviews/1/draft") in
   Alcotest.check int "one entry" 1 (List.length draft.entries);
   let submitted =
@@ -152,7 +152,7 @@ let editing_a_draft_entry () =
   let entry =
     Api_j.draft_entry_of_string
       (post s "/api/reviews/1/draft/entries"
-         {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "wyh?"}}|})
+         {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "wyh?"}|})
   in
   let path =
     Format.asprintf "/api/reviews/1/draft/entries/%a" Draft_entry_id.pp entry.id
@@ -172,7 +172,7 @@ let events_include_your_own () =
   with_server @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|});
+       {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   let p = page s "/api/events?after=0" in
   Alcotest.check strings "events" [ "patchset"; "batch" ] (kinds p);
@@ -212,6 +212,10 @@ let errors_have_a_status () =
   fails 404 "review_not_found" (s.call `GET "/api/reviews/99");
   fails 404 "no_route" (s.call `GET "/api/nothing");
   fails 400 "invalid_body" (s.call ~body:"nope" `POST "/api/reviews/1/batches");
+  let draft body = s.call ~body `POST "/api/reviews/1/draft/entries" in
+  fails 400 "invalid_body" (draft {|{"thread": 1, "body": "no kind"}|});
+  fails 400 "invalid_body" (draft {|{"kind": "nope", "thread": 1}|});
+  fails 400 "invalid_body" (draft {|{"kind": "reply", "thread": 1}|});
   fails 400 "invalid_query" (s.call `GET "/api/events?limit=0");
   fails 409 "nothing_to_submit"
     (s.call ~body:"{}" `POST "/api/reviews/1/batches")
@@ -220,11 +224,11 @@ let roles_are_enforced () =
   with_server @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|});
+       {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   fails 403 "author_only"
-    (s.call ~body:{|{"set_state": {"thread": 1, "state": "addressed"}}|} `POST
-       "/api/reviews/1/draft/entries")
+    (s.call ~body:{|{"kind": "set_state", "thread": 1, "state": "addressed"}|}
+       `POST "/api/reviews/1/draft/entries")
 
 let the_repository_is_named () =
   with_server @@ fun s ->
@@ -261,7 +265,7 @@ let with_published_thread f =
   with_server @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|});
+       {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   f s
 
@@ -275,7 +279,7 @@ let resolving_with_a_comment () =
   with_published_thread @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"set_state": {"thread": 1, "state": "resolved", "body": "thanks"}}|});
+       {|{"kind": "set_state", "thread": 1, "state": "resolved", "body": "thanks"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
   Alcotest.check string "state" "resolved" (Thread_state.to_string t.state);
@@ -287,7 +291,7 @@ let a_transition_to_the_same_state_changes_nothing () =
   with_published_thread @@ fun s ->
   ignore
     (post s "/api/reviews/1/draft/entries"
-       {|{"set_state": {"thread": 1, "state": "open", "body": "still open"}}|});
+       {|{"kind": "set_state", "thread": 1, "state": "open", "body": "still open"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
   Alcotest.check string "state" "open" (Thread_state.to_string t.state);
@@ -301,7 +305,7 @@ let a_closed_review_takes_no_comments () =
   fails 409 "review_closed"
     (s.call
        ~body:
-         {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|}
+         {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|}
        `POST "/api/reviews/1/draft/entries")
 
 let closer_of state =
@@ -453,7 +457,7 @@ let acting_as_another_kind_conflicts () =
   fails 409 "author_kind_mismatch"
     (s.call
        ~body:
-         {|{"start_thread": {"path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}}|}
+         {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|}
        `POST "/api/reviews/1/draft/entries")
 
 let blobs_are_raw () =
