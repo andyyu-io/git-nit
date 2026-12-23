@@ -1,9 +1,27 @@
 open Model
 open Types
 
-type language = Rust | Typescript | Go | Python | Ocaml
+type c_build_system = Cmake | Meson | Make
 
-let languages = [ Rust; Typescript; Go; Python; Ocaml ]
+type language =
+  | Rust
+  | Typescript
+  | Go
+  | Python
+  | Ocaml
+  | C_and_cpp of c_build_system
+
+let languages =
+  [
+    Rust;
+    Typescript;
+    Go;
+    Python;
+    Ocaml;
+    C_and_cpp Cmake;
+    C_and_cpp Meson;
+    C_and_cpp Make;
+  ]
 
 (* The files at the root of a project in a language. *)
 let markers = function
@@ -12,6 +30,9 @@ let markers = function
   | Go -> [ "go.mod" ]
   | Python -> [ "pyproject.toml"; "setup.py" ]
   | Ocaml -> [ "dune-project" ]
+  | C_and_cpp Cmake -> [ "CMakeLists.txt" ]
+  | C_and_cpp Meson -> [ "meson.build" ]
+  | C_and_cpp Make -> [ "Makefile"; "makefile"; "GNUmakefile" ]
 
 let all_markers = List.concat_map markers languages
 
@@ -22,7 +43,7 @@ type runs =
   | At_root  (** One run covers the repository. *)
 
 let runs = function
-  | Rust | Typescript | Python -> In_outermost
+  | Rust | Typescript | Python | C_and_cpp _ -> In_outermost
   | Go -> In_each
   | Ocaml -> At_root
 
@@ -35,17 +56,51 @@ let outermost directories =
   in
   List.filter (fun directory -> not (is_covered directory)) directories
 
-(* The directories to run a language's indexer in. *)
-let directories paths language =
+(* The directories with one of a language's markers. *)
+let marked paths language =
   let is_marker path =
     match Path.file_name path with
     | Some name -> List.mem name (markers language)
     | None -> false
   in
-  let found =
-    List.sort_uniq Path.compare
-      (List.filter_map Path.parent (List.filter is_marker paths))
+  List.sort_uniq Path.compare
+    (List.filter_map Path.parent (List.filter is_marker paths))
+
+let is_c_or_cpp path =
+  match Path.extension path with
+  | Some ("c" | "cc" | "cpp" | "cxx") -> true
+  | Some _ | None -> false
+
+let is_in directories path =
+  List.exists (fun prefix -> Path.starts_with ~prefix path) directories
+
+(* The build systems used rather than this one for the sources both cover. *)
+let preferred_to = function
+  | Cmake -> []
+  | Meson -> [ Cmake ]
+  | Make -> [ Cmake; Meson ]
+
+(* The directories a build system builds C or C++ in. A Makefile alone doesn't
+   say that it does. *)
+let rec built_with paths c_build_system =
+  let covered =
+    List.concat_map (built_with paths) (preferred_to c_build_system)
   in
+  let sources =
+    List.filter (fun path -> is_c_or_cpp path && not (is_in covered path)) paths
+  in
+  List.filter
+    (fun directory -> List.exists (is_in [ directory ]) sources)
+    (marked paths (C_and_cpp c_build_system))
+
+let projects paths = function
+  | (Rust | Typescript | Go | Python | Ocaml) as language ->
+      marked paths language
+  | C_and_cpp c_build_system -> built_with paths c_build_system
+
+(* The directories to run a language's indexer in. *)
+let directories paths language =
+  let found = projects paths language in
   match (found, runs language) with
   | [], (In_outermost | In_each | At_root) -> []
   | _ :: _, In_outermost -> outermost found
@@ -66,12 +121,37 @@ let base_name = function
   | Go -> "go"
   | Python -> "python"
   | Ocaml -> "ocaml"
+  | C_and_cpp Cmake -> "cmake"
+  | C_and_cpp Meson -> "meson"
+  | C_and_cpp Make -> "make"
 
 (* The [n]th file a language's indexer writes, counting from 0. *)
 let output language n =
   let suffix = if n = 0 then "" else Format.asprintf "-%d" (n + 1) in
   Format.asprintf "$%s/%s%s.scip" Index_command.out_dir_variable
     (base_name language) suffix
+
+(* Writes a project's compile commands to a file in [build]. A Makefile's are
+   found by running them all, even those whose output is up to date. *)
+let export_compile_commands c_build_system ~build =
+  match c_build_system with
+  | Cmake ->
+      Format.asprintf "cmake -S . -B %s -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+        build
+  | Meson -> Format.asprintf "meson setup %s" build
+  | Make ->
+      Format.asprintf
+        "mkdir %s && bear --output %s/compile_commands.json -- make -B" build
+        build
+
+(* On macOS, scip-clang finds the standard headers through [SDKROOT]. *)
+let scip_clang c_build_system ~output =
+  let build = Format.asprintf "%s.build" output in
+  Format.asprintf
+    "%s && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang \
+     --compdb-path=%s/compile_commands.json --index-output-path=%s"
+    (export_compile_commands c_build_system ~build)
+    build output
 
 let indexer language ~project ~output =
   match language with
@@ -90,6 +170,7 @@ let indexer language ~project ~output =
         "lsp2scip --output %s --language ml=ocaml --language \
          mli=ocaml.interface -- ocamllsp"
         output
+  | C_and_cpp c_build_system -> scip_clang c_build_system ~output
 
 type step = { directory : Path.t; indexer : string }
 
