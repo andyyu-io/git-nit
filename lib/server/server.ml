@@ -1,7 +1,7 @@
 open Model
 open Review
 open Types
-module Log = (val Logging.source "git-nit.server" ~doc:"The web API and UI")
+module Listener = Listener
 
 type t = {
   session : Session.t;
@@ -19,19 +19,6 @@ type t = {
 let sync_seconds = 2.0
 let default_limit = 100
 
-let port socket =
-  match Eio.Net.listening_addr socket with
-  | `Tcp (_, port) -> port
-  | `Unix path ->
-      Format.kasprintf invalid_arg "Server.port: a Unix socket, %s" path
-
-let url_at port = Format.asprintf "http://127.0.0.1:%a/" Port.pp port
-let url socket = url_at (port socket)
-
-let port_field =
-  Logging.field "port" ~doc:"The port a log is about." @@ fun (p : Port.t) ->
-  `Int p
-
 let request_field =
   Logging.int "request" ~doc:"The request being answered, by number."
 
@@ -42,121 +29,6 @@ let refusal_field = Logging.string "refusal" ~doc:"The code of our error."
 
 let backtrace_field =
   Logging.string "backtrace" ~doc:"Where the exception was raised."
-
-(* How long a second [serve] waits for whatever holds its port to answer. *)
-let probe_seconds = 2.0
-
-(* The repository a git-nit server on [port] serves, if what listens there
-   answers [/api/repository] in time. *)
-let served_at net clock port =
-  let uri = Uri.of_string (Format.asprintf "%sapi/repository" (url_at port)) in
-  let ask () =
-    Eio.Switch.run (fun sw ->
-        let client = Cohttp_eio.Client.make ~https:None net in
-        let response, body = Cohttp_eio.Client.get client ~sw uri in
-        match Http.Response.status response with
-        | `OK ->
-            Some
-              (Api_j.repository_of_string
-                 (Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024)))
-        | _ -> None)
-  in
-  match Eio.Time.with_timeout clock probe_seconds (fun () -> Ok (ask ())) with
-  | Ok answer -> answer
-  | Error `Timeout -> None
-  | exception
-      (( Eio.Io _ | Failure _ | End_of_file | Eio.Buf_read.Buffer_limit_exceeded
-       | Yojson.Json_error _ | Atdgen_runtime.Oj_run.Error _ ) as e) ->
-      Log.info (fun m ->
-          m "what holds the port isn't git nit serve"
-            ~tags:Logs.Tag.(empty |> add port_field port |> add Logging.error e));
-      None
-
-type 'tag bound =
-  | Listening of 'tag Eio.Net.listening_socket_ty Eio.Resource.t
-  | Served_already of string
-
-(* What to do when [port] is taken: show the server there if it serves this
-   repository. *)
-let taken net clock session port =
-  match served_at net clock port with
-  | Some (served : repository)
-    when String.equal served.common_dir (Repository.describe session).common_dir
-    ->
-      Served_already (url_at port)
-  | Some _ | None -> Error.fail (Port_in_use port)
-
-let bind ~sw net port =
-  Eio.Net.listen ~sw ~backlog:128 ~reuse_addr:true net
-    (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
-
-let listen_free ~sw net = bind ~sw net 0
-
-let listen ~sw net ~clock session port =
-  match bind ~sw net port with
-  | socket -> Listening socket
-  | exception Eio.Io (Eio.Exn.X (Eio_unix.Unix_error (EADDRINUSE, _, _)), _) ->
-      taken net clock session port
-
-(* The web UI's files *)
-
-(* What kind of file a response holds. *)
-type media = Json | Html | Javascript | Css | Svg | Wasm | Binary
-
-let media_type = function
-  | Json -> "application/json"
-  | Html -> "text/html; charset=utf-8"
-  | Javascript -> "text/javascript; charset=utf-8"
-  | Css -> "text/css; charset=utf-8"
-  | Svg -> "image/svg+xml"
-  | Wasm -> "application/wasm"
-  | Binary -> "application/octet-stream"
-
-let media_of_path path =
-  match Filename.extension path with
-  | ".html" -> Html
-  | ".js" -> Javascript
-  | ".css" -> Css
-  | ".svg" -> Svg
-  | ".wasm" -> Wasm
-  | ".json" -> Json
-  | _ -> Binary
-
-(* How long a browser may keep a response. *)
-type caching =
-  | No_store
-  | Immutable
-      (** Vite names the files under [assets/] by their hash, so a name never
-          means other content. *)
-
-let cache_control = function
-  | No_store -> "no-store"
-  | Immutable -> "public, max-age=31536000, immutable"
-
-type response = {
-  status : Http.Status.t;
-  media : media;
-  caching : caching;
-  body : string;
-}
-
-let json status body = { status; media = Json; caching = No_store; body }
-
-let index () =
-  match Assets.read "index.html" with
-  | Some body -> { status = `OK; media = Html; caching = No_store; body }
-  | None -> failwith "Server.index: the web UI has no index.html"
-
-(* A path that names no file is one of the app's own pages, which index.html
-   draws. *)
-let asset path =
-  let name = String.concat "/" path in
-  match (Assets.read name, path) with
-  | Some body, "assets" :: _ ->
-      { status = `OK; media = media_of_path name; caching = Immutable; body }
-  | Some body, _ ->
-      { status = `OK; media = media_of_path name; caching = No_store; body }
-  | None, _ -> index ()
 
 (* A route, typed by what it answers with. *)
 type _ request =
@@ -447,12 +319,13 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Mark_viewed (rid, path) -> mark_viewed t.session rid path body
   | Unmark_viewed (rid, path) -> Reviews.unmark_viewed t.session rid path
 
-let fresh write x = json `OK (write x)
+let fresh write x = Response.json `OK (write x)
 
 (* An answer named by object ids, which never changes. *)
-let lasting media body = { status = `OK; media; caching = Immutable; body }
+let lasting media body : Response.t =
+  { status = `OK; media; caching = Immutable; body }
 
-let encode : type a. a request -> a -> response = function
+let encode : type a. a request -> a -> Response.t = function
   | Me -> fresh (Api_j.string_of_author ?len:None)
   | Repository -> fresh (Api_j.string_of_repository ?len:None)
   | List_authors -> fresh (json_list Api_j.write_author)
@@ -526,7 +399,7 @@ let log_refused request e =
 (* A request that takes this long is logged at info, not debug. *)
 let slow = Mtime.Span.(1 * s)
 
-let log_answered request (response : response) elapsed =
+let log_answered request (response : Response.t) elapsed =
   let level : Logs.level =
     if Mtime.Span.is_longer elapsed ~than:slow then Info else Debug
   in
@@ -569,13 +442,13 @@ let handle t (request : Http.Request.t) body =
     require_origin t headers;
     match (meth, path) with
     | _, "api" :: _ -> api t meth uri path body
-    | `GET, _ -> asset path
+    | `GET, _ -> Static.asset path
     | _, _ -> no_route meth uri
   with
   | response -> response
   | exception Error.Error e ->
       log_refused request e;
-      json (status e) (Yojson.Safe.to_string (Error.json e))
+      Response.json (status e) (Yojson.Safe.to_string (Error.json e))
 
 (* A request that declares no length has no body (RFC 9112, 6.3); cohttp
    would read one until the connection closes. *)
@@ -600,7 +473,7 @@ let answer_logged t request body =
       raise Failed_to_answer
 
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
-  let p = port socket in
+  let p = Listener.port socket in
   let t =
     {
       session;
@@ -619,8 +492,8 @@ let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
     let headers =
       Http.Header.of_list
         [
-          ("content-type", media_type r.media);
-          ("cache-control", cache_control r.caching);
+          ("content-type", Response.media_type r.media);
+          ("cache-control", Response.cache_control r.caching);
         ]
     in
     Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body:r.body ()

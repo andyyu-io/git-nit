@@ -384,10 +384,11 @@ let open_browser proc ~out url =
    on the port. *)
 let listen ~sw ~clock net session given =
   match (given, Settings.stored_port session) with
-  | Some port, _ | None, Some port -> Server.listen ~sw net ~clock session port
+  | Some port, _ | None, Some port ->
+      Server.Listener.listen ~sw net ~clock session port
   | None, None ->
-      let socket = Server.listen_free ~sw net in
-      Settings.store_port session (Server.port socket);
+      let socket = Server.Listener.listen_free ~sw net in
+      Settings.store_port session (Server.Listener.port socket);
       Listening socket
 
 (* Prints where the web UI is and opens the browser there, unless [no_open]. *)
@@ -404,9 +405,9 @@ let log_serving message url =
 let serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
     ~no_open socket =
   let clock = Eio.Stdenv.clock stdenv in
-  log_serving "serving the web UI" (Server.url socket);
+  log_serving "serving the web UI" (Server.Listener.url socket);
   Eio.Fiber.fork ~sw (fun () ->
-      announce stdenv ~print ~no_open (Server.url socket));
+      announce stdenv ~print ~no_open (Server.Listener.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Auto_index.run auto_index stdenv ~poll_seconds);
   Server.run session ~clock ~auto_index ~keymap ~themes socket

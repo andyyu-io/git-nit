@@ -57,7 +57,7 @@ let with_server ?(serving = you) f =
         ~keymap:(Settings.keymap session) ~themes:(Settings.themes session)
         ~stop socket);
   let client = Cohttp_eio.Client.make ~https:None net in
-  let base = Server.url socket in
+  let base = Server.Listener.url socket in
   let request ?(headers = []) ?body meth path =
     Eio.Switch.run (fun sw ->
         let uri =
