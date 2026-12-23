@@ -1,0 +1,105 @@
+---
+name: git-nit
+description: Local code review with git-nit (`git nit`). Use when asked to request a review of a branch, address or reply to review comments, wait for a review, or review someone's branch, in a repository reviewed with git-nit.
+---
+
+# git-nit
+
+Reviews are kept in the repository's `.git`. People use a web page; you use the command line. Whoever requested a review is its author, and everyone else is a reviewer.
+
+## Rules
+
+- Give your name on every command, with `--as claude --agent` (your own name if you aren't Claude), unless `GIT_NIT_AUTHOR` and `GIT_NIT_AGENT=1` are already set. Without it you act as the user. Keep to one name.
+- What you write is a draft that nobody sees until `git nit submit`.
+- Output is JSON when it isn't going to a terminal. A failure exits 1 and prints an object with an `error` code and a `message`.
+- Pass text with backticks, `$` or several lines on stdin, with `-F -` and a quoted heredoc, rather than `-m`.
+- Don't resolve threads, approve or close a review unless you were asked to.
+
+## Find the review
+
+```
+git nit list --state open --as claude --agent
+```
+
+Take the one whose `branch` is yours. An approved review still takes comments: list those with `--state approved`. Below, `1` is the review's `id` and `2` a thread's `n`.
+
+## Request a review
+
+Commit first: only commits are reviewed. Then, on the branch:
+
+```
+git nit request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
+```
+
+Add `--base BRANCH` if it wouldn't merge into `main`. Tell the user the `id` it prints. A branch has one open or approved review at a time, and later commits join it by themselves.
+
+## Address comments
+
+1. Read the threads:
+
+   ```
+   git nit threads 1 --state open --as claude --agent
+   ```
+
+   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now, or that they are outdated. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit show 1`.
+
+2. Fix the code and commit. Commit before the next step, as it records the latest commit as the fix.
+
+3. Mark each thread you fixed, saying what you did. Reply, without marking it, where you disagree or need an answer:
+
+   ```
+   git nit addressed 1 2 -m "Stops after three tries." --as claude --agent
+   git nit reply 1 3 -m "The caller already checks this. Still want it here?" --as claude --agent
+   ```
+
+4. Publish them together:
+
+   ```
+   git nit submit 1 --as claude --agent
+   ```
+
+   A change listed in `conflicts` wasn't made, because someone else moved the thread first. Read it again.
+
+Only the review's author can mark threads addressed. If you aren't, reply instead.
+
+## Wait for a review
+
+When asked to wait, run this in the background, as it blocks until there is something to read:
+
+```
+git nit watch 1 --once --as claude --agent
+```
+
+It prints what others have published since you last watched, one JSON object a line: a `patchset`, a `batch` with its `threads`, or `closed`. Address a batch as above, then watch again, until the review is approved or closed.
+
+## Review a branch
+
+1. Read the review. The last of its `patchsets` has the `base` and `head` to compare:
+
+   ```
+   git nit show 1 --as claude --agent
+   git diff BASE HEAD
+   ```
+
+2. Comment on lines, numbered as in the file at `head`. For deleted lines, add `--side old` and number them as at `base`:
+
+   ```
+   git nit comment 1 src/upload.ts 40-45 -m "This never gives up." --as claude --agent
+   ```
+
+   `--suggestion TEXT` proposes replacement text for the lines.
+
+3. Check your draft, then publish it. Use `--verdict request_changes` or `--verdict approve` only if you were asked for a verdict:
+
+   ```
+   git nit draft 1 --as claude --agent
+   git nit submit 1 -m "One question about retries." --as claude --agent
+   ```
+
+## Open the web page
+
+If the user asks you to, run this in the background. The page acts as whoever starts it, so leave your name out:
+
+```
+env -u GIT_NIT_AUTHOR -u GIT_NIT_AGENT git nit serve
+```

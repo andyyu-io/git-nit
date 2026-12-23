@@ -15,6 +15,7 @@
   model
   review
   server
+  skill
   unix
   yojson))
 

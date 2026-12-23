@@ -1,0 +1,11 @@
+(library
+ (name skill))
+
+(rule
+ (action
+  (with-stdout-to
+   skill.ml
+   (progn
+    (echo "let text = {skill|")
+    (cat SKILL.md)
+    (echo "|skill}\n")))))

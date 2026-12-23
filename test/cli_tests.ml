@@ -558,6 +558,35 @@ let version_is_what_it_was_built_from () =
   with_repo @@ fun dir ->
   Alcotest.(check string) "version" (described ()) (ok dir [ "version" ])
 
+(* The commands in a skill's code blocks, each as its words after [git nit]. *)
+let skill_commands skill =
+  List.filter_map
+    (fun line ->
+      match String.split_on_char ' ' (String.trim line) with
+      | "git" :: "nit" :: name :: words -> Some (name, words)
+      | _ -> None)
+    (String.split_on_char '\n' skill)
+
+let skill_is_a_skill_file () =
+  with_repo @@ fun dir ->
+  match String.split_on_char '\n' (ok dir [ "skill" ]) with
+  | "---" :: name :: _ -> Alcotest.check string "name" "name: git-nit" name
+  | _ -> Alcotest.fail "expected front matter"
+
+let the_skills_commands_exist () =
+  with_repo @@ fun dir ->
+  let check (name, words) =
+    let help = ok dir [ name; "--help=plain" ] in
+    List.iter
+      (fun option ->
+        if not (Str_contains.contains help option) then
+          Alcotest.failf "git nit %s has no %s" name option)
+      (List.filter (String.starts_with ~prefix:"--") words)
+  in
+  match skill_commands (ok dir [ "skill" ]) with
+  | [] -> Alcotest.fail "expected commands"
+  | commands -> List.iter check commands
+
 let body_of dir ?stdin args =
   (Api_j.review_of_string
      (ok ~as_:"agent" ?stdin dir ([ "request"; "Change a" ] @ args)))
@@ -664,4 +693,6 @@ let tests =
     case "-m and -F together fail" message_and_file_fail;
     case "a required body missing fails" a_missing_required_body_fails;
     case "version is what it was built from" version_is_what_it_was_built_from;
+    case "skill is a skill file" skill_is_a_skill_file;
+    case "the skill's commands exist" the_skills_commands_exist;
   ]
