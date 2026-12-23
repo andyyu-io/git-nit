@@ -307,8 +307,8 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | View_index commit -> Auto_index.view t.auto_index commit
   | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) -> locate t uri commit query
-  | List_branches -> Repository.branches t.session
-  | Show_branch name -> Repository.branch t.session name
+  | List_branches -> Branches.list t.session
+  | Show_branch name -> Branches.show t.session name
   | Diff ->
       let from, to_ = range uri in
       Repository.diff t.session ~from ~to_
