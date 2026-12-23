@@ -51,7 +51,7 @@ let branches_are_compared_with_main () =
   sh dir "git commit -q -am later --date='@4102444800 +0000'";
   Alcotest.check strings "newest first"
     [ "main main +0 -0"; "feature main +1 -1" ]
-    (List.map summary (as_you dir Repository.branches))
+    (List.map summary (as_you dir Branches.list))
 
 let a_reviewed_branch_is_compared_with_its_base () =
   with_repo @@ fun dir ->
@@ -63,7 +63,7 @@ let a_reviewed_branch_is_compared_with_its_base () =
   let feature =
     List.find
       (fun (b : branch) -> b.name = "feature")
-      (as_you dir Repository.branches)
+      (as_you dir Branches.list)
   in
   Alcotest.check string "compared" "feature develop +1 -0" (summary feature);
   Alcotest.check (Alcotest.option int) "review"
@@ -73,7 +73,7 @@ let a_reviewed_branch_is_compared_with_its_base () =
 let a_branch_has_its_commits () =
   with_repo @@ fun dir ->
   sh dir "git commit -q --allow-empty -m second";
-  let b = as_you dir (fun session -> Repository.branch session "feature") in
+  let b = as_you dir (fun session -> Branches.show session "feature") in
   Alcotest.check (Alcotest.option strings) "commits"
     (Some [ "change"; "second" ])
     (Option.map subjects b.commits);
@@ -84,22 +84,22 @@ let a_branch_has_its_commits () =
 let an_unknown_branch_fails () =
   with_repo @@ fun dir ->
   expect_error "branch_not_found" @@ fun () ->
-  as_you dir (fun session -> Repository.branch session "nope")
+  as_you dir (fun session -> Branches.show session "nope")
 
 let without_a_base_there_is_no_comparison () =
   with_repo @@ fun dir ->
   sh dir "git branch -m main trunk";
-  let b = as_you dir (fun session -> Repository.branch session "feature") in
+  let b = as_you dir (fun session -> Branches.show session "feature") in
   Alcotest.check Alcotest.bool "no comparison" true (Option.is_none b.compared);
   Alcotest.check (Alcotest.option strings) "commits" None
     (Option.map subjects b.commits)
 
 let branch_named dir name =
-  List.find (fun (b : branch) -> b.name = name) (as_you dir Repository.branches)
+  List.find (fun (b : branch) -> b.name = name) (as_you dir Branches.list)
 
 let a_stale_base_counts_its_upstream () =
   with_stale_main @@ fun dir ->
-  let b = as_you dir (fun session -> Repository.branch session "feature") in
+  let b = as_you dir (fun session -> Branches.show session "feature") in
   Alcotest.check (Alcotest.option strings) "commits" (Some [ "change" ])
     (Option.map subjects b.commits);
   Alcotest.check string "feature" "feature main +1 -0"

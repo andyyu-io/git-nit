@@ -24,19 +24,8 @@ val commit : Session.t -> Oid.t -> commit
 val file : Session.t -> Oid.t -> string -> file_version
 (** A file at a commit, by its path from the repository's root. *)
 
-(** {1 Branches}
-
-    Each branch is compared with its base: the base of its live review, or else
-    {!default_base}. *)
-
 val default_base : string
 (** The branch a review merges into unless it names another. *)
-
-val branches : Session.t -> branch list
-(** The local branches, the most recently committed first. *)
-
-val branch : Session.t -> string -> branch_detail
-(** A local branch, by name, with its commits that aren't on its base. *)
 
 val branch_at : Session.t -> Oid.t -> string option
 (** The first local branch, by name, that points at a commit. *)
