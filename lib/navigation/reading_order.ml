@@ -4,8 +4,8 @@ type use = { user : Path.t; used : Path.t }
 type entry =
   | Directory of Path.t
   | Files_named of Path.t
-      (** The files whose paths start with this one, which ends in the first dot
-          of their names, unless the dot starts them: [lib/a.]. *)
+      (** The files whose paths are this one and then a dot: [lib/a.ml] and
+          [lib/a.mli] for [lib/a]. *)
   | File of Path.t
 
 module Entry = struct
@@ -14,7 +14,8 @@ module Entry = struct
   (* Entries sort as git sorts the paths in them. *)
   let key = function
     | Directory path -> Format.asprintf "%a/" Path.pp path
-    | Files_named path | File path -> Path.to_string path
+    | Files_named path -> Format.asprintf "%a." Path.pp path
+    | File path -> Path.to_string path
 
   let compare a b = String.compare (key a) (key b)
 end
@@ -22,19 +23,24 @@ end
 module Entry_map = Map.Make (Entry)
 module Entry_set = Set.Make (Entry)
 
+(* The path directly in [directory] that leads to [path], or is it. *)
+let rec child_towards directory path =
+  match Path.parent path with
+  | Some parent when Path.equal parent directory -> path
+  | Some parent -> child_towards directory parent
+  | None ->
+      Format.kasprintf invalid_arg "Reading_order: a path isn't in %a" Path.pp
+        directory
+
 (* The entry of [directory] that a file below it is in. *)
 let entry_in directory file =
-  match
-    Option.map Path.components (Path.strip_prefix ~prefix:directory file)
-  with
-  | Some [ name ] -> (
-      match String.index_from_opt name 1 '.' with
-      | Some dot -> Files_named Path.(directory / String.sub name 0 (dot + 1))
-      | None -> File file)
-  | Some (name :: _ :: _) -> Directory Path.(directory / name)
-  | Some [] | None ->
-      Format.kasprintf invalid_arg "Reading_order: %a isn't in %a" Path.pp file
-        Path.pp directory
+  let child = child_towards directory file in
+  if not (Path.equal child file) then Directory child
+  else
+    match Path.file_prefix file with
+    | Some prefix when not (Path.equal file Path.(directory / prefix)) ->
+        Files_named Path.(directory / prefix)
+    | Some _ | None -> File file
 
 (* The entries that each entry uses, where [entry_of] is the one a file is in. *)
 let uses_between entry_of uses =

@@ -21,9 +21,6 @@ val compare : t -> t -> int
 
 val is_absolute : t -> bool
 
-val components : t -> string list
-(** The names between the slashes: none for {!here} or [/]. *)
-
 val join : t -> t -> t
 (** The second path, taken from the first: the second alone if it's absolute. *)
 
@@ -36,6 +33,10 @@ val parent : t -> t option
 
 val file_name : t -> string option
 (** The last component, unless there is none or it is [..]. *)
+
+val file_prefix : t -> string option
+(** The file name before its first dot, not counting dots that start it: [a] for
+    [a.test.ml], and the whole of [.bashrc]. *)
 
 val extension : t -> string option
 (** What follows the last dot of the file name, unless that dot starts it: [ml]

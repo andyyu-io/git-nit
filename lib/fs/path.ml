@@ -41,6 +41,17 @@ let file_name path =
   | [] | ".." :: _ -> None
   | name :: _ -> Some name
 
+let file_prefix path =
+  Option.map
+    (fun name ->
+      let rec start i =
+        if i < String.length name && name.[i] = '.' then start (i + 1) else i
+      in
+      match String.index_from_opt name (start 0) '.' with
+      | Some dot -> String.sub name 0 dot
+      | None -> name)
+    (file_name path)
+
 let extension path =
   Option.bind (file_name path) @@ fun name ->
   match String.rindex_opt name '.' with

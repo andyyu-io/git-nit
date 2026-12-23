@@ -42,11 +42,17 @@ let a_path_has_a_parent () =
 
 let a_path_has_a_name_and_an_extension () =
   let name text = Path.file_name (path text) in
+  let prefix text = Path.file_prefix (path text) in
   let extension text = Path.extension (path text) in
   check_option "a name" (Some "b.ml") (name "a/b.ml");
   check_option "here has none" None (name ".");
   check_option "nor has the root" None (name "/");
   check_option "nor has a path up" None (name "a/..");
+  check_option "up to the first dot" (Some "a") (prefix "b.d/a.test.ml");
+  check_option "all of it without a dot" (Some "Makefile") (prefix "Makefile");
+  check_option "not a dot that starts it" (Some ".a") (prefix ".a.yml");
+  check_option "nor two" (Some "..a") (prefix "..a");
+  check_option "here has no prefix" None (prefix ".");
   check_option "the last extension" (Some "ml") (extension "a.test.ml");
   check_option "a directory's isn't the file's" None (extension "a.d/b");
   check_option "a first dot starts the name" None (extension ".bashrc");
