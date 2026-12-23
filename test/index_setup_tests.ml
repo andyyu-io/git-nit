@@ -10,6 +10,29 @@ let python name file =
      --output $SCIP_OUTDIR/%s.scip"
     name file
 
+let scip_clang name =
+  Format.asprintf
+    "SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang \
+     --compdb-path=$SCIP_OUTDIR/%s.scip.build/compile_commands.json \
+     --index-output-path=$SCIP_OUTDIR/%s.scip"
+    name name
+
+let cmake =
+  Format.asprintf
+    "cmake -S . -B $SCIP_OUTDIR/cmake.scip.build \
+     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && %s"
+    (scip_clang "cmake")
+
+let meson =
+  Format.asprintf "meson setup $SCIP_OUTDIR/meson.scip.build && %s"
+    (scip_clang "meson")
+
+let make =
+  Format.asprintf
+    "mkdir $SCIP_OUTDIR/make.scip.build && bear --output \
+     $SCIP_OUTDIR/make.scip.build/compile_commands.json -- make -B && %s"
+    (scip_clang "make")
+
 (* A repository in which git tracks these files. *)
 let with_files paths f =
   with_repo @@ fun dir ->
@@ -86,6 +109,25 @@ let tests =
       [ "a/dune-project"; "b/dune-project" ]
       "lsp2scip --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
        --language mli=ocaml.interface -- ocamllsp";
+    suggests "C and C++ with CMake"
+      [ "CMakeLists.txt"; "src/CMakeLists.txt"; "src/a.cpp" ]
+      cmake;
+    suggests "C and C++ with Meson"
+      [ "meson.build"; "src/meson.build"; "src/a.cc" ]
+      meson;
+    suggests "C and C++ with Make" [ "Makefile"; "src/a.c" ] make;
+    suggests "CMake, then Meson, then Make for the same sources"
+      [ "CMakeLists.txt"; "Makefile"; "a.c"; "meson.build" ]
+      cmake;
+    suggests "a Makefile above a CMake project isn't used for its sources"
+      [ "Makefile"; "native/CMakeLists.txt"; "native/a.c" ]
+      (Format.asprintf "cd native && %s" cmake);
+    suggests "a Makefile with sources of its own beside a CMake project"
+      [ "Makefile"; "a.c"; "native/CMakeLists.txt"; "native/b.c" ]
+      (Format.asprintf "(cd native && %s) && %s" cmake make);
+    suggests "a Makefile without C or C++ isn't a project"
+      [ "Cargo.toml"; "Makefile" ]
+      rust;
     case "a project at the root is named after the repository"
       a_project_at_the_root_is_named_after_the_repository;
     suggests "a project in a directory"
