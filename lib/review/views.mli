@@ -26,14 +26,15 @@ val draft_entry :
   draft_entry
 (** An entry of a draft; [anchor] gives where lines of a patchset are now. *)
 
-val batch : touched:Thread_no.t list -> Store.Batches.row -> batch
+val batch : threads:thread_change list -> Store.Batches.row -> batch
 
-val touched :
+val thread_changes :
   Store.Comments.row list ->
   Store.State_changes.row list ->
   Batch_no.t ->
-  Thread_no.t list
-(** Threads a batch has comments or state changes on. *)
+  thread_change list
+(** What a batch did to each thread it has comments or state changes on, by
+    number. Takes the review's comments and state changes, oldest first. *)
 
 val summary :
   Store.Reviews.row -> patchset list -> thread list -> review_summary

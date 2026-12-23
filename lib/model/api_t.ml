@@ -112,12 +112,6 @@ type thread_start = {
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Ids.Thread_no.t
 
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Ids.Patchset_no.t
-
 (** A comment, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
 
@@ -149,6 +143,23 @@ type comment = {
   created_at: time
     (** When it was published: when the batch it came in was submitted. *)
 }
+
+type thread_change = {
+  thread: thread_no (** The thread. *);
+  comments: comment list
+    (**
+      The comments the batch added, oldest first; the first is what started
+      the thread, if the batch did.
+    *);
+  state: thread_state option
+    (** The state the batch moved it to; absent if it moved it to none. *)
+}
+
+(**
+  A patchset within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type patchset_no = Ids.Patchset_no.t
 
 type thread = {
   review: review_id (** The review it is on. *);
@@ -221,8 +232,11 @@ type batch = {
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
   patchset: patchset_no (** The latest patchset when it was submitted. *);
-  threads: thread_no list
-    (** The threads it has comments or state changes on. *);
+  threads: thread_change list
+    (**
+      What it did to each thread it has comments or state changes on, by
+      number.
+    *);
   submitted_at: time (** When it was submitted. *)
 }
 

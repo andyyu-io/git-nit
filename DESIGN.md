@@ -235,6 +235,7 @@ On the command line these are `git nit <resource> <verb> <positional args> [--fl
 ### `review watch`
 
 - Streams what others publish on the review, one event per line, until the review is closed or the caller stops it. Drafts are never seen.
+- A batch says what it did: for each thread, the comments it added, in full, and the state it moved the thread to. So a reader needn't compare threads with what it saw before, and a later batch on the same thread doesn't blur an earlier one. The event also has those threads as they are now, for context. New comments are in it twice, which the user accepted for convenience, over comment ids to look up.
 - Each author has a read cursor per review, moved past each event as it's printed, so nothing is missed between calls: unseen events come out first.
 - `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `review watch`.
 - Reads the database directly; `git nit serve` needn't be running.

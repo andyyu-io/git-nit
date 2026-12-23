@@ -100,7 +100,7 @@ let thread_views session (s : t) =
 let batch_views (s : t) =
   List.map
     (fun (b : Store.Batches.row) ->
-      Views.batch ~touched:(Views.touched s.comments s.states b.n) b)
+      Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b)
     s.batches
 
 let review_view session rid =

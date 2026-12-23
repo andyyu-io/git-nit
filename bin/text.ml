@@ -94,7 +94,8 @@ let verdict ppf : verdict -> unit = function
   | `Approve -> Format.pp_print_string ppf "approved"
   | `Request_changes -> Format.pp_print_string ppf "requested changes"
 
-let batch_threads ppf = function
+let batch_threads ppf (changes : thread_change list) =
+  match List.map (fun (c : thread_change) -> c.thread) changes with
   | [] -> ()
   | [ thread ] -> Format.fprintf ppf ", on thread %a" Thread_no.pp thread
   | threads ->
