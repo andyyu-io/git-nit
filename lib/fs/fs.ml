@@ -1,5 +1,3 @@
-module Path = Path
-
 type t = Eio.Fs.dir_ty Eio.Path.t
 
 let eio fs path = Eio.Path.(fs / Path.to_string path)

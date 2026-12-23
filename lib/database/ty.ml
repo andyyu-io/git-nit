@@ -31,7 +31,7 @@ let named what of_string to_string =
 
 let oid = text_as Oid.of_string Oid.to_string
 let blob_id = text_as Blob_id.of_string Blob_id.to_string
-let path = text_as Fs.Path.of_string Fs.Path.to_string
+let path = text_as Path.of_string Path.to_string
 
 let time =
   custom

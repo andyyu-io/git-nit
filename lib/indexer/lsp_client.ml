@@ -152,12 +152,12 @@ let capabilities =
          ())
     ()
 
-let uri path = Lsp.Uri.of_path (Fs.Path.to_string path)
+let uri path = Lsp.Uri.of_path (Path.to_string path)
 
 let initialize t ~root =
   let open Lsp.Types in
   let folder =
-    WorkspaceFolder.create ~name:(Fs.Path.to_string root) ~uri:(uri root)
+    WorkspaceFolder.create ~name:(Path.to_string root) ~uri:(uri root)
   in
   let { InitializeResult.capabilities = server; _ } =
     demand t
@@ -270,11 +270,11 @@ let tokens t ~path =
   | None -> failed t.program No_semantic_tokens
 
 type wanted = Definition | Declaration
-type location = { path : Fs.Path.t; position : Code_index.position }
+type location = { path : Path.t; position : Code_index.position }
 
 let location uri (range : Lsp.Types.Range.t) =
   {
-    path = Fs.Path.of_string (Lsp.Uri.to_path uri);
+    path = Path.of_string (Lsp.Uri.to_path uri);
     position = { line = range.start.line; byte = range.start.character };
   }
 

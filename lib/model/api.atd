@@ -21,7 +21,7 @@ type oid <doc text="A git commit id, in full."> =
 type blob_id <doc text="A git blob id, in full: a file's contents."> =
   string wrap <ocaml module="Ids.Blob_id">
 type path <doc text="A path with no empty or `.` parts and no slash at its end."> =
-  string wrap <ocaml module="Fs.Path">
+  string wrap <ocaml module="Path">
 type author_name <doc text="The name a person or agent acts under."> =
   string wrap <ocaml module="Ids.Author">
 type event_seq <doc text="A position in the repository's event log: events are numbered from 1, so 0 is before the first.">=

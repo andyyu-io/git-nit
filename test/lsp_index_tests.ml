@@ -66,14 +66,14 @@ let index ?(server = Lsp_index.ocaml) ?(jobs = 2) ?(on_progress = ignore) dir =
   let proc = Eio.Stdenv.process_mgr stdenv in
   Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv)
     ~fs:(Eio.Stdenv.fs stdenv)
-    (Git.discover proc (Fs.Path.of_string dir))
+    (Git.discover proc (Path.of_string dir))
     server ~jobs ~on_progress
 
 let site path line byte : Code_index.site =
-  { path = Fs.Path.of_string path; position = { line; byte } }
+  { path = Path.of_string path; position = { line; byte } }
 
 let show ({ path; position = { line; byte } } : Code_index.site) =
-  Format.asprintf "%a:%d:%d" Fs.Path.pp path line byte
+  Format.asprintf "%a:%d:%d" Path.pp path line byte
 
 let definitions_of (index : Code_index.t) at =
   List.filter_map

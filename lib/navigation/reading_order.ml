@@ -1,5 +1,3 @@
-open Model.Types
-
 type use = { user : Path.t; used : Path.t }
 
 (* What is put in order in a directory, by its name there. *)

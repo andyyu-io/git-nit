@@ -16,7 +16,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `fs`: `Fs.Path` (a path, after Rust's `std::path`; `Types.Path` is the same) and `Fs` (the filesystem, by path, through Eio). It uses none of the others, and any but `scip/proto` can use it.
+  - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses none of the others, and any but `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs`, and any but `fs`, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).

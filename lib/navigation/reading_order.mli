@@ -1,7 +1,5 @@
 (** The order to read changed files in, by which uses which. *)
 
-open Model.Types
-
 type use = { user : Path.t; used : Path.t }
 (** One file uses something that another defines or declares, both by path. *)
 

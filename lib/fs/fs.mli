@@ -2,8 +2,6 @@
     relative path is from the working directory. A failure raises [Eio.Io],
     unless it says otherwise. *)
 
-module Path = Path
-
 type t = Eio.Fs.dir_ty Eio.Path.t
 (** The whole filesystem, as [Eio.Stdenv.fs] gives it. *)
 

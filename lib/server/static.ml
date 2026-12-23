@@ -1,7 +1,7 @@
 open Response
 
 let media_of_name name =
-  match Fs.Path.(extension (of_string name)) with
+  match Path.(extension (of_string name)) with
   | Some "html" -> Html
   | Some "js" -> Javascript
   | Some "css" -> Css

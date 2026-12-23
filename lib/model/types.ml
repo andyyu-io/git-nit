@@ -3,7 +3,6 @@
 
 include Ids
 include Api_t
-module Path = Fs.Path
 
 (* An enum's name in JSON and in the database: the one in [api.atd]. *)
 let enum_name write x =

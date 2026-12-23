@@ -1,5 +1,4 @@
 open Model
-open Types
 open Code_index
 
 module Log =

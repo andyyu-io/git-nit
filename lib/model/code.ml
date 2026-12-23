@@ -3,4 +3,4 @@
 
 let pp pp_code ppf code = Format.fprintf ppf "`%a`" pp_code code
 let string = pp Format.pp_print_string
-let path = pp Fs.Path.pp
+let path = pp Path.pp

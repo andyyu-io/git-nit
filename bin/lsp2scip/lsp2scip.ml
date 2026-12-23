@@ -1,6 +1,5 @@
 open Cmdliner
 open Model
-open Types
 open Indexer
 module Log = (val Logging.source "lsp2scip" ~doc:"The lsp2scip command")
 

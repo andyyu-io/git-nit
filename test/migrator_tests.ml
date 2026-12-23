@@ -165,7 +165,7 @@ let with_db f =
   let db =
     Db.open_ ~sw
       ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      Fs.Path.(of_string dir / "test.db")
+      Path.(of_string dir / "test.db")
   in
   Fun.protect ~finally:(fun () -> Db.close db) (fun () -> f db)
 

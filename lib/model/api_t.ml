@@ -2,7 +2,7 @@
 [@@@ocaml.warning "-27-32-33-35-39"]
 
 (** A path with no empty or `.` parts and no slash at its end. *)
-type path = Fs.Path.t
+type path = Path.t
 
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Ids.Blob_id.t

@@ -1,4 +1,3 @@
-open Model.Types
 open Navigation
 open Fixtures
 

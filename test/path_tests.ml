@@ -1,4 +1,3 @@
-open Fs
 open Fixtures
 
 let text = Path.to_string
