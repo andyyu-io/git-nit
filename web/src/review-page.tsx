@@ -38,6 +38,7 @@ import { Comments, Quoted, ThreadCollapseButton, ThreadFooter, useAction, type D
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBadge, ThreadStatePill } from "./ui";
+import type { Viewing } from "./viewed-files";
 
 /** A diff and its files as read for display. */
 type Shown = { diff: Resource<A.Diff>; files: () => ParsedFile[] | undefined };
@@ -69,12 +70,6 @@ export type Rebased = { from: A.Patchset; to: A.Patchset; touched: () => Readonl
 
 /** How long to wait before ticking or unticking a file again after the request fails, in ms. */
 const viewedRetryDelays = [250, 500];
-
-/** Which files of a diff you have viewed, and how to tick or untick one. */
-export type Viewing = {
-  viewed: (file: A.FileDiff) => boolean;
-  set: (file: A.FileDiff, viewed: boolean) => Promise<void>;
-};
 
 const ReviewContext = createContext<ReviewData>();
 

@@ -48,8 +48,7 @@ import type { CodePage } from "./look-up";
 import { withAfter, type Spot } from "./names";
 import { createPeek, type SavedPeek } from "./peek";
 import { useScrollMemory } from "./scroll-memory";
-import type { Viewing } from "./review-page";
-import { createViewedFiles } from "./viewed-files";
+import { createViewedFiles, type Viewing } from "./viewed-files";
 import { currentLines, pendingThreads, type Drafting } from "./threads";
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */

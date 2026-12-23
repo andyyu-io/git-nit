@@ -1,7 +1,13 @@
 import { createMemo, createSignal } from "solid-js";
+import type * as A from "./api";
 import type { FileViewing } from "./diff-row-view";
 import { filePath, type ParsedFile } from "./diffs";
-import type { Viewing } from "./review-page";
+
+/** Which files of a diff you have viewed, and how to tick or untick one. */
+export type Viewing = {
+  viewed: (file: A.FileDiff) => boolean;
+  set: (file: A.FileDiff, viewed: boolean) => Promise<void>;
+};
 
 /** Ticking a diff's files viewed, where it offers that. A file collapses as it
     is ticked and opens as it is unticked, and goes back if that fails. */
