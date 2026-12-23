@@ -44,7 +44,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Code
 
 - Don't identify things by strings. Ids are their own types (`Review_id.t`, `Thread_no.t`, `Oid.t`); names are for printing. Prefer a type that says what a string holds to `string`.
-- A path is a `Path.t`, made where it comes in and taken apart only by `Path`'s functions. Name it `path`, not `file`: a file is a record with a path in it, such as `file_version`. Reach the filesystem through `Fs`, never Stdlib's `Sys`, `In_channel` or `Out_channel`, which block other fibers. The CLI prints through `Output`, on Eio's stdout.
+- A path is a `Path.t`, made where it comes in and taken apart only by `Path`'s functions. Name it `path`, not `file`: a file is what a path locates in the filesystem, and the path itself isn't one. Reach the filesystem through `Fs`, never Stdlib's `Sys`, `In_channel` or `Out_channel`, which block other fibers. The CLI prints through `Output`, on Eio's stdout.
 - Match on our own variants exhaustively, without a `_` case, even when there are two, so a new variant is a compile error wherever it needs a decision.
 - Use `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-constructor variant or a labelled argument.
 - Represent "absent" with `option` or a variant, never a sentinel (`""`, `0`, `-1`).
