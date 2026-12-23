@@ -128,6 +128,14 @@ let tests =
     suggests "a Makefile without C or C++ isn't a project"
       [ "Cargo.toml"; "Makefile" ]
       rust;
+    suggests ".NET solutions, in one run"
+      [ "App.sln"; "src/App/App.csproj"; "tools/My Tools.slnx" ]
+      "scip-dotnet index App.sln 'tools/My Tools.slnx' --output \
+       $SCIP_OUTDIR/dotnet.scip";
+    suggests ".NET projects without a solution, each"
+      [ "App/App.csproj"; "App/Tests/Tests.vbproj" ]
+      "(cd App && scip-dotnet index --output $SCIP_OUTDIR/dotnet.scip) && (cd \
+       App/Tests && scip-dotnet index --output $SCIP_OUTDIR/dotnet-2.scip)";
     case "a project at the root is named after the repository"
       a_project_at_the_root_is_named_after_the_repository;
     suggests "a project in a directory"

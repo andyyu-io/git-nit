@@ -2,6 +2,7 @@ open Model
 open Types
 
 type c_build_system = Cmake | Meson | Make
+type dotnet_file = Solution | Project
 
 type language =
   | Rust
@@ -10,6 +11,7 @@ type language =
   | Python
   | Ocaml
   | C_and_cpp of c_build_system
+  | Dotnet of dotnet_file
 
 let languages =
   [
@@ -21,20 +23,40 @@ let languages =
     C_and_cpp Cmake;
     C_and_cpp Meson;
     C_and_cpp Make;
+    Dotnet Solution;
+    Dotnet Project;
   ]
+
+type marker = Name of string | Extension of string
 
 (* The files at the root of a project in a language. *)
 let markers = function
-  | Rust -> [ "Cargo.toml" ]
-  | Typescript -> [ "tsconfig.json" ]
-  | Go -> [ "go.mod" ]
-  | Python -> [ "pyproject.toml"; "setup.py" ]
-  | Ocaml -> [ "dune-project" ]
-  | C_and_cpp Cmake -> [ "CMakeLists.txt" ]
-  | C_and_cpp Meson -> [ "meson.build" ]
-  | C_and_cpp Make -> [ "Makefile"; "makefile"; "GNUmakefile" ]
+  | Rust -> [ Name "Cargo.toml" ]
+  | Typescript -> [ Name "tsconfig.json" ]
+  | Go -> [ Name "go.mod" ]
+  | Python -> [ Name "pyproject.toml"; Name "setup.py" ]
+  | Ocaml -> [ Name "dune-project" ]
+  | C_and_cpp Cmake -> [ Name "CMakeLists.txt" ]
+  | C_and_cpp Meson -> [ Name "meson.build" ]
+  | C_and_cpp Make -> [ Name "Makefile"; Name "makefile"; Name "GNUmakefile" ]
+  | Dotnet Solution -> [ Extension "sln"; Extension "slnx" ]
+  | Dotnet Project -> [ Extension "csproj"; Extension "vbproj" ]
 
-let all_markers = List.concat_map markers languages
+let marker_pattern = function
+  | Name name -> name
+  | Extension extension -> Format.asprintf "*.%s" extension
+
+let all_markers = List.map marker_pattern (List.concat_map markers languages)
+
+let is_marked_by path = function
+  | Name name -> Path.file_name path = Some name
+  | Extension extension -> Path.extension path = Some extension
+
+(* The paths that are one of a language's markers. *)
+let marker_paths paths language =
+  List.filter
+    (fun path -> List.exists (is_marked_by path) (markers language))
+    paths
 
 (* Where a language's indexer runs to cover all its projects. *)
 type runs =
@@ -44,8 +66,8 @@ type runs =
 
 let runs = function
   | Rust | Typescript | Python | C_and_cpp _ -> In_outermost
-  | Go -> In_each
-  | Ocaml -> At_root
+  | Go | Dotnet Project -> In_each
+  | Ocaml | Dotnet Solution -> At_root
 
 let is_below ~outer directory =
   (not (Path.equal outer directory)) && Path.starts_with ~prefix:outer directory
@@ -58,13 +80,8 @@ let outermost directories =
 
 (* The directories with one of a language's markers. *)
 let marked paths language =
-  let is_marker path =
-    match Path.file_name path with
-    | Some name -> List.mem name (markers language)
-    | None -> false
-  in
   List.sort_uniq Path.compare
-    (List.filter_map Path.parent (List.filter is_marker paths))
+    (List.filter_map Path.parent (marker_paths paths language))
 
 let is_c_or_cpp path =
   match Path.extension path with
@@ -93,10 +110,18 @@ let rec built_with paths c_build_system =
     (fun directory -> List.exists (is_in [ directory ]) sources)
     (marked paths (C_and_cpp c_build_system))
 
+(* The directories of projects, unless there are solutions, which say what
+   projects there are. *)
+let without_solution paths =
+  match marked paths (Dotnet Solution) with
+  | [] -> marked paths (Dotnet Project)
+  | _ :: _ -> []
+
 let projects paths = function
-  | (Rust | Typescript | Go | Python | Ocaml) as language ->
+  | (Rust | Typescript | Go | Python | Ocaml | Dotnet Solution) as language ->
       marked paths language
   | C_and_cpp c_build_system -> built_with paths c_build_system
+  | Dotnet Project -> without_solution paths
 
 (* The directories to run a language's indexer in. *)
 let directories paths language =
@@ -124,6 +149,7 @@ let base_name = function
   | C_and_cpp Cmake -> "cmake"
   | C_and_cpp Meson -> "meson"
   | C_and_cpp Make -> "make"
+  | Dotnet (Solution | Project) -> "dotnet"
 
 (* The [n]th file a language's indexer writes, counting from 0. *)
 let output language n =
@@ -153,7 +179,18 @@ let scip_clang c_build_system ~output =
     (export_compile_commands c_build_system ~build)
     build output
 
-let indexer language ~project ~output =
+(* One run indexes a project once, however many of the solutions it is in. *)
+let index_solutions paths ~output =
+  let solutions =
+    List.map
+      (fun path -> word (Path.to_string path))
+      (marker_paths paths (Dotnet Solution))
+  in
+  Format.asprintf "scip-dotnet index %s --output %s"
+    (String.concat " " solutions)
+    output
+
+let indexer paths language ~project ~output =
   match language with
   | Rust -> Format.asprintf "rust-analyzer scip . --output %s" output
   | Typescript ->
@@ -171,6 +208,8 @@ let indexer language ~project ~output =
          mli=ocaml.interface -- ocamllsp"
         output
   | C_and_cpp c_build_system -> scip_clang c_build_system ~output
+  | Dotnet Solution -> index_solutions paths ~output
+  | Dotnet Project -> Format.asprintf "scip-dotnet index --output %s" output
 
 type step = { directory : Path.t; indexer : string }
 
@@ -182,7 +221,7 @@ let steps ~repository paths language =
       in
       {
         directory;
-        indexer = indexer language ~project ~output:(output language n);
+        indexer = indexer paths language ~project ~output:(output language n);
       })
     (directories paths language)
 
