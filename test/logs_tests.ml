@@ -56,14 +56,14 @@ let secret = "please keep this out of the logs"
 
 let nothing_by_default () =
   with_repo @@ fun dir ->
-  let r = git_nit dir [ "request"; "Change a" ] in
+  let r = git_nit dir [ "review"; "request"; "Change a" ] in
   Alcotest.check string "stderr" "" r.err;
   ignore (json_object r.out)
 
 let info_says_what_changed () =
   with_repo @@ fun dir ->
   let json = [ "-v"; "--log-format"; "json" ] in
-  let requested = git_nit dir ([ "request"; "Change a" ] @ json) in
+  let requested = git_nit dir ([ "review"; "request"; "Change a" ] @ json) in
   Alcotest.check strings "request"
     [ {|"migrated the database"|}; {|"requested a review"|} ]
     (messages (json_lines requested.err));
@@ -72,13 +72,15 @@ let info_says_what_changed () =
   Alcotest.check string "source" {|"git-nit.review"|} (field "source" log);
   Alcotest.check string "a number stays one" "1" (field "review" log);
   Alcotest.check string "branch" {|"feature"|} (field "branch" log);
-  let shown = git_nit dir ([ "show"; "1" ] @ json) in
+  let shown = git_nit dir ([ "review"; "show"; "1" ] @ json) in
   Alcotest.check string "reading changes nothing" "" shown.err
 
 let what_people_wrote_is_not_logged () =
   with_repo @@ fun dir ->
-  ignore (git_nit dir [ "request"; secret; "-m"; secret ]);
-  let r = git_nit dir [ "comment"; "1"; "a.txt"; "2"; "-m"; secret; "-vv" ] in
+  ignore (git_nit dir [ "review"; "request"; secret; "-m"; secret ]);
+  let r =
+    git_nit dir [ "thread"; "start"; "1"; "a.txt"; "2"; "-m"; secret; "-vv" ]
+  in
   Alcotest.(check bool)
     "statements are logged" true
     (Str_contains.contains r.err "INSERT INTO");
@@ -89,14 +91,14 @@ let what_people_wrote_is_not_logged () =
 let the_environment_sets_the_level_and_format () =
   with_repo @@ fun dir ->
   let env = [ ("GIT_NIT_LOG", "info"); ("GIT_NIT_LOG_FORMAT", "json") ] in
-  let r = git_nit ~env dir [ "request"; "Change a" ] in
+  let r = git_nit ~env dir [ "review"; "request"; "Change a" ] in
   ignore (the_one "requested a review" (json_lines r.err));
-  let quiet = git_nit ~env dir [ "close"; "1"; "-q" ] in
+  let quiet = git_nit ~env dir [ "review"; "close"; "1"; "-q" ] in
   Alcotest.check string "an option wins" "" quiet.err
 
 let bad_options_fail () =
   with_repo @@ fun dir ->
-  let code args = (run Cli_tests.exe dir ("list" :: args)).code in
+  let code args = (run Cli_tests.exe dir ("review" :: "list" :: args)).code in
   Alcotest.(check int) "level" 124 (code [ "--verbosity"; "loud" ]);
   Alcotest.(check int) "format" 124 (code [ "--log-format"; "xml" ])
 

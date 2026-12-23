@@ -31,7 +31,7 @@ The agent names itself in its environment, once:
 export GIT_NIT_AUTHOR=claude GIT_NIT_AGENT=1
 ```
 
-Or it passes `--as claude --agent` to each command instead, as in `git nit show 1 --as claude --agent`.
+Or it passes `--as claude --agent` to each command instead, as in `git nit review show 1 --as claude --agent`.
 
 To teach it the commands, install the skill. For Claude Code:
 
@@ -47,7 +47,7 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 1. On its branch, the agent asks for a review, which prints the review's id:
 
    ```
-   git nit request "Retry failed uploads" -m "Three tries, then gives up."
+   git nit review request "Retry failed uploads" -m "Three tries, then gives up."
    ```
 
 2. You open the web page, comment on lines and submit the review:
@@ -65,9 +65,9 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 3. The agent waits for your comments, fixes the code, commits, and says which threads it has addressed:
 
    ```
-   git nit watch 1 --once
-   git nit addressed 1 2 -m "Fixed in the last commit."
-   git nit submit 1
+   git nit review watch 1 --once
+   git nit thread address 1 2 -m "Fixed in the last commit."
+   git nit draft submit 1
    ```
 
    Here `1` is the review and `2` the thread. Commits show up in the review by themselves.
@@ -76,13 +76,13 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 ## Have an agent review yours
 
-1. In `git nit serve`, click "Request review" and choose your branch, or run `git nit request`.
+1. In `git nit serve`, click "Request review" and choose your branch, or run `git nit review request`.
 2. The agent, named as above, reads the branch, comments and submits:
 
    ```
-   git nit show 1
-   git nit comment 1 src/upload.ts 40-45 -m "This never gives up."
-   git nit submit 1 --verdict request_changes
+   git nit review show 1
+   git nit thread start 1 src/upload.ts 40-45 -m "This never gives up."
+   git nit draft submit 1 --verdict request_changes
    ```
 
 3. You reply and mark threads addressed on the page.
@@ -114,7 +114,7 @@ To share the command with everyone who works on the project, commit it in a file
     command = rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip
 ```
 
-It is used rather than the one in git config, once you let it run in your clone with `git nit allow`. You are asked again only if the command changes. A branch without the file uses the one where `git nit serve` runs.
+It is used rather than the one in git config, once you let it run in your clone with `git nit index allow`. You are asked again only if the command changes. A branch without the file uses the one where `git nit serve` runs.
 
 The command runs with `sh` at the root of the worktree. It has to write one or more [SCIP](https://github.com/sourcegraph/scip) files, named `*.scip`, to the directory in `$SCIP_OUTDIR`, and leave the files git tracks as they were. Some that work:
 

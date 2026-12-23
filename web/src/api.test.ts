@@ -23,11 +23,11 @@ test("the server's JSON reads with the generated readers, and theirs with the se
   const dir = repo();
   const server = await serve(dir, "reviewer");
   try {
-    const review = A.readReview(cli(dir, "you", "request", "Two"));
-    const entry = A.readDraftEntry(cli(dir, "reviewer", "comment", String(review.id), "a.txt", "2", "-m", "why?"));
+    const review = A.readReview(cli(dir, "you", "review", "request", "Two"));
+    const entry = A.readDraftEntry(cli(dir, "reviewer", "thread", "start", String(review.id), "a.txt", "2", "-m", "why?"));
     assert.equal(entry.action.kind, "Start_thread");
-    A.readDraft(cli(dir, "reviewer", "draft", String(review.id)));
-    A.readSubmitted(cli(dir, "reviewer", "submit", String(review.id)));
+    A.readDraft(cli(dir, "reviewer", "draft", "show", String(review.id)));
+    A.readSubmitted(cli(dir, "reviewer", "draft", "submit", String(review.id)));
 
     const post = async (path: string, body: unknown) => {
       const r = await fetch(new URL(path, server.url), {
@@ -57,7 +57,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     }
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 
-    const events = cliText(dir, "you", "watch", "--once", String(review.id));
+    const events = cliText(dir, "you", "review", "watch", "--once", String(review.id));
     const kinds = events
       .trim()
       .split("\n")

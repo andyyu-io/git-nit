@@ -64,7 +64,7 @@ export function ReviewList() {
                   <h2>No reviews yet</h2>
                   <p class="muted">
                     Request one from <Link href={links.branches}>a branch</Link>, yours or an agent's. An agent starts one with{" "}
-                    <code>git nit request</code>.
+                    <code>git nit review request</code>.
                   </p>
                 </div>
               }
