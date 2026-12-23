@@ -1,21 +1,20 @@
 type use = { user : Path.t; used : Path.t }
 
-(* What is put in order in a directory, by its name there. *)
+(* What is put in order in a directory. *)
 type entry =
-  | Directory of string
-  | Files_named of string
-      (** The files with this name up to the first dot, unless the dot starts
-          it. *)
-  | File of string
+  | Directory of Path.t
+  | Files_named of Path.t
+      (** The files whose paths start with this one, which ends in the first dot
+          of their names, unless the dot starts them: [lib/a.]. *)
+  | File of Path.t
 
 module Entry = struct
   type t = entry
 
   (* Entries sort as git sorts the paths in them. *)
   let key = function
-    | Directory name -> Format.asprintf "%s/" name
-    | Files_named name -> Format.asprintf "%s." name
-    | File name -> name
+    | Directory path -> Format.asprintf "%a/" Path.pp path
+    | Files_named path | File path -> Path.to_string path
 
   let compare a b = String.compare (key a) (key b)
 end
@@ -23,20 +22,18 @@ end
 module Entry_map = Map.Make (Entry)
 module Entry_set = Set.Make (Entry)
 
-let same_name name =
-  match String.index_from_opt name 1 '.' with
-  | Some dot -> Files_named (String.sub name 0 dot)
-  | None -> File name
-
 (* The entry of [directory] that a file below it is in. *)
-let entry_in directory path =
+let entry_in directory file =
   match
-    Option.map Path.components (Path.strip_prefix ~prefix:directory path)
+    Option.map Path.components (Path.strip_prefix ~prefix:directory file)
   with
-  | Some [ name ] -> same_name name
-  | Some (name :: _ :: _) -> Directory name
+  | Some [ name ] -> (
+      match String.index_from_opt name 1 '.' with
+      | Some dot -> Files_named Path.(directory / String.sub name 0 (dot + 1))
+      | None -> File file)
+  | Some (name :: _ :: _) -> Directory Path.(directory / name)
   | Some [] | None ->
-      Format.kasprintf invalid_arg "Reading_order: %a isn't in %a" Path.pp path
+      Format.kasprintf invalid_arg "Reading_order: %a isn't in %a" Path.pp file
         Path.pp directory
 
 (* The entries that each entry uses, where [entry_of] is the one a file is in. *)
@@ -83,14 +80,12 @@ let by_entry entry_of sort_entry uses files =
         (List.filter inside files))
     (in_order (uses_between entry_of uses) entries)
 
-let by_file =
-  by_entry (fun file -> File (Path.to_string file)) (fun _ _ file -> file)
+let by_file = by_entry (fun file -> File file) (fun _ _ file -> file)
 
 let rec sort_in directory uses files =
   by_entry (entry_in directory)
     (function
-      | Directory name -> sort_in Path.(directory / name)
-      | Files_named _ | File _ -> by_file)
+      | Directory path -> sort_in path | Files_named _ | File _ -> by_file)
     uses files
 
 module Path_set = Set.Make (Path)
