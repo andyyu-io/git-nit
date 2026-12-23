@@ -50,8 +50,8 @@ let allowed_command t session =
       | Unanswered { source = _; command } ->
           warn_once t
             (Format.asprintf
-               "not indexing: %a wants to run %a; run `git nit allow` or `git \
-                nit deny`"
+               "not indexing: %a wants to run %a; run `git nit index allow` or \
+                `git nit index deny`"
                Code.path Index_command.path (Code.pp Index_command.pp) command);
           None)
 

@@ -87,9 +87,9 @@ export function words(state: A.IndexState): Words {
     case "Not_allowed":
       return {
         tone: "warning",
-        label: "Not indexed: run git nit allow",
+        label: "Not indexed: run git nit index allow",
         sentence: "Names can't be clicked until you allow the command that indexes them. In the worktree, run:",
-        run: "git nit allow",
+        run: "git nit index allow",
         facts: sourceFacts(state.value),
       };
     case "Denied":
@@ -97,7 +97,7 @@ export function words(state: A.IndexState): Words {
         tone: "plain",
         label: "Not indexed: denied",
         sentence: "The command that indexes this project was denied. To allow it, run this in the worktree:",
-        run: "git nit allow",
+        run: "git nit index allow",
         facts: sourceFacts(state.value),
       };
     case "Failed":

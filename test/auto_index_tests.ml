@@ -81,7 +81,7 @@ let only_live_reviews_are_indexed () =
   Alcotest.(check int) "no review" 0 (runs dir);
   let rid = Cli_tests.request ~as_:"agent" dir in
   eventually_indexed dir;
-  ignore (Cli_tests.ok ~as_:"you" dir [ "close"; rid ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid ]);
   commit dir "next";
   over_a_check ();
   Alcotest.(check int) "closed" 1 (runs dir)
@@ -171,13 +171,13 @@ let an_answer_is_picked_up () =
 	command = "%s"
 |} (writes_index dir));
   serve dir @@ fun s ->
-  let asked () = warnings s "run `git nit allow`" in
+  let asked () = warnings s "run `git nit index allow`" in
   over_a_check ();
   Alcotest.(check int) "asked once" 1 (asked ());
-  ignore (Cli_tests.ok ~as_:"you" dir [ "deny" ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "index"; "deny" ]);
   over_a_check ();
   Alcotest.(check int) "denied" 0 (runs dir);
-  ignore (Cli_tests.ok ~as_:"you" dir [ "allow" ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "index"; "allow" ]);
   eventually_indexed dir;
   Alcotest.(check int) "still once" 1 (asked ())
 

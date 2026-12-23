@@ -419,7 +419,7 @@ let message = function
         (Code.pp Index_command.pp) command Code.string
         Index_command.config_setting
   | Index_command_not_allowed command ->
-      Format.asprintf "%a wants to run %a; run `git nit allow` to let it"
+      Format.asprintf "%a wants to run %a; run `git nit index allow` to let it"
         Code.path Index_command.path (Code.pp Index_command.pp) command
   | Commit_not_indexed oid ->
       Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid

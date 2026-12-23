@@ -598,7 +598,7 @@ let the_command_must_be_allowed () =
 	command = touch ran
 |};
   let refused () =
-    expect_error "index_command_not_allowed" "git nit allow" (fun () ->
+    expect_error "index_command_not_allowed" "git nit index allow" (fun () ->
         index dir);
     Alcotest.(check bool)
       "it didn't run" false
@@ -757,7 +757,7 @@ let the_cli_indexes () =
     (Format.asprintf {|[index]
 	command = cp %s $SCIP_OUTDIR
 |} file);
-  ignore (Cli_tests.ok ~as_:"you" dir [ "allow" ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "index"; "allow" ]);
   Alcotest.(check string)
     "printed"
     (Format.asprintf {|{"commit":"%s","files":1,"occurrences":1}|}

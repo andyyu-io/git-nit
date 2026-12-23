@@ -70,7 +70,9 @@ let string = Alcotest.string
 let int = Alcotest.int
 
 let request ?as_ dir =
-  let review = Api_j.review_of_string (ok ?as_ dir [ "request"; "Change a" ]) in
+  let review =
+    Api_j.review_of_string (ok ?as_ dir [ "review"; "request"; "Change a" ])
+  in
   Review_id.to_string review.id
 
 let the_review_loop () =
@@ -78,42 +80,43 @@ let the_review_loop () =
   let rid = request ~as_:"agent" dir in
   let entry =
     Api_j.draft_entry_of_string
-      (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ])
+      (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; "why?" ])
   in
   Alcotest.check int "drafted on patchset 1" 1
     (Patchset_no.to_int entry.patchset);
   let submitted =
-    Api_j.submitted_of_string (ok ~as_:"you" dir [ "submit"; rid ])
+    Api_j.submitted_of_string (ok ~as_:"you" dir [ "draft"; "submit"; rid ])
   in
   Alcotest.check int "no conflicts" 0 (List.length submitted.conflicts);
   (match
      String.split_on_char '\n'
-       (String.trim (ok ~as_:"agent" dir [ "watch"; rid; "--once" ]))
+       (String.trim (ok ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ]))
    with
   | [ line ] -> (
       match Api_j.event_of_string line with
       | `Batch b -> Alcotest.check int "one thread" 1 (List.length b.threads)
       | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
-  ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
-  ignore (ok ~as_:"agent" dir [ "submit"; rid ]);
+  ignore (ok ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
+  ignore (ok ~as_:"agent" dir [ "draft"; "submit"; rid ]);
   let addressed =
     Yojson.Safe.Util.to_list
       (Yojson.Safe.from_string
-         (ok ~as_:"you" dir [ "threads"; rid; "--state"; "addressed" ]))
+         (ok ~as_:"you" dir [ "thread"; "list"; rid; "--state"; "addressed" ]))
   in
   Alcotest.check int "one addressed thread" 1 (List.length addressed);
   let detail =
-    Api_j.review_detail_of_string (ok ~as_:"you" dir [ "show"; rid ])
+    Api_j.review_detail_of_string (ok ~as_:"you" dir [ "review"; "show"; rid ])
   in
   Alcotest.check int "two batches" 2 (List.length detail.batches)
 
 let show_says_who_closed () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  ignore (ok ~as_:"you" dir [ "close"; rid ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
   let detail =
-    Api_j.review_detail_of_string (ok ~as_:"agent" dir [ "show"; rid ])
+    Api_j.review_detail_of_string
+      (ok ~as_:"agent" dir [ "review"; "show"; rid ])
   in
   Alcotest.(check (option string))
     "closed by" (Some "you")
@@ -126,7 +129,8 @@ let a_range_of_lines () =
   let rid = request ~as_:"agent" dir in
   let entry =
     Api_j.draft_entry_of_string
-      (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "1-2"; "-m"; "why?" ])
+      (ok ~as_:"you" dir
+         [ "thread"; "start"; rid; "a.txt"; "1-2"; "-m"; "why?" ])
   in
   match entry.action with
   | `Start_thread s ->
@@ -139,7 +143,8 @@ let a_path_can_be_written_another_way () =
   let rid = request ~as_:"agent" dir in
   let entry =
     Api_j.draft_entry_of_string
-      (ok ~as_:"you" dir [ "comment"; rid; "./a.txt"; "1"; "-m"; "why?" ])
+      (ok ~as_:"you" dir
+         [ "thread"; "start"; rid; "./a.txt"; "1"; "-m"; "why?" ])
   in
   match entry.action with
   | `Start_thread s ->
@@ -151,32 +156,35 @@ let a_closed_pipe_ends_it_quietly () =
   let check name args =
     Alcotest.check string name "141\n" (into_closed_pipe dir args)
   in
-  check "a result" [ "list" ];
-  check "an error" [ "show"; "9" ];
+  check "a result" [ "review"; "list" ];
+  check "an error" [ "review"; "show"; "9" ];
   check "the version" [ "version" ]
 
 let editing_a_draft_entry () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   let drafted args = Api_j.draft_entry_of_string (ok ~as_:"you" dir args) in
-  let e = drafted [ "comment"; rid; "a.txt"; "2"; "-m"; "wyh?" ] in
+  let e = drafted [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; "wyh?" ] in
   let entry = Draft_entry_id.to_string e.id in
-  match (drafted [ "edit"; rid; entry; "-m"; "why?" ]).action with
+  match (drafted [ "draft"; "edit"; rid; entry; "-m"; "why?" ]).action with
   | `Start_thread s -> Alcotest.check string "body" "why?" s.body
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
 let lines_that_are_not_numbers_fail () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  let r = cli ~as_:"you" dir [ "comment"; rid; "a.txt"; "two"; "-m"; "x" ] in
+  let r =
+    cli ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "two"; "-m"; "x" ]
+  in
   Alcotest.check int "usage error" 124 r.code
 
 let an_error_is_json_with_its_facts () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  ignore (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; "why?" ]);
-  ignore (ok ~as_:"you" dir [ "submit"; rid ]);
-  let f = failure ~as_:"agent" dir [ "resolve"; rid; "1" ] in
+  ignore
+    (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; "why?" ]);
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid ]);
+  let f = failure ~as_:"agent" dir [ "thread"; "resolve"; rid; "1" ] in
   Alcotest.check string "error" {|"reviewer_only"|} (field "error" f);
   Alcotest.check string "action" {|"resolve_thread"|} (field "action" f);
   Alcotest.check string "message" {|"only a reviewer may resolve a thread"|}
@@ -184,19 +192,21 @@ let an_error_is_json_with_its_facts () =
 
 let an_unknown_review_names_it () =
   with_repo @@ fun dir ->
-  let f = failure ~as_:"you" dir [ "show"; "99" ] in
+  let f = failure ~as_:"you" dir [ "review"; "show"; "99" ] in
   Alcotest.check string "error" {|"review_not_found"|} (field "error" f);
   Alcotest.check string "review" "99" (field "review" f)
 
 let the_name_comes_from_git_config () =
   with_repo @@ fun dir ->
   sh dir "git config user.name Dana";
-  let review = Api_j.review_of_string (ok dir [ "request"; "Change a" ]) in
+  let review =
+    Api_j.review_of_string (ok dir [ "review"; "request"; "Change a" ])
+  in
   Alcotest.check string "author" "Dana" (Author.to_string review.author.name)
 
 let no_name_fails () =
   with_repo @@ fun dir ->
-  let f = failure dir [ "list" ] in
+  let f = failure dir [ "review"; "list" ] in
   Alcotest.check string "error" {|"no_author"|} (field "error" f)
 
 let an_agent_needs_a_name ?env args () =
@@ -212,7 +222,8 @@ let an_agent_named_by_the_environment () =
     Api_j.review_of_string
       (ok
          ~env:[ ("GIT_NIT_AUTHOR", "claude"); ("GIT_NIT_AGENT", "1") ]
-         dir [ "request"; "Change a" ])
+         dir
+         [ "review"; "request"; "Change a" ])
   in
   Alcotest.check string "author" "claude" (Author.to_string review.author.name);
   Alcotest.check string "kind" "agent"
@@ -225,26 +236,27 @@ let kind_of_requester ?env args dir =
 let agent_says_so () =
   with_repo @@ fun dir ->
   Alcotest.check string "--agent" "agent"
-    (kind_of_requester [ "request"; "Change a"; "--agent" ] dir)
+    (kind_of_requester [ "review"; "request"; "Change a"; "--agent" ] dir)
 
 let the_environment_says_agent () =
   with_repo @@ fun dir ->
   Alcotest.check string "GIT_NIT_AGENT=1" "agent"
     (kind_of_requester
        ~env:[ ("GIT_NIT_AGENT", "1") ]
-       [ "request"; "Change a" ] dir)
+       [ "review"; "request"; "Change a" ]
+       dir)
 
 let a_person_by_default () =
   with_repo @@ fun dir ->
   Alcotest.check string "no flag" "person"
-    (kind_of_requester [ "request"; "Change a" ] dir)
+    (kind_of_requester [ "review"; "request"; "Change a" ] dir)
 
 let a_name_keeps_its_kind () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"claude" dir in
   let f =
     failure ~as_:"claude" dir
-      [ "comment"; rid; "a.txt"; "2"; "-m"; "x"; "--agent" ]
+      [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; "x"; "--agent" ]
   in
   Alcotest.check string "error" {|"author_kind_mismatch"|} (field "error" f);
   Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
@@ -253,7 +265,9 @@ let a_name_keeps_its_kind () =
 let a_bad_agent_variable_fails () =
   with_repo @@ fun dir ->
   let r =
-    cli ~as_:"claude" ~env:[ ("GIT_NIT_AGENT", "maybe") ] dir [ "list" ]
+    cli ~as_:"claude"
+      ~env:[ ("GIT_NIT_AGENT", "maybe") ]
+      dir [ "review"; "list" ]
   in
   Alcotest.check int "usage error" 124 r.code
 
@@ -296,9 +310,9 @@ let man_pages_are_the_help () =
   Alcotest.check string "git-nit"
     (ok here [ "--help=groff" ])
     (man_page "git-nit");
-  Alcotest.check string "git-nit-request"
-    (ok here [ "request"; "--help=groff" ])
-    (man_page "git-nit-request")
+  Alcotest.check string "git-nit-review-request"
+    (ok here [ "review"; "request"; "--help=groff" ])
+    (man_page "git-nit-review-request")
 
 type serving = {
   url : string;  (** The URL it printed. *)
@@ -410,10 +424,10 @@ let serve_warns_until_the_index_command_is_answered () =
   let check = Alcotest.(check bool) in
   check "unanswered" true (warns ());
   Alcotest.check string "allow" {|{"command":"make scip","approved":true}|}
-    (String.trim (ok ~as_:"you" dir [ "allow" ]));
+    (String.trim (ok ~as_:"you" dir [ "index"; "allow" ]));
   check "allowed" false (warns ());
   Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
-    (String.trim (ok ~as_:"you" dir [ "deny" ]));
+    (String.trim (ok ~as_:"you" dir [ "index"; "deny" ]));
   check "denied" false (warns ())
 
 let port_of url =
@@ -558,12 +572,13 @@ let version_is_what_it_was_built_from () =
   with_repo @@ fun dir ->
   Alcotest.(check string) "version" (described ()) (ok dir [ "version" ])
 
-(* The commands in a skill's code blocks, each as its words after [git nit]. *)
+(* The commands in a skill's code blocks, each as its words after [git nit],
+   which its help is asked for with, so that a name it doesn't have fails. *)
 let skill_commands skill =
   List.filter_map
     (fun line ->
       match String.split_on_char ' ' (String.trim line) with
-      | "git" :: "nit" :: name :: words -> Some (name, words)
+      | "git" :: "nit" :: words -> Some words
       | _ -> None)
     (String.split_on_char '\n' skill)
 
@@ -575,12 +590,12 @@ let skill_is_a_skill_file () =
 
 let the_skills_commands_exist () =
   with_repo @@ fun dir ->
-  let check (name, words) =
-    let help = ok dir [ name; "--help=plain" ] in
+  let check words =
+    let help = ok dir (words @ [ "--help=plain" ]) in
     List.iter
       (fun option ->
         if not (Str_contains.contains help option) then
-          Alcotest.failf "git nit %s has no %s" name option)
+          Alcotest.failf "git nit %s has no %s" (String.concat " " words) option)
       (List.filter (String.starts_with ~prefix:"--") words)
   in
   match skill_commands (ok dir [ "skill" ]) with
@@ -589,7 +604,7 @@ let the_skills_commands_exist () =
 
 let body_of dir ?stdin args =
   (Api_j.review_of_string
-     (ok ~as_:"agent" ?stdin dir ([ "request"; "Change a" ] @ args)))
+     (ok ~as_:"agent" ?stdin dir ([ "review"; "request"; "Change a" ] @ args)))
     .body
 
 let multi_line = {|Two
@@ -617,7 +632,8 @@ let a_dash_message_is_text () =
 let message_and_file_fail () =
   with_repo @@ fun dir ->
   let r =
-    cli ~as_:"agent" dir [ "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
+    cli ~as_:"agent" dir
+      [ "review"; "request"; "Change a"; "-m"; "x"; "-F"; "-" ]
   in
   Alcotest.check int "usage error" 124 r.code;
   Alcotest.(check bool) "says why" true (Str_contains.contains r.out "not both")
@@ -625,7 +641,7 @@ let message_and_file_fail () =
 let a_missing_required_body_fails () =
   with_repo @@ fun dir ->
   ignore (request ~as_:"agent" dir);
-  let r = cli ~as_:"agent" dir [ "reply"; "1"; "1" ] in
+  let r = cli ~as_:"agent" dir [ "thread"; "reply"; "1"; "1" ] in
   Alcotest.check int "usage error" 124 r.code;
   Alcotest.(check bool)
     "says why" true
@@ -645,13 +661,13 @@ let tests =
     case "the name comes from git config" the_name_comes_from_git_config;
     case "no name fails" no_name_fails;
     case "--agent needs a name"
-      (an_agent_needs_a_name [ "request"; "Change a"; "--agent" ]);
+      (an_agent_needs_a_name [ "review"; "request"; "Change a"; "--agent" ]);
     case "GIT_NIT_AGENT needs a name"
       (an_agent_needs_a_name
          ~env:[ ("GIT_NIT_AGENT", "1") ]
-         [ "request"; "Change a" ]);
+         [ "review"; "request"; "Change a" ]);
     case "a read as an agent needs a name"
-      (an_agent_needs_a_name [ "list"; "--agent" ]);
+      (an_agent_needs_a_name [ "review"; "list"; "--agent" ]);
     case "an agent named by the environment" an_agent_named_by_the_environment;
     case "--agent says so" agent_says_so;
     case "the environment says agent" the_environment_says_agent;

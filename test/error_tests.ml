@@ -23,7 +23,8 @@ let tests =
        in git config"
       No_author;
     case "a command that isn't allowed"
-      "`.git-nit` wants to run `echo \"a b\"`; run `git nit allow` to let it"
+      "`.git-nit` wants to run `echo \"a b\"`; run `git nit index allow` to \
+       let it"
       (Index_command_not_allowed {|echo "a b"|});
     case "no index command"
       "no index command: set `index.command` in `.git-nit` or, without that \

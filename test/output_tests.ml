@@ -11,14 +11,16 @@ let has what printed part =
 let with_thread ?(body = "why?") f =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  ignore (ok ~as_:"you" dir [ "comment"; rid; "a.txt"; "2"; "-m"; body ]);
-  ignore (ok ~as_:"you" dir [ "submit"; rid ]);
+  ignore
+    (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; body ]);
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid ]);
   f dir rid
 
 let reviews_as_text () =
   with_repo @@ fun dir ->
   Alcotest.check string "none" {|No reviews.
-|} (text ~as_:"you" dir [ "list" ]);
+|}
+    (text ~as_:"you" dir [ "review"; "list" ]);
   ignore (request ~as_:"agent" dir);
   Alcotest.check string "one"
     {|#1 Change a
@@ -26,12 +28,12 @@ let reviews_as_text () =
   feature into main, by agent, patchset 1
   0 open threads, 0 addressed
 |}
-    (text ~as_:"you" dir [ "list" ])
+    (text ~as_:"you" dir [ "review"; "list" ])
 
 let an_agent_is_marked () =
   with_repo @@ fun dir ->
   has "author"
-    (text ~as_:"claude" dir [ "request"; "Change a"; "--agent" ])
+    (text ~as_:"claude" dir [ "review"; "request"; "Change a"; "--agent" ])
     "by claude (agent)"
 
 let a_draft_as_text () =
@@ -39,7 +41,7 @@ let a_draft_as_text () =
   let rid = request ~as_:"agent" dir in
   Alcotest.check string "empty" {|Nothing drafted on review 1.
 |}
-    (text ~as_:"you" dir [ "draft"; rid ]);
+    (text ~as_:"you" dir [ "draft"; "show"; rid ]);
   Alcotest.check string "a thread"
     {|Draft entry 1: start a thread on a.txt:2 (old side)
   > two
@@ -49,7 +51,8 @@ let a_draft_as_text () =
 |}
     (text ~as_:"you" dir
        [
-         "comment";
+         "thread";
+         "start";
          rid;
          "a.txt";
          "2";
@@ -68,13 +71,15 @@ let a_thread_as_text () =
   > two changed
   you, |}
   in
-  let threads () = text ~as_:"you" dir [ "threads"; rid ] in
+  let threads () = text ~as_:"you" dir [ "thread"; "list"; rid ] in
   let printed = threads () in
   has "thread" printed start;
   has "its comment" printed {| UTC:
     why?
 |};
-  has "shown with the review" (text ~as_:"you" dir [ "show"; rid ]) start;
+  has "shown with the review"
+    (text ~as_:"you" dir [ "review"; "show"; rid ])
+    start;
   write dir "a.txt" {|zero
 one
 two changed
@@ -92,28 +97,28 @@ let changes_as_text () =
     {|Draft entry 1: move thread 1 to addressed
   done
 |}
-    (text ~as_:"agent" dir [ "addressed"; rid; "1"; "-m"; "done" ]);
+    (text ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
   has "submitted"
-    (text ~as_:"agent" dir [ "submit"; rid ])
+    (text ~as_:"agent" dir [ "draft"; "submit"; rid ])
     "agent commented on patchset 1, on thread 1";
   has "addressed"
-    (text ~as_:"you" dir [ "threads"; rid ])
+    (text ~as_:"you" dir [ "thread"; "list"; rid ])
     "Thread 1, addressed in patchset 1: a.txt:2"
 
 let a_conflict_as_text () =
   with_thread @@ fun dir rid ->
-  ignore (ok ~as_:"you" dir [ "resolve"; rid; "1" ]);
-  ignore (ok ~as_:"agent" dir [ "addressed"; rid; "1" ]);
-  ignore (ok ~as_:"you" dir [ "submit"; rid ]);
+  ignore (ok ~as_:"you" dir [ "thread"; "resolve"; rid; "1" ]);
+  ignore (ok ~as_:"agent" dir [ "thread"; "address"; rid; "1" ]);
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid ]);
   has "conflict"
-    (text ~as_:"agent" dir [ "submit"; rid ])
+    (text ~as_:"agent" dir [ "draft"; "submit"; rid ])
     "Thread 1 wasn't moved to addressed: you had moved it to resolved"
 
 let events_as_text () =
   with_thread @@ fun dir rid ->
   sh dir "git commit -q --allow-empty -m more";
-  ignore (ok ~as_:"you" dir [ "close"; rid ]);
-  let printed = text ~as_:"agent" dir [ "watch"; rid; "--once" ] in
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  let printed = text ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ] in
   has "batch" printed "#1 Batch 1, ";
   has "its threads" printed "  Thread 1, open: a.txt:2";
   has "closed" printed "#1 closed by you, "
@@ -123,7 +128,7 @@ let the_index_command_as_text () =
   write dir ".git-nit" {|[index]
 	command = make scip
 |};
-  let answer command = text ~as_:"you" dir [ command ] in
+  let answer command = text ~as_:"you" dir [ "index"; command ] in
   Alcotest.check string "allow" {|Allowed: make scip
 |} (answer "allow");
   Alcotest.check string "deny" {|Denied: make scip
@@ -131,7 +136,7 @@ let the_index_command_as_text () =
 
 let control_characters_are_replaced () =
   with_thread ~body:"\027[31mred\tline\r" @@ fun dir rid ->
-  let printed = text ~as_:"you" dir [ "threads"; rid ] in
+  let printed = text ~as_:"you" dir [ "thread"; "list"; rid ] in
   has "replaced" printed "?[31mred\tline";
   Alcotest.(check bool) "no escape" false (String.contains printed '\027')
 
@@ -152,7 +157,9 @@ let streams dir args =
 
 let a_failure_as_text () =
   with_repo @@ fun dir ->
-  let { out; err; status } = streams dir [ "show"; "99"; "-o"; "text" ] in
+  let { out; err; status } =
+    streams dir [ "review"; "show"; "99"; "-o"; "text" ]
+  in
   Alcotest.check string "stdout" "" out;
   Alcotest.check string "stderr" {|git-nit: no review 99
 |} err;
@@ -206,7 +213,7 @@ let on_a_terminal dir args =
 
 let a_terminal_gets_text () =
   with_repo @@ fun dir ->
-  let list = [ "list"; "--as"; "you" ] in
+  let list = [ "review"; "list"; "--as"; "you" ] in
   Alcotest.check string "by default" {|No reviews.
 |} (on_a_terminal dir list);
   Alcotest.check string "asked for JSON" {|[]

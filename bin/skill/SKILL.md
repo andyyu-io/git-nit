@@ -10,7 +10,7 @@ Reviews are kept in the repository's `.git`. People use a web page; you use the 
 ## Rules
 
 - Give your name on every command, with `--as claude --agent` (your own name if you aren't Claude), unless `GIT_NIT_AUTHOR` and `GIT_NIT_AGENT=1` are already set. Without it you act as the user. Keep to one name.
-- What you write is a draft that nobody sees until `git nit submit`.
+- What you write is a draft that nobody sees until `git nit draft submit`.
 - Output is JSON when it isn't going to a terminal. A failure exits 1 and prints an object with an `error` code and a `message`.
 - Pass text with backticks, `$` or several lines on stdin, with `-F -` and a quoted heredoc, rather than `-m`.
 - Don't resolve threads, approve or close a review unless you were asked to.
@@ -18,7 +18,7 @@ Reviews are kept in the repository's `.git`. People use a web page; you use the 
 ## Find the review
 
 ```
-git nit list --state open --as claude --agent
+git nit review list --state open --as claude --agent
 ```
 
 Take the one whose `branch` is yours. An approved review still takes comments: list those with `--state approved`. Below, `1` is the review's `id` and `2` a thread's `n`.
@@ -28,7 +28,7 @@ Take the one whose `branch` is yours. An approved review still takes comments: l
 Commit first: only commits are reviewed. Then, on the branch:
 
 ```
-git nit request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
+git nit review request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
 ```
 
 Add `--base BRANCH` if it wouldn't merge into `main`. Tell the user the `id` it prints. A branch has one open or approved review at a time, and later commits join it by themselves.
@@ -38,24 +38,24 @@ Add `--base BRANCH` if it wouldn't merge into `main`. Tell the user the `id` it 
 1. Read the threads:
 
    ```
-   git nit threads 1 --state open --as claude --agent
+   git nit thread list 1 --state open --as claude --agent
    ```
 
-   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now, or that they are outdated. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit show 1`.
+   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now, or that they are outdated. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit review show 1`.
 
 2. Fix the code and commit. Commit before the next step, as it records the latest commit as the fix.
 
 3. Mark each thread you fixed, saying what you did. Reply, without marking it, where you disagree or need an answer:
 
    ```
-   git nit addressed 1 2 -m "Stops after three tries." --as claude --agent
-   git nit reply 1 3 -m "The caller already checks this. Still want it here?" --as claude --agent
+   git nit thread address 1 2 -m "Stops after three tries." --as claude --agent
+   git nit thread reply 1 3 -m "The caller already checks this. Still want it here?" --as claude --agent
    ```
 
 4. Publish them together:
 
    ```
-   git nit submit 1 --as claude --agent
+   git nit draft submit 1 --as claude --agent
    ```
 
    A change listed in `conflicts` wasn't made, because someone else moved the thread first. Read it again.
@@ -67,7 +67,7 @@ Only the review's author can mark threads addressed. If you aren't, reply instea
 When asked to wait, run this in the background, as it blocks until there is something to read:
 
 ```
-git nit watch 1 --once --as claude --agent
+git nit review watch 1 --once --as claude --agent
 ```
 
 It prints what others have published since you last watched, one JSON object a line: a `patchset`, a `batch` with its `threads`, or `closed`. Address a batch as above, then watch again, until the review is approved or closed.
@@ -77,14 +77,14 @@ It prints what others have published since you last watched, one JSON object a l
 1. Read the review. The last of its `patchsets` has the `base` and `head` to compare:
 
    ```
-   git nit show 1 --as claude --agent
+   git nit review show 1 --as claude --agent
    git diff BASE HEAD
    ```
 
 2. Comment on lines, numbered as in the file at `head`. For deleted lines, add `--side old` and number them as at `base`:
 
    ```
-   git nit comment 1 src/upload.ts 40-45 -m "This never gives up." --as claude --agent
+   git nit thread start 1 src/upload.ts 40-45 -m "This never gives up." --as claude --agent
    ```
 
    `--suggestion TEXT` proposes replacement text for the lines.
@@ -92,8 +92,8 @@ It prints what others have published since you last watched, one JSON object a l
 3. Check your draft, then publish it. Use `--verdict request_changes` or `--verdict approve` only if you were asked for a verdict:
 
    ```
-   git nit draft 1 --as claude --agent
-   git nit submit 1 -m "One question about retries." --as claude --agent
+   git nit draft show 1 --as claude --agent
+   git nit draft submit 1 -m "One question about retries." --as claude --agent
    ```
 
 ## Open the web page

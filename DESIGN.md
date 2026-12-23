@@ -20,9 +20,9 @@ It's a git subcommand: the binary is `git-nit`, run as `git nit`.
 
 With an agent as author and you as reviewer; the other way round works the same.
 
-1. An agent finishes a branch and runs `git nit request`, which prints the review id.
+1. An agent finishes a branch and runs `git nit review request`, which prints the review id.
 2. You open the review in the browser, comment on lines, and submit the comments as one batch.
-3. The agent, running `git nit watch`, gets the batch, fixes the code, commits, replies to threads and marks them addressed.
+3. The agent, running `git nit review watch`, gets the batch, fixes the code, commits, replies to threads and marks them addressed.
 4. You see what changed since your last look and each thread's claim, then confirm or reopen.
 5. Repeat until you approve or close the review.
 
@@ -178,18 +178,20 @@ GET    /api/keymap                            Keymap                     // read
 GET    /api/themes                            Themes                     // read from git config at startup
 ```
 
-- Resources, not verbs: a thread's state isn't patched, because a change is a draft entry until its batch is submitted, so drafting one is adding an entry and submitting is creating a batch. The CLI keeps its verbs (`resolve`, `submit`); both go through one `Drafts.set_state`, and any state change can carry a comment.
+- Resources, not verbs: a thread's state isn't patched, because a change is a draft entry until its batch is submitted, so drafting one is adding an entry and submitting is creating a batch. The CLI has verbs (`thread resolve`, `draft submit`); both go through one `Drafts.set_state`, and any state change can carry a comment.
 - Only for the browser on this machine: a request must name the server in `Host` (127.0.0.1 or localhost and its port), which stops DNS rebinding, and a request with an `Origin` must come from the server's own pages, which stops other sites posting to it. No token: any process running as you can open the database anyway.
 - A variant with a payload (a draft entry's action, a draft request, an event) is an object with one key, its kind: `{"start_thread": {"path": ...}}`, as Serde tags enums by default. It's `<json repr="object">` in `api.atd`, which atdts honours; atdgen ignores it, so the OCaml side adds atdgen-runtime's `One_field` adapter. An object with a `kind` field beside the payload's fields (Serde's internally tagged) was preferred, but atdts can't write it without a patch. `web/src/api.test.ts` reads the real server's JSON with the generated TypeScript, so the two sides can't drift apart unnoticed.
 - Diffs are computed by the backend with `git diff` (renames found, three lines of context) and sent whole, for git's rename detection and diff algorithm. As in GitHub's API, each file's facts (status, paths, modes, blobs) are typed fields and its lines are the unified diff text from the first `@@`, which the page reads with `parse-diff`: the patch format is a structure of its own, and libraries read it. Commits, diffs and blobs are named by object ids rather than by review, so the page asks for any range it needs (a patchset, one commit, two patchsets), and their answers never change, so they're cached as immutable.
-- Branches are local branches, each compared with its base: the base of its open or approved review, or else `main`, the base `request` defaults to. A commit on the base's upstream counts as on the base. A branch's detail lists its commits that aren't on its base. An unknown branch, like an unknown commit, is a 404.
-- Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new patchsets, at most every 2 s. Long polling or SSE could come later over the same positions.
+- Branches are local branches, each compared with its base: the base of its open or approved review, or else `main`, the base `review request` defaults to. A commit on the base's upstream counts as on the base. A branch's detail lists its commits that aren't on its base. An unknown branch, like an unknown commit, is a 404.
+- Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `review watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new patchsets, at most every 2 s. Long polling or SSE could come later over the same positions.
 
 ## CLI
 
-Anyone can use the CLI, as author or reviewer; it's what agents use. Every command except `request` and `list` takes the review id as its first argument: an agent may run in any worktree or branch, so nothing is guessed from the working directory. Review ids are small numbers per repo; thread numbers are per review, so a thread is `<review> <thread>`.
+Anyone can use the CLI, as author or reviewer; it's what agents use. Commands are `git nit <resource> <verb>`, the user's call: `review`, `thread`, `draft` and `index`, each with its verbs, so a name says what it acts on. Publishing is `draft submit`, as the draft is what it publishes. `serve`, `skill` and `version` act on none of these, so they have no resource.
 
-To act on a repository in another directory, use git's own `-C`, before `nit`: `git -C ../other nit list`. Git changes directory before it runs `git-nit`, so there is no `-C` of our own, and a relative path such as `-F`'s is read from that directory. The user's call.
+Every command on a review, a thread or a draft, except `review request` and `review list`, takes the review id as its first argument: an agent may run in any worktree or branch, so nothing is guessed from the working directory. Review ids are small numbers per repo; thread numbers are per review, so a thread is `<review> <thread>`.
+
+To act on a repository in another directory, use git's own `-C`, before `nit`: `git -C ../other nit review list`. Git changes directory before it runs `git-nit`, so there is no `-C` of our own, and a relative path such as `-F`'s is read from that directory. The user's call.
 
 Every command prints its result as text, for people, or as JSON: `-o text` or `-o json`, or without `-o`, text when stdout is a terminal and JSON when it isn't, so agents and pipes get JSON without asking. `index setup` prints text without `-o` wherever its stdout goes, the user's call, as its text is a shell command to evaluate: the page and the README recommend `eval "$(git nit index setup)"`. `version` has no `-o`: it prints the version alone. Text is for reading, not parsing, and may change; what's below is the JSON. In text, a failure's message goes to stderr, times are to the minute in UTC, and control characters in what people wrote are shown as `?`, so a comment can't drive the terminal.
 
@@ -197,47 +199,47 @@ As JSON, a failure exits 1 and prints one object with a stable code, the facts a
 
 ### Commands
 
-Written as signatures: arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
+Written as signatures: the command, with `_` for the space in it, its arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
 
 ```ts
-request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
-list(state?: ReviewState): ReviewSummary[]
-show(review: ReviewId): ReviewDetail
-threads(review: ReviewId, state?: ThreadState): Thread[]
+review_request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
+review_list(state?: ReviewState): ReviewSummary[]
+review_show(review: ReviewId): ReviewDetail
+thread_list(review: ReviewId, state?: ThreadState): Thread[]
 
-// drafts: nothing is seen by others until submit
-draft(review: ReviewId): Draft
-comment(review: ReviewId, path: string, lines: Lines, body: string,
-        side: Side = "new", suggestion?: string): DraftEntry
-reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): DraftEntry
-addressed(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
-resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
-reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
-edit(review: ReviewId, entry: DraftEntryId, body: string): DraftEntry       // replaces the text
-discard(review: ReviewId, entry: DraftEntryId): Draft
-submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
+// drafts: nothing is seen by others until draft_submit
+draft_show(review: ReviewId): Draft
+thread_start(review: ReviewId, path: string, lines: Lines, body: string,
+             side: Side = "new", suggestion?: string): DraftEntry
+thread_reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): DraftEntry
+thread_address(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
+thread_resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
+thread_reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
+draft_edit(review: ReviewId, entry: DraftEntryId, body: string): DraftEntry       // replaces the text
+draft_discard(review: ReviewId, entry: DraftEntryId): Draft
+draft_submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
                                                   // approve and request_changes: reviewer only
 
-close(review: ReviewId): Review                   // author or reviewer
-watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line, or as text
+review_close(review: ReviewId): Review                   // author or reviewer
+review_watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line, or as text
 
 // whether .git-nit's index command may run (see Code navigation)
-allow(): { command: string, approved: true }
-deny(): { command: string, approved: false }
-index_run(): { commit: Oid, files: number, occurrences: number }   // git nit index run: runs it and stores the commit's index
-index_setup(): { command: string, git_config: string }   // git nit index setup: suggests one, and what sets it
+index_allow(): { command: string, approved: true }
+index_deny(): { command: string, approved: false }
+index_run(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
+index_setup(): { command: string, git_config: string }   // suggests one, and what sets it
 ```
 
-On the command line these are `git nit <name> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit comment 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
+On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
 
-### `watch`
+### `review watch`
 
 - Streams what others publish on the review, one event per line, until the review is closed or the caller stops it. Drafts are never seen.
 - Each author has a read cursor per review, moved past each event as it's printed, so nothing is missed between calls: unseen events come out first.
-- `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `watch`.
+- `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `review watch`.
 - Reads the database directly; `git nit serve` needn't be running.
 
-Everything done on a review from the command line (new threads, replies, addressed, resolve, reopen) is a draft until it is `submit`ted as one batch, author and reviewer alike. So others see a coherent set of changes, and `watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `watch` and decides what to do, e.g. open the PR.
+Everything done on a review from the command line (new threads, replies, changes of state) is a draft until `draft submit` publishes it as one batch, author and reviewer alike. So others see a coherent set of changes, and `review watch` has only three kinds of event. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `review watch` and decides what to do, e.g. open the PR.
 
 `git nit skill` prints a skill that teaches agents this loop. It is embedded in the binary, from `bin/skill/SKILL.md`, so that it matches the commands installed. It has no `-o`: it prints the file alone, to be redirected to where an agent reads its skills.
 
@@ -286,7 +288,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
       command = nix develop -c make scip
   ```
 
-- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit allow` or `git nit deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`:
+- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit index allow` or `git nit index deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`:
 
   ```ini
   [nit "index-command.nix develop -c make scip"]
@@ -295,14 +297,14 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 
 - `git nit index setup` suggests a command, by the files projects have at their root (`Cargo.toml`, `tsconfig.json`, `go.mod`, `pyproject.toml` or `setup.py`, `dune-project`, `*.sln` or `*.slnx`, `*.csproj` or `*.vbproj`, and `CMakeLists.txt`, `meson.build` or a `Makefile` above C or C++ sources) anywhere git tracks them, and prints the `git config` command that sets it. The user's calls: a one-off setup, over git-nit working the command out each time it indexes, and printing what to run, over setting it. So what runs is there to see and change, but a project added later needs setup again. One run covers the projects in directories below, except that each Go module has its own. .NET solutions are indexed in one run, which indexes a project in several of them once. Only without a solution is each .NET project indexed, in its own directory, as `scip-dotnet` restores what is there. For C and C++ the command also has the build system write the `compile_commands.json` that `scip-clang` needs, into `$SCIP_OUTDIR`. The user's call: do what we can for CMake, Meson and Make. Sources that several cover use the first of those. For Make that is a full build in the worktree each time (`bear -- make -B`), as Bear sees only the commands that run. With a `.git-nit` it fails, as that is used rather than git config.
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
-- Where there is no `.git-nit`, the command is git config's `nit.index-command`, for someone who wants an index without committing a file to the project. The user's call, over a `.git/git-nit` file: `nit.port`, the keys and the themes are in git config already, and `--global` sets a default for every repository. As the last resort, that default doesn't override a project's own command. It runs without `git nit allow`, as a clone doesn't bring git config, so whoever uses the repository set it; `git nit allow` and `git nit deny` fail with `index_command_in_git_config`.
+- Where there is no `.git-nit`, the command is git config's `nit.index-command`, for someone who wants an index without committing a file to the project. The user's call, over a `.git/git-nit` file: `nit.port`, the keys and the themes are in git config already, and `--global` sets a default for every repository. As the last resort, that default doesn't override a project's own command. It runs without `git nit index allow`, as a clone doesn't bring git config, so whoever uses the repository set it; `git nit index allow` and `git nit index deny` fail with `index_command_in_git_config`.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.
 - `git nit index run` runs the command in the working tree and stores the result as the index of the commit checked out.
 - `serve` does the same by itself for the head of each open or approved review, in the worktree that has its branch checked out, the user's call. It looks every 2 s and runs one command at a time.
 - It also indexes the commit someone is viewing, the head of a diff or a file's page, whether or not it is of a review. The user's call. It goes ahead of the others, at once if no command is running. The page asks with `POST /api/commits/:oid/index`, not a `GET`, as it can run the allowed command, which another site must not. It asks again every 2 s while in sight, so a commit nobody views any more isn't waited for.
 - A commit checked out nowhere isn't indexed, so neither are older patchsets, and the page says so. The user's call: a worktree of `serve`'s own could index any commit, but it is rarely needed, so there is none for now.
-- A commit or worktree without a `.git-nit` uses the one in the worktree `serve` runs in, tracked or not, so a branch cut before the file was committed is still indexed. The user's call. One of its own always wins, even if it sets no command. `git nit allow` and `git nit index run` use only their own working tree's, so the page names the worktree to answer in.
-- It waits, without a warning, while the worktree has uncommitted changes, and tries again if they were made while indexing. A commit whose command failed is a warning once and isn't tried again until `serve` restarts. An unanswered command is a warning once, and `git nit allow` is picked up without a restart. No failure stops the web server.
+- A commit or worktree without a `.git-nit` uses the one in the worktree `serve` runs in, tracked or not, so a branch cut before the file was committed is still indexed. The user's call. One of its own always wins, even if it sets no command. `git nit index allow` and `git nit index run` use only their own working tree's, so the page names the worktree to answer in.
+- It waits, without a warning, while the worktree has uncommitted changes, and tries again if they were made while indexing. A commit whose command failed is a warning once and isn't tried again until `serve` restarts. An unanswered command is a warning once, and `git nit index allow` is picked up without a restart. No failure stops the web server.
 - Ctrl-C in the terminal stops the command along with `serve` or `git nit index run`, as they are one process group. Killing `serve` alone leaves the command to finish, and its index isn't stored. Stopping it then too would need signal handlers and a process group of its own, which isn't worth the code. The temporary directory is left for the system to clean up.
 - The command gets an empty directory in `$SCIP_OUTDIR`, and every `.scip` file it leaves there is part of the one index. The user's call, over a path in `.git-nit`: nothing is written to the worktree, and an earlier run's file can't be taken for this one's. The command can hand it to a script that knows nothing of git-nit, as git-nit's own does: `make scip OUT=$SCIP_OUTDIR`.
 - An index is of one commit exactly, so files git tracks must have no changes before the command runs or after, and the commit must be the same. Untracked files don't count. If the command fails, writes no `.scip` file, or one of them can't be read, nothing is stored and the index before stays.
@@ -327,7 +329,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
-- A few words beside the file count, such as `Indexed`, and on a file's page, say whether the commit has an index (`GET /api/commits/:oid/index`), and if not, why and what to run, such as `git nit allow`; pointing at them gives the details. Words rather than an icon, so that they can be read without pointing. While indexing they count the time since the command started: git-nit doesn't know how far a command is. A project with no `.git-nit` command says so too, the user's call, so that the page is never silent about why names can't be clicked. The page asks every 2 s while the state is one that `serve` may change, and never again once there is an index.
+- A few words beside the file count, such as `Indexed`, and on a file's page, say whether the commit has an index (`GET /api/commits/:oid/index`), and if not, why and what to run, such as `git nit index allow`; pointing at them gives the details. Words rather than an icon, so that they can be read without pointing. While indexing they count the time since the command started: git-nit doesn't know how far a command is. A project with no `.git-nit` command says so too, the user's call, so that the page is never silent about why names can't be clicked. The page asks every 2 s while the state is one that `serve` may change, and never again once there is an index.
 - A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
 - With the pointer on a name that has an answer, no key needed, that name and every other drawn use, definition and declaration of the same symbol get a background, as in VS Code: in the diff, on a file's page and in the peek's preview. The user's call, a background and not an underline. All of them look alike, the definition too.
 - The page asks for a drawn file's names once its commit is indexed (`GET /api/commits/:oid/names/:path`), each with the numbers of its symbols, so hovering asks nothing, nor does a click anywhere else. Names that share a symbol are marked, but not those of another symbol that the references include, such as an interface's method for one that implements it.

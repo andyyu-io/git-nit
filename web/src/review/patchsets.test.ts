@@ -160,7 +160,7 @@ test("across a rebase, the files only the base changed are told apart from the b
   git(dir, "switch", "-qc", "topic");
   put("a.txt", "a on topic\n");
   commit("a");
-  const id = A.readReview(cli(dir, "agent", "request", "Topic")).id;
+  const id = A.readReview(cli(dir, "agent", "review", "request", "Topic")).id;
   git(dir, "switch", "-q", "main");
   put("c.txt", "c on main\n");
   put("d.txt", "d\n");
@@ -172,7 +172,7 @@ test("across a rebase, the files only the base changed are told apart from the b
   commit("b and c");
   const server = await serve(dir, "you");
   try {
-    const r = A.readReviewDetail(cli(dir, "you", "show", String(id)));
+    const r = A.readReviewDetail(cli(dir, "you", "review", "show", String(id)));
     const [first, second] = r.patchsets;
     assert.ok(first && second, "two patchsets");
     const read = async (from: A.Oid, to: A.Oid) =>

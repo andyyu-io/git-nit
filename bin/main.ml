@@ -202,7 +202,7 @@ let request =
             ~base ())
       $ identity $ title $ optional_body $ base $ head)
 
-let list =
+let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
       const (fun who state ->
@@ -210,15 +210,15 @@ let list =
       $ identity
       $ state_filter Review_state_kind.all Review_state_kind.to_string)
 
-let show =
+let show_review =
   cmd "show" "Show a review with its batches and threads."
     Term.(
       const (fun who rid ->
           run Output.review_detail who (fun session -> Reviews.show session rid))
       $ identity $ review)
 
-let threads =
-  cmd "threads" "List a review's threads."
+let list_threads =
+  cmd "list" "List a review's threads."
     Term.(
       const (fun who rid state ->
           run Output.threads who (fun session ->
@@ -226,14 +226,14 @@ let threads =
       $ identity $ review
       $ state_filter Thread_state.all Thread_state.to_string)
 
-let draft =
-  cmd "draft" "Show your draft on a review."
+let show_draft =
+  cmd "show" "Show your draft on a review."
     Term.(
       const (fun who rid ->
           run Output.draft who (fun session -> Drafts.show session rid))
       $ identity $ review)
 
-let comment =
+let start =
   let path =
     Term.(
       const Path.of_string
@@ -248,7 +248,7 @@ let comment =
       & opt (choice Side.all Side.to_string) `New
       & info [ "side" ] ~docv:"SIDE" ~doc:"Which side of the diff.")
   in
-  cmd "comment" "Draft a thread on lines of the latest patchset."
+  cmd "start" "Draft a thread on lines of the latest patchset."
     Term.(
       const (fun who rid path lines body side suggestion ->
           run_reading Output.draft_entry who body @@ fun session body ->
@@ -272,8 +272,8 @@ let state_command name doc state =
           Drafts.set_state session rid tn state ~body)
       $ identity $ review $ thread $ optional_body)
 
-let addressed =
-  state_command "addressed" "Draft marking a thread addressed. Author only."
+let address =
+  state_command "address" "Draft marking a thread addressed. Author only."
     `Addressed
 
 let resolve =
@@ -376,10 +376,25 @@ let index_run =
                ~log:(Eio.Stdenv.stderr stdenv)))
       $ identity)
 
-let index =
-  Cmd.group
-    (Cmd.info "index" ~doc:"Index the code, so that names can be looked up.")
-    [ index_setup; index_run ]
+(* The commands that act on one kind of thing. *)
+let resource name doc commands = Cmd.group (Cmd.info name ~doc) commands
+
+let review_commands =
+  resource "review" "Request, read, watch and close reviews."
+    [ request; list_reviews; show_review; watch; close ]
+
+let thread_commands =
+  resource "thread"
+    "List a review's threads, and draft new ones, replies and changes of state."
+    [ list_threads; start; reply; address; resolve; reopen ]
+
+let draft_commands =
+  resource "draft" "Show, change and publish your draft on a review."
+    [ show_draft; edit; discard; submit ]
+
+let index_commands =
+  resource "index" "Index the code, so that names can be looked up."
+    [ index_setup; index_run; allow; deny ]
 
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
@@ -529,28 +544,14 @@ let () =
                  `P
                    "To work on a repository in another directory, give git its \
                     own $(b,-C) before $(b,nit): $(b,git -C) $(i,DIR) $(b,nit \
-                    list). A file given with $(b,-F) is then read relative to \
-                    $(i,DIR).";
+                    review list). A file given with $(b,-F) is then read \
+                    relative to $(i,DIR).";
                ])
           [
-            request;
-            list;
-            show;
-            threads;
-            draft;
-            comment;
-            reply;
-            addressed;
-            resolve;
-            reopen;
-            edit;
-            discard;
-            submit;
-            close;
-            watch;
-            allow;
-            deny;
-            index;
+            review_commands;
+            thread_commands;
+            draft_commands;
+            index_commands;
             serve;
             skill;
             version;
