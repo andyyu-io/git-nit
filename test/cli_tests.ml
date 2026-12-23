@@ -185,15 +185,15 @@ let watch_takes_a_filter () =
   let rid = request ~as_:"agent" dir in
   ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "-m"; "Looking" ]);
   ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
-  let watch filter =
-    cli ~as_:"agent" dir [ "review"; "watch"; rid; "--filter"; filter ]
+  let watch ?(flag = "--filter") filter =
+    cli ~as_:"agent" dir [ "review"; "watch"; rid; flag; filter ]
   in
   let r = watch "kind=nope" in
   Alcotest.check int "usage error" 124 r.code;
   Alcotest.(check bool)
     "says why" true
     (Str_contains.contains r.out "`nope` isn't a kind of event");
-  let r = watch "kind!=note" in
+  let r = watch ~flag:"-F" "kind!=note" in
   Alcotest.check int "watches" 0 r.code;
   match String.split_on_char '\n' (String.trim r.out) with
   | [ line ] -> (

@@ -345,7 +345,7 @@ let watch =
     Arg.(
       value
       & opt event_filter Event_filter.everything
-      & info [ "filter" ] ~docv:"FILTER"
+      & info [ "F"; "filter" ] ~docv:"FILTER"
           ~doc:
             "Print only the events that meet $(docv), and skip the others for \
              good. It is written like a Kubernetes selector, on the fields \
