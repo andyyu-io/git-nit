@@ -165,6 +165,14 @@ let lines =
                  s)),
       Line_range.pp )
 
+let event_filter =
+  Arg.conv' ~docv:"FILTER"
+    ( (fun s ->
+        Result.map_error
+          (Format.asprintf "%a" Event_filter.pp_problem)
+          (Event_filter.parse s)),
+      Event_filter.pp )
+
 (* A command, whose term runs it once logging is set up. *)
 let logged name doc term =
   Cmd.v (Cmd.info name ~doc)
@@ -326,13 +334,24 @@ let watch =
       & info [ "once" ]
           ~doc:"Print the events waiting, or wait for one, then exit.")
   in
+  let filter =
+    Arg.(
+      value
+      & opt event_filter Event_filter.everything
+      & info [ "filter" ] ~docv:"FILTER"
+          ~doc:
+            "Print only the events that meet $(docv), and skip the others for \
+             good. It is written like a Kubernetes selector, on the fields \
+             $(b,kind) and $(b,author.name): $(b,kind!=resolved), or $(b,kind \
+             in (comment, reopened), author.name=andy). A comma means and.")
+  in
   cmd "watch" "Print what others publish on a review, as it happens."
     Term.(
-      const (fun who rid once ->
+      const (fun who rid once filter ->
           let mode : Events.mode = if once then Once else Follow in
           run_printing Output.watch_event who @@ fun _ print session ->
-          Events.watch session rid mode print)
-      $ identity $ review $ once)
+          Events.watch ~filter session rid mode print)
+      $ identity $ review $ once $ filter)
 
 (* A command that says whether the project's index command may run, and prints
    what that covered. *)

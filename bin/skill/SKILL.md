@@ -67,13 +67,13 @@ Only the review's author can mark threads addressed. If you aren't, reply instea
 When asked to wait, run this in the background, as it blocks until there is something to read:
 
 ```
-git nit review watch 1 --once --as claude --agent
+git nit review watch 1 --once --filter 'kind!=resolved' --as claude --agent
 ```
 
-It prints what others have published since you last watched, one JSON object a line, for each thing they did. Its `kind` is one of:
+The filter skips threads being resolved, which need nothing from you. It prints what others have published since you last watched, one JSON object a line, for each thing they did. Its `kind` is one of:
 
 - `comment`: `comment` is the new one, and `thread` the thread it is on, with what was said before
-- `addressed`, `resolved` or `reopened`: `thread` was moved
+- `addressed` or `reopened`: `thread` was moved
 - `note`: `body` is on the review as a whole
 - `approved` or `changes_requested`
 - `patchset`: the branch has new commits

@@ -180,6 +180,30 @@ let lines_that_are_not_numbers_fail () =
   in
   Alcotest.check int "usage error" 124 r.code
 
+let watch_takes_a_filter () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "-m"; "Looking" ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  let watch filter =
+    cli ~as_:"agent" dir [ "review"; "watch"; rid; "--filter"; filter ]
+  in
+  let r = watch "kind=nope" in
+  Alcotest.check int "usage error" 124 r.code;
+  Alcotest.(check bool)
+    "says why" true
+    (Str_contains.contains r.out "`nope` isn't a kind of event");
+  let r = watch "kind!=note" in
+  Alcotest.check int "watches" 0 r.code;
+  match String.split_on_char '\n' (String.trim r.out) with
+  | [ line ] -> (
+      match Api_j.watch_event_of_string line with
+      | `Closed _ -> ()
+      | `Patchset _ | `Comment _ | `Addressed _ | `Resolved _ | `Reopened _
+      | `Note _ | `Approved _ | `Changes_requested _ ->
+          Alcotest.fail "expected the closing")
+  | lines -> Alcotest.failf "expected one event, got %d" (List.length lines)
+
 let an_error_is_json_with_its_facts () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
@@ -658,6 +682,7 @@ let tests =
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
+    case "watch takes a filter" watch_takes_a_filter;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;
     case "an unknown review names it" an_unknown_review_names_it;
     case "the name comes from git config" the_name_comes_from_git_config;

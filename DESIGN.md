@@ -221,7 +221,7 @@ draft_submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Sub
                                                   // approve and request_changes: reviewer only
 
 review_close(review: ReviewId): Review                   // author or reviewer
-review_watch(review: ReviewId, once?: boolean): stream of Event   // one JSON object per line, or as text
+review_watch(review: ReviewId, once?: boolean, filter?: EventFilter): stream of Event   // one JSON object per line, or as text
 
 // whether .git-nit's index command may run (see Code navigation)
 index_allow(): { command: string, approved: true }
@@ -237,6 +237,7 @@ On the command line these are `git nit <resource> <verb> <positional args> [--fl
 - Streams what others publish on the review, one event per line, until the review is closed or the caller stops it. Drafts are never seen.
 - An event is one thing someone did: a comment, a thread moved, a note, a verdict, a patchset or the closing. A batch is an event for each thing it did, with its number on each, so a reader needn't work out what is new. The user's call, over printing batches: each line can be read, and filtered, by itself. An event on a thread has the whole thread, as it is now, for context.
 - The log and the web API keep batches whole; `watch` splits them as it prints.
+- `--filter` prints only the events that pass, such as `kind!=resolved` or `kind in (comment, reopened), author.name=andy`. The user's call: a small language like Kubernetes selectors, on the event's own JSON fields, with `=`, `==`, `!=`, `in`, `notin` and a comma for "and". The keys are `kind` and `author.name`; an unknown key or kind is an error, as a typo would otherwise wait forever. An event without the field passes `!=` and `notin`, as in Kubernetes. What doesn't pass is skipped for good and doesn't end `--once`; the review closing ends `watch` whatever the filter.
 - Each author has a read cursor per review, moved past each batch, patchset or closing once it's printed, so nothing is missed between calls: unseen events come out first. If `watch` is stopped partway through a batch, the whole batch is printed again.
 - `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `review watch`.
 - Reads the database directly; `git nit serve` needn't be running.

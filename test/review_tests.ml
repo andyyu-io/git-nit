@@ -353,6 +353,29 @@ let watch_prints_each_thing_a_batch_did () =
     ]
     (List.map described (Events.pending session rid))
 
+let watch_once_waits_for_what_passes_its_filter () =
+  with_thread @@ fun dir rid tn ->
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
+  ignore (submit you dir rid);
+  as_ agent dir @@ fun session ->
+  let filter =
+    match Event_filter.parse "kind notin (resolved, comment)" with
+    | Ok filter -> filter
+    | Error p -> Alcotest.failf "%a" Event_filter.pp_problem p
+  in
+  let seen = ref [] in
+  Eio.Fiber.both
+    (fun () ->
+      Events.watch ~filter session rid Once (fun e -> seen := e :: !seen))
+    (fun () ->
+      Eio_unix.sleep 0.2;
+      Alcotest.check strings "still waiting" [] (kinds !seen);
+      ignore (submit ~verdict:`Approve you dir rid));
+  Alcotest.check strings "what passes" [ "approved" ] (kinds !seen);
+  Alcotest.check strings "the rest was skipped" []
+    (kinds (Events.pending session rid))
+
 let watch_skips_a_batch_that_did_nothing () =
   with_thread @@ fun dir rid tn ->
   as_ agent dir (fun session ->
@@ -1278,6 +1301,8 @@ let suites =
         case "a batch says what it did" a_batch_says_what_it_did;
         case "watch prints each thing a batch did"
           watch_prints_each_thing_a_batch_did;
+        case "watch --once waits for what passes its filter"
+          watch_once_waits_for_what_passes_its_filter;
         case "watch skips a batch that did nothing"
           watch_skips_a_batch_that_did_nothing;
         case "own events are not reported" own_events_are_not_reported;

@@ -41,8 +41,9 @@ let latest session : event_page =
   }
 
 (* The cursor moves past an event only once [emit] has returned for all that it
-   did, so one that wasn't printed whole is read again. The number emitted. *)
-let deliver session rid emit =
+   did, so one that wasn't printed whole is read again. It moves past those the
+   filter leaves out too. The number emitted. *)
+let deliver session rid filter emit =
   ignore (Stored_review.synced session rid);
   let viewer = (Context.actor session).name in
   let rows, s =
@@ -53,7 +54,9 @@ let deliver session rid emit =
   let event = events_of session s in
   List.fold_left
     (fun emitted (r : Store.Events.row) ->
-      let events = Views.watch_events (event r) in
+      let events =
+        List.filter (Event_filter.passes filter) (Views.watch_events (event r))
+      in
       List.iter emit events;
       Store.write (Context.store session) (fun tx ->
           Store.Cursors.advance tx rid viewer r.seq);
@@ -62,7 +65,9 @@ let deliver session rid emit =
 
 let pending session rid =
   let events = ref [] in
-  ignore (deliver session rid (fun e -> events := e :: !events));
+  ignore
+    (deliver session rid Event_filter.everything (fun e ->
+         events := e :: !events));
   List.rev !events
 
 type mode = Follow | Once
@@ -70,7 +75,7 @@ type mode = Follow | Once
 let poll_seconds = 0.02
 let polls_per_git_check = 50
 
-let watch session rid mode emit =
+let watch ?(filter = Event_filter.everything) session rid mode emit =
   let finished delivered =
     match mode with
     | Once when delivered > 0 -> true
@@ -90,7 +95,7 @@ let watch session rid mode emit =
       go seen (tick + 1)
     end
     else begin
-      let delivered = deliver session rid emit in
+      let delivered = deliver session rid filter emit in
       Log.debug (fun m ->
           m "read new events"
             ~tags:
