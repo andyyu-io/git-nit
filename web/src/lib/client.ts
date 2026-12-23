@@ -82,6 +82,10 @@ export const viewIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
 
+/** The paths of a diff's files, each after those it uses, once the commit it is to is indexed. */
+export const diffOrder = (from: A.Oid, to: A.Oid) =>
+  call("GET", `/api/diff/order?${range(from, to)}`, list((path) => path as string));
+
 /** A file's contents, read as UTF-8. */
 export async function blob(b: A.BlobId): Promise<string> {
   const response = await send(`/api/blobs/${b}`);

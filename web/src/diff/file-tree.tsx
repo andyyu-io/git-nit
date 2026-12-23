@@ -3,6 +3,7 @@ import { filePath, type ParsedFile } from "../code/diffs";
 import { ChevronIcon, FileStatusIcon, FolderIcon } from "../ui/icons";
 import { useActions } from "../ui/keymap";
 import { anchor } from "../lib/links";
+import { OrderSwitch, type createFileOrder } from "./file-order";
 import { treeRows, type TreeRow } from "./tree";
 
 type TreeLeaf = { p: ParsedFile; index: number };
@@ -46,13 +47,14 @@ function TreeFile(props: { row: Extract<TreeRow<TreeLeaf>, { kind: "file" }>; ac
 }
 
 /** The diff's files as a tree of directories, with a box to filter them. */
-export function FileTree(props: { files: ParsedFile[]; active: number }) {
+export function FileTree(props: { files: ParsedFile[]; order: ReturnType<typeof createFileOrder>; active: number }) {
   const [filter, setFilter] = createSignal("");
   let filterInput!: HTMLInputElement;
   useActions({ Filter_files: () => filterInput.focus() });
   const shown = () =>
-    props.files
-      .map((p, index) => ({ p, index }))
+    props.order
+      .places()
+      .map((index) => ({ p: props.files[index]!, index }))
       .filter(({ p }) => filePath(p.file).toLowerCase().includes(filter().toLowerCase()));
   const [closedDirs, setClosedDirs] = createSignal<ReadonlySet<string>>(new Set());
   const toggleDir = (path: string) =>
@@ -69,6 +71,7 @@ export function FileTree(props: { files: ParsedFile[]; active: number }) {
   );
   return (
     <nav class="file-tree">
+      <OrderSwitch order={props.order} />
       <input
         ref={filterInput}
         class="filter"

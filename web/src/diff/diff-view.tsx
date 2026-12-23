@@ -33,6 +33,7 @@ import {
   type Context,
   type Target,
 } from "./diff-rows";
+import { createFileOrder } from "./file-order";
 import { FileTree } from "./file-tree";
 import { filePath, pathOn, type ParsedFile } from "../code/diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
@@ -188,9 +189,17 @@ export function DiffView(props: {
     const under = rows.findIndex((r) => isTarget(r, at));
     return under < 0 ? rows : withAfter(rows, under, row);
   };
-  const view = createMemo(() => layout(props.files, collapsed.indexes(), withPeek));
   const oldIndex = followIndex(() => props.range.from, "follow");
   const newIndex = followIndex(() => props.range.to, "view");
+  const order = createFileOrder(
+    () => props.files,
+    () => props.range,
+    newIndex,
+    (change) => keepingPlace(change),
+  );
+  const view = createMemo(() => layout(props.files, order.places(), collapsed.indexes(), withPeek));
+  /** The row of each file's header, in the order they are drawn. */
+  const headerRows = () => order.places().map((index) => view().fileRows[index]!);
   /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
   const oldNote = () =>
     isIndexed(newIndex(), props.range.to) && oldIndex() && !isIndexed(oldIndex(), props.range.from)
@@ -231,7 +240,7 @@ export function DiffView(props: {
   });
   /** Where a row starts, below the top of the diff, as laid out so far. */
   const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
-  const track = () => setActive(fileAt(view().fileRows.map(rowTop), window.scrollY - margin()));
+  const track = () => setActive(order.places()[fileAt(headerRows().map(rowTop), window.scrollY - margin())] ?? 0);
   onMount(() => {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
     window.addEventListener("scroll", track, { passive: true });
@@ -250,6 +259,18 @@ export function DiffView(props: {
     window.addEventListener("scroll", keepTopRow, { passive: true });
     onCleanup(() => window.removeEventListener("scroll", keepTopRow));
   });
+  /** Makes a change that moves files, keeping the row at the top in place, or
+      the header of its file for a row that has no key of its own. */
+  const keepingPlace = (change: () => void) => {
+    keepTopRow();
+    const row = topRow === undefined || memory.returning() ? undefined : view().rows[topRow];
+    const header = view().fileRows[active()];
+    const top = row && (rowFile(row) === undefined ? view().rows[header!]! : row);
+    const key = top && rowKey(top, 0);
+    change();
+    if (key !== undefined) scrollToRow(view().rows.findIndex((r, i) => rowKey(r, i) === key));
+    track();
+  };
   /** When lines wrap at a new width, every height measured is wrong: forget
       them, measure the rows drawn again, and keep the row at the top in place. */
   createEffect(
@@ -394,8 +415,8 @@ export function DiffView(props: {
     if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
   });
   useActions({
-    Next_file: () => scrollToRow(after(view().fileRows, rowTops(), position())),
-    Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
+    Next_file: () => scrollToRow(after(headerRows(), rowTops(), position())),
+    Previous_file: () => scrollToRow(before(headerRows(), rowTops(), position())),
     Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
     Toggle_file: () => atCurrent(collapsed.toggle),
@@ -405,7 +426,7 @@ export function DiffView(props: {
     <ViewingContext.Provider value={viewed.ticks}>
     <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
     <div class="files">
-      <FileTree files={props.files} active={active()} />
+      <FileTree files={props.files} order={order} active={active()} />
       <div class="diff-column">
         <div class="diff-toolbar">
           <span class="diff-toolbar-start">

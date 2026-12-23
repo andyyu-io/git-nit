@@ -155,5 +155,15 @@ let locate session commit query ~path position =
 let names session commit ~path =
   Lookup.names (Context.stdenv session) (Context.repo session) commit ~path
 
-let uses session commit files =
-  Lookup.uses (Context.stdenv session) (Context.repo session) commit files
+let changed_path (file : file_diff) =
+  match (file.new_, file.old) with
+  | Some { path; _ }, _ | None, Some { path; _ } -> path
+  | None, None -> failwith "Indexes.changed_path: a file on neither side"
+
+let reading_order session ~from ~to_ =
+  let diff = Repository.diff session ~from ~to_ in
+  let files = List.map changed_path diff.files in
+  let uses =
+    Lookup.uses (Context.stdenv session) (Context.repo session) to_ files
+  in
+  Reading_order.sort ~uses files

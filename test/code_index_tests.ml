@@ -664,8 +664,14 @@ let the_web_api_answers () =
   in
   fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
   fails 404 "commit_not_indexed" (s.call `GET (names "a.txt"));
+  let order =
+    Format.asprintf "/api/diff/order?from=%s&to=%s" (rev s "main")
+      (rev s "feature")
+  in
+  fails 404 "commit_not_indexed" (s.call `GET order);
   set_server_command s;
   s.as_ you answer_and_index;
+  Alcotest.check string "order" {|["a.txt"]|} (get s order);
   let answer = get s (names "a.txt") in
   let { indexed_at; names = known } = Api_j.file_names_of_string answer in
   let symbol =
@@ -696,16 +702,16 @@ let the_web_api_answers () =
   fails 400 "invalid_query"
     (s.call `GET (at ~query:"path=a.txt&line=-1&character=0" "definition"))
 
-let uses ?(commit = "HEAD") dir files =
-  let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
-  List.map
-    (fun ({ user; used } : Reading_order.use) ->
-      Format.asprintf "%s uses %s" user used)
-    (with_config dir (fun session -> Indexes.uses session commit files))
+let reading_order ?(to_ = "HEAD") dir =
+  let oid rev = Oid.of_string (git_out dir [ "rev-parse"; rev ]) in
+  with_config dir @@ fun session ->
+  Indexes.reading_order session ~from:(oid "main") ~to_:(oid to_)
 
-let files_use_what_others_define_or_declare () =
+let changed_files_are_ordered_by_what_they_use () =
   with_repo @@ fun dir ->
-  sh dir "touch c.txt d.txt && git add -A && git commit -q -m more";
+  sh dir
+    "echo c > c.txt && echo d > d.txt && echo e > e.txt && git rm -q b.txt && \
+     git add -A && git commit -q -m more";
   ignore
     (index_documents dir
        [
@@ -713,20 +719,17 @@ let files_use_what_others_define_or_declare () =
            [
              occurrence ~role:Definition "own" (0, 0, 3);
              occurrence "own" (1, 0, 3);
-             occurrence "shared" (2, 0, 3);
-             occurrence "shared" (3, 0, 3);
-             occurrence "library" (3, 3, 4);
+             occurrence "defined" (2, 0, 3);
+             occurrence "library" (2, 3, 4);
            ];
-         document "b.txt" [ occurrence ~role:Definition "shared" (0, 0, 3) ];
-         document "c.txt" [ occurrence ~role:Declaration "shared" (0, 0, 1) ];
-         document "d.txt" [ occurrence "shared" (0, 0, 1) ];
+         document "c.txt" [ occurrence "declared" (0, 0, 1) ];
+         document "d.txt" [ occurrence ~role:Declaration "declared" (0, 0, 1) ];
+         document "e.txt" [ occurrence ~role:Definition "defined" (0, 0, 1) ];
        ]);
-  strings "of a file, each once"
-    [ "a.txt uses b.txt"; "a.txt uses c.txt" ]
-    (uses dir [ "a.txt" ]);
-  strings "of files that use nothing" [] (uses dir [ "b.txt"; "c.txt" ]);
-  strings "of a file the index doesn't have" [] (uses dir [ "gone.txt" ]);
-  match uses ~commit:"main" dir [ "a.txt" ] with
+  strings "definitions and declarations first, a deleted file by path"
+    [ "e.txt"; "a.txt"; "b.txt"; "d.txt"; "c.txt" ]
+    (reading_order dir);
+  match reading_order ~to_:"HEAD~1" dir with
   | _ -> Alcotest.fail "expected commit_not_indexed"
   | exception Error.Error e ->
       Alcotest.(check string) "error" "commit_not_indexed" (Error.kind e)
@@ -780,7 +783,7 @@ let tests =
     case "a failed command fails" a_failed_command_fails;
     case "the commit must be what is indexed" the_commit_must_be_what_is_indexed;
     case "the web API answers" the_web_api_answers;
-    case "files use what others define or declare"
-      files_use_what_others_define_or_declare;
+    case "changed files are ordered by what they use"
+      changed_files_are_ordered_by_what_they_use;
     case "the CLI indexes" the_cli_indexes;
   ]
