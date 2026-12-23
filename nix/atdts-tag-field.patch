@@ -1,0 +1,228 @@
+--- a/atdts/src/lib/Codegen.ml
++++ b/atdts/src/lib/Codegen.ml
+@@ -16,6 +16,7 @@
+ type env = {
+   (* Global *)
+   imports: Atd.Imports.t;
++  defs: A.type_def list;
+   translate_variable: string -> string;
+ }
+ 
+@@ -25,6 +26,7 @@
+     fields = [
+       Import, "name";
+       Type_expr, "repr";
++      Type_expr, "tag";
+       Field, "default";
+       Type_def, "from";
+       Type_def, "t";
+@@ -105,7 +107,7 @@
+   | Nullable _
+   | Name _ -> e
+ 
+-let init_env (imports : import list) : env =
++let init_env (imports : import list) (defs : A.type_def list) : env =
+   let local_module_names = List.map (fun (x : import) -> x.name) imports in
+   let imports = Atd.Imports.load imports in
+   (* The list of "keywords" is extracted from
+@@ -156,6 +158,7 @@
+   in
+   {
+     imports;
++    defs;
+     translate_variable;
+   }
+ 
+@@ -920,6 +923,74 @@
+   | Wrap (loc, e, an) -> assert false
+   | Tvar _ -> assert false
+ 
++(*
++   How a variant with a payload is written in JSON.
++*)
++type sum_repr =
++  | External of Atd.Json.json_sum_repr
++  | Tag_field of string
++      (* <ts tag="kind">: the payload's object, with the constructor in this
++         field: {"kind": "Circle", "radius": 3.14}. This is Serde's
++         internally-tagged format, and what
++         Atdgen_runtime.Json_adapter.Type_field gives in OCaml. *)
++
++let get_sum_repr an =
++  match TS_annot.get_ts_tag an with
++  | Some tag -> Tag_field tag
++  | None -> External (Atd.Json.get_json_sum an).json_sum_repr
++
++(*
++   Only an object has room for a tag. Payloads of imported types can't be
++   checked, since only their names are known.
++*)
++let rec check_tagged_payload env tag case_name (e : type_expr) =
++  let not_a_record loc =
++    A.error_at loc
++      (sprintf "the payload of '%s' must be a record, because its type is \
++                tagged with the field '%s'" case_name tag)
++  in
++  match e with
++  | Wrap (_, e, _) -> check_tagged_payload env tag case_name e
++  | Record (loc, fields, _) ->
++      List.iter (function
++        | Inherit _ -> assert false
++        | Field ((_, (name, _, an), _) : simple_field) ->
++            if Atd.Json.get_json_fname name an = tag then
++              A.error_at loc
++                (sprintf "the payload of '%s' has a field '%s', which is \
++                          also the tag" case_name tag)
++      ) fields
++  | Name (loc, (_, name, _), _) ->
++      (match Atd.Imports.resolve env.imports loc name with
++       | Some _, _ -> ()
++       | None, base_name ->
++           let is_named (def : A.type_def) =
++             Atd.Type_name.basename def.name = base_name
++           in
++           (match List.find_opt is_named env.defs with
++            | Some def -> check_tagged_payload env tag case_name def.value
++            | None -> not_a_record loc))
++  | Sum (loc, _, _)
++  | Tuple (loc, _, _)
++  | List (loc, _, _)
++  | Option (loc, _, _)
++  | Nullable (loc, _, _)
++  | Shared (loc, _, _)
++  | Tvar (loc, _) -> not_a_record loc
++
++let check_sum env an cases =
++  match get_sum_repr an with
++  | External _ -> ()
++  | Tag_field tag ->
++      List.iter (fun (loc, orig_name, _, opt_e) ->
++        match opt_e with
++        | Some e -> check_tagged_payload env tag orig_name e
++        | None ->
++            A.error_at loc
++              (sprintf "'%s' must have a payload, because its type is tagged \
++                        with the field '%s'" orig_name tag)
++      ) cases
++
+ let read_case env loc orig_name an opt_e ~json_sum_repr =
+   let json_name = Atd.Json.get_json_cons orig_name an in
+   match opt_e with
+@@ -939,10 +1010,12 @@
+          The object encoding matches the Rust/Serde default externally-tagged
+          format and is also natural YAML syntax. *)
+       let value_expr = match json_sum_repr with
+-        | Atd.Json.Array ->
++        | External Atd.Json.Array ->
+             sprintf "%s(x[1], x)" (json_reader env e)
+-        | Atd.Json.Object ->
++        | External Atd.Json.Object ->
+             sprintf "%s(x['%s'], x)" (json_reader env e) (single_esc json_name)
++        | Tag_field _ ->
++            sprintf "%s(x, x)" (json_reader env e)
+       in
+       [
+         Line (sprintf "case '%s':" (single_esc json_name));
+@@ -971,14 +1044,19 @@
+            This is the Rust/Serde externally-tagged default encoding,
+            and also reads naturally as a YAML single-key mapping. *)
+       let return_expr = match json_sum_repr with
+-        | Atd.Json.Array ->
++        | External Atd.Json.Array ->
+             sprintf "return ['%s', %s(x.value, x)]"
+               (single_esc json_name)
+               (json_writer env e)
+-        | Atd.Json.Object ->
++        | External Atd.Json.Object ->
+             sprintf "return { '%s': %s(x.value, x) }"
+               (single_esc json_name)
+               (json_writer env e)
++        | Tag_field tag ->
++            sprintf "return { '%s': '%s', ...%s(x.value, x) }"
++              (single_esc tag)
++              (single_esc json_name)
++              (json_writer env e)
+       in
+       [
+         Line (sprintf "case '%s':" (single_esc orig_name));
+@@ -991,11 +1069,12 @@
+   match e with
+   | Sum (loc, variants, an) ->
+       let cases = flatten_variants variants in
++      check_sum env an cases;
+       let cases0, cases1 =
+         List.partition (fun (loc, orig_name, an, opt_e) -> opt_e = None) cases
+       in
+       (* Determine the encoding for tagged (payload-carrying) variants. *)
+-      let json_sum_repr = (Atd.Json.get_json_sum an).json_sum_repr in
++      let json_sum_repr = get_sum_repr an in
+       let part0 =
+         [
+           Line "switch (x) {";
+@@ -1020,7 +1099,7 @@
+       (* Build the block that reads tagged variants, switching on encoding. *)
+       let part1 =
+         match json_sum_repr with
+-        | Atd.Json.Array ->
++        | External Atd.Json.Array ->
+           (* Default: ["Constructor", payload] *)
+           [
+           Line "_atd_check_json_tuple(2, x, context)";
+@@ -1042,12 +1121,14 @@
+           ];
+           Line "}";
+           ]
+-        | Atd.Json.Object ->
++        | External Atd.Json.Object | Tag_field _ ->
+           (* Object encoding: {"Constructor": payload}
+              This is the Rust/Serde default externally-tagged encoding
+              and reads naturally as a YAML single-key mapping. *)
+           [
+-          Line "const key = Object.keys(x)[0];";
++          Line (match json_sum_repr with
++            | Tag_field tag -> sprintf "const key = x['%s'];" (single_esc tag)
++            | External _ -> "const key = Object.keys(x)[0];");
+           Line "switch (key) {";
+           Block (
+             List.map
+@@ -1147,7 +1228,7 @@
+   match e with
+   | Sum (loc, variants, an) ->
+       let cases = flatten_variants variants in
+-      let json_sum_repr = (Atd.Json.get_json_sum an).json_sum_repr in
++      let json_sum_repr = get_sum_repr an in
+       [
+         Line "switch (x.kind) {";
+         Block (List.map (fun (loc, orig_name, an, opt_e) ->
+@@ -1291,7 +1372,7 @@
+   sprintf "import * as %s from \"%s\"" (ts_name_of_import x) module_file
+ 
+ let to_file ~atd_filename ~imports (items : A.type_def list) dst_path =
+-  let env = init_env imports in
++  let env = init_env imports items in
+   let atd_defs = items in
+   reserve_good_type_names env items;
+   let type_defs =
+--- a/atdts/src/lib/TS_annot.ml
++++ b/atdts/src/lib/TS_annot.ml
+@@ -40,3 +40,10 @@
+     ~sections:["ts"]
+     ~field:"t"
+     an
++
++let get_ts_tag an : string option =
++  Atd.Annot.get_opt_field
++    ~parse:(fun s -> Some s)
++    ~sections:["ts"]
++    ~field:"tag"
++    an
+--- a/atdts/src/lib/TS_annot.mli
++++ b/atdts/src/lib/TS_annot.mli
+@@ -35,3 +35,7 @@
+     This is used to identify the original type name in the source module.
+ *)
+ val get_ts_type : Atd.Annot.t -> string option
++
++(** The JSON field that says which variant a sum type's object is, from
++    [<ts tag="...">]. *)
++val get_ts_tag : Atd.Annot.t -> string option

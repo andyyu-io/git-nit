@@ -20,6 +20,7 @@
         atdts = ocamlPackages.buildDunePackage {
           pname = "atdts";
           inherit (ocamlPackages.atd) version src;
+          patches = [ ./nix/atdts-tag-field.patch ];
           buildInputs = [
             ocamlPackages.atd
             ocamlPackages.cmdliner
