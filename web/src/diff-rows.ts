@@ -274,6 +274,12 @@ export function layout(
   return { rows, fileRows };
 }
 
+/** The file at a position, given where each starts, in order: the last that starts there
+    or above, to a pixel, as scrolling to one can land just short of it. */
+export function fileAt(tops: readonly number[], at: number): number {
+  return Math.max(0, tops.filter((top) => top <= at + 1).length - 1);
+}
+
 /** The file, or the line of one, that the URL's fragment names. */
 export type Target = { file: number; line?: LineRef };
 
