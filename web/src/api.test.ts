@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as A from "./api.ts";
-import { cli, cliText, git, serve, tempRepo } from "./testing.ts";
+import { cli, cliText, git, serve, tempRepo } from "./lib/testing.ts";
 
 /* The server's JSON, read with the generated readers, and the generated
    writers' JSON, read by the server: run against the real binary. */

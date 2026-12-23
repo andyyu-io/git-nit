@@ -1,0 +1,506 @@
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createWindowVirtualizer } from "@tanstack/solid-virtual";
+import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
+import type * as A from "../api";
+import { bringIntoView } from "../ui/bring-into-view";
+import { createCollapsedFiles } from "./collapsed-files";
+import { createCommenting } from "./commenting";
+import {
+  CommentingContext,
+  ViewingContext,
+  NamesContext,
+  RowView,
+  type Names,
+  type FileColours,
+} from "./diff-row-view";
+import {
+  rowHeight,
+  wrappedHeight,
+  rowFile,
+  oldSide,
+  newSide,
+  contentRows,
+  fileAt,
+  layout,
+  sameTarget,
+  isTarget,
+  linesDrawn,
+  measured,
+  rowKey,
+  type Row,
+  type DiffMode,
+  type Note,
+  type Context,
+  type Target,
+} from "./diff-rows";
+import { FileTree } from "./file-tree";
+import { filePath, pathOn, type ParsedFile } from "../code/diffs";
+import { createExpansions, type SavedExpansion } from "./expansions";
+import { highlights } from "../highlight/highlight";
+import { createFlash } from "../lib/flash";
+import { readNames } from "../code/file-names";
+import { followIndex, isIndexed } from "../code/index-follower";
+import { IndexMark } from "../code/index-mark";
+import { createLineWidth } from "./line-width";
+import { useActions } from "../ui/keymap";
+import { anchor, parseAnchor, rangeParam, withParam, type LineName, type LineRef, type Range } from "../lib/links";
+import type { CodePage } from "../code/look-up";
+import { withAfter, type Spot } from "../code/names";
+import { createPeek, type SavedPeek } from "../code/peek";
+import { useScrollMemory } from "../ui/scroll-memory";
+import { createViewedFiles, type Viewing } from "./viewed-files";
+import { currentLines, pendingThreads, type Drafting } from "../threads/threads";
+
+/** The mode a link asks for with ?diff=; unified when it doesn't say. */
+function diffMode(param: string | string[] | undefined): DiffMode {
+  switch (param) {
+    case "split":
+      return "split";
+    case undefined:
+    case "unified":
+      return "unified";
+    default:
+      console.warn("unknown diff mode in the URL", param);
+      return "unified";
+  }
+}
+
+function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
+  switch (side.kind) {
+    case "Old":
+      return { commit: range.from, path: file.old!.path, line };
+    case "New":
+      return { commit: range.to, path: file.new_!.path, line };
+  }
+}
+
+/** What of a diff is folded and unfolded, by path, and the peek open in it. */
+type Folds = { collapsed: string[]; expanded: SavedExpansion[]; peek?: SavedPeek };
+
+export function DiffView(props: {
+  files: ParsedFile[];
+  /** The commits the files are compared between. */
+  range: Range;
+  threads: readonly A.Thread[];
+  drafting?: Drafting;
+  viewing?: Viewing;
+}) {
+  const collapsed = createCollapsedFiles(() => props.files);
+  const [active, setActive] = createSignal(0);
+  const expansions = createExpansions(() => props.files);
+  /** Each file's rows, kept until what they're made from changes, so
+      expanding one file doesn't rebuild the others. */
+  const [search] = useSearchParams();
+  const mode = () => diffMode(search.diff);
+  const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
+  const { commenting, box } = createCommenting(
+    () => props.files,
+    () => props.drafting,
+  );
+  const drafted = createMemo(() => (props.drafting ? pendingThreads(props.drafting) : []));
+  /** What each file draws under its lines, kept while the things drawn are
+      the same, so the file's rows aren't rebuilt. */
+  const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
+  const notesOn = (p: ParsedFile, index: number): Note[] => {
+    const on = (path: string, side: A.Side) => path === pathOn(p.file, side);
+    const threads = props.threads.filter((t) => {
+      const at = currentLines(t);
+      return at !== undefined && on(at.path, t.side);
+    });
+    const pending = drafted().filter((d) => {
+      const at = currentLines(d.start);
+      return at !== undefined && on(at.path, d.start.side);
+    });
+    const c = box();
+    const composer = c && c.file === index ? [c] : [];
+    const from = [...threads, ...pending, ...composer];
+    const had = noted.get(p);
+    if (had && had.from.length === from.length && had.from.every((x, i) => x === from[i])) return had.notes;
+    const notes: Note[] = [
+      ...threads.flatMap((thread): Note[] => {
+        const at = currentLines(thread);
+        return at ? [{ side: thread.side, line_end: at.line_end, row: { kind: "thread", thread, file: index } }] : [];
+      }),
+      ...pending.flatMap((d): Note[] => {
+        const at = currentLines(d.start);
+        return at
+          ? [{ side: d.start.side, line_end: at.line_end, row: { kind: "pending", pending: d, file: index } }]
+          : [];
+      }),
+      ...composer.map((row): Note => ({ side: row.span.side, line_end: row.span.last, row })),
+    ];
+    noted.set(p, { from, notes });
+    return notes;
+  };
+  const content = (p: ParsedFile, index: number): Row[] => {
+    const context: Context = { ...expansions.of(p), notes: notesOn(p, index) };
+    const b = built.get(p);
+    if (
+      b &&
+      b.mode === mode() &&
+      b.context.lines === context.lines &&
+      b.context.expansion === context.expansion &&
+      b.context.notes === context.notes
+    )
+      return b.rows;
+    const rows = contentRows(p, index, context, mode());
+    built.set(p, { context, mode: mode(), rows });
+    return rows;
+  };
+  const targetOf = (name: LineName): Target | undefined => {
+    const paths = props.files.map((p) => filePath(p.file));
+    const a = parseAnchor(name, new Set(paths));
+    return a && { file: paths.indexOf(a.path), line: a.line };
+  };
+  const rowOf = (name: LineName): Row | undefined => {
+    const at = targetOf(name);
+    return at && content(props.files[at.file]!, at.file).find((r) => isTarget(r, at));
+  };
+  const peek = createPeek<Row>({
+    page: () => page,
+    rows: () => view().rows,
+    rowOf,
+    below: () => {
+      const { rows } = view();
+      return rows[rows.findIndex((r) => r.kind === "peek") + 1];
+    },
+    element: (index) => list.querySelector<HTMLElement>(`.row[data-index="${index}"]`) ?? undefined,
+  });
+  /** The line the peek is under, and its row, kept while the peek stays there. */
+  const peeked = createMemo(
+    () => {
+      const name = peek.line();
+      return name === undefined ? undefined : targetOf(name);
+    },
+    undefined,
+    { equals: sameTarget },
+  );
+  const peekRow = createMemo((): Row | undefined => {
+    const at = peeked();
+    return at && { kind: "peek", file: at.file };
+  });
+  /** A file's rows and the peek. It isn't one of the notes, as they redraw the file's lines. */
+  const withPeek = (p: ParsedFile, index: number): Row[] => {
+    const rows = content(p, index);
+    const at = peeked();
+    const row = peekRow();
+    if (!at || !row || at.file !== index) return rows;
+    const under = rows.findIndex((r) => isTarget(r, at));
+    return under < 0 ? rows : withAfter(rows, under, row);
+  };
+  const view = createMemo(() => layout(props.files, collapsed.indexes(), withPeek));
+  const oldIndex = followIndex(() => props.range.from, "follow");
+  const newIndex = followIndex(() => props.range.to, "view");
+  /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
+  const oldNote = () =>
+    isIndexed(newIndex(), props.range.to) && oldIndex() && !isIndexed(oldIndex(), props.range.from)
+      ? "Not on deleted lines, as the commit they are from isn't indexed."
+      : undefined;
+  const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
+  const asked = new Set<number>();
+  const colour = (index: number) => {
+    if (asked.has(index)) return;
+    asked.add(index);
+    const f = props.files[index]!.file;
+    void Promise.all([f.old && highlights(f.old), f.new_ && highlights(f.new_)]).then(([old, new_]) => {
+      if (old || new_) setColours((m) => new Map(m).set(index, { old, new_ }));
+    });
+  };
+  let list!: HTMLDivElement;
+  const [margin, setMargin] = createSignal(0);
+  const lineWidth = createLineWidth(mode);
+  const estimate = (row: Row): number => {
+    const width = lineWidth.columns();
+    return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
+  };
+  const virtualizer = createWindowVirtualizer({
+    get count() {
+      return view().rows.length;
+    },
+    estimateSize: (i) => estimate(view().rows[i]!),
+    /** A new function for each layout, so the virtualizer lays the rows out
+        again but keeps the threads' measured heights. */
+    get getItemKey() {
+      const rows = view().rows;
+      return (i: number) => rowKey(rows[i]!, i);
+    },
+    get scrollMargin() {
+      return margin();
+    },
+    overscan: 30,
+  });
+  /** Where a row starts, below the top of the diff, as laid out so far. */
+  const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
+  const track = () => setActive(fileAt(view().fileRows.map(rowTop), window.scrollY - margin()));
+  onMount(() => {
+    setMargin(list.getBoundingClientRect().top + window.scrollY);
+    window.addEventListener("scroll", track, { passive: true });
+    onCleanup(() => window.removeEventListener("scroll", track));
+  });
+  /** The first row wholly on screen, if the diff is scrolled into, as of the
+      last scroll: by the time lines wrap at a new width, the rows are laid out anew. */
+  let topRow: number | undefined;
+  const keepTopRow = () => {
+    topRow =
+      window.scrollY <= margin()
+        ? undefined
+        : virtualizer.getVirtualItems().find((item) => item.start >= window.scrollY)?.index;
+  };
+  onMount(() => {
+    window.addEventListener("scroll", keepTopRow, { passive: true });
+    onCleanup(() => window.removeEventListener("scroll", keepTopRow));
+  });
+  /** When lines wrap at a new width, every height measured is wrong: forget
+      them, measure the rows drawn again, and keep the row at the top in place. */
+  createEffect(
+    on(lineWidth.columns, (_, before) => {
+      const top = before === undefined ? undefined : topRow;
+      virtualizer.measure();
+      for (const el of list.querySelectorAll<HTMLElement>(".row-measured")) virtualizer.measureElement(el);
+      if (top !== undefined) virtualizer.scrollToIndex(top, { align: "start" });
+    }),
+  );
+  createEffect(() => {
+    for (const item of virtualizer.getVirtualItems()) {
+      const row = view().rows[item.index];
+      const index = row && rowFile(row);
+      if (index === undefined) continue;
+      colour(index);
+      expansions.load(index);
+      const { old, new_ } = props.files[index]!.file;
+      if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
+      if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
+    }
+  });
+  const viewed = createViewedFiles(
+    () => props.files,
+    () => props.viewing,
+    collapsed.set,
+  );
+  /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
+  createEffect(
+    on(
+      () => rangeParam(props.range),
+      () => {
+        const commit = peek.commit();
+        if (commit !== undefined && !sideAt(commit)) peek.drop();
+      },
+      { defer: true },
+    ),
+  );
+  const memory = useScrollMemory<Folds>({
+    what: () => `${rangeParam(props.range)} ${mode()}`,
+    virtualizer,
+    margin,
+    rows: () => view().rows,
+    keyOf: (i) => rowKey(view().rows[i]!, i),
+    folds: () => ({
+      collapsed: collapsed.saved(),
+      expanded: expansions.saved(),
+      peek: peek.saved(),
+    }),
+    fold: (folds) => {
+      expansions.restore(folds.expanded);
+      collapsed.restore(folds.collapsed);
+      peek.restore(folds.peek);
+    },
+  });
+  collapsed.start(() => viewed.ticks()?.viewed);
+  const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
+  const nameOf: Names["nameOf"] = (index, side, line) =>
+    anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
+  const location = useLocation();
+  const target = createMemo(
+    () => targetOf(location.hash),
+    undefined,
+    { equals: sameTarget },
+  );
+  /** Draws a line that is in a collapsed file, or one step from a hunk. */
+  const unfold = async (index: number, line: LineRef) => {
+    collapsed.set(index, false);
+    if (!isDrawn(index, line)) await expansions.show(index, line);
+  };
+  const reveal = async (t: Target) => {
+    if (t.line) await unfold(t.file, t.line);
+    const { rows, fileRows } = view();
+    const first = fileRows[t.file]!;
+    let row = first;
+    for (let i = first; t.line && i < rows.length && rows[i]!.kind !== "end"; i++) {
+      if (isTarget(rows[i]!, t)) {
+        row = i;
+        break;
+      }
+    }
+    if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
+    bringIntoView(virtualizer, row);
+  };
+  createEffect(
+    on(target, (t) => {
+      if (t) requestAnimationFrame(() => {
+        if (!memory.returning()) void reveal(t);
+      });
+    }),
+  );
+  const navigate = useNavigate();
+  const { flashed, flash } = createFlash<Target>();
+  const jump = (t: Target, line: LineRef) => {
+    const to = anchor({ path: filePath(props.files[t.file]!.file), line });
+    if (to === location.hash) void reveal(t);
+    else navigate(`${location.pathname}${location.search}${to}`, { scroll: false });
+    flash(t);
+  };
+  /** The line on each side of each row of a file, collapsed or not, by the rows it was read from. */
+  const drawnLines = new WeakMap<Row[], Record<A.Side["kind"], ReadonlySet<number>>>();
+  const isDrawn = (index: number, { side, line }: LineRef) => {
+    const rows = content(props.files[index]!, index);
+    const drawn = drawnLines.get(rows) ?? linesDrawn(rows);
+    drawnLines.set(rows, drawn);
+    return drawn[side.kind].has(line);
+  };
+  const sideAt = (commit: A.Oid): LineRef["side"] | undefined => {
+    if (commit === props.range.to) return newSide;
+    return commit === props.range.from ? oldSide : undefined;
+  };
+  const page: CodePage = {
+    jump: ({ commit, path, line }) => {
+      const side = sideAt(commit);
+      if (!side) return undefined;
+      const at = { side, line };
+      const canShow = (i: number) => isDrawn(i, at) || expansions.canShow(i, at);
+      const file = props.files.findIndex((p, i) => pathOn(p.file, side) === path && canShow(i));
+      return file < 0 ? undefined : () => jump({ file, line: at }, at);
+    },
+    visit: (href) => navigate(href, { scroll: false }),
+  };
+  const position = () => window.scrollY - margin();
+  const rowTops = () => view().rows.map((_, i) => rowTop(i));
+  const hunkRows = createMemo(() => view().rows.flatMap((r, i) => (r.kind === "hunk" ? [i] : [])));
+  const scrollToRow = (row: number | undefined) => {
+    if (row !== undefined) virtualizer.scrollToIndex(row, { align: "start" });
+  };
+  /** Acts on the file at the top of the screen, and keeps its header there. */
+  const atCurrent = (act: (index: number) => void) => {
+    const index = active();
+    act(index);
+    scrollToRow(view().fileRows[index]);
+  };
+  const toggleViewed = (index: number) => {
+    const v = viewed.ticks();
+    if (!v) throw new Error("toggle-viewed on a diff that doesn't offer ticking files viewed");
+    v.set(index, !v.viewed(index));
+  };
+  const offersViewing = createMemo(() => viewed.ticks() !== undefined);
+  createEffect(() => {
+    if (offersViewing()) useActions({ Toggle_viewed: () => atCurrent(toggleViewed) });
+  });
+  useActions({
+    Next_file: () => scrollToRow(after(view().fileRows, rowTops(), position())),
+    Previous_file: () => scrollToRow(before(view().fileRows, rowTops(), position())),
+    Next_hunk: () => scrollToRow(after(hunkRows(), rowTops(), position())),
+    Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
+    Toggle_file: () => atCurrent(collapsed.toggle),
+  });
+  return (
+    <CommentingContext.Provider value={commenting}>
+    <ViewingContext.Provider value={viewed.ticks}>
+    <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
+    <div class="files">
+      <FileTree files={props.files} active={active()} />
+      <div class="diff-column">
+        <div class="diff-toolbar">
+          <span class="diff-toolbar-start">
+            <span>
+              <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
+            </span>
+            <IndexMark state={newIndex()?.state} note={oldNote()} />
+          </span>
+          <span class="diff-toolbar-end">
+            <Show when={viewed.ticks()}>
+              <span class="viewed-count">
+                <b>{viewed.count()}</b> / {props.files.length} files viewed
+              </span>
+            </Show>
+            <ModeSwitch mode={mode()} />
+            <button class="button" onClick={collapsed.toggleAll}>
+              {collapsed.all() ? "Expand all" : "Collapse all"}
+            </button>
+          </span>
+        </div>
+        <div class={`diff diff-${mode()}`} ref={list}>
+          <lineWidth.Probe />
+          <Show when={props.files.length === 0}>
+            <div class="blank">
+              <h2>No changes</h2>
+              <p class="muted">The two sides of this patchset are the same.</p>
+            </div>
+          </Show>
+          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
+            <For each={virtualizer.getVirtualItems()}>
+              {(item) => (
+                <Show when={view().rows[item.index]} keyed>
+                  {(row) => (
+                    <div
+                      class={measured(row) ? "row row-measured" : "row"}
+                      data-index={item.index}
+                      ref={(el) => measured(row) && virtualizer.measureElement(el)}
+                      style={{
+                        transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                        height: measured(row) ? undefined : `${item.size}px`,
+                      }}
+                    >
+                      <RowView
+                        row={row}
+                        toggle={collapsed.toggle}
+                        expand={expansions.expand}
+                        colours={colours()}
+                        target={target()}
+                        flashed={flashed()}
+                        mode={mode()}
+                      />
+                    </div>
+                  )}
+                </Show>
+              )}
+            </For>
+          </div>
+        </div>
+      </div>
+    </div>
+    </NamesContext.Provider>
+    </ViewingContext.Provider>
+    </CommentingContext.Provider>
+  );
+}
+
+/** The first of the rows that starts below a position, by the rows' offsets. */
+function after(rows: number[], tops: number[], at: number): number | undefined {
+  return rows.find((r) => tops[r]! > at + 1);
+}
+
+/** The last of the rows that starts above a position, by the rows' offsets. */
+function before(rows: number[], tops: number[], at: number): number | undefined {
+  return rows.filter((r) => tops[r]! < at - 1).pop();
+}
+
+function ModeSwitch(props: { mode: DiffMode }) {
+  const location = useLocation();
+  const href = (m: DiffMode) => {
+    switch (m) {
+      case "unified":
+        return withParam(location, "diff", undefined);
+      case "split":
+        return withParam(location, "diff", "split");
+    }
+  };
+  const option = (m: DiffMode, label: string) => (
+    <Link href={href(m)} class={props.mode === m ? "segment segment-active" : "segment"}>
+      {label}
+    </Link>
+  );
+  return (
+    <span class="segmented">
+      {option("unified", "Unified")}
+      {option("split", "Split")}
+    </span>
+  );
+}
