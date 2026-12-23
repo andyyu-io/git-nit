@@ -40,19 +40,29 @@ let latest session : event_page =
     as_of = Store.read (Context.store session) Store.Events.latest;
   }
 
-let pending session rid =
+(* The cursor moves past an event only once [emit] has returned, so one that
+   wasn't printed is read again. *)
+let deliver session rid emit =
   ignore (Stored_review.synced session rid);
-  let rows, last, s =
+  let viewer = (Context.actor session).name in
+  let rows, s =
     Store.read (Context.store session) (fun tx ->
-        let from = Store.Cursors.get tx rid (Context.actor session).name in
-        ( Store.Events.after tx rid ~viewer:(Context.actor session).name from,
-          Store.Events.last_seq tx rid,
-          Snapshot.read_in tx rid ))
+        let from = Store.Cursors.get tx rid viewer in
+        (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid))
   in
-  let events = List.map (events_of session s) rows in
-  Store.write (Context.store session) (fun tx ->
-      Store.Cursors.set tx rid (Context.actor session).name last);
-  events
+  let event = events_of session s in
+  List.iter
+    (fun (r : Store.Events.row) ->
+      emit (event r);
+      Store.write (Context.store session) (fun tx ->
+          Store.Cursors.advance tx rid viewer r.seq))
+    rows;
+  List.length rows
+
+let pending session rid =
+  let events = ref [] in
+  ignore (deliver session rid (fun e -> events := e :: !events));
+  List.rev !events
 
 type mode = Follow | Once
 
@@ -60,9 +70,9 @@ let poll_seconds = 0.02
 let polls_per_git_check = 50
 
 let watch session rid mode emit =
-  let finished events =
+  let finished delivered =
     match mode with
-    | Once when events <> [] -> true
+    | Once when delivered > 0 -> true
     | Once | Follow -> (
         match (Stored_review.find session rid).state with
         | `Closed _ -> true
@@ -79,14 +89,12 @@ let watch session rid mode emit =
       go seen (tick + 1)
     end
     else begin
-      let events = pending session rid in
+      let delivered = deliver session rid emit in
       Log.debug (fun m ->
           m "read new events"
             ~tags:
-              (Logs.Tag.add Log.events (List.length events)
-                 (Context.done_to rid session)));
-      List.iter emit events;
-      if not (finished events) then go (Some version) (tick + 1)
+              (Logs.Tag.add Log.events delivered (Context.done_to rid session)));
+      if not (finished delivered) then go (Some version) (tick + 1)
     end
   in
   Log.info (fun m ->

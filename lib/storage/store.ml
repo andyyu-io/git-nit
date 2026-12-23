@@ -984,17 +984,6 @@ module Events = struct
       |}
 
   let latest db = Db.find db latest_sql ()
-
-  let last_seq_sql =
-    Db.Sql.v
-      Ty.(review_id -->! event_seq)
-      {|
-        SELECT coalesce(max(seq), 0)
-        FROM events
-        WHERE review = ?
-      |}
-
-  let last_seq db rid = Db.find db last_seq_sql rid
 end
 
 module Cursors = struct
@@ -1013,16 +1002,16 @@ module Cursors = struct
       (Db.find_opt db get_sql (rid, viewer))
       ~default:(Event_seq.of_int 0)
 
-  let set_sql =
+  let advance_sql =
     Db.Sql.v
       Ty.(t3 review_id author_name event_seq -->. unit)
       {|
         INSERT INTO cursors (review, author, seq)
         VALUES (?, ?, ?)
-        ON CONFLICT (review, author) DO UPDATE SET seq = excluded.seq
+        ON CONFLICT (review, author) DO UPDATE SET seq = max(seq, excluded.seq)
       |}
 
-  let set db rid viewer s = Db.exec db set_sql (rid, viewer, s)
+  let advance db rid viewer s = Db.exec db advance_sql (rid, viewer, s)
 end
 
 module Viewed_files = struct
