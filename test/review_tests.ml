@@ -269,6 +269,44 @@ let entries_apply_in_order () =
         (Thread_no.to_int t2.n)
   | ts -> Alcotest.failf "expected two threads, got %d" (List.length ts)
 
+(* What each batch did, as [thread: new comments -> new state]. *)
+let changes (b : batch) =
+  List.map
+    (fun (c : thread_change) ->
+      Format.asprintf "%a: %s -> %s" Thread_no.pp c.thread
+        (String.concat ", " (List.map (fun (c : comment) -> c.body) c.comments))
+        (Option.fold ~none:"unmoved" ~some:Thread_state.to_string c.state))
+    b.threads
+
+let a_batch_says_what_it_did () =
+  with_thread @@ fun dir rid tn ->
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None);
+      ignore (Drafts.comment session rid (new_thread ~body:"new" (lines 1 1))));
+  ignore (submit you dir rid);
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Open ~body:(Some "still broken"));
+      ignore (Drafts.reply session rid tn ~body:"see?" ~suggestion:None));
+  ignore (submit you dir rid);
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:(Some "oh"));
+      ignore (Drafts.set_state session rid tn `Open ~body:None));
+  ignore (submit you dir rid);
+  as_ agent dir @@ fun session ->
+  Alcotest.(check (list strings))
+    "changes"
+    [
+      [ "1: why? -> unmoved" ];
+      [ "1:  -> resolved"; "2: new -> unmoved" ];
+      [ "1: still broken, see? -> open" ];
+      [ "1: oh -> open" ];
+    ]
+    (List.map
+       (function
+         | `Batch (e : batch_event) -> changes e.batch
+         | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
+       (Events.pending session rid))
+
 let own_events_are_not_reported () =
   with_repo @@ fun dir ->
   let rid = request dir in
@@ -1174,6 +1212,7 @@ let suites =
           drafts_are_hidden_until_submitted;
         case "entries apply in order" entries_apply_in_order;
         case "comments follow publish order" comments_follow_publish_order;
+        case "a batch says what it did" a_batch_says_what_it_did;
         case "own events are not reported" own_events_are_not_reported;
         case "nothing to submit fails" nothing_to_submit_fails;
         case "a body alone can be submitted" a_body_alone_can_be_submitted;

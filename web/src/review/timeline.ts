@@ -21,7 +21,7 @@ function closing(s: A.ReviewState): Item[] {
     and state changes are left out: those show in their threads. */
 export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[] }[] {
   const firstBatch = new Map<A.ThreadNo, A.BatchNo>();
-  for (const b of r.batches) for (const t of b.threads) if (!firstBatch.has(t)) firstBatch.set(t, b.n);
+  for (const b of r.batches) for (const { thread } of b.threads) if (!firstBatch.has(thread)) firstBatch.set(thread, b.n);
   return r.batches
     .map((batch) => ({ batch, started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n) }))
     .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.body !== undefined || started.length > 0);

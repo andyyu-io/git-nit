@@ -76,12 +76,6 @@ type thread_start = Api_t.thread_start = {
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Api_t.thread_no
 
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Api_t.patchset_no
-
 (** A comment, unique in the repository. *)
 type comment_id = Api_t.comment_id
 
@@ -106,6 +100,23 @@ type comment = Api_t.comment = {
   created_at: time
     (** When it was published: when the batch it came in was submitted. *)
 }
+
+type thread_change = Api_t.thread_change = {
+  thread: thread_no (** The thread. *);
+  comments: comment list
+    (**
+      The comments the batch added, oldest first; the first is what started
+      the thread, if the batch did.
+    *);
+  state: thread_state option
+    (** The state the batch moved it to; absent if it moved it to none. *)
+}
+
+(**
+  A patchset within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type patchset_no = Api_t.patchset_no
 
 type thread = Api_t.thread = {
   review: review_id (** The review it is on. *);
@@ -176,8 +187,11 @@ type batch = Api_t.batch = {
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
   patchset: patchset_no (** The latest patchset when it was submitted. *);
-  threads: thread_no list
-    (** The threads it has comments or state changes on. *);
+  threads: thread_change list
+    (**
+      What it did to each thread it has comments or state changes on, by
+      number.
+    *);
   submitted_at: time (** When it was submitted. *)
 }
 
@@ -896,26 +910,6 @@ val thread_no_of_string :
   string -> thread_no
   (** Deserialize JSON data of type {!type:thread_no}. *)
 
-val write_patchset_no :
-  Buffer.t -> patchset_no -> unit
-  (** Output a JSON value of type {!type:patchset_no}. *)
-
-val string_of_patchset_no :
-  ?len:int -> patchset_no -> string
-  (** Serialize a value of type {!type:patchset_no}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_patchset_no :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> patchset_no
-  (** Input JSON data of type {!type:patchset_no}. *)
-
-val patchset_no_of_string :
-  string -> patchset_no
-  (** Deserialize JSON data of type {!type:patchset_no}. *)
-
 val write_comment_id :
   Buffer.t -> comment_id -> unit
   (** Output a JSON value of type {!type:comment_id}. *)
@@ -1015,6 +1009,46 @@ val read_comment :
 val comment_of_string :
   string -> comment
   (** Deserialize JSON data of type {!type:comment}. *)
+
+val write_thread_change :
+  Buffer.t -> thread_change -> unit
+  (** Output a JSON value of type {!type:thread_change}. *)
+
+val string_of_thread_change :
+  ?len:int -> thread_change -> string
+  (** Serialize a value of type {!type:thread_change}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_thread_change :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> thread_change
+  (** Input JSON data of type {!type:thread_change}. *)
+
+val thread_change_of_string :
+  string -> thread_change
+  (** Deserialize JSON data of type {!type:thread_change}. *)
+
+val write_patchset_no :
+  Buffer.t -> patchset_no -> unit
+  (** Output a JSON value of type {!type:patchset_no}. *)
+
+val string_of_patchset_no :
+  ?len:int -> patchset_no -> string
+  (** Serialize a value of type {!type:patchset_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_patchset_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> patchset_no
+  (** Input JSON data of type {!type:patchset_no}. *)
+
+val patchset_no_of_string :
+  string -> patchset_no
+  (** Deserialize JSON data of type {!type:patchset_no}. *)
 
 val write_thread :
   Buffer.t -> thread -> unit

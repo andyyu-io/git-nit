@@ -196,13 +196,19 @@ export type ConflictingChange = {
   conflicted_with: Author;
 }
 
+export type ThreadChange = {
+  thread: ThreadNo;
+  comments: Comment[];
+  state?: ThreadState;
+}
+
 export type Batch = {
   n: BatchNo;
   author: Author;
   verdict: Verdict;
   body?: string;
   patchset: PatchsetNo;
-  threads: ThreadNo[];
+  threads: ThreadChange[];
   submitted_at: Time;
 }
 
@@ -1127,6 +1133,22 @@ export function readConflictingChange(x: any, context: any = x): ConflictingChan
   };
 }
 
+export function writeThreadChange(x: ThreadChange, context: any = x): any {
+  return {
+    'thread': _atd_write_required_field('ThreadChange', 'thread', writeThreadNo, x.thread, x),
+    'comments': _atd_write_required_field('ThreadChange', 'comments', _atd_write_array(writeComment), x.comments, x),
+    'state': _atd_write_optional_field(writeThreadState, x.state, x),
+  };
+}
+
+export function readThreadChange(x: any, context: any = x): ThreadChange {
+  return {
+    thread: _atd_read_required_field('ThreadChange', 'thread', readThreadNo, x['thread'], x),
+    comments: _atd_read_required_field('ThreadChange', 'comments', _atd_read_array(readComment), x['comments'], x),
+    state: _atd_read_optional_field(readThreadState, x['state'], x),
+  };
+}
+
 export function writeBatch(x: Batch, context: any = x): any {
   return {
     'n': _atd_write_required_field('Batch', 'n', writeBatchNo, x.n, x),
@@ -1134,7 +1156,7 @@ export function writeBatch(x: Batch, context: any = x): any {
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
     'body': _atd_write_optional_field(_atd_write_string, x.body, x),
     'patchset': _atd_write_required_field('Batch', 'patchset', writePatchsetNo, x.patchset, x),
-    'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadNo), x.threads, x),
+    'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
     'submitted_at': _atd_write_required_field('Batch', 'submitted_at', writeTime, x.submitted_at, x),
   };
 }
@@ -1146,7 +1168,7 @@ export function readBatch(x: any, context: any = x): Batch {
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
     body: _atd_read_optional_field(_atd_read_string, x['body'], x),
     patchset: _atd_read_required_field('Batch', 'patchset', readPatchsetNo, x['patchset'], x),
-    threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadNo), x['threads'], x),
+    threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
     submitted_at: _atd_read_required_field('Batch', 'submitted_at', readTime, x['submitted_at'], x),
   };
 }

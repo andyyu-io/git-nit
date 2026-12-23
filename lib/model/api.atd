@@ -256,6 +256,16 @@ type conflicting_change = {
   conflicted_with <doc text="Who made the latest change to the thread: the one this conflicts with."> : author;
 }
 
+(* What one batch did to one thread. *)
+type thread_change = {
+  thread <doc text="The thread.">
+    : thread_no;
+  comments <doc text="The comments the batch added, oldest first; the first is what started the thread, if the batch did.">
+    : comment list;
+  ?state <doc text="The state the batch moved it to; absent if it moved it to none.">
+    : thread_state option;
+}
+
 (* Drafts one person published together, with an optional verdict. *)
 type batch = {
   n <doc text="The batch's number in its review.">
@@ -268,8 +278,8 @@ type batch = {
     : string option;
   patchset <doc text="The latest patchset when it was submitted.">
     : patchset_no;
-  threads <doc text="The threads it has comments or state changes on.">
-    : thread_no list;
+  threads <doc text="What it did to each thread it has comments or state changes on, by number.">
+    : thread_change list;
   submitted_at <doc text="When it was submitted.">
     : time;
 }

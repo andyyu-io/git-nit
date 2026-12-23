@@ -58,26 +58,45 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
   in
   { id = e.id; patchset = e.patchset; drafted_at = e.drafted_at; action }
 
-let touched comments states (b : Batch_no.t) =
-  let in_batch batch = Batch_no.equal batch b in
-  List.filter_map
-    (fun (c : Store.Comments.row) ->
-      if in_batch c.batch then Some c.thread else None)
-    comments
-  @ List.filter_map
-      (fun (s : Store.State_changes.row) ->
-        if in_batch s.batch then Some s.thread else None)
+let thread_changes comments states (b : Batch_no.t) : thread_change list =
+  let comments =
+    List.filter
+      (fun (c : Store.Comments.row) -> Batch_no.equal c.batch b)
+      comments
+  in
+  let states =
+    List.filter
+      (fun (s : Store.State_changes.row) -> Batch_no.equal s.batch b)
       states
+  in
+  let change thread : thread_change =
+    {
+      thread;
+      comments =
+        List.filter
+          (fun (c : Store.Comments.row) -> Thread_no.equal c.thread thread)
+          comments
+        |> List.map comment;
+      state =
+        List.rev states
+        |> List.find_opt (fun (s : Store.State_changes.row) ->
+            Thread_no.equal s.thread thread)
+        |> Option.map (fun (s : Store.State_changes.row) -> s.state);
+    }
+  in
+  List.map (fun (c : Store.Comments.row) -> c.thread) comments
+  @ List.map (fun (s : Store.State_changes.row) -> s.thread) states
   |> List.sort_uniq Thread_no.compare
+  |> List.map change
 
-let batch ~touched (b : Store.Batches.row) : batch =
+let batch ~threads (b : Store.Batches.row) : batch =
   {
     n = b.n;
     author = b.author;
     verdict = b.verdict;
     body = b.body;
     patchset = b.patchset;
-    threads = touched;
+    threads;
     submitted_at = b.submitted_at;
   }
 
@@ -160,7 +179,10 @@ let event (review : Store.Reviews.row) patchsets threads batches
       let batch = List.find (fun (b : batch) -> Batch_no.equal b.n n) batches in
       let threads =
         List.filter
-          (fun (t : thread) -> List.exists (Thread_no.equal t.n) batch.threads)
+          (fun (t : thread) ->
+            List.exists
+              (fun (c : thread_change) -> Thread_no.equal t.n c.thread)
+              batch.threads)
           threads
       in
       `Batch ({ review = rid; batch; threads } : batch_event)
