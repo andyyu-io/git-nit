@@ -1122,169 +1122,144 @@ let marking_in_an_unknown_review_fails () =
   expect_error "review_not_found" @@ fun () ->
   as_ you dir (fun session -> Reviews.unmark_viewed session missing "a.txt")
 
-let () =
-  Alcotest.run "git-nit core"
-    [
-      ( "reviews",
-        [
-          case "request records the first patchset"
-            request_records_the_first_patchset;
-          case "request twice on a branch fails" request_twice_on_a_branch_fails;
-          case "a batch keeps the patchset it was submitted on"
-            a_batch_keeps_the_patchset_it_was_submitted_on;
-          case "a rebase records the moved base" a_rebase_records_the_moved_base;
-          case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
-          case "unpushed base commits are not reviewed"
-            unpushed_base_commits_are_not_reviewed;
-          case "a missing upstream is ignored" a_missing_upstream_is_ignored;
-          case "request on a detached head fails"
-            request_on_a_detached_head_fails;
-          case "request with a missing base fails"
-            request_with_a_missing_base_fails;
-          case "request of another branch" request_of_another_branch;
-          case "request of another branch on a detached head"
-            request_of_another_branch_on_a_detached_head;
-          case "request of a missing branch fails"
-            request_of_a_missing_branch_fails;
-          case "unknown review fails" unknown_review_fails;
-        ] );
-      ( "drafts",
-        [
-          case "drafts are hidden until submitted"
-            drafts_are_hidden_until_submitted;
-          case "entries apply in order" entries_apply_in_order;
-          case "comments follow publish order" comments_follow_publish_order;
-          case "own events are not reported" own_events_are_not_reported;
-          case "nothing to submit fails" nothing_to_submit_fails;
-          case "a body alone can be submitted" a_body_alone_can_be_submitted;
-          case "discarding an entry" discarding_an_entry;
-          case "discarding an unknown entry fails"
-            discarding_an_unknown_entry_fails;
-          case "discarding someone else's entry fails"
-            discarding_someone_elses_entry_fails;
-          case "replying to an unknown thread fails"
-            replying_to_an_unknown_thread_fails;
-          case "replying to a drafted thread fails"
-            replying_to_a_drafted_thread_fails;
-          case "editing replaces the text of an entry"
-            editing_replaces_the_text_of_an_entry;
-          case "editing someone else's entry fails"
-            editing_someone_elses_entry_fails;
-          case "editing a submitted entry fails" editing_a_submitted_entry_fails;
-          case "editing on a closed review fails"
-            editing_on_a_closed_review_fails;
-        ] );
-      ( "viewed files",
-        [
-          case "a mark keeps the blobs given" a_mark_keeps_the_blobs_given;
-          case "marks are each viewer's own" marks_are_each_viewers_own;
-          case "unmarking a file" unmarking_a_file;
-          case "marking again replaces the blobs"
-            marking_again_replaces_the_blobs;
-          case "added and deleted files keep one blob"
-            added_and_deleted_files_keep_one_blob;
-          case "a stored mark with neither blob fails to read"
-            a_stored_mark_with_neither_blob_fails_to_read;
-          case "marking in an unknown review fails"
-            marking_in_an_unknown_review_fails;
-        ] );
-      ( "lines",
-        [
-          case "backwards range fails" backwards_range_fails;
-          case "line zero fails" line_zero_fails;
-          case "lines past the end fail" lines_past_the_end_fail;
-          case "old side has the base file" old_side_has_the_base_file;
-          case "missing path fails" missing_path_fails;
-          case "a drafted thread keeps its patchset"
-            a_drafted_thread_keeps_its_patchset;
-          case "a thread survives its commits being pruned"
-            a_thread_survives_its_commits_being_pruned;
-          case "a thread follows its lines down" a_thread_follows_its_lines_down;
-          case "a change to its lines outdates a thread"
-            a_change_to_its_lines_outdates_a_thread;
-          case "a change elsewhere in the file keeps a thread"
-            a_change_elsewhere_in_the_file_keeps_a_thread;
-          case "a thread follows its file through a rename"
-            a_thread_follows_its_file_through_a_rename;
-          case "a deleted file outdates its threads"
-            a_deleted_file_outdates_its_threads;
-          case "a drafted thread follows its lines"
-            a_drafted_thread_follows_its_lines;
-          case "a deleted file outdates drafted threads"
-            a_deleted_file_outdates_drafted_threads;
-          case "editing an entry keeps where it is"
-            editing_an_entry_keeps_where_it_is;
-        ] );
-      ( "roles and states",
-        [
-          case "only reviewers approve" only_reviewers_approve;
-          case "only the author addresses" only_the_author_addresses;
-          case "only reviewers resolve" only_reviewers_resolve;
-          case "the author closes" the_author_closes;
-          case "a reviewer closes" a_reviewer_closes;
-          case "an approved review closes" an_approved_review_closes;
-          case "closing twice fails" closing_twice_fails;
-          case "closing records who and when" closing_records_who_and_when;
-          case "the closed event says who" the_closed_event_says_who;
-          case "closers come from closed events" closers_come_from_closed_events;
-          case "a closed state needs a closer" a_closed_state_needs_a_closer;
-          case "an open state has no closer" an_open_state_has_no_closer;
-          case "closing a missing review fails" closing_a_missing_review_fails;
-          case "reopening an open thread changes nothing"
-            reopening_an_open_thread_changes_nothing;
-          case "addressing twice in a draft changes nothing"
-            addressing_twice_in_a_draft_changes_nothing;
-          case "addressing a resolved thread fails"
-            addressing_a_resolved_thread_fails;
-          case "a draft can move a thread twice" a_draft_can_move_a_thread_twice;
-          case "a closed review takes nothing" a_closed_review_takes_nothing;
-          case "a review closed before submit rejects the draft"
-            a_review_closed_before_submit_rejects_the_draft;
-          case "the review loop" the_review_loop;
-          case "threads on unchanged files stay current"
-            threads_on_unchanged_files_stay_current;
-          case "watch once returns waiting events"
-            watch_once_returns_waiting_events;
-        ] );
-      ( "submitting after someone else acted",
-        [
-          case "an overtaken state change conflicts"
-            an_overtaken_state_change_conflicts;
-          case "a change already made counts as applied"
-            a_change_already_made_counts_as_applied;
-          case "a change still valid after another applies"
-            a_change_still_valid_after_another_applies;
-        ] );
-      ("json", [ case "json shape" json_shape ]);
-      ( "valid transitions",
-        [
-          case "a thread offers each role its transitions"
-            a_thread_offers_each_role_its_transitions;
-          case "a closed review offers no transitions"
-            a_closed_review_offers_no_transitions;
-          case "each role has its verdicts" each_role_has_its_verdicts;
-          case "both roles may close until it is closed"
-            both_roles_may_close_until_it_is_closed;
-        ] );
-      ("error messages", Error_tests.tests);
-      ("test limit", Limit_tests.tests);
-      ("authors", Author_tests.tests);
-      ("cli", Cli_tests.tests);
-      ("output", Output_tests.tests);
-      ("server", Server_tests.tests);
-      ("keys", Keys_tests.tests);
-      ("themes", Themes_tests.tests);
-      ("index command", Index_command_tests.tests);
-      ("index setup", Index_setup_tests.tests);
-      ("code index", Code_index_tests.tests);
-      ("auto index", Auto_index_tests.tests);
-      ("diffs", Diff_tests.tests);
-      ("commits and branches", History_tests.tests);
-      ("migrator", Migrator_tests.tests);
-      ("patchset migration", Patchset_migration_tests.tests);
-      ("query plans", Plan_tests.tests);
-      ("line map", Line_map_tests.tests);
-      ("language server index", Lsp_index_tests.tests);
-      ("lsp2scip", Lsp2scip_tests.tests);
-      ("logs", Logs_tests.tests);
-    ]
+let suites =
+  [
+    ( "reviews",
+      [
+        case "request records the first patchset"
+          request_records_the_first_patchset;
+        case "request twice on a branch fails" request_twice_on_a_branch_fails;
+        case "a batch keeps the patchset it was submitted on"
+          a_batch_keeps_the_patchset_it_was_submitted_on;
+        case "a rebase records the moved base" a_rebase_records_the_moved_base;
+        case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
+        case "unpushed base commits are not reviewed"
+          unpushed_base_commits_are_not_reviewed;
+        case "a missing upstream is ignored" a_missing_upstream_is_ignored;
+        case "request on a detached head fails" request_on_a_detached_head_fails;
+        case "request with a missing base fails"
+          request_with_a_missing_base_fails;
+        case "request of another branch" request_of_another_branch;
+        case "request of another branch on a detached head"
+          request_of_another_branch_on_a_detached_head;
+        case "request of a missing branch fails"
+          request_of_a_missing_branch_fails;
+        case "unknown review fails" unknown_review_fails;
+      ] );
+    ( "drafts",
+      [
+        case "drafts are hidden until submitted"
+          drafts_are_hidden_until_submitted;
+        case "entries apply in order" entries_apply_in_order;
+        case "comments follow publish order" comments_follow_publish_order;
+        case "own events are not reported" own_events_are_not_reported;
+        case "nothing to submit fails" nothing_to_submit_fails;
+        case "a body alone can be submitted" a_body_alone_can_be_submitted;
+        case "discarding an entry" discarding_an_entry;
+        case "discarding an unknown entry fails"
+          discarding_an_unknown_entry_fails;
+        case "discarding someone else's entry fails"
+          discarding_someone_elses_entry_fails;
+        case "replying to an unknown thread fails"
+          replying_to_an_unknown_thread_fails;
+        case "replying to a drafted thread fails"
+          replying_to_a_drafted_thread_fails;
+        case "editing replaces the text of an entry"
+          editing_replaces_the_text_of_an_entry;
+        case "editing someone else's entry fails"
+          editing_someone_elses_entry_fails;
+        case "editing a submitted entry fails" editing_a_submitted_entry_fails;
+        case "editing on a closed review fails" editing_on_a_closed_review_fails;
+      ] );
+    ( "viewed files",
+      [
+        case "a mark keeps the blobs given" a_mark_keeps_the_blobs_given;
+        case "marks are each viewer's own" marks_are_each_viewers_own;
+        case "unmarking a file" unmarking_a_file;
+        case "marking again replaces the blobs" marking_again_replaces_the_blobs;
+        case "added and deleted files keep one blob"
+          added_and_deleted_files_keep_one_blob;
+        case "a stored mark with neither blob fails to read"
+          a_stored_mark_with_neither_blob_fails_to_read;
+        case "marking in an unknown review fails"
+          marking_in_an_unknown_review_fails;
+      ] );
+    ( "lines",
+      [
+        case "backwards range fails" backwards_range_fails;
+        case "line zero fails" line_zero_fails;
+        case "lines past the end fail" lines_past_the_end_fail;
+        case "old side has the base file" old_side_has_the_base_file;
+        case "missing path fails" missing_path_fails;
+        case "a drafted thread keeps its patchset"
+          a_drafted_thread_keeps_its_patchset;
+        case "a thread survives its commits being pruned"
+          a_thread_survives_its_commits_being_pruned;
+        case "a thread follows its lines down" a_thread_follows_its_lines_down;
+        case "a change to its lines outdates a thread"
+          a_change_to_its_lines_outdates_a_thread;
+        case "a change elsewhere in the file keeps a thread"
+          a_change_elsewhere_in_the_file_keeps_a_thread;
+        case "a thread follows its file through a rename"
+          a_thread_follows_its_file_through_a_rename;
+        case "a deleted file outdates its threads"
+          a_deleted_file_outdates_its_threads;
+        case "a drafted thread follows its lines"
+          a_drafted_thread_follows_its_lines;
+        case "a deleted file outdates drafted threads"
+          a_deleted_file_outdates_drafted_threads;
+        case "editing an entry keeps where it is"
+          editing_an_entry_keeps_where_it_is;
+      ] );
+    ( "roles and states",
+      [
+        case "only reviewers approve" only_reviewers_approve;
+        case "only the author addresses" only_the_author_addresses;
+        case "only reviewers resolve" only_reviewers_resolve;
+        case "the author closes" the_author_closes;
+        case "a reviewer closes" a_reviewer_closes;
+        case "an approved review closes" an_approved_review_closes;
+        case "closing twice fails" closing_twice_fails;
+        case "closing records who and when" closing_records_who_and_when;
+        case "the closed event says who" the_closed_event_says_who;
+        case "closers come from closed events" closers_come_from_closed_events;
+        case "a closed state needs a closer" a_closed_state_needs_a_closer;
+        case "an open state has no closer" an_open_state_has_no_closer;
+        case "closing a missing review fails" closing_a_missing_review_fails;
+        case "reopening an open thread changes nothing"
+          reopening_an_open_thread_changes_nothing;
+        case "addressing twice in a draft changes nothing"
+          addressing_twice_in_a_draft_changes_nothing;
+        case "addressing a resolved thread fails"
+          addressing_a_resolved_thread_fails;
+        case "a draft can move a thread twice" a_draft_can_move_a_thread_twice;
+        case "a closed review takes nothing" a_closed_review_takes_nothing;
+        case "a review closed before submit rejects the draft"
+          a_review_closed_before_submit_rejects_the_draft;
+        case "the review loop" the_review_loop;
+        case "threads on unchanged files stay current"
+          threads_on_unchanged_files_stay_current;
+        case "watch once returns waiting events"
+          watch_once_returns_waiting_events;
+      ] );
+    ( "submitting after someone else acted",
+      [
+        case "an overtaken state change conflicts"
+          an_overtaken_state_change_conflicts;
+        case "a change already made counts as applied"
+          a_change_already_made_counts_as_applied;
+        case "a change still valid after another applies"
+          a_change_still_valid_after_another_applies;
+      ] );
+    ("json", [ case "json shape" json_shape ]);
+    ( "valid transitions",
+      [
+        case "a thread offers each role its transitions"
+          a_thread_offers_each_role_its_transitions;
+        case "a closed review offers no transitions"
+          a_closed_review_offers_no_transitions;
+        case "each role has its verdicts" each_role_has_its_verdicts;
+        case "both roles may close until it is closed"
+          both_roles_may_close_until_it_is_closed;
+      ] );
+  ]
