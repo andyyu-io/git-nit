@@ -17,7 +17,7 @@ val threads : thread list printer
 val draft : draft printer
 val draft_entry : draft_entry printer
 val submitted : submitted printer
-val event : event printer
+val watch_event : watch_event printer
 val serving : serving printer
 val index_approval : index_approval printer
 

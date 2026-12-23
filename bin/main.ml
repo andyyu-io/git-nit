@@ -330,7 +330,7 @@ let watch =
     Term.(
       const (fun who rid once ->
           let mode : Events.mode = if once then Once else Follow in
-          run_printing Output.event who @@ fun _ print session ->
+          run_printing Output.watch_event who @@ fun _ print session ->
           Events.watch session rid mode print)
       $ identity $ review $ once)
 

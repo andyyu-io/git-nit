@@ -93,9 +93,11 @@ let the_review_loop () =
        (String.trim (ok ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ]))
    with
   | [ line ] -> (
-      match Api_j.event_of_string line with
-      | `Batch b -> Alcotest.check int "one thread" 1 (List.length b.threads)
-      | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
+      match Api_j.watch_event_of_string line with
+      | `Comment e -> Alcotest.check string "comment" "why?" e.comment.body
+      | `Patchset _ | `Addressed _ | `Resolved _ | `Reopened _ | `Note _
+      | `Approved _ | `Changes_requested _ | `Closed _ ->
+          Alcotest.fail "expected a comment")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
   ignore (ok ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
   ignore (ok ~as_:"agent" dir [ "draft"; "submit"; rid ]);

@@ -241,14 +241,38 @@ let submitted ppf (s : submitted) =
   batch ppf s.batch;
   sections conflict ppf s.conflicts
 
-let event ppf : event -> unit = function
+(* A thread without its conversation. *)
+let thread_place ppf (t : thread) = thread ppf { t with comments = [] }
+
+let watch_event ppf : watch_event -> unit =
+  let did ~review ~at who what =
+    Format.fprintf ppf "#%a %a %s, %a" Review_id.pp review author who what
+      Time.pp_minute at
+  in
+  let moved what (e : thread_event) =
+    did ~review:e.review ~at:e.at e.author what;
+    below thread_place ppf e.thread
+  in
+  let judged what (e : verdict_event) =
+    did ~review:e.review ~at:e.at e.author what
+  in
+  function
   | `Patchset { review; patchset = moved } ->
       Format.fprintf ppf "#%a %a" Review_id.pp review patchset moved
-  | `Batch b ->
-      Format.fprintf ppf "#%a %a" Review_id.pp b.review batch b.batch;
-      List.iter (below thread ppf) b.threads
-  | `Closed { review; closed } ->
-      Format.fprintf ppf "#%a %a" Review_id.pp review closure closed
+  | `Comment e ->
+      did ~review:e.review ~at:e.at e.author "commented";
+      below thread_place ppf e.thread;
+      below lines ppf e.comment.body;
+      below_if_any suggestion ppf e.comment.suggestion
+  | `Addressed e -> moved "addressed a thread" e
+  | `Resolved e -> moved "resolved a thread" e
+  | `Reopened e -> moved "reopened a thread" e
+  | `Note e ->
+      did ~review:e.review ~at:e.at e.author "left a note";
+      below lines ppf e.body
+  | `Approved e -> judged "approved" e
+  | `Changes_requested e -> judged "requested changes" e
+  | `Closed e -> did ~review:e.review ~at:e.at e.author "closed the review"
 
 let serving ppf ({ url } : serving) = Format.fprintf ppf "Serving at %s" url
 

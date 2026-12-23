@@ -61,3 +61,8 @@ val event :
   event
 (** An event on a review, from all the review's patchsets, threads and batches.
 *)
+
+val watch_events : event -> watch_event list
+(** What [watch] prints for an event: for a batch, each thing it did, thread by
+    thread, then its note and verdict. Nothing for a batch that did nothing,
+    because each of its state changes conflicted. *)

@@ -1,119 +1,17 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
-(** A path with no empty or `.` parts and no slash at its end. *)
-type path = Path.t
-
-(** A git blob id, in full: a file's contents. *)
-type blob_id = Ids.Blob_id.t
-
-type changed_blobs = {
-  old_blob: blob_id (** The file before. *);
-  new_blob: blob_id (** The file after. *)
-}
-
-type file_blobs = [
-    `Added of blob_id (** Only on the new side: its blob there. *)
-  | `Deleted of blob_id (** Only on the old side: its blob there. *)
-  | `Changed of changed_blobs
-      (**
-        On both sides, however git describes the change: modified, renamed,
-        copied or of another type.
-      *)
-]
-
-type viewed_file = {
-  path: path
-    (**
-      The path that names the file in the diff: the new one, or the old one
-      if it was deleted.
-    *);
-  blobs: file_blobs (** Its blobs in that diff. *)
-}
+(** A moment, as RFC 3339 in UTC. *)
+type time = Ids.Time.t
 
 (** A review, unique in the repository; numbered from 1. *)
 type review_id = Ids.Review_id.t
 
-type viewed_files = {
-  review: review_id (** The review. *);
-  files: viewed_file list
-    (**
-      The files you have viewed, the earliest ticked first. A file of a diff
-      counts as viewed while its old and new blobs are the ones recorded
-      here.
-    *)
-}
-
-type verdict = [
-    `Comment (** Nothing; the batch only publishes drafts or a note. *)
-  | `Approve (** Reviewer only; marks the review approved. *)
-  | `Request_changes
-      (** Reviewer only; takes an approved review back to open. *)
-]
-
-(** A moment, as RFC 3339 in UTC. *)
-type time = Ids.Time.t
-
-type thread_state = [
-    `Open (** Waiting for the author to deal with it. *)
-  | `Addressed
-      (**
-        The author says it is dealt with as of a patchset, and waits for a
-        reviewer to resolve or reopen it.
-      *)
-  | `Resolved (** A reviewer agreed it is done. *)
-]
-
-type side = [
-    `Old (** The merge base: the code as it was before the branch. *)
-  | `New (** The branch head: the code as the branch makes it. *)
-]
-
-type current_lines = {
-  path: path
-    (**
-      The file they are in: the thread's own, unless the file was renamed
-      since.
-    *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
-}
-
-type anchor = [
-    `Current of current_lines
-      (**
-        The thread's lines are unchanged in the latest patchset, on its side;
-        this is where they are there, moved by lines added or removed above
-        them and by a rename of their file.
-      *)
-  | `Outdated
-      (**
-        A change since the thread's patchset touched its lines, or that
-        patchset's commit is no longer in the repository.
-      *)
-]
-
-type thread_start = {
-  path: path (** The file, relative to the repository root. *);
-  side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
-  quoted: string (** The lines as they were when it was drafted. *);
-  body: string (** The first comment, as markdown. *);
-  suggestion: string option
-    (** Replacement text for the lines, if the comment proposes one. *);
-  anchor: anchor
-    (**
-      Where the lines are in the latest patchset, which may be later than the
-      one it was drafted on.
-    *)
-}
-
-(** A thread within its review; numbered from 1 in each review. *)
-type thread_no = Ids.Thread_no.t
-
-(** A comment, unique in the repository. *)
-type comment_id = Ids.Comment_id.t
+(**
+  A batch within its review; numbered from 1 in each review, in the order
+  they were submitted.
+*)
+type batch_no = Ids.Batch_no.t
 
 (** The name a person or agent acts under. *)
 type author_name = Ids.Author.t
@@ -132,6 +30,56 @@ type author = {
   kind: author_kind (** Whether they are a person or an agent. *)
 }
 
+type verdict_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *)
+}
+
+type thread_state = [
+    `Open (** Waiting for the author to deal with it. *)
+  | `Addressed
+      (**
+        The author says it is dealt with as of a patchset, and waits for a
+        reviewer to resolve or reopen it.
+      *)
+  | `Resolved (** A reviewer agreed it is done. *)
+]
+
+(** A thread within its review; numbered from 1 in each review. *)
+type thread_no = Ids.Thread_no.t
+
+type side = [
+    `Old (** The merge base: the code as it was before the branch. *)
+  | `New (** The branch head: the code as the branch makes it. *)
+]
+
+(** A path with no empty or `.` parts and no slash at its end. *)
+type path = Path.t
+
+(**
+  A patchset within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type patchset_no = Ids.Patchset_no.t
+
+type current_lines = {
+  path: path
+    (**
+      The file they are in: the thread's own, unless the file was renamed
+      since.
+    *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *)
+}
+
+(** A comment, unique in the repository. *)
+type comment_id = Ids.Comment_id.t
+
 type comment = {
   id: comment_id (** The comment's id. *);
   author: author (** Who wrote it. *);
@@ -144,22 +92,19 @@ type comment = {
     (** When it was published: when the batch it came in was submitted. *)
 }
 
-type thread_change = {
-  thread: thread_no (** The thread. *);
-  comments: comment list
-    (**
-      The comments the batch added, oldest first; the first is what started
-      the thread, if the batch did.
-    *);
-  state: thread_state option
-    (** The state the batch moved it to; absent if it moved it to none. *)
-}
-
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Ids.Patchset_no.t
+type anchor = [
+    `Current of current_lines
+      (**
+        The thread's lines are unchanged in the latest patchset, on its side;
+        this is where they are there, moved by lines added or removed above
+        them and by a rename of their file.
+      *)
+  | `Outdated
+      (**
+        A change since the thread's patchset touched its lines, or that
+        patchset's commit is no longer in the repository.
+      *)
+]
 
 type thread = {
   review: review_id (** The review it is on. *);
@@ -188,6 +133,161 @@ type thread = {
     (** When addressed: the patchset the author says deals with it. *);
   comments: comment list
     (** The comments the viewer can see, oldest first. *)
+}
+
+type thread_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  thread: thread
+    (** The thread, as it is now: a later batch may have moved it again. *)
+}
+
+type review_closed_event = {
+  review: review_id (** The review that was closed. *);
+  author: author (** Who closed it: its author or a reviewer. *);
+  at: time (** When it was closed. *)
+}
+
+(** A git commit id, in full. *)
+type oid = Ids.Oid.t
+
+type patchset = {
+  n: patchset_no (** Which patchset this is. *);
+  base: oid
+    (**
+      The merge base of the branch and the review's base branch at this
+      patchset: what the Old side shows.
+    *);
+  head: oid (** The branch head at this patchset: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
+type patchset_event = {
+  review: review_id (** The review whose branch moved. *);
+  patchset: patchset (** The new patchset. *)
+}
+
+type note_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  body: string (** A note on the review as a whole, as markdown. *)
+}
+
+type new_comment = {
+  id: comment_id (** The comment's id. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the comment proposes one.
+    *)
+}
+
+type comment_event = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *);
+  comment: new_comment (** The new comment. *);
+  thread: thread
+    (** The thread it is on, as it is now, with its earlier comments. *)
+}
+
+type watch_event = [
+    `Patchset of patchset_event (** The branch moved. *)
+  | `Comment of comment_event
+      (** A comment was added, which may have started its thread. *)
+  | `Addressed of thread_event (** The author marked a thread dealt with. *)
+  | `Resolved of thread_event (** A reviewer resolved a thread. *)
+  | `Reopened of thread_event (** A reviewer reopened a thread. *)
+  | `Note of note_event (** A batch had a note on the review as a whole. *)
+  | `Approved of verdict_event (** A reviewer approved the review. *)
+  | `Changes_requested of verdict_event (** A reviewer requested changes. *)
+  | `Closed of review_closed_event
+      (** The author or a reviewer closed the review. *)
+]
+
+(** A git blob id, in full: a file's contents. *)
+type blob_id = Ids.Blob_id.t
+
+type changed_blobs = {
+  old_blob: blob_id (** The file before. *);
+  new_blob: blob_id (** The file after. *)
+}
+
+type file_blobs = [
+    `Added of blob_id (** Only on the new side: its blob there. *)
+  | `Deleted of blob_id (** Only on the old side: its blob there. *)
+  | `Changed of changed_blobs
+      (**
+        On both sides, however git describes the change: modified, renamed,
+        copied or of another type.
+      *)
+]
+
+type viewed_file = {
+  path: path
+    (**
+      The path that names the file in the diff: the new one, or the old one
+      if it was deleted.
+    *);
+  blobs: file_blobs (** Its blobs in that diff. *)
+}
+
+type viewed_files = {
+  review: review_id (** The review. *);
+  files: viewed_file list
+    (**
+      The files you have viewed, the earliest ticked first. A file of a diff
+      counts as viewed while its old and new blobs are the ones recorded
+      here.
+    *)
+}
+
+type verdict = [
+    `Comment (** Nothing; the batch only publishes drafts or a note. *)
+  | `Approve (** Reviewer only; marks the review approved. *)
+  | `Request_changes
+      (** Reviewer only; takes an approved review back to open. *)
+]
+
+type thread_start = {
+  path: path (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on. *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *);
+  quoted: string (** The lines as they were when it was drafted. *);
+  body: string (** The first comment, as markdown. *);
+  suggestion: string option
+    (** Replacement text for the lines, if the comment proposes one. *);
+  anchor: anchor
+    (**
+      Where the lines are in the latest patchset, which may be later than the
+      one it was drafted on.
+    *)
+}
+
+type thread_change = {
+  thread: thread_no (** The thread. *);
+  comments: comment list
+    (**
+      The comments the batch added, oldest first; the first is what started
+      the thread, if the batch did.
+    *);
+  state: thread_state option
+    (** The state the batch moved it to; absent if it moved it to none. *)
 }
 
 type theme = [
@@ -219,12 +319,6 @@ type conflicting_change = {
       Who made the latest change to the thread: the one this conflicts with.
     *)
 }
-
-(**
-  A batch within its review; numbered from 1 in each review, in the order
-  they were submitted.
-*)
-type batch_no = Ids.Batch_no.t
 
 type batch = {
   n: batch_no (** The batch's number in its review. *);
@@ -316,20 +410,6 @@ type review_patch = {
     *)
 }
 
-(** A git commit id, in full. *)
-type oid = Ids.Oid.t
-
-type patchset = {
-  n: patchset_no (** Which patchset this is. *);
-  base: oid
-    (**
-      The merge base of the branch and the review's base branch at this
-      patchset: what the Old side shows.
-    *);
-  head: oid (** The branch head at this patchset: what the New side shows. *);
-  seen_at: time (** When git-nit saw the branch move here. *)
-}
-
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -395,11 +475,6 @@ type problem = {
   error: string option
     (** The error's stable code; absent for a failure that has none. *);
   message: string (** What went wrong, for people. *)
-}
-
-type patchset_event = {
-  review: review_id (** The review whose branch moved. *);
-  patchset: patchset (** The new patchset. *)
 }
 
 type not_checked_out = {
@@ -762,6 +837,16 @@ type branch = {
     *);
   review: review_id option
     (** The review open or approved on it, if there is one. *)
+}
+
+type batched = {
+  review: review_id (** The review it was submitted on. *);
+  batch: batch_no
+    (**
+      The batch it was submitted in: the events of one batch come together.
+    *);
+  author: author (** Who submitted it. *);
+  at: time (** When it was submitted. *)
 }
 
 type batch_request = {

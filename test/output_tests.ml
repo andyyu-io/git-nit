@@ -117,11 +117,19 @@ let a_conflict_as_text () =
 let events_as_text () =
   with_thread @@ fun dir rid ->
   sh dir "git commit -q --allow-empty -m more";
+  ignore (ok ~as_:"you" dir [ "thread"; "resolve"; rid; "1" ]);
+  ignore
+    (ok ~as_:"you" dir
+       [ "draft"; "submit"; rid; "--verdict"; "approve"; "-m"; "Thanks" ]);
   ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
   let printed = text ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ] in
-  has "batch" printed "#1 Batch 1, ";
-  has "its threads" printed "  Thread 1, open: a.txt:2";
-  has "closed" printed "#1 closed by you, "
+  has "comment" printed "#1 you commented, ";
+  has "its thread" printed "  Thread 1, resolved: a.txt:2";
+  has "resolved" printed "#1 you resolved a thread, ";
+  has "note" printed "#1 you left a note, ";
+  has "its text" printed "  Thanks";
+  has "verdict" printed "#1 you approved, ";
+  has "closed" printed "#1 you closed the review, "
 
 let the_index_command_as_text () =
   with_repo @@ fun dir ->

@@ -31,11 +31,18 @@ let expect_error kind f =
   | exception Error.Error e ->
       Alcotest.(check string) "error kind" kind (Error.kind e)
 
-let kinds events =
-  List.map
-    (function
-      | `Patchset _ -> "patchset" | `Batch _ -> "batch" | `Closed _ -> "closed")
-    events
+let kind : watch_event -> string = function
+  | `Patchset _ -> "patchset"
+  | `Comment _ -> "comment"
+  | `Addressed _ -> "addressed"
+  | `Resolved _ -> "resolved"
+  | `Reopened _ -> "reopened"
+  | `Note _ -> "note"
+  | `Approved _ -> "approved"
+  | `Changes_requested _ -> "changes_requested"
+  | `Closed _ -> "closed"
+
+let kinds = List.map kind
 
 let anchor_name : anchor -> string = function
   | `Current _ -> "current"
@@ -244,7 +251,7 @@ let drafts_are_hidden_until_submitted () =
   let ts = Reviews.threads session rid None in
   Alcotest.check int "agent sees the thread" 1 (List.length ts);
   Alcotest.check int "with its comment" 1 (List.length (List.hd ts).comments);
-  Alcotest.check strings "events" [ "batch" ]
+  Alcotest.check strings "events" [ "comment" ]
     (kinds (Events.pending session rid));
   Alcotest.check strings "events are seen once" []
     (kinds (Events.pending session rid))
@@ -301,11 +308,65 @@ let a_batch_says_what_it_did () =
       [ "1: still broken, see? -> open" ];
       [ "1: oh -> open" ];
     ]
-    (List.map
-       (function
-         | `Batch (e : batch_event) -> changes e.batch
-         | `Patchset _ | `Closed _ -> Alcotest.fail "expected a batch")
-       (Events.pending session rid))
+    (List.map changes (Reviews.show session rid).batches)
+
+let watch_prints_each_thing_a_batch_did () =
+  with_thread @@ fun dir rid tn ->
+  as_ agent dir (fun session ->
+      ignore (Events.pending session rid);
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
+  ignore (submit agent dir rid);
+  as_ you dir (fun session ->
+      Alcotest.check strings "to the reviewer"
+        [ "patchset"; "addressed" ]
+        (kinds (Events.pending session rid));
+      ignore (Drafts.set_state session rid tn `Open ~body:(Some "still broken"));
+      ignore (Drafts.comment session rid (new_thread ~body:"new" (lines 1 1)));
+      ignore
+        (Drafts.submit session rid `Request_changes ~body:(Some "two left"));
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None);
+      ignore (Drafts.submit session rid `Approve ~body:None));
+  as_ agent dir @@ fun session ->
+  let described (e : watch_event) =
+    match e with
+    | `Comment e ->
+        Format.asprintf "%a comment on %a: %s" Batch_no.pp e.batch Thread_no.pp
+          e.thread.n e.comment.body
+    | `Addressed t | `Resolved t | `Reopened t ->
+        Format.asprintf "%a %s %a" Batch_no.pp t.batch (kind e) Thread_no.pp
+          t.thread.n
+    | `Note n -> Format.asprintf "%a note: %s" Batch_no.pp n.batch n.body
+    | `Approved v | `Changes_requested v ->
+        Format.asprintf "%a %s by %a" Batch_no.pp v.batch (kind e) Author.pp
+          v.author.name
+    | `Patchset _ | `Closed _ -> kind e
+  in
+  Alcotest.check strings "to the author"
+    [
+      "3 comment on 1: still broken";
+      "3 reopened 1";
+      "3 comment on 2: new";
+      "3 note: two left";
+      "3 changes_requested by you";
+      "4 resolved 1";
+      "4 approved by you";
+    ]
+    (List.map described (Events.pending session rid))
+
+let watch_skips_a_batch_that_did_nothing () =
+  with_thread @@ fun dir rid tn ->
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
+  as_ you dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Resolved ~body:None));
+  ignore (submit you dir rid);
+  as_ carol dir (fun session -> ignore (Events.pending session rid));
+  Alcotest.check int "conflicts" 1
+    (List.length (submit agent dir rid).conflicts);
+  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  as_ carol dir @@ fun session ->
+  Alcotest.check strings "only the closing" [ "closed" ]
+    (kinds (Events.pending session rid))
 
 let own_events_are_not_reported () =
   with_repo @@ fun dir ->
@@ -704,7 +765,7 @@ let the_closed_event_says_who () =
       Events.watch session rid Once (fun e -> seen := e :: !seen));
   match !seen with
   | [ `Closed e ] ->
-      Alcotest.check string "by" "you" (Author.to_string e.closed.by.name)
+      Alcotest.check string "by" "you" (Author.to_string e.author.name)
   | _ -> Alcotest.fail "expected one closed event"
 
 (* A database written before reviews kept who closed them: review 1 closed by
@@ -878,7 +939,7 @@ let the_review_loop () =
   ignore (submit agent dir rid);
   as_ you dir (fun session ->
       Alcotest.check strings "events"
-        [ "patchset"; "patchset"; "batch" ]
+        [ "patchset"; "patchset"; "comment"; "addressed" ]
         (kinds (Events.pending session rid));
       let seen = List.hd (Reviews.threads session rid None) in
       Alcotest.check string "state" "addressed"
@@ -929,7 +990,7 @@ let watch_repeats_an_event_that_was_not_printed () =
   in
   Alcotest.check_raises "the second isn't printed" Not_printed (fun () ->
       Events.watch session rid Once print_only_one);
-  Alcotest.check strings "the first was" [ "batch" ] (kinds !seen);
+  Alcotest.check strings "the first was" [ "approved" ] (kinds !seen);
   Alcotest.check strings "only the second comes again" [ "closed" ]
     (kinds (Events.pending session rid))
 
@@ -1002,15 +1063,15 @@ let json_shape () =
     (keys (member "anchor" j));
   match Events.pending session rid with
   | [ e ] ->
-      let j = Yojson.Safe.from_string (Api_j.string_of_event e) in
+      let j = Yojson.Safe.from_string (Api_j.string_of_watch_event e) in
       Alcotest.(check (list string))
         "event's kind is beside its fields"
-        [ "kind"; "review"; "batch"; "threads" ]
+        [ "kind"; "review"; "batch"; "author"; "at"; "comment"; "thread" ]
         (keys j);
-      Alcotest.check string "event's kind" {|"batch"|} (field "kind" j);
+      Alcotest.check string "event's kind" {|"comment"|} (field "kind" j);
       Alcotest.(check bool)
         "round trip" true
-        (Api_j.event_of_string (Api_j.string_of_event e) = e)
+        (Api_j.watch_event_of_string (Api_j.string_of_watch_event e) = e)
   | es -> Alcotest.failf "expected one event, got %d" (List.length es)
 
 let transitions_of who dir rid tn =
@@ -1215,6 +1276,10 @@ let suites =
         case "entries apply in order" entries_apply_in_order;
         case "comments follow publish order" comments_follow_publish_order;
         case "a batch says what it did" a_batch_says_what_it_did;
+        case "watch prints each thing a batch did"
+          watch_prints_each_thing_a_batch_did;
+        case "watch skips a batch that did nothing"
+          watch_skips_a_batch_that_did_nothing;
         case "own events are not reported" own_events_are_not_reported;
         case "nothing to submit fails" nothing_to_submit_fails;
         case "a body alone can be submitted" a_body_alone_can_be_submitted;

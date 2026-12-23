@@ -82,7 +82,8 @@ let draft_entry =
 let submitted =
   { json = (fun s -> Api_j.string_of_submitted s); text = Text.submitted }
 
-let event = { json = (fun e -> Api_j.string_of_event e); text = Text.event }
+let watch_event =
+  { json = (fun e -> Api_j.string_of_watch_event e); text = Text.watch_event }
 
 let serving =
   { json = (fun s -> Api_j.string_of_serving s); text = Text.serving }

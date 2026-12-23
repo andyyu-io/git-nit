@@ -68,15 +68,12 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 
     const events = cliText(dir, "you", "review", "watch", "--once", String(review.id));
-    const batches = events
+    const watched = events
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l));
-    assert.deepEqual([...new Set(batches.map((e) => e.kind))], ["batch"]);
-    for (const event of batches) {
-      assert.equal(A.readEvent(event).kind, "Batch");
-      assert.deepEqual(asJson(A.writeEvent(A.readEvent(event))), event);
-    }
+    assert.ok(watched.some((e) => e.kind === "comment"), events);
+    for (const event of watched) assert.deepEqual(asJson(A.writeWatchEvent(A.readWatchEvent(event))), event);
     const page = await (await fetch(new URL("/api/events?after=0", server.url))).json();
     assert.deepEqual([...new Set(page.events.map((e: { event: { kind: string } }) => e.event.kind))], ["patchset", "batch"]);
     assert.deepEqual(asJson(A.writeEventPage(A.readEventPage(page))), page);
