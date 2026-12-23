@@ -5,6 +5,8 @@
   atdgen-runtime
   built_from
   cmdliner
+  eio
+  eio.unix
   eio_main
   fs
   log_options

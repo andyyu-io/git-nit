@@ -40,19 +40,22 @@ let printable =
 
 let rendered pp x = printable (Format.asprintf "@[<v>%a@]" pp x)
 
-let print_line channel s =
-  Out_channel.output_string channel s;
-  Out_channel.output_char channel '\n';
-  Out_channel.flush channel
+exception Closed_pipe
 
-let print format { json; text } x =
-  print_line stdout
+let print_line sink s =
+  try Eio.Flow.copy_string (Format.asprintf "%s\n" s) sink
+  with Eio.Io (Eio.Net.E (Connection_reset _), _) -> raise Closed_pipe
+
+let print (stdenv : Eio_unix.Stdenv.base) format { json; text } x =
+  print_line (Eio.Stdenv.stdout stdenv)
     (match format with Json -> json x | Text -> rendered text x)
 
-let print_error format e =
+let print_error (stdenv : Eio_unix.Stdenv.base) format e =
   match format with
-  | Json -> print_line stdout (Yojson.Safe.to_string (Error.json e))
-  | Text -> print_line stderr (rendered Text.error e)
+  | Json ->
+      print_line (Eio.Stdenv.stdout stdenv)
+        (Yojson.Safe.to_string (Error.json e))
+  | Text -> print_line (Eio.Stdenv.stderr stdenv) (rendered Text.error e)
 
 let json_list write xs =
   let b = Buffer.create 4096 in

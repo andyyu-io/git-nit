@@ -20,9 +20,14 @@ val format_of_shell_command : format Cmdliner.Term.t
 type 'a t
 (** A kind of result, and how it is printed in either format. *)
 
-val print : format -> 'a t -> 'a -> unit
+exception Closed_pipe
+(** Whoever read what we print has stopped, as [head] does. Each function here
+    that prints raises it. *)
 
-val print_error : format -> Error.t -> unit
+val print_line : _ Eio.Flow.sink -> string -> unit
+val print : Eio_unix.Stdenv.base -> format -> 'a t -> 'a -> unit
+
+val print_error : Eio_unix.Stdenv.base -> format -> Error.t -> unit
 (** JSON goes to stdout and text to stderr. *)
 
 val reviews : review_summary list t

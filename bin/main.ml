@@ -9,19 +9,24 @@ let exit_code_field = Logging.int "exit_code" ~doc:"The command's exit code."
 let url_field = Logging.string "url" ~doc:"The URL a log is about."
 let version_text = Option.value Built_from.v ~default:"unknown"
 
-(* The exit code of an operation, printing its failure. *)
-let exit_code format f =
-  match f () with
-  | () -> 0
-  | exception Error.Error e ->
-      Output.print_error format e;
-      1
+(* What a shell gives for a command that SIGPIPE ended, which Eio ignores. *)
+let closed_pipe_code = 141
 
-let guard format f =
+(* The exit code of an operation, printing its failure. *)
+let exit_code stdenv format f =
+  try
+    match f () with
+    | () -> 0
+    | exception Error.Error e ->
+        Output.print_error stdenv format e;
+        1
+  with Output.Closed_pipe -> closed_pipe_code
+
+let guard stdenv format f =
   let elapsed = Logging.stopwatch () in
   Log.debug (fun m ->
       m "started" ~tags:Logs.Tag.(empty |> add version_field version_text));
-  let code = exit_code format f in
+  let code = exit_code stdenv format f in
   Log.debug (fun m ->
       m "finished"
         ~tags:
@@ -37,9 +42,9 @@ let with_session stdenv identity f =
 (* Runs an operation, which prints with the function it is given, as the caller
    in the working directory; the exit code. *)
 let run_printing output identity f format =
-  guard format @@ fun () ->
   Eio_main.run @@ fun stdenv ->
-  with_session stdenv identity (f stdenv (Output.print format output))
+  guard stdenv format @@ fun () ->
+  with_session stdenv identity (f stdenv (Output.print stdenv format output))
 
 (* Runs an operation and prints its result. *)
 let run output identity f =
@@ -499,8 +504,9 @@ let version =
     "Print the version git-nit was built from, as git describe prints it."
     Term.(
       const (fun () ->
-          print_endline version_text;
-          0))
+          Eio_main.run @@ fun stdenv ->
+          exit_code stdenv Text @@ fun () ->
+          Output.print_line (Eio.Stdenv.stdout stdenv) version_text))
 
 let () =
   exit
