@@ -12,7 +12,7 @@ open Types
 type t = Context.t
 
 val with_open :
-  Eio_unix.Stdenv.base -> dir:string -> actor:Identity.t -> (t -> 'a) -> 'a
+  Eio_unix.Stdenv.base -> dir:Path.t -> actor:Identity.t -> (t -> 'a) -> 'a
 (** Run as [actor] with the repository containing [dir] and its database. *)
 
 val actor : t -> author

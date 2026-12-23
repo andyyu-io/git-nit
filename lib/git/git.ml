@@ -15,7 +15,7 @@ let code_field =
     | None -> `Null)
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
-type repo = { proc : proc; root : string; common_dir : string }
+type repo = { proc : proc; root : Path.t; common_dir : Path.t }
 
 let root r = r.root
 let common_dir r = r.common_dir
@@ -32,7 +32,7 @@ let run proc dir args =
   let err_r, err_w = Eio_unix.pipe sw in
   let child =
     Eio.Process.spawn ~sw proc ~stdout:out_w ~stderr:err_w
-      ("git" :: "-C" :: dir :: args)
+      ("git" :: "-C" :: Path.to_string dir :: args)
   in
   Eio.Flow.close out_w;
   Eio.Flow.close err_w;
@@ -70,22 +70,22 @@ let lines s =
   | all -> List.rev all
 
 let discover proc dir =
+  let path args =
+    Path.of_string (first_line (ok proc dir ("rev-parse" :: args)))
+  in
   {
     proc;
-    root = first_line (ok proc dir [ "rev-parse"; "--show-toplevel" ]);
-    common_dir =
-      first_line
-        (ok proc dir
-           [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ]);
+    root = path [ "--show-toplevel" ];
+    common_dir = path [ "--path-format=absolute"; "--git-common-dir" ];
   }
 
-type config_source = Config | File of string | Blob of Blob_id.t
+type config_source = Config | File of Path.t | Blob of Blob_id.t
 
 let config_value ?(source = Config) repo name =
   let from =
     match source with
     | Config -> []
-    | File path -> [ "--file"; path ]
+    | File path -> [ "--file"; Path.to_string path ]
     | Blob blob -> [ "--blob"; Blob_id.to_string blob ]
   in
   let args = ("config" :: from) @ [ "--get"; name ] in
@@ -207,8 +207,8 @@ let has_changes repo =
           ]))
 
 let tracked_files repo =
-  List.filter
-    (fun path -> not (String.equal path ""))
+  List.filter_map
+    (function "" -> None | path -> Some (Path.of_string path))
     (String.split_on_char '\000' (ok repo.proc repo.root [ "ls-files"; "-z" ]))
 
 (* A file's mode as git prints it; none for no file. *)
@@ -226,7 +226,8 @@ let version mode blob path =
 (* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
 let file repo (oid : Oid.t) path =
   let listed =
-    ok repo.proc repo.root [ "ls-tree"; "-z"; Oid.to_string oid; "--"; path ]
+    ok repo.proc repo.root
+      [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
   in
   match String.split_on_char '\t' listed with
   | [ entry; _ ] -> (
@@ -372,7 +373,7 @@ let checkout repo record =
         {
           head = Oid.of_string head;
           branch = Option.bind (attribute "branch") (after_prefix heads_prefix);
-          repo = { repo with root };
+          repo = { repo with root = Path.of_string root };
         }
   | _, _, _ -> None
 
@@ -436,8 +437,8 @@ let rec parse_raw acc = function
             {
               status = status_of_letter letter;
               similarity;
-              old = version (mode old_mode) old_blob old_path;
-              new_ = version (mode new_mode) new_blob new_path;
+              old = version (mode old_mode) old_blob (Path.of_string old_path);
+              new_ = version (mode new_mode) new_blob (Path.of_string new_path);
             }
           in
           parse_raw (entry :: acc) rest
@@ -539,7 +540,7 @@ let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
   let rec pairs = function
     | status :: old_path :: new_path :: rest
       when String.starts_with ~prefix:"R" status ->
-        (old_path, new_path) :: pairs rest
+        (Path.of_string old_path, Path.of_string new_path) :: pairs rest
     | [] | [ "" ] -> []
     | fields ->
         Format.kasprintf failwith "git diff --name-status gave %S"
@@ -570,9 +571,9 @@ let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
        Oid.to_string from;
        Oid.to_string to_;
        "--";
-       from_path;
+       Path.to_string from_path;
      ]
-    @ if String.equal from_path to_path then [] else [ to_path ])
+    @ if Path.equal from_path to_path then [] else [ Path.to_string to_path ])
   |> lines
   |> List.filter (String.starts_with ~prefix:"@@ ")
   |> List.map (fun l ->

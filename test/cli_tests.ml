@@ -50,6 +50,22 @@ let failure ?as_ ?env dir args =
   | `Assoc fields -> fields
   | _ -> Alcotest.failf "expected a JSON object, got %s" r.out
 
+(* Run the CLI in [dir] with its stdout a pipe that nobody reads any more. *)
+let into_closed_pipe dir args =
+  let file = Filename.temp_file "git-nit-cli" ".out" in
+  let command =
+    Format.asprintf
+      "cd %s && { sleep 0.1; GIT_CONFIG_GLOBAL=/dev/null GIT_NIT_AUTHOR=you %s \
+       %s 2> %s; echo $? >> %s; } | true"
+      (Filename.quote dir) (Filename.quote exe)
+      (String.concat " " (List.map Filename.quote args))
+      (Filename.quote file) (Filename.quote file)
+  in
+  ignore (Sys.command command : int);
+  let printed = In_channel.with_open_text file In_channel.input_all in
+  Sys.remove file;
+  printed
+
 let string = Alcotest.string
 let int = Alcotest.int
 
@@ -117,6 +133,27 @@ let a_range_of_lines () =
       Alcotest.check string "quoted" {|one
 two changed|} s.quoted
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
+
+let a_path_can_be_written_another_way () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let entry =
+    Api_j.draft_entry_of_string
+      (ok ~as_:"you" dir [ "comment"; rid; "./a.txt"; "1"; "-m"; "why?" ])
+  in
+  match entry.action with
+  | `Start_thread s ->
+      Alcotest.check string "path" "a.txt" (Path.to_string s.path)
+  | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
+
+let a_closed_pipe_ends_it_quietly () =
+  with_repo @@ fun dir ->
+  let check name args =
+    Alcotest.check string name "141\n" (into_closed_pipe dir args)
+  in
+  check "a result" [ "list" ];
+  check "an error" [ "show"; "9" ];
+  check "the version" [ "version" ]
 
 let editing_a_draft_entry () =
   with_repo @@ fun dir ->
@@ -567,6 +604,8 @@ let a_missing_required_body_fails () =
 
 let tests =
   [
+    case "a closed pipe ends it quietly" a_closed_pipe_ends_it_quietly;
+    case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
     case "a range of lines" a_range_of_lines;

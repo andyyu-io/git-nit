@@ -4,7 +4,7 @@ open Code_index
 module Log =
   (val Logging.source "git-nit.indexer" ~doc:"Indexing a repository's code")
 
-let path_field = Logging.string "path" ~doc:"A file in the repository."
+let path_field = Logging.path "path" ~doc:"A file in the repository."
 let files_field = Logging.int "files" ~doc:"How many files."
 let names_field = Logging.int "names" ~doc:"How many names a file has."
 
@@ -29,43 +29,45 @@ let ocaml =
     command = [ "ocamllsp" ];
     languages =
       [
-        { extension = ".ml"; id = "ocaml" };
-        { extension = ".mli"; id = "ocaml.interface" };
+        { extension = "ml"; id = "ocaml" };
+        { extension = "mli"; id = "ocaml.interface" };
       ];
   }
 
-type source = { path : string; language : language; text : string }
-type project = { root : string; sources : (string, source) Hashtbl.t }
-
-let absolute project path = Filename.concat project.root path
+type source = { path : Path.t; language : language; text : string }
+type project = { root : Path.t; sources : (Path.t, source) Hashtbl.t }
 
 let source project path =
   match Hashtbl.find_opt project.sources path with
   | Some source -> source
-  | None -> Format.kasprintf failwith "%s isn't among the indexed files" path
+  | None ->
+      Format.kasprintf failwith "%a isn't among the indexed files" Path.pp path
 
-let read_sources root languages paths =
+let language_of languages path =
+  Option.bind (Path.extension path) @@ fun extension ->
+  List.find_opt (fun l -> String.equal l.extension extension) languages
+
+let read_sources fs root languages paths =
   let sources = Hashtbl.create 64 in
   List.iter
     (fun path ->
-      let extension = Filename.extension path in
-      let file = Filename.concat root path in
-      match
-        List.find_opt (fun l -> String.equal l.extension extension) languages
-      with
-      | Some language when Sys.file_exists file ->
-          let text = In_channel.with_open_bin file In_channel.input_all in
+      let absolute = Path.join root path in
+      match language_of languages path with
+      | Some language when Fs.exists fs absolute ->
+          let text = Fs.read fs absolute in
           Hashtbl.replace sources path { path; language; text }
       | Some _ | None -> ())
     paths;
   sources
 
-let open_project repo languages =
+let open_project fs repo languages =
   let elapsed = Logging.stopwatch () in
   let root = Git.root repo in
-  let sources = read_sources root languages (Git.tracked_files repo) in
+  let sources = read_sources fs root languages (Git.tracked_files repo) in
   if Hashtbl.length sources = 0 then
-    Error.fail (No_files_to_index (List.map (fun l -> l.extension) languages));
+    Error.fail
+      (No_files_to_index
+         (List.map (fun l -> Format.asprintf ".%s" l.extension) languages));
   Log.debug (fun m ->
       m "read the files to index"
         ~tags:
@@ -86,20 +88,16 @@ let is_name (token : Lsp_client.token) =
   | _ -> true
 
 let site_in project (location : Lsp_client.location) =
-  let prefix = Format.asprintf "%s/" project.root in
-  if String.starts_with ~prefix location.path then
-    let start = String.length prefix in
-    let path =
-      String.sub location.path start (String.length location.path - start)
-    in
-    if Hashtbl.mem project.sources path then
+  match Path.strip_prefix ~prefix:project.root location.path with
+  | Some path when Hashtbl.mem project.sources path ->
       Some { path; position = location.position }
-    else None
-  else None
+  | Some _ | None -> None
 
 let locate client project wanted (at : site) =
   match
-    Lsp_client.locate client wanted ~path:(absolute project at.path) at.position
+    Lsp_client.locate client wanted
+      ~path:(Path.join project.root at.path)
+      at.position
   with
   | Ok locations -> List.filter_map (site_in project) locations
   | Error _ -> []
@@ -111,7 +109,7 @@ let used_from_elsewhere names =
       List.fold_left
         (fun used (definition : site) ->
           if
-            String.equal definition.path name.at.path
+            Path.equal definition.path name.at.path
             || Site_map.mem definition used
           then used
           else Site_map.add definition name.at used)
@@ -130,8 +128,8 @@ let declarations client project names =
 
 let resolve_file client project { path; language; text } =
   let elapsed = Logging.stopwatch () in
-  let file = absolute project path in
-  Lsp_client.open_file client ~path:file ~language:language.id text;
+  let absolute = Path.join project.root path in
+  Lsp_client.open_file client ~path:absolute ~language:language.id text;
   let names =
     List.map
       (fun (token : Lsp_client.token) ->
@@ -141,10 +139,10 @@ let resolve_file client project { path; language; text } =
           length = token.length;
           definitions = locate client project Definition at;
         })
-      (List.filter is_name (Lsp_client.tokens client ~path:file))
+      (List.filter is_name (Lsp_client.tokens client ~path:absolute))
   in
   let declarations = declarations client project names in
-  Lsp_client.close_file client ~path:file;
+  Lsp_client.close_file client ~path:absolute;
   Log.debug (fun m ->
       m "indexed a file"
         ~tags:
@@ -245,7 +243,7 @@ let files project : file list =
   |> Seq.map (fun { path; language; _ } : file ->
       { path; language = language.id })
   |> List.of_seq
-  |> List.sort (fun (a : file) (b : file) -> String.compare a.path b.path)
+  |> List.sort (fun (a : file) (b : file) -> Path.compare a.path b.path)
 
 let log_started project ~command ~jobs =
   Log.info @@ fun m ->
@@ -267,9 +265,9 @@ let log_indexed index elapsed =
         |> add references_field (List.length index.references)
         |> add Logging.duration elapsed)
 
-let index proc ~clock repo { command; languages } ~jobs ~on_progress =
+let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in
-  let project = open_project repo languages in
+  let project = open_project fs repo languages in
   log_started project ~command ~jobs;
   let { names; declarations } =
     resolve proc ~clock project ~command ~jobs ~on_progress

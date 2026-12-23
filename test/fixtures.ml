@@ -50,6 +50,10 @@ let write dir path text =
   Out_channel.with_open_text (Filename.concat dir path) @@ fun oc ->
   output_string oc text
 
+(* The file a project sets its index command in, by name. *)
+let command_path = Path.to_string Index_command.path
+let git_dir dir = Path.(of_string dir / ".git")
+
 let with_repo f =
   let dir = Filename.temp_dir "git-nit-test" "" in
   Fun.protect ~finally:(fun () ->
@@ -117,7 +121,7 @@ let with_global ?(global = "") f =
 let with_config ?global dir read =
   with_global ?global @@ fun () ->
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir
+  Session.with_open stdenv ~dir:(Path.of_string dir)
     ~actor:(Named { name = Author.of_string "you"; kind = `Person })
     read
 

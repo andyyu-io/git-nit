@@ -7,7 +7,7 @@ open Fixtures
 
 let as_ name dir f =
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir
+  Session.with_open stdenv ~dir:(Path.of_string dir)
     ~actor:(Named { name = Author.of_string name; kind = `Person })
     f
 
@@ -25,7 +25,7 @@ let migrate db target =
 (* The first column of what [sql] selects. Not through [Db.Sql], which would have
    the query plan test check it against the latest schema. *)
 let rows path sql =
-  let db = Sqlite3.db_open ~mode:`READONLY path in
+  let db = Sqlite3.db_open ~mode:`READONLY (Path.to_string path) in
   let found = ref [] in
   let rc =
     Sqlite3.exec_no_headers db sql ~cb:(fun row ->
@@ -48,7 +48,7 @@ let review_with_history dir =
     ignore
       (Drafts.comment session rid
          {
-           path = "a.txt";
+           path = Path.of_string "a.txt";
            side = `New;
            lines;
            body = "why?";
@@ -98,7 +98,7 @@ let rows_survive_down_and_up () =
   with_repo @@ fun dir ->
   let rid = review_with_history dir in
   let before = everything dir rid in
-  let path = Store.path ~common_dir:(Filename.concat dir ".git") in
+  let path = Store.path ~common_dir:(git_dir dir) in
   with_db path (fun db ->
       migrate db 4;
       Alcotest.check strings "under the older names"
@@ -124,7 +124,7 @@ let rows_survive_down_and_up () =
 let a_missing_patchset_is_refused () =
   with_repo @@ fun dir ->
   ignore (review_with_history dir);
-  with_db (Store.path ~common_dir:(Filename.concat dir ".git")) @@ fun db ->
+  with_db (Store.path ~common_dir:(git_dir dir)) @@ fun db ->
   let refused version sql =
     migrate db version;
     match Db.write db (fun tx -> Db.exec_script tx sql) with
@@ -147,7 +147,7 @@ let schema path =
 let down_restores_the_schema () =
   with_repo @@ fun dir ->
   let at name targets =
-    let path = Filename.concat dir name in
+    let path = Path.(of_string dir / name) in
     with_db path (fun db -> List.iter (migrate db) targets);
     schema path
   in

@@ -38,7 +38,7 @@ let with_server ?(serving = you) f =
   with_repo @@ fun dir ->
   Eio_main.run @@ fun stdenv ->
   let as_ (who : author) g =
-    Session.with_open stdenv ~dir ~actor:(Named who) g
+    Session.with_open stdenv ~dir:(Path.of_string dir) ~actor:(Named who) g
   in
   ignore
     (as_ agent (fun session ->
@@ -232,7 +232,7 @@ let the_repository_is_named () =
   Alcotest.check string "common dir"
     (git_out s.dir
        [ "rev-parse"; "--path-format=absolute"; "--git-common-dir" ])
-    r.common_dir
+    (Path.to_string r.common_dir)
 
 let other_hosts_are_refused () =
   with_server @@ fun s ->
@@ -268,7 +268,7 @@ let with_published_thread f =
 let a_thread_by_number () =
   with_published_thread @@ fun s ->
   let t = Api_j.thread_of_string (get s "/api/reviews/1/threads/1") in
-  Alcotest.check string "path" "a.txt" t.path;
+  Alcotest.check string "path" "a.txt" (Path.to_string t.path);
   fails 404 "thread_not_found" (s.call `GET "/api/reviews/1/threads/2")
 
 let resolving_with_a_comment () =
@@ -489,7 +489,7 @@ let a_file_at_a_commit () =
   in
   let r = at "main" "a%20dir/%C3%A9%23.txt" in
   let file = Api_j.file_version_of_string r.body in
-  Alcotest.check string "path" "a dir/é#.txt" file.path;
+  Alcotest.check string "path" "a dir/é#.txt" (Path.to_string file.path);
   Alcotest.check string "contents" "x\n"
     (get s (Format.asprintf "/api/blobs/%a" Blob_id.pp file.blob));
   Alcotest.check content_type "cache"
@@ -638,7 +638,8 @@ let viewed_files () =
   let files body =
     List.map
       (fun (f : viewed_file) ->
-        Format.asprintf "%s %s" f.path (Api_j.string_of_file_blobs f.blobs))
+        Format.asprintf "%a %s" Path.pp f.path
+          (Api_j.string_of_file_blobs f.blobs))
       (Api_j.viewed_files_of_string body).files
   in
   let file = "/api/reviews/1/viewed/my%20dir/c%20d.txt" in

@@ -3,6 +3,7 @@
  (libraries
   eio
   eio.unix
+  fs
   git
   jsonrpc
   logging

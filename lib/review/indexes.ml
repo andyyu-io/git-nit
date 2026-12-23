@@ -11,14 +11,15 @@ let command_line = function
   | From_file { source = _; command } | From_git_config command -> command
 
 let has_command_file session =
-  Sys.file_exists
-    (Filename.concat (Git.root (Context.repo session)) Index_command.file)
+  Fs.exists
+    (Eio.Stdenv.fs (Context.stdenv session))
+    (Path.join (Git.root (Context.repo session)) Index_command.path)
 
 let command_in_file session =
   let repo = Context.repo session in
   Option.map
     (fun command -> From_file { source = Git.root repo; command })
-    (Git.config_value ~source:(File Index_command.file) repo
+    (Git.config_value ~source:(File Index_command.path) repo
        Index_command.setting)
 
 let command_in_git_config session =
@@ -34,7 +35,7 @@ let command_or ~fallback session =
   command (if has_command_file session then session else fallback)
 
 let has_command_at session commit =
-  match Git.file (Context.repo session) commit Index_command.file with
+  match Git.file (Context.repo session) commit Index_command.path with
   | None -> Option.is_some (command session)
   | Some file ->
       Option.is_some
@@ -90,7 +91,10 @@ type setup = { command : Index_command.t; git_config : string }
 let suggest_command session =
   if has_command_file session then Error.fail Index_command_file_exists;
   let repo = Context.repo session in
-  let repository = Filename.basename (Git.root repo) in
+  let repository =
+    let root = Git.root repo in
+    Option.value (Path.file_name root) ~default:(Path.to_string root)
+  in
   match Index_setup.command ~repository (Git.tracked_files repo) with
   | Some command -> { command; git_config = Index_setup.git_config command }
   | None -> Error.fail (No_projects_found Index_setup.all_markers)
@@ -129,7 +133,7 @@ let exists session commit =
 type checkout = {
   commit : Oid.t;
   review : Review_id.t option;
-  worktree : string;
+  worktree : Path.t;
   session : Session.t;
 }
 
@@ -162,8 +166,8 @@ let changed_path (file : file_diff) =
 
 let reading_order session ~from ~to_ =
   let diff = Repository.diff session ~from ~to_ in
-  let files = List.map changed_path diff.files in
+  let paths = List.map changed_path diff.files in
   let uses =
-    Lookup.uses (Context.stdenv session) (Context.repo session) to_ files
+    Lookup.uses (Context.stdenv session) (Context.repo session) to_ paths
   in
-  Reading_order.sort ~uses files
+  Reading_order.sort ~uses paths

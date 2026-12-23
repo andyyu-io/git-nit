@@ -10,7 +10,7 @@ val locate :
   Git.repo ->
   Oid.t ->
   Symbol_query.t ->
-  path:string ->
+  path:Path.t ->
   code_position ->
   location list
 (** Where the symbol at a position in a file is, by path, then position, each
@@ -26,13 +26,13 @@ val uses :
   Eio_unix.Stdenv.base ->
   Git.repo ->
   Oid.t ->
-  string list ->
+  Path.t list ->
   Reading_order.use list
 (** What these files of a commit use of any others, by path. Fails with
     {!Error.Commit_not_indexed} if the commit has no index. *)
 
 val names :
-  Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:string -> file_names
+  Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:Path.t -> file_names
 (** The names in a file that a query of {!locate} finds something for, by
     position, each once, with every symbol that has an occurrence there. Fails
     with {!Error.Commit_not_indexed} if the commit has no index. *)

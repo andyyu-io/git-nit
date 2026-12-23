@@ -1,6 +1,6 @@
 (library
  (name model)
- (libraries atdgen-runtime eio ptime ptime.clock.os yojson))
+ (libraries atdgen-runtime eio fs ptime ptime.clock.os yojson))
 
 (rule
  (targets api.ts)

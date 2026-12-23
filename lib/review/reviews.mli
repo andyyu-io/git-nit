@@ -41,6 +41,6 @@ val mark_viewed : Session.t -> Review_id.t -> viewed_file -> viewed_files
 (** Mark a file viewed with the blobs it was seen with, replacing any earlier
     mark of its path; the files viewed now. *)
 
-val unmark_viewed : Session.t -> Review_id.t -> string -> viewed_files
+val unmark_viewed : Session.t -> Review_id.t -> Path.t -> viewed_files
 (** Take back the actor's mark on a path, if they made one; the files viewed
     now. *)

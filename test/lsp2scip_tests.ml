@@ -98,8 +98,15 @@ let a_failure_says_why () =
   check_failure "no languages" dir server ~code:124 "--language";
   check_failure "no server" dir languages ~code:124 "SERVER"
 
+let an_unwritable_output_says_why () =
+  Lsp_index_tests.with_built_project @@ fun dir ->
+  check_failure "no such directory" dir
+    (languages @ [ "--output"; "missing/index.scip"; "--"; "ocamllsp" ])
+    ~code:123 "missing/index.scip: No such file or directory"
+
 let tests =
   [
     case "it writes a SCIP index" it_writes_a_scip_index;
     case "a failure says why" a_failure_says_why;
+    case "an unwritable output says why" an_unwritable_output_says_why;
   ]

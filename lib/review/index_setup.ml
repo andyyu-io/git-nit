@@ -26,12 +26,8 @@ let runs = function
   | Go -> In_each
   | Ocaml -> At_root
 
-let root = "."
-
 let is_below ~outer directory =
-  (not (String.equal outer directory))
-  && (String.equal outer root
-     || String.starts_with ~prefix:(Format.asprintf "%s/" outer) directory)
+  (not (Path.equal outer directory)) && Path.starts_with ~prefix:outer directory
 
 let outermost directories =
   let is_covered directory =
@@ -41,16 +37,20 @@ let outermost directories =
 
 (* The directories to run a language's indexer in. *)
 let directories paths language =
-  let is_marker path = List.mem (Filename.basename path) (markers language) in
+  let is_marker path =
+    match Path.file_name path with
+    | Some name -> List.mem name (markers language)
+    | None -> false
+  in
   let found =
-    List.sort_uniq String.compare
-      (List.map Filename.dirname (List.filter is_marker paths))
+    List.sort_uniq Path.compare
+      (List.filter_map Path.parent (List.filter is_marker paths))
   in
   match (found, runs language) with
   | [], (In_outermost | In_each | At_root) -> []
   | _ :: _, In_outermost -> outermost found
   | _ :: _, In_each -> found
-  | _ :: _, At_root -> [ root ]
+  | _ :: _, At_root -> [ Path.here ]
 
 let is_plain = function
   | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' | '_' | '/' | '-' -> true
@@ -91,14 +91,13 @@ let indexer language ~project ~output =
          mli=ocaml.interface -- ocamllsp"
         output
 
-type step = { directory : string; indexer : string }
+type step = { directory : Path.t; indexer : string }
 
 let steps ~repository paths language =
   List.mapi
     (fun n directory ->
       let project =
-        if String.equal directory root then repository
-        else Filename.basename directory
+        Option.value (Path.file_name directory) ~default:repository
       in
       {
         directory;
@@ -107,12 +106,12 @@ let steps ~repository paths language =
     (directories paths language)
 
 let in_directory { directory; indexer } =
-  if String.equal directory root then indexer
-  else Format.asprintf "cd %s && %s" (word directory) indexer
+  if Path.equal directory Path.here then indexer
+  else Format.asprintf "cd %s && %s" (word (Path.to_string directory)) indexer
 
 (* A step that leaves the next one in the directory it started in. *)
 let in_subshell step =
-  if String.equal step.directory root then step.indexer
+  if Path.equal step.directory Path.here then step.indexer
   else Format.asprintf "(%s)" (in_directory step)
 
 let command ~repository paths : Index_command.t option =

@@ -1,6 +1,9 @@
 (* Auto-generated from "api.atd" *)
 [@@@ocaml.warning "-27-32-33-35-39"]
 
+(** A path with no empty or `.` parts and no slash at its end. *)
+type path = Api_t.path
+
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Api_t.blob_id
 
@@ -12,7 +15,7 @@ type changed_blobs = Api_t.changed_blobs = {
 type file_blobs = Api_t.file_blobs
 
 type viewed_file = Api_t.viewed_file = {
-  path: string
+  path: path
     (**
       The path that names the file in the diff: the new one, or the old one
       if it was deleted.
@@ -43,7 +46,7 @@ type thread_state = Api_t.thread_state
 type side = Api_t.side
 
 type current_lines = Api_t.current_lines = {
-  path: string
+  path: path
     (**
       The file they are in: the thread's own, unless the file was renamed
       since.
@@ -55,7 +58,7 @@ type current_lines = Api_t.current_lines = {
 type anchor = Api_t.anchor
 
 type thread_start = Api_t.thread_start = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -109,7 +112,7 @@ type thread = Api_t.thread = {
   n: thread_no (** The thread's number in its review. *);
   patchset: patchset_no
     (** The patchset it was started on; its lines refer to that patchset. *);
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -297,7 +300,7 @@ type review = Api_t.review = {
 }
 
 type repository = Api_t.repository = {
-  common_dir: string
+  common_dir: path
     (**
       The repository's git common dir, as an absolute path: the same from
       each of its worktrees.
@@ -329,7 +332,7 @@ type not_checked_out = Api_t.not_checked_out = {
 }
 
 type new_thread_request = Api_t.new_thread_request = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
   line_start: int (** The first line, 1-based. *);
   line_end: int (** The last line, inclusive. *);
@@ -375,7 +378,7 @@ type code_range = Api_t.code_range = {
 }
 
 type location = Api_t.location = {
-  path: string (** From the repository's root. *);
+  path: path (** From the repository's root. *);
   range: code_range
 }
 
@@ -419,21 +422,21 @@ type keymap = Api_t.keymap = {
 }
 
 type indexing = Api_t.indexing = {
-  worktree: string (** Its root, as an absolute path. *);
+  worktree: path (** Its root, as an absolute path. *);
   command: string;
   started_at: time
 }
 
 type index_failure = Api_t.index_failure = {
   problem: problem;
-  log_file: string
+  log_file: path
     (**
       Has what the command printed, as an absolute path, until another runs.
     *)
 }
 
 type index_command_source = Api_t.index_command_source = {
-  source: string
+  source: path
     (**
       The root of the worktree whose .git-nit it is, as an absolute path:
       where to answer whether it may run.
@@ -442,7 +445,7 @@ type index_command_source = Api_t.index_command_source = {
 }
 
 type index_checkout = Api_t.index_checkout = {
-  worktree: string (** Its root, as an absolute path. *);
+  worktree: path (** Its root, as an absolute path. *);
   command: string (** What .git-nit or git config says to run. *)
 }
 
@@ -451,7 +454,7 @@ type index_state = Api_t.index_state
 type file_mode = Api_t.file_mode
 
 type file_version = Api_t.file_version = {
-  path: string (** The file, relative to the repository root. *);
+  path: path (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
   mode: file_mode (** What kind of file it is. *)
 }
@@ -592,6 +595,26 @@ type batch_request = Api_t.batch_request = {
     *);
   body: string option (** A note on the review as a whole. *)
 }
+
+val write_path :
+  Buffer.t -> path -> unit
+  (** Output a JSON value of type {!type:path}. *)
+
+val string_of_path :
+  ?len:int -> path -> string
+  (** Serialize a value of type {!type:path}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_path :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> path
+  (** Input JSON data of type {!type:path}. *)
+
+val path_of_string :
+  string -> path
+  (** Deserialize JSON data of type {!type:path}. *)
 
 val write_blob_id :
   Buffer.t -> blob_id -> unit

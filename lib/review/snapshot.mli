@@ -27,7 +27,7 @@ val anchors :
   patchset list ->
   patchset:Patchset_no.t ->
   side:Side.t ->
-  path:string ->
+  path:Path.t ->
   Line_range.t ->
   anchor
 (** Follows lines from the patchset a thread was started or drafted on to the

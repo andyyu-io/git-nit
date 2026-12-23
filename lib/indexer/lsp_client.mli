@@ -7,33 +7,33 @@ val start :
   Git.proc ->
   clock:float Eio.Time.clock_ty Eio.Resource.t ->
   command:string list ->
-  root:string ->
+  root:Path.t ->
   t
 (** Start a server for the project in [root], and stop it when [sw] ends. Every
     function here raises [Error.Error (Language_server_failed _)] when the
     server stops working. *)
 
-val open_file : t -> path:string -> language:string -> string -> unit
+val open_file : t -> path:Path.t -> language:string -> string -> unit
 (** Give the server a file's text. Paths are absolute. *)
 
-val close_file : t -> path:string -> unit
+val close_file : t -> path:Path.t -> unit
 
 type token = { position : Code_index.position; length : int; kind : string }
 (** A piece of a file's text, with its semantic token type. *)
 
-val tokens : t -> path:string -> token list
+val tokens : t -> path:Path.t -> token list
 (** An open file's semantic tokens, in the order the server sends them. *)
 
 type wanted =
   | Definition
   | Declaration  (** Where an interface declares it, such as an [.mli]. *)
 
-type location = { path : string; position : Code_index.position }
+type location = { path : Path.t; position : Code_index.position }
 
 val locate :
   t ->
   wanted ->
-  path:string ->
+  path:Path.t ->
   Code_index.position ->
   (location list, Jsonrpc.Response.Error.t) result
 (** Where the name at a position is defined or declared. Servers also answer

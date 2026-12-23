@@ -5,10 +5,10 @@ type position = {
   byte : int;  (** Within the line, from 0. *)
 }
 
-type site = { path : string; position : position }
+type site = { path : Path.t; position : position }
 
 let compare_site a b =
-  match String.compare a.path b.path with
+  match Path.compare a.path b.path with
   | 0 -> (
       match Int.compare a.position.line b.position.line with
       | 0 -> Int.compare a.position.byte b.position.byte
@@ -38,7 +38,7 @@ type reference = {
 }
 
 type file = {
-  path : string;
+  path : Path.t;
   language : string;  (** What the language server protocol calls it. *)
 }
 

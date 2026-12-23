@@ -19,7 +19,7 @@ val draft_entry :
   anchor:
     (patchset:Patchset_no.t ->
     side:Side.t ->
-    path:string ->
+    path:Path.t ->
     Line_range.t ->
     anchor) ->
   Store.Drafts.row ->

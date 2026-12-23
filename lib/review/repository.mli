@@ -21,7 +21,7 @@ val blob : Session.t -> Blob_id.t -> string
 val commit : Session.t -> Oid.t -> commit
 (** One commit. *)
 
-val file : Session.t -> Oid.t -> string -> file_version
+val file : Session.t -> Oid.t -> Path.t -> file_version
 (** A file at a commit, by its path from the repository's root. *)
 
 val default_base : string

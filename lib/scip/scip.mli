@@ -27,16 +27,16 @@ type relationship = {
 }
 
 type document = {
-  path : string;  (** From the repository's root. *)
+  path : Path.t;  (** From the repository's root. *)
   occurrences : occurrence list;  (** Without duplicates. *)
   relationships : relationship list;
       (** Of the symbols it defines, without duplicates. *)
 }
 
 val read :
-  root:string ->
-  tracked:(string -> bool) ->
-  load:(string -> string) ->
+  root:Path.t ->
+  tracked:(Path.t -> bool) ->
+  load:(Path.t -> string) ->
   string ->
   (document list, Error.scip_problem) result
 (** The documents in a SCIP file with these contents, of those that are

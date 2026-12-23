@@ -16,8 +16,9 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses none of the others.
-  - `logging`: `Logging` (log sources, typed fields and output). It uses none of the others, and any but `model` and `scip` can use it.
+  - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses none of the others, and any but `scip/proto` can use it.
+  - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs`.
+  - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs`, and any but `fs`, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table), `Migrations` (their schema).
@@ -25,8 +26,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
   - `server`: `Server` (the web API and UI) and its `Listener` (the socket, and what to do when its port is taken). `Static` (the UI's files) and `Response` are for the server alone.
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
-  - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `model`.
-- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
+  - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `fs` and `model`.
+- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `fs`, `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
 - Each directory of `web/src` imports only from `api.ts` and those before it here. A test or stylesheet sits beside what it's for; `style.css` lists the stylesheets in the order they apply.
   - `lib`: what isn't drawn, such as the API client, links, formatting and live updates.
   - `ui`: shared components, icons, keys, themes and scrolling.
@@ -43,6 +44,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Code
 
 - Don't identify things by strings. Ids are their own types (`Review_id.t`, `Thread_no.t`, `Oid.t`); names are for printing. Prefer a type that says what a string holds to `string`.
+- A path is a `Path.t`, made where it comes in and taken apart only by `Path`'s functions. Name it `path`, not `file`: a file is what a path locates in the filesystem, and the path itself isn't one. Reach the filesystem through `Fs`, never Stdlib's `Sys`, `In_channel` or `Out_channel`, which block other fibers. The CLI prints through `Output`, on Eio's stdout.
 - Match on our own variants exhaustively, without a `_` case, even when there are two, so a new variant is a compile error wherever it needs a decision.
 - Use `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-constructor variant or a labelled argument.
 - Represent "absent" with `option` or a variant, never a sentinel (`""`, `0`, `-1`).

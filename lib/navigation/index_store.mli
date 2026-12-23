@@ -8,10 +8,10 @@ open Types
 type t
 (** A connection. *)
 
-val path : common_dir:string -> string
+val path : common_dir:Path.t -> Path.t
 (** Where a repository's code indexes live. *)
 
-val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> string -> t
+val open_ : sw:Eio.Switch.t -> stdenv:Caqti_eio.stdenv -> Path.t -> t
 (** Open a database. One with another version's schema is emptied. *)
 
 val close : t -> unit
@@ -40,16 +40,16 @@ val created_at : index -> Time.t
 type found = { id : Symbol_id.t; at : code_range }
 (** An occurrence, and the symbol it is of. *)
 
-val covering : tx -> index -> path:string -> code_position -> found list
+val covering : tx -> index -> path:Path.t -> code_position -> found list
 (** The occurrences in a file whose ranges have the character at a position. *)
 
-val all : tx -> index -> path:string -> found list
+val all : tx -> index -> path:Path.t -> found list
 (** A file's occurrences that have a character, once for each role. *)
 
 val locations : tx -> Symbol_id.t -> Symbol_role.t -> location list
 (** Where a symbol occurs in a role. *)
 
-val used_by : tx -> index -> path:string -> string list
+val used_by : tx -> index -> path:Path.t -> Path.t list
 (** The other files that define or declare what a file refers to, by path, each
     once. *)
 

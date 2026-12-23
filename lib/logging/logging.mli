@@ -16,6 +16,7 @@ val field : string -> doc:string -> ('a -> Yojson.Safe.t) -> 'a Logs.Tag.def
 
 val string : string -> doc:string -> string Logs.Tag.def
 val int : string -> doc:string -> int Logs.Tag.def
+val path : string -> doc:string -> Path.t Logs.Tag.def
 
 val duration : Mtime.Span.t Logs.Tag.def
 (** How long something took, as [duration_us]. *)

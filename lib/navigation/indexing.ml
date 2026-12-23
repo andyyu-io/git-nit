@@ -1,13 +1,6 @@
 open Model
 open Types
 
-let with_temp_dir stdenv f =
-  let name = Filename.temp_dir "git-nit-index" "" in
-  let dir = Eio.Path.(Eio.Stdenv.fs stdenv / name) in
-  Fun.protect
-    ~finally:(fun () -> Eio.Path.rmtree ~missing_ok:true dir)
-    (fun () -> f name dir)
-
 let run_command stdenv repo command ~out_dir ~log =
   Eio.Switch.run @@ fun sw ->
   let variable = Format.asprintf "%s=" Index_command.out_dir_variable in
@@ -19,11 +12,12 @@ let run_command stdenv repo command ~out_dir ~log =
   let child =
     Eio.Process.spawn ~sw
       (Eio.Stdenv.process_mgr stdenv)
-      ~cwd:Eio.Path.(Eio.Stdenv.fs stdenv / Git.root repo)
+      ~cwd:(Fs.eio (Eio.Stdenv.fs stdenv) (Git.root repo))
       ~stdin:(Eio.Flow.string_source "")
       ~stdout:log ~stderr:log
       ~env:
-        (Array.of_list (Format.asprintf "%s%s" variable out_dir :: inherited))
+        (Array.of_list
+           (Format.asprintf "%s%a" variable Path.pp out_dir :: inherited))
       [ "sh"; "-c"; command ]
   in
   match Eio.Process.await child with
@@ -33,12 +27,12 @@ let run_command stdenv repo command ~out_dir ~log =
       Error.fail (Index_command_failed (command, Signaled signal))
 
 (* The documents of every SCIP file in a directory. *)
-let read_scip_files stdenv repo command dir =
+let read_scip_files fs repo command dir =
   let names =
     List.filter
       (fun name ->
-        Filename.check_suffix name ".scip" && Eio.Path.(is_file (dir / name)))
-      (Eio.Path.read_dir dir)
+        Path.extension name = Some "scip" && Fs.is_file fs (Path.join dir name))
+      (Fs.read_dir fs dir)
   in
   if names = [] then Error.fail (No_scip_files command);
   let root = Git.root repo in
@@ -46,12 +40,12 @@ let read_scip_files stdenv repo command dir =
   List.iter
     (fun path -> Hashtbl.replace tracked path ())
     (Git.tracked_files repo);
-  let load path = Eio.Path.(load (Eio.Stdenv.fs stdenv / root / path)) in
+  let load path = Fs.read fs (Path.join root path) in
   List.concat_map
     (fun name ->
       match
         Scip.read ~root ~tracked:(Hashtbl.mem tracked) ~load
-          (Eio.Path.load Eio.Path.(dir / name))
+          (Fs.read fs (Path.join dir name))
       with
       | Ok documents -> documents
       | Error problem -> Error.fail (Invalid_scip_file (name, problem)))
@@ -63,7 +57,7 @@ let indexed commit (documents : Scip.document list) =
   let paths = List.map (fun (d : Scip.document) -> d.path) documents in
   {
     commit;
-    files = List.length (List.sort_uniq String.compare paths);
+    files = List.length (List.sort_uniq Path.compare paths);
     occurrences =
       List.fold_left
         (fun total (d : Scip.document) -> total + List.length d.occurrences)
@@ -71,12 +65,13 @@ let indexed commit (documents : Scip.document list) =
   }
 
 let run stdenv repo command ~log =
+  let fs = Eio.Stdenv.fs stdenv in
   let commit = Git.head repo in
   if Git.has_changes repo then Error.fail Uncommitted_changes;
   let documents =
-    with_temp_dir stdenv (fun out_dir dir ->
+    Fs.with_temp_dir fs ~prefix:"git-nit-index" (fun out_dir ->
         run_command stdenv repo command ~out_dir ~log;
-        read_scip_files stdenv repo command dir)
+        read_scip_files fs repo command out_dir)
   in
   if Git.has_changes repo || not (Oid.equal commit (Git.head repo)) then
     Error.fail Changed_while_indexing;

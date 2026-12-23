@@ -14,7 +14,8 @@ let tests =
     case "a branch" "no branch `topic/x`" (Branch_not_found "topic/x");
     case "a path and a commit" "`src/io.ml` doesn't exist in `0123456789ab`"
       (File_not_found
-         ("src/io.ml", Oid.of_string "0123456789abcdef0123456789abcdef01234567"));
+         ( Path.of_string "src/io.ml",
+           Oid.of_string "0123456789abcdef0123456789abcdef01234567" ));
     case "a git command" "`git merge-base main HEAD` failed: fatal: no"
       (Git_failed ([ "merge-base"; "main"; "HEAD" ], "fatal: no\n"));
     case "flags and variables"

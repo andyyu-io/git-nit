@@ -10,7 +10,7 @@ let you : author = { name = Author.of_string "you"; kind = `Person }
 
 let as_ (who : author) dir f =
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir ~actor:(Named who) f
+  Session.with_open stdenv ~dir:(Path.of_string dir) ~actor:(Named who) f
 
 let as_other_kind (who : author) : author =
   match who.kind with
@@ -35,7 +35,7 @@ let comment_and_submit who dir rid =
   ignore
     (Drafts.comment session rid
        {
-         path = "a.txt";
+         path = Path.of_string "a.txt";
          side = `New;
          lines = { first = 2; last = 2 };
          body = "why?";
@@ -110,7 +110,7 @@ let names_from_before_kinds_are_people () =
       let db =
         Db.open_ ~sw
           ~stdenv:(stdenv :> Caqti_eio.stdenv)
-          (Store.path ~common_dir:(Filename.concat dir ".git"))
+          (Store.path ~common_dir:(git_dir dir))
       in
       (match Migrator.run db Frozen ~target:1 Migrations.all with
       | Ok () -> ()

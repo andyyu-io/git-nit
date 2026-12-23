@@ -8,7 +8,7 @@ type running = { commit : Oid.t; at : index_checkout; started_at : Time.t }
 
 type t = {
   session : Session.t;
-  log_file : string;
+  log_path : Path.t;
   settled : (Oid.t, outcome) Hashtbl.t;
       (** The commits that won't be indexed again. *)
   mutable running : running option;
@@ -52,16 +52,15 @@ let allowed_command t session =
             (Format.asprintf
                "not indexing: %a wants to run %a; run `git nit allow` or `git \
                 nit deny`"
-               Code.string Index_command.file (Code.pp Index_command.pp) command);
+               Code.path Index_command.path (Code.pp Index_command.pp) command);
           None)
 
 let create session =
   let t =
     {
       session;
-      log_file =
-        Filename.concat (Repository.describe session).common_dir
-          "git-nit-index.log";
+      log_path =
+        Path.((Repository.describe session).common_dir / "git-nit-index.log");
       settled = Hashtbl.create 16;
       running = None;
       viewed = [];
@@ -87,9 +86,8 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
         started_at = Time.now ();
       }
       (fun () ->
-        Eio.Path.with_open_out ~create:(`Or_truncate 0o644)
-          Eio.Path.(Eio.Stdenv.fs stdenv / t.log_file)
-          (fun log -> Indexes.run session command ~log))
+        Fs.with_open_out (Eio.Stdenv.fs stdenv) t.log_path (fun log ->
+            Indexes.run session command ~log))
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -99,7 +97,7 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
       settle t commit (Failed problem);
       warn_once t
         (Format.asprintf "couldn't index %a: %s; the command's output is in %a"
-           (Code.pp Oid.pp_short) commit problem.message Code.string t.log_file)
+           (Code.pp Oid.pp_short) commit problem.message Code.path t.log_path)
 
 let index t stdenv (checkout : Indexes.checkout) =
   match allowed_command t checkout.session with
@@ -112,7 +110,7 @@ let has_checked_out commit (checkout : Indexes.checkout) =
   Oid.equal checkout.commit commit
 
 let same_checkout (a : Indexes.checkout) (b : Indexes.checkout) =
-  Oid.equal a.commit b.commit && String.equal a.worktree b.worktree
+  Oid.equal a.commit b.commit && Path.equal a.worktree b.worktree
 
 (* The checkouts to index, those of the commits [viewed] first. *)
 let wanted ~viewed (checkouts : Indexes.checkout list) =
@@ -140,8 +138,7 @@ let rec index_wanted t stdenv ~tried =
   let checkouts = Indexes.checkouts t.session in
   match List.find_opt is_waiting (wanted ~viewed:t.viewed checkouts) with
   | Some checkout ->
-      or_warn t
-        (Format.asprintf "not indexing %a" Code.string checkout.worktree)
+      or_warn t (Format.asprintf "not indexing %a" Code.path checkout.worktree)
         (fun () -> index t stdenv checkout);
       index_wanted t stdenv ~tried:(checkout :: tried)
   | None when t.viewed == viewed -> t.viewed <- []
@@ -198,7 +195,7 @@ let unindexed_state t ~viewed commit : index_state =
   match (t.running, Hashtbl.find_opt t.settled commit) with
   | Some running, _ when Oid.equal running.commit commit ->
       indexing_state running
-  | _, Some (Failed problem) -> `Failed { problem; log_file = t.log_file }
+  | _, Some (Failed problem) -> `Failed { problem; log_file = t.log_path }
   | _, (Some Indexed | None) -> (
       match waiting_state t ~viewed commit with
       | state -> state

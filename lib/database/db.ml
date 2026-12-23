@@ -123,7 +123,9 @@ let use_wal tx clock =
 
 let open_ ~sw ~(stdenv : Caqti_eio.stdenv) path =
   let uri =
-    Uri.make ~scheme:"sqlite3" ~path ~query:[ ("busy_timeout", [ "5000" ]) ] ()
+    Uri.make ~scheme:"sqlite3" ~path:(Path.to_string path)
+      ~query:[ ("busy_timeout", [ "5000" ]) ]
+      ()
   in
   let conn = or_fail (Caqti_eio_unix.connect ~sw ~stdenv uri) in
   let tx = { conn } in

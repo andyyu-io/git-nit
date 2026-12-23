@@ -11,6 +11,7 @@
   cohttp-eio
   database
   eio_main
+  fs
   git
   indexer
   logging

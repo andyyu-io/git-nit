@@ -1,0 +1,4 @@
+(library
+ (name fs)
+ (wrapped false)
+ (libraries eio eio.unix unix))

@@ -10,7 +10,7 @@ let you = Author.of_string "you"
 
 let as_ actor dir f =
   Eio_main.run @@ fun stdenv ->
-  Session.with_open stdenv ~dir
+  Session.with_open stdenv ~dir:(Path.of_string dir)
     ~actor:(Named { name = actor; kind = `Person })
     f
 
@@ -23,7 +23,7 @@ let state_name s = Review_state_kind.to_string (Review_state.kind s)
 
 let new_thread ?(side = `New) ?(path = "a.txt") ?(body = "why?") range :
     New_thread.t =
-  { path; side; lines = range; body; suggestion = None }
+  { path = Path.of_string path; side; lines = range; body; suggestion = None }
 
 let expect_error kind f =
   match f () with
@@ -475,7 +475,8 @@ let a_thread_survives_its_commits_being_pruned () =
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
 let where : anchor -> string = function
-  | `Current l -> Format.asprintf "%s:%d-%d" l.path l.line_start l.line_end
+  | `Current l ->
+      Format.asprintf "%a:%d-%d" Path.pp l.path l.line_start l.line_end
   | `Outdated -> "outdated"
 
 let current_lines who dir rid =
@@ -679,7 +680,7 @@ let closers_come_from_closed_events () =
       let db =
         Db.open_ ~sw
           ~stdenv:(stdenv :> Caqti_eio.stdenv)
-          (Store.path ~common_dir:(Filename.concat dir ".git"))
+          (Store.path ~common_dir:(git_dir dir))
       in
       let migrate target =
         match Migrator.run db Frozen ~target Migrations.all with
@@ -726,7 +727,7 @@ let tamper dir sql =
   let db =
     Db.open_ ~sw
       ~stdenv:(stdenv :> Caqti_eio.stdenv)
-      (Store.path ~common_dir:(Filename.concat dir ".git"))
+      (Store.path ~common_dir:(git_dir dir))
   in
   Db.write db (fun tx -> Db.exec_script tx sql);
   Db.close db
@@ -1023,7 +1024,7 @@ let shown_blobs : file_blobs -> string = function
       Format.asprintf "changed %a %a" Blob_id.pp old_blob Blob_id.pp new_blob
 
 let shown_file (f : viewed_file) =
-  Format.asprintf "%s %s" f.path (shown_blobs f.blobs)
+  Format.asprintf "%a %s" Path.pp f.path (shown_blobs f.blobs)
 
 let shown_viewed (v : viewed_files) = List.map shown_file v.files
 
@@ -1032,7 +1033,7 @@ let viewed who dir rid =
 
 let a_txt dir : viewed_file =
   {
-    path = "a.txt";
+    path = Path.of_string "a.txt";
     blobs =
       `Changed
         {
@@ -1065,7 +1066,8 @@ let unmarking_a_file () =
   ignore (mark you dir rid (a_txt dir));
   let unmark () =
     as_ you dir (fun session ->
-        shown_viewed (Reviews.unmark_viewed session rid "a.txt"))
+        shown_viewed
+          (Reviews.unmark_viewed session rid (Path.of_string "a.txt")))
   in
   Alcotest.check strings "unmarking answers" [] (unmark ());
   Alcotest.check strings "after" [] (viewed you dir rid);
@@ -1094,10 +1096,10 @@ let added_and_deleted_files_keep_one_blob () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let deleted : viewed_file =
-    { path = "b.txt"; blobs = `Deleted (blob dir "main:b.txt") }
+    { path = Path.of_string "b.txt"; blobs = `Deleted (blob dir "main:b.txt") }
   in
   let added : viewed_file =
-    { path = "c.txt"; blobs = `Added (blob dir "main:a.txt") }
+    { path = Path.of_string "c.txt"; blobs = `Added (blob dir "main:a.txt") }
   in
   ignore (mark you dir rid deleted);
   ignore (mark you dir rid added);
@@ -1120,7 +1122,8 @@ let marking_in_an_unknown_review_fails () =
   expect_error "review_not_found" (fun () -> mark you dir missing (a_txt dir));
   expect_error "review_not_found" (fun () -> viewed you dir missing);
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun session -> Reviews.unmark_viewed session missing "a.txt")
+  as_ you dir (fun session ->
+      Reviews.unmark_viewed session missing (Path.of_string "a.txt"))
 
 let suites =
   [

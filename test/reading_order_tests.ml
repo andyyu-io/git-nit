@@ -4,12 +4,14 @@ open Fixtures
 let check name expected ~uses files =
   Alcotest.(check (list string))
     name expected
-    (Reading_order.sort
-       ~uses:
-         (List.map
-            (fun (user, used) : Reading_order.use -> { user; used })
-            uses)
-       files)
+    (List.map Path.to_string
+       (Reading_order.sort
+          ~uses:
+            (List.map
+               (fun (user, used) : Reading_order.use ->
+                 { user = Path.of_string user; used = Path.of_string used })
+               uses)
+          (List.map Path.of_string files)))
 
 let without_uses_it_is_by_path () =
   check "by path"
