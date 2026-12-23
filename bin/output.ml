@@ -73,6 +73,7 @@ let review_detail =
     text = Text.review_detail;
   }
 
+let thread = { json = (fun t -> Api_j.string_of_thread t); text = Text.thread }
 let threads = { json = json_list Api_j.write_thread; text = Text.threads }
 let draft = { json = (fun d -> Api_j.string_of_draft d); text = Text.draft }
 

@@ -206,6 +206,7 @@ review_request(title: string, body?: string, base = "main", head?: string): Revi
 review_list(state?: ReviewState): ReviewSummary[]
 review_show(review: ReviewId): ReviewDetail
 thread_list(review: ReviewId, state?: ThreadState): Thread[]
+thread_show(review: ReviewId, thread: ThreadNo): Thread
 
 // drafts: nothing is seen by others until draft_submit
 draft_show(review: ReviewId): Draft

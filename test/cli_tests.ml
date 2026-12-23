@@ -198,6 +198,28 @@ let an_unknown_review_names_it () =
   Alcotest.check string "error" {|"review_not_found"|} (field "error" f);
   Alcotest.check string "review" "99" (field "review" f)
 
+let one_thread_is_shown () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  List.iter
+    (fun body ->
+      ignore
+        (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; body ]))
+    [ "why?"; "and this?" ];
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid ]);
+  let show n = [ "thread"; "show"; rid; n ] in
+  let shown = Api_j.thread_of_string (ok ~as_:"agent" dir (show "2")) in
+  Alcotest.(check (list string))
+    "its comments" [ "and this?" ]
+    (List.map (fun (c : comment) -> c.body) shown.comments);
+  Alcotest.(check bool)
+    "as text" true
+    (Str_contains.contains
+       (ok ~as_:"agent" dir (show "2" @ [ "-o"; "text" ]))
+       "Thread 2, open: a.txt:2");
+  let f = failure ~as_:"agent" dir (show "3") in
+  Alcotest.check string "error" {|"thread_not_found"|} (field "error" f)
+
 let the_name_comes_from_git_config () =
   with_repo @@ fun dir ->
   sh dir "git config user.name Dana";
@@ -658,6 +680,7 @@ let tests =
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
+    case "one thread is shown" one_thread_is_shown;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;
     case "an unknown review names it" an_unknown_review_names_it;
     case "the name comes from git config" the_name_comes_from_git_config;
