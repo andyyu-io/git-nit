@@ -350,12 +350,12 @@ type new_comment = {
 type comment_event = {
   inherit batched;
   comment <doc text="The new comment."> : new_comment;
-  thread <doc text="The thread it is on, as it is now, with its earlier comments."> : thread;
+  thread <doc text="The thread it is on."> : thread_no;
 }
 
 type thread_event = {
   inherit batched;
-  thread <doc text="The thread, as it is now: a later batch may have moved it again."> : thread;
+  thread <doc text="The thread that was moved."> : thread_no;
 }
 
 type note_event = {

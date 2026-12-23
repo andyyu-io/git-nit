@@ -235,7 +235,7 @@ On the command line these are `git nit <resource> <verb> <positional args> [--fl
 ### `review watch`
 
 - Streams what others publish on the review, one event per line, until the review is closed or the caller stops it. Drafts are never seen.
-- An event is one thing someone did: a comment, a thread moved, a note, a verdict, a patchset or the closing. A batch is an event for each thing it did, with its number on each, so a reader needn't work out what is new. The user's call, over printing batches: each line can be read, and filtered, by itself. An event on a thread has the whole thread, as it is now, for context.
+- An event is one thing someone did: a comment, a thread moved, a note, a verdict, a patchset or the closing. A batch is an event for each thing it did, with its number on each, so a reader needn't work out what is new. The user's call, over printing batches: each line can be read, and filtered, by itself. An event has only what is new, and names its thread by number: the user's call, over sending the thread each time, which repeated its conversation on every line. `thread show` has the context.
 - The log and the web API keep batches whole; `watch` splits them as it prints.
 - Each author has a read cursor per review, moved past each batch, patchset or closing once it's printed, so nothing is missed between calls: unseen events come out first. If `watch` is stopped partway through a batch, the whole batch is printed again.
 - `--once` prints the events that are waiting, or blocks until there is one, then exits. That's for callers that can only run a command to completion; one that can follow a stream, such as Claude Code's Monitor tool, runs plain `review watch`.

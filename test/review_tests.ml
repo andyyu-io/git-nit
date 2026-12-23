@@ -331,10 +331,10 @@ let watch_prints_each_thing_a_batch_did () =
     match e with
     | `Comment e ->
         Format.asprintf "%a comment on %a: %s" Batch_no.pp e.batch Thread_no.pp
-          e.thread.n e.comment.body
+          e.thread e.comment.body
     | `Addressed t | `Resolved t | `Reopened t ->
         Format.asprintf "%a %s %a" Batch_no.pp t.batch (kind e) Thread_no.pp
-          t.thread.n
+          t.thread
     | `Note n -> Format.asprintf "%a note: %s" Batch_no.pp n.batch n.body
     | `Approved v | `Changes_requested v ->
         Format.asprintf "%a %s by %a" Batch_no.pp v.batch (kind e) Author.pp

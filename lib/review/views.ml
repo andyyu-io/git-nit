@@ -192,8 +192,8 @@ let event (review : Store.Reviews.row) patchsets threads batches
 let new_comment (c : comment) : new_comment =
   { id = c.id; body = c.body; suggestion = c.suggestion }
 
-let thread_events ({ review; batch; author; at } : batched) (thread : thread)
-    (change : thread_change) : watch_event list =
+let thread_events ({ review; batch; author; at } : batched)
+    ({ thread; comments; state } : thread_change) : watch_event list =
   let commented (c : comment) : watch_event =
     `Comment { review; batch; author; at; comment = new_comment c; thread }
   in
@@ -203,8 +203,7 @@ let thread_events ({ review; batch; author; at } : batched) (thread : thread)
     | `Addressed -> `Addressed moved
     | `Resolved -> `Resolved moved
   in
-  List.map commented change.comments
-  @ Option.to_list (Option.map move change.state)
+  List.map commented comments @ Option.to_list (Option.map move state)
 
 let verdict_events ({ review; batch; author; at } : batched) :
     verdict -> watch_event list = function
@@ -212,25 +211,19 @@ let verdict_events ({ review; batch; author; at } : batched) :
   | `Approve -> [ `Approved { review; batch; author; at } ]
   | `Request_changes -> [ `Changes_requested { review; batch; author; at } ]
 
-let batch_events ({ review; batch = b; threads } : batch_event) :
-    watch_event list =
+let batch_events review (b : batch) : watch_event list =
   let batched : batched =
     { review; batch = b.n; author = b.author; at = b.submitted_at }
-  in
-  let thread n =
-    List.find (fun (t : thread) -> Thread_no.equal t.n n) threads
   in
   let note body : watch_event =
     `Note { review; batch = b.n; author = b.author; at = b.submitted_at; body }
   in
-  List.concat_map
-    (fun (c : thread_change) -> thread_events batched (thread c.thread) c)
-    b.threads
+  List.concat_map (thread_events batched) b.threads
   @ Option.to_list (Option.map note b.body)
   @ verdict_events batched b.verdict
 
 let watch_events : event -> watch_event list = function
   | `Patchset e -> [ `Patchset e ]
-  | `Batch e -> batch_events e
+  | `Batch { review; batch; threads = _ } -> batch_events review batch
   | `Closed { review; closed = { by; at } } ->
       [ `Closed { review; author = by; at } ]
