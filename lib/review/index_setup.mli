@@ -5,7 +5,8 @@ open Model
 open Types
 
 val all_markers : string list
-(** The names of the files that say a directory is a project. *)
+(** The names of the files that say a directory is a project, such as [go.mod]
+    or [*.sln]. *)
 
 val command : repository:string -> Path.t list -> Index_command.t option
 (** A command that indexes every project among these paths, which are from the

@@ -91,7 +91,7 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 Point at a name in a diff to highlight its uses. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. Order the files by "Dependencies" to read each one after those it uses. This needs an index of the code, which a command of your choice builds.
 
-1. Set a command for the Rust, TypeScript, Go, Python, OCaml, C and C++ projects in the repository:
+1. Set a command for the Rust, TypeScript, Go, Python, OCaml, C, C++ and .NET projects in the repository:
 
    ```
    eval "$(git nit index setup)"
@@ -128,8 +128,9 @@ The command runs with `sh` at the root of the worktree. It has to write one or m
 | C and C++, with CMake | `cmake -S . -B $SCIP_OUTDIR/cmake.scip.build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/cmake.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/cmake.scip` |
 | C and C++, with Meson | `meson setup $SCIP_OUTDIR/meson.scip.build && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/meson.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/meson.scip` |
 | C and C++, with Make | `mkdir $SCIP_OUTDIR/make.scip.build && bear --output $SCIP_OUTDIR/make.scip.build/compile_commands.json -- make -B && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/make.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/make.scip` |
+| C# and Visual Basic | `scip-dotnet index NAME.sln --output $SCIP_OUTDIR/dotnet.scip` |
 
-`lsp2scip` is installed with git-nit. For C and C++, install [`scip-clang`](https://github.com/sourcegraph/scip-clang), and [Bear](https://github.com/rizsotto/Bear) for Make. The one for Make rebuilds everything in the worktree each time. If the build generates headers, build before `scip-clang` runs. For several languages, or a build first, call a script or a make target. git-nit's own is `nix develop -c make scip OUT=$SCIP_OUTDIR`, and its [Makefile](Makefile) writes an OCaml index and a TypeScript one.
+`lsp2scip` is installed with git-nit. For .NET, run `dotnet tool install --global scip-dotnet`; without a solution, run it in each project's directory. For C and C++, install [`scip-clang`](https://github.com/sourcegraph/scip-clang), and [Bear](https://github.com/rizsotto/Bear) for Make. The one for Make rebuilds everything in the worktree each time. If the build generates headers, build before `scip-clang` runs. For several languages, or a build first, call a script or a make target. git-nit's own is `nix develop -c make scip OUT=$SCIP_OUTDIR`, and its [Makefile](Makefile) writes an OCaml index and a TypeScript one.
 
 `.git-nit` is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index run`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`.
 
