@@ -123,9 +123,9 @@ let events_as_text () =
        [ "draft"; "submit"; rid; "--verdict"; "approve"; "-m"; "Thanks" ]);
   ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
   let printed = text ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ] in
-  has "comment" printed "#1 you commented, ";
-  has "its thread" printed "  Thread 1, resolved: a.txt:2";
-  has "resolved" printed "#1 you resolved a thread, ";
+  has "comment" printed "#1 you commented on thread 1, ";
+  has "its text" printed "  why?";
+  has "resolved" printed "#1 you resolved thread 1, ";
   has "note" printed "#1 you left a note, ";
   has "its text" printed "  Thanks";
   has "verdict" printed "#1 you approved, ";

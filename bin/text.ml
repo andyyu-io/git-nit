@@ -241,17 +241,17 @@ let submitted ppf (s : submitted) =
   batch ppf s.batch;
   sections conflict ppf s.conflicts
 
-(* A thread without its conversation. *)
-let thread_place ppf (t : thread) = thread ppf { t with comments = [] }
-
 let watch_event ppf : watch_event -> unit =
   let did ~review ~at who what =
     Format.fprintf ppf "#%a %a %s, %a" Review_id.pp review author who what
       Time.pp_minute at
   in
+  let on_thread ~review ~at who what thread =
+    did ~review ~at who
+      (Format.asprintf "%s thread %a" what Thread_no.pp thread)
+  in
   let moved what (e : thread_event) =
-    did ~review:e.review ~at:e.at e.author what;
-    below thread_place ppf e.thread
+    on_thread ~review:e.review ~at:e.at e.author what e.thread
   in
   let judged what (e : verdict_event) =
     did ~review:e.review ~at:e.at e.author what
@@ -260,13 +260,12 @@ let watch_event ppf : watch_event -> unit =
   | `Patchset { review; patchset = moved } ->
       Format.fprintf ppf "#%a %a" Review_id.pp review patchset moved
   | `Comment e ->
-      did ~review:e.review ~at:e.at e.author "commented";
-      below thread_place ppf e.thread;
+      on_thread ~review:e.review ~at:e.at e.author "commented on" e.thread;
       below lines ppf e.comment.body;
       below_if_any suggestion ppf e.comment.suggestion
-  | `Addressed e -> moved "addressed a thread" e
-  | `Resolved e -> moved "resolved a thread" e
-  | `Reopened e -> moved "reopened a thread" e
+  | `Addressed e -> moved "addressed" e
+  | `Resolved e -> moved "resolved" e
+  | `Reopened e -> moved "reopened" e
   | `Note e ->
       did ~review:e.review ~at:e.at e.author "left a note";
       below lines ppf e.body

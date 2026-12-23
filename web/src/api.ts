@@ -275,7 +275,7 @@ export type CommentEvent = {
   author: Author;
   at: Time;
   comment: NewComment;
-  thread: Thread;
+  thread: ThreadNo;
 }
 
 export type ThreadEvent = {
@@ -283,7 +283,7 @@ export type ThreadEvent = {
   batch: BatchNo;
   author: Author;
   at: Time;
-  thread: Thread;
+  thread: ThreadNo;
 }
 
 export type NoteEvent = {
@@ -1400,7 +1400,7 @@ export function writeCommentEvent(x: CommentEvent, context: any = x): any {
     'author': _atd_write_required_field('CommentEvent', 'author', writeAuthor, x.author, x),
     'at': _atd_write_required_field('CommentEvent', 'at', writeTime, x.at, x),
     'comment': _atd_write_required_field('CommentEvent', 'comment', writeNewComment, x.comment, x),
-    'thread': _atd_write_required_field('CommentEvent', 'thread', writeThread, x.thread, x),
+    'thread': _atd_write_required_field('CommentEvent', 'thread', writeThreadNo, x.thread, x),
   };
 }
 
@@ -1411,7 +1411,7 @@ export function readCommentEvent(x: any, context: any = x): CommentEvent {
     author: _atd_read_required_field('CommentEvent', 'author', readAuthor, x['author'], x),
     at: _atd_read_required_field('CommentEvent', 'at', readTime, x['at'], x),
     comment: _atd_read_required_field('CommentEvent', 'comment', readNewComment, x['comment'], x),
-    thread: _atd_read_required_field('CommentEvent', 'thread', readThread, x['thread'], x),
+    thread: _atd_read_required_field('CommentEvent', 'thread', readThreadNo, x['thread'], x),
   };
 }
 
@@ -1421,7 +1421,7 @@ export function writeThreadEvent(x: ThreadEvent, context: any = x): any {
     'batch': _atd_write_required_field('ThreadEvent', 'batch', writeBatchNo, x.batch, x),
     'author': _atd_write_required_field('ThreadEvent', 'author', writeAuthor, x.author, x),
     'at': _atd_write_required_field('ThreadEvent', 'at', writeTime, x.at, x),
-    'thread': _atd_write_required_field('ThreadEvent', 'thread', writeThread, x.thread, x),
+    'thread': _atd_write_required_field('ThreadEvent', 'thread', writeThreadNo, x.thread, x),
   };
 }
 
@@ -1431,7 +1431,7 @@ export function readThreadEvent(x: any, context: any = x): ThreadEvent {
     batch: _atd_read_required_field('ThreadEvent', 'batch', readBatchNo, x['batch'], x),
     author: _atd_read_required_field('ThreadEvent', 'author', readAuthor, x['author'], x),
     at: _atd_read_required_field('ThreadEvent', 'at', readTime, x['at'], x),
-    thread: _atd_read_required_field('ThreadEvent', 'thread', readThread, x['thread'], x),
+    thread: _atd_read_required_field('ThreadEvent', 'thread', readThreadNo, x['thread'], x),
   };
 }
 

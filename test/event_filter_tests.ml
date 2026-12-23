@@ -8,26 +8,7 @@ let review = Review_id.of_int 1
 let batch = Batch_no.of_int 1
 let at = Time.now ()
 let verdict : verdict_event = { review; batch; author = andy; at }
-
-let thread : thread =
-  {
-    review;
-    n = Thread_no.of_int 1;
-    patchset = Patchset_no.of_int 1;
-    path = Path.of_string "a.txt";
-    side = `New;
-    line_start = 1;
-    line_end = 1;
-    quoted = "one";
-    created_by = andy;
-    created_at = at;
-    anchor = `Outdated;
-    state = `Open;
-    valid_transitions = [];
-    addressed_in = None;
-    comments = [];
-  }
-
+let thread = Thread_no.of_int 1
 let moved : thread_event = { review; batch; author = andy; at; thread }
 
 let events : watch_event list =

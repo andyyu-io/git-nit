@@ -40,100 +40,8 @@ type verdict_event = {
   at: time (** When it was submitted. *)
 }
 
-type thread_state = [
-    `Open (** Waiting for the author to deal with it. *)
-  | `Addressed
-      (**
-        The author says it is dealt with as of a patchset, and waits for a
-        reviewer to resolve or reopen it.
-      *)
-  | `Resolved (** A reviewer agreed it is done. *)
-]
-
 (** A thread within its review; numbered from 1 in each review. *)
 type thread_no = Ids.Thread_no.t
-
-type side = [
-    `Old (** The merge base: the code as it was before the branch. *)
-  | `New (** The branch head: the code as the branch makes it. *)
-]
-
-(** A path with no empty or `.` parts and no slash at its end. *)
-type path = Path.t
-
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Ids.Patchset_no.t
-
-type current_lines = {
-  path: path
-    (**
-      The file they are in: the thread's own, unless the file was renamed
-      since.
-    *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
-}
-
-(** A comment, unique in the repository. *)
-type comment_id = Ids.Comment_id.t
-
-type comment = {
-  id: comment_id (** The comment's id. *);
-  author: author (** Who wrote it. *);
-  body: string (** The text, as markdown. *);
-  suggestion: string option
-    (**
-      Replacement text for the thread's lines, if the comment proposes one.
-    *);
-  created_at: time
-    (** When it was published: when the batch it came in was submitted. *)
-}
-
-type anchor = [
-    `Current of current_lines
-      (**
-        The thread's lines are unchanged in the latest patchset, on its side;
-        this is where they are there, moved by lines added or removed above
-        them and by a rename of their file.
-      *)
-  | `Outdated
-      (**
-        A change since the thread's patchset touched its lines, or that
-        patchset's commit is no longer in the repository.
-      *)
-]
-
-type thread = {
-  review: review_id (** The review it is on. *);
-  n: thread_no (** The thread's number in its review. *);
-  patchset: patchset_no
-    (** The patchset it was started on; its lines refer to that patchset. *);
-  path: path (** The file, relative to the repository root. *);
-  side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
-  quoted: string (** The lines as they were when the thread started. *);
-  created_by: author (** Who started it. *);
-  created_at: time
-    (**
-      When it was published: when the batch that started it was submitted.
-    *);
-  anchor: anchor
-    (** Whether the quoted lines still match the latest patchset. *);
-  state: thread_state (** The state everyone sees, from submitted batches. *);
-  valid_transitions: thread_state list
-    (**
-      The states the viewer may move the thread to with a drafted change: by
-      its role and the thread's state, none once the review is closed.
-    *);
-  addressed_in: patchset_no option
-    (** When addressed: the patchset the author says deals with it. *);
-  comments: comment list
-    (** The comments the viewer can see, oldest first. *)
-}
 
 type thread_event = {
   review: review_id (** The review it was submitted on. *);
@@ -143,8 +51,7 @@ type thread_event = {
     *);
   author: author (** Who submitted it. *);
   at: time (** When it was submitted. *);
-  thread: thread
-    (** The thread, as it is now: a later batch may have moved it again. *)
+  thread: thread_no (** The thread that was moved. *)
 }
 
 type review_closed_event = {
@@ -152,6 +59,12 @@ type review_closed_event = {
   author: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
 }
+
+(**
+  A patchset within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type patchset_no = Ids.Patchset_no.t
 
 (** A git commit id, in full. *)
 type oid = Ids.Oid.t
@@ -183,6 +96,9 @@ type note_event = {
   body: string (** A note on the review as a whole, as markdown. *)
 }
 
+(** A comment, unique in the repository. *)
+type comment_id = Ids.Comment_id.t
+
 type new_comment = {
   id: comment_id (** The comment's id. *);
   body: string (** The text, as markdown. *);
@@ -201,8 +117,7 @@ type comment_event = {
   author: author (** Who submitted it. *);
   at: time (** When it was submitted. *);
   comment: new_comment (** The new comment. *);
-  thread: thread
-    (** The thread it is on, as it is now, with its earlier comments. *)
+  thread: thread_no (** The thread it is on. *)
 }
 
 type watch_event = [
@@ -218,6 +133,9 @@ type watch_event = [
   | `Closed of review_closed_event
       (** The author or a reviewer closed the review. *)
 ]
+
+(** A path with no empty or `.` parts and no slash at its end. *)
+type path = Path.t
 
 (** A git blob id, in full: a file's contents. *)
 type blob_id = Ids.Blob_id.t
@@ -263,6 +181,45 @@ type verdict = [
       (** Reviewer only; takes an approved review back to open. *)
 ]
 
+type thread_state = [
+    `Open (** Waiting for the author to deal with it. *)
+  | `Addressed
+      (**
+        The author says it is dealt with as of a patchset, and waits for a
+        reviewer to resolve or reopen it.
+      *)
+  | `Resolved (** A reviewer agreed it is done. *)
+]
+
+type side = [
+    `Old (** The merge base: the code as it was before the branch. *)
+  | `New (** The branch head: the code as the branch makes it. *)
+]
+
+type current_lines = {
+  path: path
+    (**
+      The file they are in: the thread's own, unless the file was renamed
+      since.
+    *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *)
+}
+
+type anchor = [
+    `Current of current_lines
+      (**
+        The thread's lines are unchanged in the latest patchset, on its side;
+        this is where they are there, moved by lines added or removed above
+        them and by a rename of their file.
+      *)
+  | `Outdated
+      (**
+        A change since the thread's patchset touched its lines, or that
+        patchset's commit is no longer in the repository.
+      *)
+]
+
 type thread_start = {
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
@@ -279,6 +236,18 @@ type thread_start = {
     *)
 }
 
+type comment = {
+  id: comment_id (** The comment's id. *);
+  author: author (** Who wrote it. *);
+  body: string (** The text, as markdown. *);
+  suggestion: string option
+    (**
+      Replacement text for the thread's lines, if the comment proposes one.
+    *);
+  created_at: time
+    (** When it was published: when the batch it came in was submitted. *)
+}
+
 type thread_change = {
   thread: thread_no (** The thread. *);
   comments: comment list
@@ -288,6 +257,35 @@ type thread_change = {
     *);
   state: thread_state option
     (** The state the batch moved it to; absent if it moved it to none. *)
+}
+
+type thread = {
+  review: review_id (** The review it is on. *);
+  n: thread_no (** The thread's number in its review. *);
+  patchset: patchset_no
+    (** The patchset it was started on; its lines refer to that patchset. *);
+  path: path (** The file, relative to the repository root. *);
+  side: side (** Which side of the diff the lines are on. *);
+  line_start: int (** The first line, 1-based. *);
+  line_end: int (** The last line, inclusive. *);
+  quoted: string (** The lines as they were when the thread started. *);
+  created_by: author (** Who started it. *);
+  created_at: time
+    (**
+      When it was published: when the batch that started it was submitted.
+    *);
+  anchor: anchor
+    (** Whether the quoted lines still match the latest patchset. *);
+  state: thread_state (** The state everyone sees, from submitted batches. *);
+  valid_transitions: thread_state list
+    (**
+      The states the viewer may move the thread to with a drafted change: by
+      its role and the thread's state, none once the review is closed.
+    *);
+  addressed_in: patchset_no option
+    (** When addressed: the patchset the author says deals with it. *);
+  comments: comment list
+    (** The comments the viewer can see, oldest first. *)
 }
 
 type theme = [
