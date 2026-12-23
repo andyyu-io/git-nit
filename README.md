@@ -33,6 +33,15 @@ export GIT_NIT_AUTHOR=claude GIT_NIT_AGENT=1
 
 Or it passes `--as claude --agent` to each command instead, as in `git nit show 1 --as claude --agent`.
 
+To teach it the commands, install the skill. For Claude Code:
+
+```
+mkdir -p ~/.claude/skills/git-nit
+git nit skill > ~/.claude/skills/git-nit/SKILL.md
+```
+
+Then ask it to request a review or to address yours. Print the skill again after updating git-nit.
+
 Commands print text on a terminal and JSON anywhere else. An agent that runs them in a terminal can ask for JSON with `-o json`.
 
 1. On its branch, the agent asks for a review, which prints the review's id:

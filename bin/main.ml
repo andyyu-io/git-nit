@@ -508,6 +508,15 @@ let version =
           exit_code stdenv Text @@ fun () ->
           Output.print_line (Eio.Stdenv.stdout stdenv) version_text))
 
+let skill =
+  logged "skill"
+    "Print a skill, as a SKILL.md, that teaches an agent to use git-nit."
+    Term.(
+      const (fun () ->
+          Eio_main.run @@ fun stdenv ->
+          exit_code stdenv Text @@ fun () ->
+          Output.print_line (Eio.Stdenv.stdout stdenv) (String.trim Skill.text)))
+
 let () =
   exit
     (Cmd.eval'
@@ -543,5 +552,6 @@ let () =
             deny;
             index;
             serve;
+            skill;
             version;
           ]))
