@@ -7,8 +7,8 @@ type tx = Db.tx
 
 let path ~common_dir = Path.(common_dir / "git-nit.db")
 
-let open_ ~sw ~stdenv file last =
-  let db = Db.open_ ~sw ~stdenv file in
+let open_ ~sw ~stdenv path last =
+  let db = Db.open_ ~sw ~stdenv path in
   let target = List.length Migrations.all in
   match Migrator.run db last ~target Migrations.all with
   | Ok () -> db

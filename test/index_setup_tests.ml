@@ -48,7 +48,7 @@ let only_tracked_files_count () =
 
 let a_file_in_the_project_wins () =
   with_files [ "Cargo.toml" ] @@ fun dir ->
-  write dir command_file "";
+  write dir command_path "";
   expect_error "index_command_file_exists" dir
 
 let running_what_it_prints_sets_the_command () =

@@ -32,17 +32,17 @@ let rec child_towards directory path =
       Format.kasprintf invalid_arg "Reading_order: a path isn't in %a" Path.pp
         directory
 
-(* The entry of [directory] that a file below it is in. *)
-let entry_in directory file =
-  let child = child_towards directory file in
-  if not (Path.equal child file) then Directory child
+(* The entry of [directory] that a path below it is in. *)
+let entry_in directory path =
+  let child = child_towards directory path in
+  if not (Path.equal child path) then Directory child
   else
-    match Path.file_prefix file with
-    | Some prefix when not (Path.equal file Path.(directory / prefix)) ->
+    match Path.file_prefix path with
+    | Some prefix when not (Path.equal path Path.(directory / prefix)) ->
         Files_named Path.(directory / prefix)
-    | Some _ | None -> File file
+    | Some _ | None -> File path
 
-(* The entries that each entry uses, where [entry_of] is the one a file is in. *)
+(* The entries that each entry uses, where [entry_of] is the one a path is in. *)
 let uses_between entry_of uses =
   List.fold_left
     (fun between { user; used } ->
@@ -75,31 +75,31 @@ let in_order uses entries =
   in
   List.rev visited.latest_first
 
-(* The files entry by entry, those of each as [sort_entry] puts them. *)
-let by_entry entry_of sort_entry uses files =
-  let entries = Entry_set.of_list (List.map entry_of files) in
+(* The paths entry by entry, those of each as [sort_entry] puts them. *)
+let by_entry entry_of sort_entry uses paths =
+  let entries = Entry_set.of_list (List.map entry_of paths) in
   List.concat_map
     (fun entry ->
-      let inside file = Entry.compare (entry_of file) entry = 0 in
+      let inside path = Entry.compare (entry_of path) entry = 0 in
       sort_entry entry
         (List.filter (fun { user; used } -> inside user && inside used) uses)
-        (List.filter inside files))
+        (List.filter inside paths))
     (in_order (uses_between entry_of uses) entries)
 
-let by_file = by_entry (fun file -> File file) (fun _ _ file -> file)
+let by_path = by_entry (fun path -> File path) (fun _ _ paths -> paths)
 
-let rec sort_in directory uses files =
+let rec sort_in directory uses paths =
   by_entry (entry_in directory)
     (function
-      | Directory path -> sort_in path | Files_named _ | File _ -> by_file)
-    uses files
+      | Directory path -> sort_in path | Files_named _ | File _ -> by_path)
+    uses paths
 
 module Path_set = Set.Make (Path)
 
-let sort ~uses files =
-  let changed = Path_set.of_list files in
-  let is_changed file = Path_set.mem file changed in
+let sort ~uses paths =
+  let changed = Path_set.of_list paths in
+  let is_changed path = Path_set.mem path changed in
   let uses =
     List.filter (fun { user; used } -> is_changed user && is_changed used) uses
   in
-  sort_in Path.here uses files
+  sort_in Path.here uses paths

@@ -166,7 +166,7 @@ let a_failed_commit_is_not_tried_again () =
 
 let an_answer_is_picked_up () =
   with_review @@ fun dir ->
-  write dir command_file
+  write dir command_path
     (Format.asprintf {|[index]
 	command = "%s"
 |} (writes_index dir));
@@ -184,7 +184,7 @@ let an_answer_is_picked_up () =
 let a_malformed_file_is_a_warning () =
   with_review @@ fun dir ->
   serve dir @@ fun s ->
-  write dir command_file "[index";
+  write dir command_path "[index";
   Cli_tests.eventually "the warning" (fun () -> warnings s "bad config" = 1);
   over_a_check ();
   Alcotest.(check int) "once" 1 (warnings s "bad config");
@@ -260,7 +260,7 @@ let check_state (s : Server_tests.server) what expected commit =
              (state_path (git_out s.dir [ "rev-parse"; commit ])))))
 
 let set_unanswered_command (s : Server_tests.server) command =
-  write s.dir command_file (Format.asprintf {|[index]
+  write s.dir command_path (Format.asprintf {|[index]
 	command = %s
 |} command)
 
@@ -312,7 +312,7 @@ let an_unreadable_command_or_answer_says_so () =
   sh s.dir "git config 'nit.index-command.make scip.approved' maybe";
   check "a bad answer" "unreadable invalid_index_approval" "feature";
   answer s ~approved:true;
-  write s.dir command_file "[index";
+  write s.dir command_path "[index";
   check "a bad file" "unreadable git_failed" "feature"
 
 let an_indexed_commit_says_so () =
@@ -348,7 +348,7 @@ let a_worktrees_own_command_wins () =
       (describe (index_state (Server_tests.get s (state_path (head other)))))
   in
   let set dir command =
-    write dir command_file (Format.asprintf {|[index]
+    write dir command_path (Format.asprintf {|[index]
 	command = %s
 |} command)
   in
@@ -364,7 +364,7 @@ let a_worktrees_own_command_wins () =
   set other "its own";
   check "its own"
     (Format.asprintf "not_allowed its own in %s" (Unix.realpath other));
-  write other command_file "";
+  write other command_path "";
   check "its own sets none" "no_command"
 
 let the_state_follows_the_command () =
@@ -496,7 +496,7 @@ let viewing_does_not_allow_the_command () =
 
 let another_origin_can_not_view () =
   Server_tests.with_server @@ fun s ->
-  write s.dir command_file {|[index]
+  write s.dir command_path {|[index]
 	command = make scip
 |};
   s.as_ Server_tests.you (fun session ->

@@ -97,12 +97,12 @@ type t =
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
   | No_index_command
-      (** {!Index_command.file} sets none, or is missing and git config sets
+      (** {!Index_command.path} sets none, or is missing and git config sets
           none. *)
   | Index_command_in_git_config of Index_command.t
       (** It runs without being allowed, so there is nothing to answer. *)
   | Index_command_file_exists
-      (** {!Index_command.file} is used rather than what git config sets. *)
+      (** {!Index_command.path} is used rather than what git config sets. *)
   | No_projects_found of string list
       (** Git tracks no file with these names, which projects have. *)
   | Invalid_index_approval of Index_command.t * string
@@ -401,12 +401,12 @@ let message = function
       Format.asprintf
         "no index command: set %a in %a or, without that file, %a in git \
          config, as `eval \"$(git nit index setup)\"` does"
-        Code.string Index_command.setting Code.path Index_command.file
+        Code.string Index_command.setting Code.path Index_command.path
         Code.string Index_command.config_setting
   | Index_command_file_exists ->
       Format.asprintf
         "%a is used rather than git config, so set %a there instead" Code.path
-        Index_command.file Code.string Index_command.setting
+        Index_command.path Code.string Index_command.setting
   | No_projects_found markers ->
       Format.asprintf
         "found no project to suggest an index command for: git tracks none of \
@@ -420,7 +420,7 @@ let message = function
         Index_command.config_setting
   | Index_command_not_allowed command ->
       Format.asprintf "%a wants to run %a; run `git nit allow` to let it"
-        Code.path Index_command.file (Code.pp Index_command.pp) command
+        Code.path Index_command.path (Code.pp Index_command.pp) command
   | Commit_not_indexed oid ->
       Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid
   | Uncommitted_changes ->

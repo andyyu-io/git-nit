@@ -51,10 +51,10 @@ let read_sources fs root languages paths =
   let sources = Hashtbl.create 64 in
   List.iter
     (fun path ->
-      let file = Path.join root path in
+      let absolute = Path.join root path in
       match language_of languages path with
-      | Some language when Fs.exists fs file ->
-          let text = Fs.read fs file in
+      | Some language when Fs.exists fs absolute ->
+          let text = Fs.read fs absolute in
           Hashtbl.replace sources path { path; language; text }
       | Some _ | None -> ())
     paths;
@@ -128,8 +128,8 @@ let declarations client project names =
 
 let resolve_file client project { path; language; text } =
   let elapsed = Logging.stopwatch () in
-  let file = Path.join project.root path in
-  Lsp_client.open_file client ~path:file ~language:language.id text;
+  let absolute = Path.join project.root path in
+  Lsp_client.open_file client ~path:absolute ~language:language.id text;
   let names =
     List.map
       (fun (token : Lsp_client.token) ->
@@ -139,10 +139,10 @@ let resolve_file client project { path; language; text } =
           length = token.length;
           definitions = locate client project Definition at;
         })
-      (List.filter is_name (Lsp_client.tokens client ~path:file))
+      (List.filter is_name (Lsp_client.tokens client ~path:absolute))
   in
   let declarations = declarations client project names in
-  Lsp_client.close_file client ~path:file;
+  Lsp_client.close_file client ~path:absolute;
   Log.debug (fun m ->
       m "indexed a file"
         ~tags:

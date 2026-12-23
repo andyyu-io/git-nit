@@ -110,10 +110,10 @@ let route (meth : Http.Method.t) path =
       on_entry r e (fun (r, e) -> Any (Discard (r, e)))
   | `GET, [ "api"; "reviews"; r; "viewed" ] ->
       on_review r (fun r -> Any (Viewed r))
-  | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
-      on_review r (fun r -> Any (Mark_viewed (r, path_of file)))
-  | `DELETE, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as file) ->
-      on_review r (fun r -> Any (Unmark_viewed (r, path_of file)))
+  | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as segments) ->
+      on_review r (fun r -> Any (Mark_viewed (r, path_of segments)))
+  | `DELETE, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as segments) ->
+      on_review r (fun r -> Any (Unmark_viewed (r, path_of segments)))
   | `POST, [ "api"; "reviews"; r; "batches" ] ->
       on_review r (fun r -> Any (Create_batch r))
   | `GET, [ "api"; "events" ] -> Some (Any Events)
@@ -121,10 +121,10 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "commits" ] -> Some (Any Commits)
   | `GET, [ "api"; "commits"; c ] ->
       Option.map (fun c -> Any (Show_commit c)) (Oid.of_hex c)
-  | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as file) ->
-      Option.map (fun c -> Any (Show_file (c, path_of file))) (Oid.of_hex c)
-  | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as file) ->
-      Option.map (fun c -> Any (Names (c, path_of file))) (Oid.of_hex c)
+  | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as segments) ->
+      Option.map (fun c -> Any (Show_file (c, path_of segments))) (Oid.of_hex c)
+  | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as segments) ->
+      Option.map (fun c -> Any (Names (c, path_of segments))) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; "index" ] ->
       Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
   | `POST, [ "api"; "commits"; c; "index" ] ->

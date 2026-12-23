@@ -36,7 +36,7 @@ let scip_index root documents =
   Pbrt.Encoder.to_string encoder
 
 let set_command ?(approved = true) dir command =
-  write dir command_file (Format.asprintf {|[index]
+  write dir command_path (Format.asprintf {|[index]
 	command = "%s"
 |} command);
   ignore
@@ -594,7 +594,7 @@ let a_failed_run_keeps_the_index () =
 let the_command_must_be_allowed () =
   with_repo @@ fun dir ->
   expect_error "no_index_command" "index.command" (fun () -> index dir);
-  write dir command_file {|[index]
+  write dir command_path {|[index]
 	command = touch ran
 |};
   let refused () =
@@ -652,7 +652,7 @@ let set_server_command (s : Server_tests.server) =
                  occurrence "x" (1, 0, 3);
                ];
            ]));
-  write s.dir command_file
+  write s.dir command_path
     (Format.asprintf {|[index]
 	command = cp %s $SCIP_OUTDIR
 |} file)
@@ -753,7 +753,7 @@ let the_cli_indexes () =
       output_string channel
         (scip_index (Unix.realpath dir)
            [ document "a.txt" [ occurrence "x" (0, 0, 1) ] ]));
-  write dir command_file
+  write dir command_path
     (Format.asprintf {|[index]
 	command = cp %s $SCIP_OUTDIR
 |} file);

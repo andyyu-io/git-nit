@@ -6,8 +6,8 @@ type t = Db.t
 
 let path ~common_dir = Path.(common_dir / "git-nit-index.db")
 
-let open_ ~sw ~stdenv file =
-  let db = Db.open_ ~sw ~stdenv file in
+let open_ ~sw ~stdenv path =
+  let db = Db.open_ ~sw ~stdenv path in
   Index_schema.ensure db;
   db
 

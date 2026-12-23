@@ -51,7 +51,7 @@ let write dir path text =
   output_string oc text
 
 (* The file a project sets its index command in, by name. *)
-let command_file = Path.to_string Index_command.file
+let command_path = Path.to_string Index_command.path
 let git_dir dir = Path.(of_string dir / ".git")
 
 let with_repo f =

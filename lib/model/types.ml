@@ -158,7 +158,7 @@ end
 module Index_command = struct
   type t = string
 
-  let file = Path.of_string ".git-nit"
+  let path = Path.of_string ".git-nit"
   let setting = "index.command"
 
   (* The git config variable that sets it for a project without the file. *)

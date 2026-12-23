@@ -85,13 +85,13 @@ let with_dir f =
 
 let a_file_is_written_and_read () =
   with_dir @@ fun fs dir ->
-  let file = Path.(dir / "a.txt") in
-  Alcotest.(check bool) "not there yet" false (Fs.exists fs file);
-  Fs.write fs file "a longer text";
-  Fs.write fs file "short";
-  Alcotest.(check string) "replaced" "short" (Fs.read fs file);
-  Alcotest.(check bool) "there" true (Fs.exists fs file);
-  Alcotest.(check bool) "a file" true (Fs.is_file fs file);
+  let path = Path.(dir / "a.txt") in
+  Alcotest.(check bool) "not there yet" false (Fs.exists fs path);
+  Fs.write fs path "a longer text";
+  Fs.write fs path "short";
+  Alcotest.(check string) "replaced" "short" (Fs.read fs path);
+  Alcotest.(check bool) "there" true (Fs.exists fs path);
+  Alcotest.(check bool) "a file" true (Fs.is_file fs path);
   Alcotest.(check bool) "a directory isn't" false (Fs.is_file fs dir);
   Alcotest.(check (list string))
     "listed" [ "a.txt" ]
