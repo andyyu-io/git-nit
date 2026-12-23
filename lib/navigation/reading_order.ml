@@ -3,24 +3,29 @@ module String_set = Set.Make (String)
 
 type use = { user : string; used : string }
 
-(* What is directly in [directory] on the way to [path]: the file itself, or a
-   directory, which ends in a slash. So entries sort as git sorts paths. *)
+(* What is directly in [directory] on the way to [path]: a directory, which ends
+   in a slash, or the files of one name, which ends in its first dot unless
+   that starts it. So entries sort as git sorts paths. *)
 let entry_in directory path =
-  match String.index_from_opt path (String.length directory) '/' with
-  | Some slash -> String.sub path 0 (slash + 1)
-  | None -> path
+  let start = String.length directory in
+  let up_to last = String.sub path 0 (last + 1) in
+  match String.index_from_opt path start '/' with
+  | Some slash -> up_to slash
+  | None -> (
+      match String.index_from_opt path (start + 1) '.' with
+      | Some dot -> up_to dot
+      | None -> path)
 
 let is_directory entry = String.ends_with ~suffix:"/" entry
 
-(* The entries of [directory] that each of them uses. *)
-let uses_between directory uses =
+(* The entries that each entry uses, where [entry_of] is the one a file is in. *)
+let uses_between entry_of uses =
   List.fold_left
     (fun between { user; used } ->
-      let user = entry_in directory user and used = entry_in directory used in
-      String_map.update user
+      String_map.update (entry_of user)
         (fun others ->
           Some
-            (String_set.add used
+            (String_set.add (entry_of used)
                (Option.value others ~default:String_set.empty)))
         between)
     String_map.empty uses
@@ -46,17 +51,23 @@ let in_order uses entries =
   in
   List.rev visited.latest_first
 
+let entries_in_order entry_of uses files =
+  in_order
+    (uses_between entry_of uses)
+    (String_set.of_list (List.map entry_of files))
+
 let rec sort_in directory uses files =
-  let entries = String_set.of_list (List.map (entry_in directory) files) in
+  let entry_of = entry_in directory in
   List.concat_map
     (fun entry ->
-      if is_directory entry then
-        let inside = String.starts_with ~prefix:entry in
-        sort_in entry
-          (List.filter (fun { user; used } -> inside user && inside used) uses)
-          (List.filter inside files)
-      else [ entry ])
-    (in_order (uses_between directory uses) entries)
+      let inside file = String.equal (entry_of file) entry in
+      let files = List.filter inside files in
+      let uses =
+        List.filter (fun { user; used } -> inside user && inside used) uses
+      in
+      if is_directory entry then sort_in entry uses files
+      else entries_in_order Fun.id uses files)
+    (entries_in_order entry_of uses files)
 
 let sort ~uses files =
   let changed = String_set.of_list files in

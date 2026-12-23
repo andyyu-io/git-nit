@@ -64,6 +64,27 @@ let unchanged_files_are_left_out () =
     ~uses:[ ("a", "b"); ("b", "c") ]
     [ "a"; "c" ]
 
+let files_of_one_name_stay_together () =
+  check "without a use between them"
+    [ "b.ml"; "b.mli"; "a.ml"; "a.mli" ]
+    ~uses:[ ("a.ml", "b.mli") ]
+    [ "a.ml"; "a.mli"; "b.ml"; "b.mli" ];
+  check "what uses one of them comes after all"
+    [ "z.ts"; "z.test.ts"; "a.ts" ]
+    ~uses:[ ("a.ts", "z.ts"); ("z.test.ts", "z.ts") ]
+    [ "a.ts"; "z.test.ts"; "z.ts" ]
+
+let a_first_dot_is_part_of_the_name () =
+  check "dotfiles are apart" [ ".b"; ".a"; ".c" ]
+    ~uses:[ (".a", ".b") ]
+    [ ".a"; ".b"; ".c" ]
+
+let a_directory_is_not_of_a_file's_name () =
+  check "each file once"
+    [ "a.d/x"; "a.ml"; "a.mli" ]
+    ~uses:[ ("a.ml", "a.d/x") ]
+    [ "a.d/x"; "a.ml"; "a.mli" ]
+
 let tests =
   [
     case "without uses it is by path" without_uses_it_is_by_path;
@@ -77,5 +98,9 @@ let tests =
     case "directories that use each other stay together"
       directories_that_use_each_other_stay_together;
     case "a file and a directory of one name" a_file_and_a_directory_of_one_name;
+    case "files of one name stay together" files_of_one_name_stay_together;
+    case "a first dot is part of the name" a_first_dot_is_part_of_the_name;
+    case "a directory is not of a file's name"
+      a_directory_is_not_of_a_file's_name;
     case "unchanged files are left out" unchanged_files_are_left_out;
   ]
