@@ -1,5 +1,5 @@
 (test
- (name test_core)
+ (name test_git_nit)
  (foreign_stubs
   (language c)
   (names pty_stubs))
