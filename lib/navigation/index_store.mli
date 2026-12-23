@@ -49,6 +49,10 @@ val all : tx -> index -> path:string -> found list
 val locations : tx -> Symbol_id.t -> Symbol_role.t -> location list
 (** Where a symbol occurs in a role. *)
 
+val used_by : tx -> index -> path:string -> string list
+(** The other files that define or declare what a file refers to, by path, each
+    once. *)
+
 val others : tx -> Symbol_id.t -> Symbol_relation.t -> Symbol_id.t list
 (** The symbols this one has the relation to. *)
 

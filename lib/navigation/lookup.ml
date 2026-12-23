@@ -85,6 +85,15 @@ let locate stdenv repo commit query ~path position =
   in_index stdenv repo commit @@ fun tx index ->
   locate_in tx index query ~path position
 
+let uses stdenv repo commit files =
+  in_index stdenv repo commit @@ fun tx index ->
+  List.concat_map
+    (fun user ->
+      List.map
+        (fun used : Reading_order.use -> { user; used })
+        (Index_store.used_by tx index ~path:user))
+    files
+
 module Range_map = Map.Make (struct
   type t = code_range
 

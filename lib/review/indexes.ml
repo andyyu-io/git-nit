@@ -154,3 +154,6 @@ let locate session commit query ~path position =
 
 let names session commit ~path =
   Lookup.names (Context.stdenv session) (Context.repo session) commit ~path
+
+let uses session commit files =
+  Lookup.uses (Context.stdenv session) (Context.repo session) commit files

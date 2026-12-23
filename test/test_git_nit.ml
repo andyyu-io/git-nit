@@ -13,6 +13,7 @@ let () =
         ("index command", Index_command_tests.tests);
         ("index setup", Index_setup_tests.tests);
         ("code index", Code_index_tests.tests);
+        ("reading order", Reading_order_tests.tests);
         ("auto index", Auto_index_tests.tests);
         ("diffs", Diff_tests.tests);
         ("commits and branches", Repository_tests.tests);

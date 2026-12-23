@@ -227,6 +227,28 @@ let locations_sql =
 
 let locations db symbol role = Db.collect db locations_sql (symbol, role)
 
+let used_by_sql =
+  Db.Sql.v
+    Ty.(t4 int string role role -->* string)
+    {|
+      SELECT used.path
+      FROM documents AS users
+      JOIN occurrences AS uses ON uses.document = users.id
+      JOIN occurrences AS sources ON sources.symbol = uses.symbol
+      JOIN documents AS used ON used.id = sources.document
+      WHERE users.code_index = ?
+        AND users.path = ?
+        AND uses.role = ?
+        AND sources.role = ?
+        AND used.path <> users.path
+    |}
+
+let used_by db (index : index) ~path =
+  let sources role =
+    Db.collect db used_by_sql (index.id, path, Symbol_role.Reference, role)
+  in
+  List.sort_uniq String.compare (sources Definition @ sources Declaration)
+
 let others_sql =
   Db.Sql.v
     Ty.(t2 symbol_id relation -->* symbol_id)

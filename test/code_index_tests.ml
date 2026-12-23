@@ -696,6 +696,41 @@ let the_web_api_answers () =
   fails 400 "invalid_query"
     (s.call `GET (at ~query:"path=a.txt&line=-1&character=0" "definition"))
 
+let uses ?(commit = "HEAD") dir files =
+  let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
+  List.map
+    (fun ({ user; used } : Reading_order.use) ->
+      Format.asprintf "%s uses %s" user used)
+    (with_config dir (fun session -> Indexes.uses session commit files))
+
+let files_use_what_others_define_or_declare () =
+  with_repo @@ fun dir ->
+  sh dir "touch c.txt d.txt && git add -A && git commit -q -m more";
+  ignore
+    (index_documents dir
+       [
+         document "a.txt"
+           [
+             occurrence ~role:Definition "own" (0, 0, 3);
+             occurrence "own" (1, 0, 3);
+             occurrence "shared" (2, 0, 3);
+             occurrence "shared" (3, 0, 3);
+             occurrence "library" (3, 3, 4);
+           ];
+         document "b.txt" [ occurrence ~role:Definition "shared" (0, 0, 3) ];
+         document "c.txt" [ occurrence ~role:Declaration "shared" (0, 0, 1) ];
+         document "d.txt" [ occurrence "shared" (0, 0, 1) ];
+       ]);
+  strings "of a file, each once"
+    [ "a.txt uses b.txt"; "a.txt uses c.txt" ]
+    (uses dir [ "a.txt" ]);
+  strings "of files that use nothing" [] (uses dir [ "b.txt"; "c.txt" ]);
+  strings "of a file the index doesn't have" [] (uses dir [ "gone.txt" ]);
+  match uses ~commit:"main" dir [ "a.txt" ] with
+  | _ -> Alcotest.fail "expected commit_not_indexed"
+  | exception Error.Error e ->
+      Alcotest.(check string) "error" "commit_not_indexed" (Error.kind e)
+
 let the_cli_indexes () =
   with_repo @@ fun dir ->
   let file = Filename.concat dir ".git/one.scip" in
@@ -745,5 +780,7 @@ let tests =
     case "a failed command fails" a_failed_command_fails;
     case "the commit must be what is indexed" the_commit_must_be_what_is_indexed;
     case "the web API answers" the_web_api_answers;
+    case "files use what others define or declare"
+      files_use_what_others_define_or_declare;
     case "the CLI indexes" the_cli_indexes;
   ]

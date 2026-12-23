@@ -94,6 +94,10 @@ val locate :
   location list
 (** {!Navigation.Lookup.locate} in this repository. *)
 
+val uses :
+  Session.t -> Oid.t -> string list -> Navigation.Reading_order.use list
+(** {!Navigation.Lookup.uses} in this repository. *)
+
 val names : Session.t -> Oid.t -> path:string -> file_names
 (** The names in a file at a commit that a query of {!locate} finds something
     for, by position, each once: not those the index doesn't know, such as a
