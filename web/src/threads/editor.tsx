@@ -1,30 +1,16 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { continueList, linkOnPaste, wrap, type Edit, type Selected } from "./editing";
 import { highlightCode, type Highlights } from "../highlight/highlight";
-import { pieces, type Piece } from "../code/pieces";
-
-/** A piece of a line, in a span with its capture's classes if it has one. */
-function pieceNode(p: Piece): Node {
-  if (p.class === undefined) return document.createTextNode(p.text);
-  const span = document.createElement("span");
-  span.className = p.class;
-  span.textContent = p.text;
-  return span;
-}
+import { drawCode } from "../code/draw-code";
 
 /** The text as the box draws it behind the textarea. Highlights for an older
     text colour the lines they still reach until the new ones arrive. A last
     zero-width space keeps a trailing newline's empty line, which a pre
     otherwise doesn't draw. */
-function drawn(text: string, h: Highlights | undefined): Node[] {
-  const out: Node[] = [];
-  text.split("\n").forEach((line, i) => {
-    if (i > 0) out.push(document.createTextNode("\n"));
-    out.push(...pieces(line, h?.lines[i], h?.names ?? [], undefined).map(pieceNode));
-  });
-  out.push(document.createTextNode("\u{200b}"));
-  return out;
-}
+const drawn = (text: string, h: Highlights | undefined): Node[] => [
+  ...drawCode(text, h),
+  document.createTextNode("\u{200b}"),
+];
 
 /** The edit a key makes, if it's one of the box's own: Cmd or Ctrl and B or
     I make the selection strong or emphasized, and Enter continues a list. */

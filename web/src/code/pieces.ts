@@ -1,5 +1,5 @@
 import type { Segment } from "./diffs.ts";
-import type { CaptureName, Highlights, Run } from "../highlight/highlight.ts";
+import type { CaptureName, Run } from "../highlight/highlight.ts";
 
 /** The classes a capture is drawn with: function.builtin is drawn as
     hl-function and hl-function-builtin (highlight.css). */

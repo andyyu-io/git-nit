@@ -240,8 +240,8 @@ function Header() {
   const navigate = useNavigate();
   useActions({
     Conversation_tab: () => navigate(base()),
-    Commits_tab: () => navigate(`${base()}/commits`),
-    Files_tab: () => navigate(`${base()}/files`),
+    Commits_tab: () => navigate(links.commits(r().id)),
+    Files_tab: () => navigate(links.files(r().id)),
   });
   const totals = () => {
     const fs = files();
@@ -262,7 +262,7 @@ function Header() {
         <Link href={base()} end activeClass="active">
           Conversation <span class="counter">{r().threads.length}</span>
         </Link>
-        <Link href={`${base()}/commits`} activeClass="active">
+        <Link href={links.commits(r().id)} activeClass="active">
           Commits <span class="counter">{commits.latest?.length ?? "…"}</span>
         </Link>
         <Link href={links.files(r().id)} activeClass="active">

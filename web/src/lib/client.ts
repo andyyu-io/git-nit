@@ -1,5 +1,6 @@
 import * as A from "../api.ts";
 import { send } from "./failure.ts";
+import { encodePath } from "./links.ts";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -16,9 +17,6 @@ async function call<T>(
   });
   return read(await response.json());
 }
-
-/** A path or a branch as part of a URL's path, its slashes kept. */
-const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 const list =
   <T>(read: (x: unknown) => T) =>

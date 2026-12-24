@@ -9,6 +9,9 @@ declare module "solid-js" {
   }
 }
 
+/** A path or a branch as part of a URL, its slashes kept. */
+export const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
 /** Two commits to diff: what changed from one to the other. */
 export type Range = { from: A.Oid; to: A.Oid };
 
@@ -27,7 +30,7 @@ export const review = (id: A.ReviewId) => `/reviews/${id}`;
 
 export const branches = "/branches";
 
-export const branch = (name: string) => `${branches}/${name.split("/").map(encodeURIComponent).join("/")}`;
+export const branch = (name: string) => `${branches}/${encodePath(name)}`;
 
 /** A branch's page with the form to request a review of it open. */
 export const requestReview = (name: string) => `${branch(name)}?request=open`;
@@ -58,6 +61,9 @@ export function parseFileLine(hash: string): number | undefined {
 export const files = (id: A.ReviewId, range?: Range) =>
   range ? `${review(id)}/files/${rangeParam(range)}` : `${review(id)}/files`;
 
+/** The review's Commits tab. */
+export const commits = (id: A.ReviewId) => `${review(id)}/commits`;
+
 /** A commit's own changes, from its first parent; undefined for a root commit. */
 export function commitRange(c: A.Commit): Range | undefined {
   const parent = c.parents[0];
@@ -83,8 +89,6 @@ const sideLetter = (s: A.Side) => {
       return "R";
   }
 };
-
-const encodePath = (path: string) => encodeURIComponent(path).replace(/%2F/g, "/");
 
 export function anchor(a: Anchor): string {
   const line = a.line ? `:${sideLetter(a.line.side)}${a.line.line}` : "";

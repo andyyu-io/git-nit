@@ -39,6 +39,7 @@ import { FileTree } from "./file-tree";
 import { filePath, pathOn, type ParsedFile } from "../code/diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
 import { highlights } from "../highlight/highlight";
+import { choice } from "../lib/choice";
 import { createFlash } from "../lib/flash";
 import { listen } from "../lib/listen";
 import { readNames } from "../code/file-names";
@@ -56,18 +57,8 @@ import { currentLines } from "../threads/anchors";
 import { pendingThreads, type Drafting } from "../threads/threads";
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
-function diffMode(param: string | string[] | undefined): DiffMode {
-  switch (param) {
-    case "split":
-      return "split";
-    case undefined:
-    case "unified":
-      return "unified";
-    default:
-      console.warn("unknown diff mode in the URL", param);
-      return "unified";
-  }
-}
+const diffMode = (param: string | string[] | undefined): DiffMode =>
+  choice("diff mode in the URL", param, ["unified", "split"]);
 
 function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): Spot {
   switch (side.kind) {

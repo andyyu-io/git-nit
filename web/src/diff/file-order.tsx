@@ -1,25 +1,15 @@
 import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import { filePath, type ParsedFile } from "../code/diffs";
 import { isIndexed, type Heard } from "../code/index-follower";
+import { choice } from "../lib/choice";
 import * as client from "../lib/client";
 import { rangeParam, type Range } from "../lib/links";
 import { placesIn, type FileOrder } from "./reading-order";
 
 const storageKey = "file-order";
 
-function preferred(): FileOrder {
-  const stored = localStorage.getItem(storageKey);
-  switch (stored) {
-    case "dependencies":
-      return "dependencies";
-    case null:
-    case "path":
-      return "path";
-    default:
-      console.warn("unknown file order in local storage", stored);
-      return "path";
-  }
-}
+const preferred = (): FileOrder =>
+  choice("file order in local storage", localStorage.getItem(storageKey), ["path", "dependencies"]);
 
 /** The order a diff's files are drawn in. The order by dependencies is read as
     soon as there is an index, so that switching to it is instant. One that was

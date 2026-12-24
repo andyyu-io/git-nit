@@ -1,9 +1,9 @@
 import { createMemo, createUniqueId } from "solid-js";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
-import { codeLines, fenceLanguage } from "./fences";
+import { drawCode } from "./draw-code";
+import { fenceLanguage } from "./fences";
 import { highlightCode } from "../highlight/highlight";
-import type { Piece } from "./pieces";
 import "./markdown.css";
 
 /** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
@@ -53,20 +53,8 @@ function render(source: string, prefix: string): Node[] {
 function highlightBlock(code: Element, language: string) {
   const text = code.textContent;
   void highlightCode(text, language).then((h) => {
-    if (h) code.replaceChildren(...drawLines(codeLines(text, h)));
+    if (h) code.replaceChildren(...drawCode(text, h));
   });
-}
-
-function drawLines(lines: Piece[][]): Node[] {
-  return lines.flatMap((line, i) => [...(i === 0 ? [] : [document.createTextNode("\n")]), ...line.map(drawPiece)]);
-}
-
-function drawPiece(p: Piece): Node {
-  if (p.class === undefined) return document.createTextNode(p.text);
-  const span = document.createElement("span");
-  span.className = p.class;
-  span.textContent = p.text;
-  return span;
 }
 
 /** An image as a link to it, so that reading a review fetches nothing from elsewhere. */

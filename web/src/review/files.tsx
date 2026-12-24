@@ -2,6 +2,7 @@ import { createMemo, Show } from "solid-js";
 import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
 import { DiffView } from "../diff/diff-view";
 import type { ParsedFile } from "../code/diffs";
+import { choice } from "../lib/choice";
 import { diffRange, withParam, type Range } from "../lib/links";
 import { useReview, type Rebased } from "./review-page";
 import { fromBase } from "./patchsets";
@@ -13,18 +14,8 @@ import { LoadError } from "../ui/ui";
 type BaseFiles = "hidden" | "shown";
 
 /** What a link asks for with ?base=; hidden when it doesn't say. */
-function baseFiles(param: string | string[] | undefined): BaseFiles {
-  switch (param) {
-    case "shown":
-      return "shown";
-    case undefined:
-    case "hidden":
-      return "hidden";
-    default:
-      console.warn("unknown base files in the URL", param);
-      return "hidden";
-  }
-}
+const baseFiles = (param: string | string[] | undefined): BaseFiles =>
+  choice("base files in the URL", param, ["hidden", "shown"]);
 
 export function Files() {
   const { review, shown, shownLatest, rebased, drafting, viewing } = useReview();

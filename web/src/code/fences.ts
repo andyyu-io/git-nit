@@ -10,7 +10,7 @@ export function fenceLanguage(classes: Iterable<string>): string | undefined {
   return undefined;
 }
 
-/** A block's lines, each cut into pieces by its runs. */
-export function codeLines(text: string, h: Highlights): Piece[][] {
-  return text.split("\n").map((line, i) => pieces(line, h.lines[i], h.names, undefined));
+/** A text's lines, each cut into pieces by its runs. */
+export function codeLines(text: string, h: Highlights | undefined): Piece[][] {
+  return text.split("\n").map((line, i) => pieces(line, h?.lines[i], h?.names ?? [], undefined));
 }
