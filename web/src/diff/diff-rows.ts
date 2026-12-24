@@ -27,8 +27,9 @@ export type Row =
 
 const lineHeight = 24;
 
-/** A row's height, or an estimate until it is measured. */
-export function rowHeight(row: Row): number {
+/** A row's height, or an estimate until it is measured, when lines wrap at
+    `width` columns; undefined until that is known, for lines that don't. */
+export function rowHeight(row: Row, width: number | undefined): number {
   switch (row.kind) {
     case "file":
       return 42;
@@ -37,7 +38,7 @@ export function rowHeight(row: Row): number {
       return row.expand.length > 1 ? 40 : 28;
     case "line":
     case "pair":
-      return lineHeight;
+      return width === undefined ? lineHeight : lineHeight * wrappedRows(rowColumns(row), width);
     case "thread":
       return startsCollapsed(row.thread.state) ? 52 : 56 + 72 * row.thread.comments.length;
     case "pending":
@@ -66,43 +67,7 @@ function columnsOf(l: Line): number {
 }
 
 /** The columns of a row's longest line; 0 for a row that isn't lines. */
-function rowColumns(row: Row): number {
-  switch (row.kind) {
-    case "line":
-      return columnsOf(row.line);
-    case "pair":
-      return Math.max(row.pair.old ? columnsOf(row.pair.old) : 0, row.pair.new_ ? columnsOf(row.pair.new_) : 0);
-    case "file":
-    case "hunk":
-    case "tail":
-    case "thread":
-    case "pending":
-    case "composer":
-    case "peek":
-    case "note":
-    case "end":
-      return 0;
-  }
-}
-
-/** A row's estimated height when lines wrap at `width` columns. */
-export function wrappedHeight(row: Row, width: number): number {
-  switch (row.kind) {
-    case "line":
-    case "pair":
-      return lineHeight * wrappedRows(rowColumns(row), width);
-    case "file":
-    case "hunk":
-    case "tail":
-    case "thread":
-    case "pending":
-    case "composer":
-    case "peek":
-    case "note":
-    case "end":
-      return rowHeight(row);
-  }
-}
+const rowColumns = (row: Row): number => Math.max(0, ...rowLines(row).map(columnsOf));
 
 /** The file a row belongs to, by index, if it is one file's. */
 export function rowFile(row: Row): number | undefined {
@@ -130,17 +95,6 @@ export type DiffMode = "unified" | "split";
 export const oldSide: LineRef["side"] = { kind: "Old" };
 
 export const newSide: LineRef["side"] = { kind: "New" };
-
-function splitRow(item: SplitItem, file: number, path: string): Row {
-  switch (item.kind) {
-    case "hunk":
-      return { ...item, file };
-    case "tail":
-      return { ...item, file };
-    case "pair":
-      return { kind: "pair", pair: item, file, path };
-  }
-}
 
 /** Lines picked on one side of a file, first to last. */
 export type Span = { file: number; side: A.Side; first: number; last: number };
@@ -189,14 +143,15 @@ function notesAfter(r: Row, notes: readonly Note[]): Row[] {
   }
 }
 
-function itemRow(item: Item, file: number, path: string): Row {
+function itemRow(item: Item | SplitItem, file: number, path: string): Row {
   switch (item.kind) {
     case "hunk":
-      return { ...item, file };
     case "tail":
       return { ...item, file };
     case "line":
       return { kind: "line", line: item.line, file, path };
+    case "pair":
+      return { kind: "pair", pair: item, file, path };
   }
 }
 
@@ -237,7 +192,7 @@ function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode
     case "unified":
       return its.map((item) => itemRow(item, index, path));
     case "split":
-      return split(its).map((item) => splitRow(item, index, path));
+      return split(its).map((item) => itemRow(item, index, path));
   }
 }
 

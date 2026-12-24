@@ -13,7 +13,6 @@ import {
   oldSide,
   rowHeight,
   rowKey,
-  wrappedHeight,
   type Context,
   type DiffMode,
   type Note,
@@ -197,7 +196,7 @@ test("a line is as high as the rows it wraps to, and a pair as its longer side",
   const heights = (mode: DiffMode, width: number) =>
     contentRows(long, 0, plain, mode)
       .filter((r) => r.kind !== "hunk")
-      .map((r) => wrappedHeight(r, width) / rowHeight(r));
+      .map((r) => rowHeight(r, width) / rowHeight(r, undefined));
   assert.deepEqual(heights("unified", 10), [3, 1]);
   assert.deepEqual(heights("unified", 25), [1, 1]);
   assert.deepEqual(heights("split", 10), [3]);
@@ -208,7 +207,7 @@ test("a row that isn't lines is as high at any width", () => {
     (r) => r.kind !== "line",
   );
   assert.deepEqual(sketch(others), ["file", "hunk", "composer", "end"]);
-  for (const r of others) assert.equal(wrappedHeight(r, 1), rowHeight(r));
+  for (const r of others) assert.equal(rowHeight(r, 1), rowHeight(r, undefined));
 });
 
 for (const mode of ["unified", "split"] as const) {
