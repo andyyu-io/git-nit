@@ -1,3 +1,5 @@
 (library
  (name storage)
- (libraries caqti-eio database eio fs model))
+ (flags
+  (:standard -open Stdx))
+ (libraries caqti-eio database eio fs model stdx))

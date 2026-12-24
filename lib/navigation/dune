@@ -1,5 +1,7 @@
 (library
  (name navigation)
+ (flags
+  (:standard -open Stdx))
  (libraries
   caqti-eio
   database
@@ -11,4 +13,5 @@
   logs
   model
   scip
+  stdx
   unix))

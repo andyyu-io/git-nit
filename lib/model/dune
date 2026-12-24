@@ -1,6 +1,8 @@
 (library
  (name model)
- (libraries atdgen-runtime eio fs ptime ptime.clock.os yojson))
+ (flags
+  (:standard -open Stdx))
+ (libraries atdgen-runtime eio fs ptime ptime.clock.os stdx yojson))
 
 (rule
  (targets api.ts)

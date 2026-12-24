@@ -1,5 +1,7 @@
 (library
  (name server)
+ (flags
+  (:standard -open Stdx))
  (libraries
   atdgen-runtime
   cohttp-eio
@@ -12,6 +14,7 @@
   mtime
   model
   review
+  stdx
   uri
   yojson))
 

@@ -1,5 +1,7 @@
 (library
  (name review)
+ (flags
+  (:standard -open Stdx))
  (libraries
   caqti-eio
   eio
@@ -11,5 +13,6 @@
   model
   navigation
   query-json.core
+  stdx
   storage
   yojson))

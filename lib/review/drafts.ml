@@ -73,12 +73,11 @@ let reply cx rid tn ~body ~suggestion =
 (* The state a thread will be in once the actor's draft is applied. *)
 let drafted_state tx rid tn ~author =
   Store.Drafts.list tx rid ~author
-  |> List.fold_left
-       (fun state (e : Store.Drafts.row) ->
-         match e.action with
-         | `Set_state c when Thread_no.equal c.thread tn -> c.state
-         | `Set_state _ | `Start_thread _ | `Reply _ -> state)
-       (Store.State_changes.current tx rid tn)
+  |> List.fold ~init:(Store.State_changes.current tx rid tn)
+     @@ fun state (e : Store.Drafts.row) ->
+     match e.action with
+     | `Set_state c when Thread_no.equal c.thread tn -> c.state
+     | `Set_state _ | `Start_thread _ | `Reply _ -> state
 
 let set_state cx rid tn (to_ : Thread_state.t) ~body =
   let author = Context.actor_name cx in

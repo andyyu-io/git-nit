@@ -1,5 +1,7 @@
 (library
  (name logging)
+ (flags
+  (:standard -open Stdx))
  (libraries
   eio
   fmt
@@ -11,4 +13,5 @@
   mtime.clock.os
   ptime
   ptime.clock.os
+  stdx
   yojson))

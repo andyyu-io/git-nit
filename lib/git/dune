@@ -1,3 +1,5 @@
 (library
  (name git)
- (libraries eio eio.unix fs logging logs model))
+ (flags
+  (:standard -open Stdx))
+ (libraries eio eio.unix fs logging logs model stdx))

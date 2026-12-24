@@ -16,9 +16,10 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses none of the others, and any but `scip/proto` can use it.
-  - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs`.
-  - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs`, and any but `fs`, `model` and `scip` can use it.
+  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`. It uses none of the others, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
+  - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
+  - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
+  - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table), `Migrations` (their schema).
@@ -26,8 +27,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
   - `server`: `Server` (the web API and UI) and its `Listener` (the socket, and what to do when its port is taken). `Static` (the UI's files) and `Response` are for the server alone.
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
-  - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `fs` and `model`.
-- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `fs`, `git`, `indexer`, `logging`, `model` and `scip`, so it has no SQLite or web server.
+  - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `fs`, `model` and `stdx`; `scip/proto` uses none.
+- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `fs`, `git`, `indexer`, `logging`, `model`, `scip` and `stdx`, so it has no SQLite or web server.
 - Each directory of `web/src` imports only from `api.ts` and those before it here. A test or stylesheet sits beside what it's for; `style.css` lists the stylesheets in the order they apply.
   - `lib`: what isn't drawn, such as the API client, links, formatting and live updates.
   - `ui`: shared components, icons, keys, themes and scrolling.
@@ -60,6 +61,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Log through a `Logging.source`, never `print_endline`/`Printf.eprintf`: what happened as the message, in the same words each time, and what it's about as `Logging.field` tags. Info is for what changed, logged once it's committed; how it was done is debug. Never log what people wrote. The CLI's JSON output isn't a log.
 - Always pass a trailing multi-line lambda with `@@` when it saves a level of indentation: `with_repo @@ fun dir ->`, not `with_repo (fun dir -> ...)`. The lambda takes in everything after it, so keep the parentheses where something follows the call, such as a `;`.
 - Put the data first and pipe it through each step with `|>`, in the order they happen, as a Rust iterator chain reads: `heads |> List.filter is_live |> List.map view`. `Option` and `Result` chain the same way, and so does a single call with a multi-line lambda, which can stay inline. A short call on one line, `List.map view heads`, can stay as it is.
+- Fold with `List.fold ~init`, not `List.fold_left`, so that the function comes last: `rows |> List.fold ~init:0 @@ fun total row -> ...`.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
 - Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.

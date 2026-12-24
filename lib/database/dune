@@ -1,5 +1,7 @@
 (library
  (name database)
+ (flags
+  (:standard -open Stdx))
  (libraries
   caqti
   caqti-driver-sqlite3
@@ -10,4 +12,5 @@
   logging
   logs
   model
+  stdx
   uri))

@@ -310,9 +310,9 @@ module Patchset = struct
 
   (* The last of a review's patchsets, oldest first: it has at least one. *)
   let latest patchsets : t =
-    match List.rev patchsets with
-    | latest :: _ -> latest
-    | [] -> failwith "a review has at least one patchset"
+    match List.last_opt patchsets with
+    | Some latest -> latest
+    | None -> failwith "a review has at least one patchset"
 end
 
 module Batch = struct

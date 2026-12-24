@@ -1,3 +1,5 @@
 (library
  (name scip)
- (libraries fs model pbrt scip_proto uri))
+ (flags
+  (:standard -open Stdx))
+ (libraries fs model pbrt scip_proto stdx uri))

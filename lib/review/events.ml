@@ -16,12 +16,10 @@ let since cx after ~limit =
   let rows = Context.read cx (fun tx -> Store.Events.since tx after ~limit) in
   let reviews =
     rows
-    |> List.fold_left
-         (fun acc (r : Store.Events.row) ->
-           if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc
-           then acc
-           else (r.review, event_viewer cx r.review) :: acc)
-         []
+    |> List.fold ~init:[] @@ fun acc (r : Store.Events.row) ->
+       if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc then
+         acc
+       else (r.review, event_viewer cx r.review) :: acc
   in
   let logged (r : Store.Events.row) : logged_event =
     let _, view =
@@ -29,7 +27,9 @@ let since cx after ~limit =
     in
     { seq = r.seq; event = view r }
   in
-  let as_of = match List.rev rows with last :: _ -> last.seq | [] -> after in
+  let as_of =
+    match List.last_opt rows with Some last -> last.seq | None -> after
+  in
   ({ events = List.map logged rows; as_of } : event_page)
 
 let latest cx : event_page =
@@ -48,16 +48,13 @@ let deliver cx rid filter emit =
   in
   let event = events_of cx s in
   rows
-  |> List.fold_left
-       (fun emitted (r : Store.Events.row) ->
-         let events =
-           event r |> Views.watch_events
-           |> List.filter (Event_filter.passes filter)
-         in
-         List.iter emit events;
-         Context.write cx (fun tx -> Store.Cursors.advance tx rid viewer r.seq);
-         emitted + List.length events)
-       0
+  |> List.fold ~init:0 @@ fun emitted (r : Store.Events.row) ->
+     let events =
+       event r |> Views.watch_events |> List.filter (Event_filter.passes filter)
+     in
+     List.iter emit events;
+     Context.write cx (fun tx -> Store.Cursors.advance tx rid viewer r.seq);
+     emitted + List.length events
 
 let pending cx rid =
   let events = ref [] in
