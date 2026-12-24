@@ -16,7 +16,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`. It uses none of the others, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
+  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
   - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
@@ -63,6 +63,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Put the data first and pipe it through each step with `|>`, in the order they happen, as a Rust iterator chain reads: `heads |> List.filter is_live |> List.map view`. `Option` and `Result` chain the same way, and so does a single call with a multi-line lambda, which can stay inline. A short call on one line, `List.map view heads`, can stay as it is.
 - Fold with `List.fold ~init`, not `List.fold_left`, so that the function comes last: `rows |> List.fold ~init:0 @@ fun total row -> ...`.
 - Use an array for what is indexed, sliced or asked its length, and a list for what is filtered, built step by step or matched on.
+- To run several things at once and name each result, use `Concurrently`'s `let+` and `and+`, not `Eio.Fiber.pair`.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
 - Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.

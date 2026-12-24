@@ -72,11 +72,9 @@ let compare_all cx heads =
 
 let list cx =
   let heads = Git.branches (Context.repo cx) in
-  let commits, compared =
-    Eio.Fiber.pair
-      (fun () -> head_commits cx heads)
-      (fun () -> compare_all cx heads)
-  in
+  let open Concurrently in
+  let+ commits = fun () -> head_commits cx heads
+  and+ compared = fun () -> compare_all cx heads in
   compared
   |> List.map (fun { branch; review; comparison } : branch ->
       {
@@ -94,11 +92,12 @@ let show cx name : branch_detail =
   in
   let { review; base_name } = reviewed cx name in
   let base = Git.base_heads repo base_name in
-  let commit, (distance, commits) =
-    Eio.Fiber.pair (fun () -> Repository.commit cx head) @@ fun () ->
-    Eio.Fiber.pair
-      (fun () -> Option.map (fun base -> Git.distance repo base head) base)
-      (fun () -> Option.map (fun base -> Git.ahead repo base head) base)
+  let open Concurrently in
+  let+ commit = fun () -> Repository.commit cx head
+  and+ distance =
+   fun () -> Option.map (fun base -> Git.distance repo base head) base
+  and+ commits =
+   fun () -> Option.map (fun base -> Git.ahead repo base head) base
   in
   {
     name;
