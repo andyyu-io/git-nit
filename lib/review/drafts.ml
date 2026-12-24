@@ -122,7 +122,7 @@ let edit session rid id ~body =
 let discard session rid id =
   ignore (Stored_review.find session rid);
   let left =
-    Context.write session @@ fun tx ->
+    Context.act session @@ fun tx ->
     let author = Context.actor_name session in
     if not (Store.Drafts.delete tx rid ~author id) then
       Error.fail (Draft_entry_not_found (rid, id));

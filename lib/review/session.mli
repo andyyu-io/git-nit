@@ -16,9 +16,10 @@ val with_open :
 (** Run as [actor] with the repository containing [dir] and its database. *)
 
 val actor : t -> author
-(** Who the operations act as. Each operation that records something the actor
-    does (requesting, drafting, submitting, closing) records the kind they act
-    as the first time their name acts, and fails with
+(** Who the operations act as. Each operation that changes something the actor
+    asked to (requesting, editing the description, drafting, editing or
+    discarding a draft entry, submitting, closing, marking a file viewed or not)
+    records the kind they act as the first time their name acts, and fails with
     {!Error.Author_kind_mismatch} if the name acted as the other kind before. *)
 
 val acting_as : t -> author -> t
