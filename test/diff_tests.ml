@@ -25,10 +25,7 @@ let diff_of dir =
 
 let changes (f : file_diff) =
   match f.changes with
-  | `Text patch -> (
-      match List.rev (String.split_on_char '\n' patch) with
-      | "" :: lines -> List.rev lines
-      | lines -> List.rev lines)
+  | `Text patch -> String.lines patch
   | `Binary -> [ "binary" ]
 
 let status (f : file_diff) =

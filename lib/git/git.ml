@@ -69,11 +69,6 @@ let git_opt repo args =
   | Some 1 -> None
   | Some _ | None -> failed args o
 
-let lines s =
-  match String.split_on_char '\n' s |> List.rev with
-  | "" :: rest -> List.rev rest
-  | all -> List.rev all
-
 let discover proc dir =
   let path args =
     ok proc dir ("rev-parse" :: args) |> String.trim |> Path.of_string
@@ -167,7 +162,7 @@ let base_heads repo branch =
       "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
       branch_ref branch;
     ]
-  |> lines
+  |> String.lines
   |> List.find_map @@ fun line ->
      match String.split_on_char ' ' line with
      | [ ref; local; upstream_ref; track ] ->
@@ -202,18 +197,6 @@ let tracked_files repo =
      | "" -> None
      | path -> Some (Path.of_string path)
 
-(* A file's mode as git prints it; none for no file. *)
-let mode = function
-  | "000000" -> None
-  | "100644" -> Some `Regular
-  | "100755" -> Some `Executable
-  | "120000" -> Some `Symlink
-  | "160000" -> Some `Submodule
-  | m -> Format.kasprintf failwith "Git.mode: unknown file mode %s" m
-
-let version mode blob path =
-  Option.map (fun mode -> { path; blob = Blob_id.of_string blob; mode }) mode
-
 (* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
 let file repo (oid : Oid.t) path =
   let listed =
@@ -223,7 +206,7 @@ let file repo (oid : Oid.t) path =
   | [ entry; _ ] -> (
       match String.split_on_char ' ' entry with
       | [ _; "tree"; _ ] -> None
-      | [ bits; _; id ] -> version (mode bits) id path
+      | [ mode; _; blob ] -> File_version.parse ~mode ~blob path
       | _ -> Format.kasprintf failwith "git ls-tree printed %S" listed)
   | _ -> None
 
@@ -231,7 +214,7 @@ let file_lines repo oid path =
   file repo oid path
   |> Option.map @@ fun (file : file_version) ->
      git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ]
-     |> lines |> Array.of_list
+     |> String.lines |> Array.of_list
 
 let exists repo spec =
   git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
@@ -326,7 +309,7 @@ let branches repo =
       "--format=%(refname) %(objectname)";
       heads_prefix;
     ]
-  |> lines |> List.map branch_head
+  |> String.lines |> List.map branch_head
 
 type checkout = { head : Oid.t; branch : string option; repo : repo }
 
@@ -399,7 +382,7 @@ let branch_distances repo tip =
       Format.asprintf "--format=%%(objectname) %%(ahead-behind:%a)" Oid.pp tip;
       heads_prefix;
     ]
-  |> lines |> List.map branch_distance
+  |> String.lines |> List.map branch_distance
 
 (* How many commits are compared at once, each by two git processes. *)
 let max_fibers = 4
@@ -414,85 +397,10 @@ let distances repo heads commits =
      | Some d -> d
      | None -> distance repo heads commit
 
-(* Diffs: [--raw -z] names each file without quoting; the patch after it has
-   one section per file, in the same order, from which each file's hunks are
-   kept as text. *)
-
-type raw_entry = {
-  status : file_status;
-  similarity : int option;
-  old : file_version option;
-  new_ : file_version option;
-}
-
-let status_of_letter = function
-  | 'A' -> `Added
-  | 'D' -> `Deleted
-  | 'M' -> `Modified
-  | 'R' -> `Renamed
-  | 'C' -> `Copied
-  | 'T' -> `Type_changed
-  | c -> Format.kasprintf failwith "Git.diff: unexpected status %c" c
-
-(* Raw entries, and the patch text that follows them. *)
-let rec parse_raw acc = function
-  | "" :: patch -> (List.rev acc, String.concat "\000" patch)
-  | meta :: rest -> (
-      let fields =
-        String.strip_prefix ~prefix:":" meta
-        |> Option.map (String.split_on_char ' ')
-      in
-      match fields with
-      | Some [ old_mode; new_mode; old_blob; new_blob; status ] ->
-          let letter = status.[0] in
-          let similarity =
-            String.sub status 1 (String.length status - 1) |> int_of_string_opt
-          in
-          let old_path, new_path, rest =
-            match (letter, rest) with
-            | ('R' | 'C'), old_path :: new_path :: rest ->
-                (old_path, new_path, rest)
-            | _, path :: rest -> (path, path, rest)
-            | _, [] -> failwith "Git.diff: a raw entry without a path"
-          in
-          let entry =
-            {
-              status = status_of_letter letter;
-              similarity;
-              old = version (mode old_mode) old_blob (Path.of_string old_path);
-              new_ = version (mode new_mode) new_blob (Path.of_string new_path);
-            }
-          in
-          parse_raw (entry :: acc) rest
-      | _ -> Format.kasprintf failwith "Git.diff: a raw entry %S" meta)
-  | [] -> (List.rev acc, "")
-
-let starts_with prefix s = String.starts_with ~prefix s
-
-(* A section's header runs up to its first hunk, or says it is binary. *)
-let rec changes = function
-  | line :: _ when starts_with "Binary files " line -> `Binary
-  | line :: _ as lines when starts_with "@@ " line ->
-      `Text (String.concat "\n" lines |> Format.asprintf "%s\n")
-  | _ :: rest -> changes rest
-  | [] -> `Text ""
-
-let rec sections acc current = function
-  | line :: rest when starts_with "diff --git " line ->
-      let acc =
-        match current with Some c -> List.rev c :: acc | None -> acc
-      in
-      sections acc (Some []) rest
-  | line :: rest -> (
-      match current with
-      | Some c -> sections acc (Some (line :: c)) rest
-      | None ->
-          Format.kasprintf failwith "Git.diff: text before a section %S" line)
-  | [] ->
-      List.rev (match current with Some c -> List.rev c :: acc | None -> acc)
+(* Diffs *)
 
 let diff repo ~from ~to_ =
-  let out =
+  let files =
     git repo
       [
         "-c";
@@ -517,55 +425,11 @@ let diff repo ~from ~to_ =
         Oid.to_string to_;
         "--";
       ]
+    |> Diff_parser.files
   in
-  let entries, patch = String.split_on_char '\000' out |> parse_raw [] in
-  let sections = lines patch |> sections [] None in
-  if List.length entries <> List.length sections then
-    Format.kasprintf failwith "Git.diff: %d files but %d patch sections"
-      (List.length entries) (List.length sections);
-  {
-    from_ = from;
-    to_;
-    files =
-      List.map2
-        (fun (e : raw_entry) section ->
-          {
-            status = e.status;
-            old = e.old;
-            new_ = e.new_;
-            similarity = e.similarity;
-            changes = changes section;
-          })
-        entries sections;
-  }
-
-(* "@@ -12,3 +14 @@ ..."; a missing count is 1. *)
-let hunk_span line : Hunk_span.t option =
-  let span s =
-    match String.split_on_char ',' s with
-    | [ start ] -> Some (int_of_string start, 1)
-    | [ start; count ] -> Some (int_of_string start, int_of_string count)
-    | _ -> None
-  in
-  match String.split_on_char ' ' line with
-  | "@@" :: old :: new_ :: "@@" :: _ -> (
-      let after prefix s = Option.bind (String.strip_prefix ~prefix s) span in
-      match (after "-" old, after "+" new_) with
-      | Some (old_start, old_count), Some (new_start, new_count) ->
-          Some { old_start; old_count; new_start; new_count }
-      | _ -> None)
-  | _ -> None
+  { from_ = from; to_; files }
 
 let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
-  let rec pairs = function
-    | status :: old_path :: new_path :: rest
-      when String.starts_with ~prefix:"R" status ->
-        (Path.of_string old_path, Path.of_string new_path) :: pairs rest
-    | [] | [ "" ] -> []
-    | fields ->
-        Format.kasprintf failwith "git diff --name-status gave %S"
-          (String.concat "\x00" fields)
-  in
   git repo
     [
       "diff";
@@ -576,8 +440,7 @@ let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
       Oid.to_string from;
       Oid.to_string to_;
     ]
-  |> String.split_on_char '\x00'
-  |> pairs
+  |> Diff_parser.renames
 
 let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
   git repo
@@ -594,9 +457,4 @@ let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
        Path.to_string from_path;
      ]
     @ if Path.equal from_path to_path then [] else [ Path.to_string to_path ])
-  |> lines
-  |> List.filter (String.starts_with ~prefix:"@@ ")
-  |> List.map @@ fun l ->
-     match hunk_span l with
-     | Some h -> h
-     | None -> Format.kasprintf failwith "git diff gave a hunk header %S" l
+  |> Diff_parser.hunk_spans
