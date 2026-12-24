@@ -224,9 +224,7 @@ let events t uri =
   Events.since t.session after ~limit
 
 let required uri name of_string =
-  match query uri name of_string with
-  | Some v -> v
-  | None -> Error.fail (Missing_query name)
+  query uri name of_string |> Error.or_fail (Missing_query name)
 
 let range uri = (required uri "from" Oid.of_hex, required uri "to" Oid.of_hex)
 

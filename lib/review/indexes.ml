@@ -65,10 +65,7 @@ let permission session = function
       | Some false -> Denied source
       | None -> Unanswered source)
 
-let require_command session =
-  match command session with
-  | Some command -> command
-  | None -> Error.fail No_index_command
+let require_command session = command session |> Error.or_fail No_index_command
 
 let command_to_answer session =
   match require_command session with
@@ -184,12 +181,8 @@ let ask_at ~(encoding : Position_encoding.t) lines ~path position ask =
 let location_in ~(encoding : Position_encoding.t) lines commit
     ({ path; range } as location : location) =
   let convert (position : code_position) =
-    match
-      Position_encoding.convert ~from:Utf16 ~to_:encoding (lines path) position
-    with
-    | Some position -> position
-    | None ->
-        Error.fail (Name_outside_file { commit; path; line = position.line })
+    Position_encoding.convert ~from:Utf16 ~to_:encoding (lines path) position
+    |> Error.or_fail (Name_outside_file { commit; path; line = position.line })
   in
   match encoding with
   | Utf16 -> location

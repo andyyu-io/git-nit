@@ -90,9 +90,7 @@ let list session =
 let show session name : branch_detail =
   let repo = Context.repo session in
   let head =
-    match Git.resolve_branch repo name with
-    | Some h -> h
-    | None -> Error.fail (Branch_not_found name)
+    Git.resolve_branch repo name |> Error.or_fail (Branch_not_found name)
   in
   let { review; base_name } = reviewed session name in
   let base = Git.base_heads repo base_name in

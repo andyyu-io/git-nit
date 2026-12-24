@@ -21,20 +21,15 @@ let diff session ~from ~to_ =
   Git.diff (Context.repo session) ~from ~to_
 
 let blob session id =
-  match Git.blob (Context.repo session) id with
-  | Some contents -> contents
-  | None -> Error.fail (Blob_not_found id)
+  Git.blob (Context.repo session) id |> Error.or_fail (Blob_not_found id)
 
 let commit session oid =
-  match Git.commit (Context.repo session) oid with
-  | Some c -> c
-  | None -> Error.fail (Commit_not_found oid)
+  Git.commit (Context.repo session) oid |> Error.or_fail (Commit_not_found oid)
 
 let file session oid path =
   require_commit session oid;
-  match Git.file (Context.repo session) oid path with
-  | Some file -> file
-  | None -> Error.fail (File_not_found (path, oid))
+  Git.file (Context.repo session) oid path
+  |> Error.or_fail (File_not_found (path, oid))
 
 (* Branches *)
 

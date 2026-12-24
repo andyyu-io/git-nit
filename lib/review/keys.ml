@@ -77,9 +77,7 @@ let parse = function
   | Some s -> parse_held nothing_held s
 
 let setting_action (e : Git.config_entry) =
-  match Key_action.of_string e.name with
-  | Some a -> a
-  | None -> Error.fail (Unknown_key_action e.name)
+  Key_action.of_string e.name |> Error.or_fail (Unknown_key_action e.name)
 
 let setting_key action (e : Git.config_entry) =
   match parse e.value with
