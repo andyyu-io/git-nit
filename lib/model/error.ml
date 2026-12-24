@@ -137,62 +137,16 @@ let fail e = raise (Error e)
 (* What the option holds, for [option |> Error.or_fail error]. *)
 let or_fail error = function Some v -> v | None -> fail error
 
-(* The [error] field of a failure, for callers to branch on. *)
-let kind = function
-  | Review_not_found _ -> "review_not_found"
-  | Thread_not_found _ -> "thread_not_found"
-  | Draft_entry_not_found _ -> "draft_entry_not_found"
-  | Review_closed _ -> "review_closed"
-  | Open_review_exists _ -> "open_review_exists"
-  | Author_only _ -> "author_only"
-  | Reviewer_only _ -> "reviewer_only"
-  | Invalid_thread_transition _ -> "invalid_thread_transition"
-  | Nothing_to_submit _ -> "nothing_to_submit"
-  | Invalid_line_range _ -> "invalid_line_range"
-  | Lines_out_of_range _ -> "lines_out_of_range"
-  | Path_not_in_patchset _ -> "path_not_in_patchset"
-  | Detached_head -> "detached_head"
-  | Branch_not_found _ -> "branch_not_found"
-  | No_merge_base _ -> "no_merge_base"
-  | Git_failed _ -> "git_failed"
-  | Schema_mismatch _ -> "schema_mismatch"
-  | No_author -> "no_author"
-  | Agent_needs_name -> "agent_needs_name"
-  | Author_kind_mismatch _ -> "author_kind_mismatch"
-  | No_route _ -> "no_route"
-  | Host_not_allowed _ -> "host_not_allowed"
-  | Origin_not_allowed _ -> "origin_not_allowed"
-  | Invalid_body _ -> "invalid_body"
-  | Invalid_query _ -> "invalid_query"
-  | Missing_query _ -> "missing_query"
-  | Review_state_not_settable _ -> "review_state_not_settable"
-  | Commit_not_found _ -> "commit_not_found"
-  | Blob_not_found _ -> "blob_not_found"
-  | Unknown_key_action _ -> "unknown_key_action"
-  | Invalid_key _ -> "invalid_key"
-  | Key_bound_twice _ -> "key_bound_twice"
-  | Unknown_theme_setting _ -> "unknown_theme_setting"
-  | Unknown_theme _ -> "unknown_theme"
-  | Invalid_port _ -> "invalid_port"
-  | No_index_command -> "no_index_command"
-  | Index_command_in_git_config _ -> "index_command_in_git_config"
-  | Index_command_file_exists -> "index_command_file_exists"
-  | No_projects_found _ -> "no_projects_found"
-  | Index_command_not_allowed _ -> "index_command_not_allowed"
-  | Event_filter_failed _ -> "event_filter_failed"
-  | Commit_not_indexed _ -> "commit_not_indexed"
-  | No_index_log _ -> "no_index_log"
-  | File_not_found _ -> "file_not_found"
-  | Name_outside_file _ -> "name_outside_file"
-  | Uncommitted_changes -> "uncommitted_changes"
-  | Changed_while_indexing -> "changed_while_indexing"
-  | Index_command_failed _ -> "index_command_failed"
-  | No_scip_files _ -> "no_scip_files"
-  | Invalid_scip_file _ -> "invalid_scip_file"
-  | Invalid_index_approval _ -> "invalid_index_approval"
-  | Port_in_use _ -> "port_in_use"
-  | Language_server_failed _ -> "language_server_failed"
-  | No_files_to_index _ -> "no_files_to_index"
+(* What we say of a failure: its code, for callers to branch on, its facts, as
+   the fields of its JSON object, and its message, for people. *)
+type description = {
+  code : string;
+  facts : (string * Yojson.Safe.t) list;
+  message : string;
+}
+
+let describe_as code facts =
+  Format.kasprintf (fun message -> { code; facts; message })
 
 let action_code = function
   | Address_thread -> "address_thread"
@@ -214,33 +168,60 @@ let pp_kind ppf : Author_kind.t -> unit = function
   | `Person -> Format.pp_print_string ppf "a person"
   | `Agent -> Format.pp_print_string ppf "an agent"
 
-let problem_code = function
-  | No_key -> "no_key"
-  | Unknown_modifier _ -> "unknown_modifier"
-  | Unknown_key _ -> "unknown_key"
-  | Shift_with_character _ -> "shift_with_character"
+let pp_list pp =
+  Format.pp_print_list
+    ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
+    pp
 
-let server_problem_code = function
-  | Not_started _ -> "not_started"
-  | Exited -> "exited"
-  | No_answer -> "no_answer"
-  | Refused _ -> "refused"
-  | Unexpected_answer _ -> "unexpected_answer"
-  | No_semantic_tokens -> "no_semantic_tokens"
-  | No_utf8_positions -> "no_utf8_positions"
-  | No_definitions -> "no_definitions"
+let describe_key_problem = function
+  | No_key -> describe_as "no_key" [] "no key is given"
+  | Unknown_modifier m ->
+      describe_as "unknown_modifier" []
+        "%a isn't a modifier; they are `ctrl`, `alt`, `shift` and `meta`"
+        Code.string m
+  | Unknown_key k ->
+      describe_as "unknown_key" []
+        "%a is neither one character nor the name of a key (%a)" Code.string k
+        (pp_list (Code.pp Named_key.pp))
+        Named_key.all
+  | Shift_with_character c ->
+      describe_as "shift_with_character" []
+        "%a: write the character shift types instead, such as `J` for \
+         `shift+j` or `?` for `shift+/`"
+        (Code.pp (fun ppf -> Format.fprintf ppf "shift+%s"))
+        c
 
-let server_problem_message = function
+let describe_server_problem = function
   | Not_started reason ->
-      Format.asprintf "couldn't be started: %a" Eio.Exn.pp reason
-  | Exited -> "exited before it answered"
-  | No_answer -> "didn't answer in time"
-  | Refused reason -> Format.asprintf "refused a request: %s" reason
+      describe_as "not_started" [] "couldn't be started: %a" Eio.Exn.pp reason
+  | Exited -> describe_as "exited" [] "exited before it answered"
+  | No_answer -> describe_as "no_answer" [] "didn't answer in time"
+  | Refused reason -> describe_as "refused" [] "refused a request: %s" reason
   | Unexpected_answer reason ->
-      Format.asprintf "gave an answer that wasn't expected: %s" reason
-  | No_semantic_tokens -> "doesn't list the names in a file (semantic tokens)"
-  | No_utf8_positions -> "doesn't give positions in UTF-8"
-  | No_definitions -> "found no definitions in the project; is it built?"
+      describe_as "unexpected_answer" []
+        "gave an answer that wasn't expected: %s" reason
+  | No_semantic_tokens ->
+      describe_as "no_semantic_tokens" []
+        "doesn't list the names in a file (semantic tokens)"
+  | No_utf8_positions ->
+      describe_as "no_utf8_positions" [] "doesn't give positions in UTF-8"
+  | No_definitions ->
+      describe_as "no_definitions" []
+        "found no definitions in the project; is it built?"
+
+let describe_scip_problem = function
+  | Not_scip e ->
+      describe_as "not_scip" [] "isn't a SCIP index: %s" (Printexc.to_string e)
+  | Outside_repository root ->
+      describe_as "outside_repository" []
+        "indexes %a, which isn't in the repository" Code.string root
+  | Malformed_range path ->
+      describe_as "malformed_range" [] "has a malformed range in %a" Code.path
+        path
+  | Outside_document (path, line) ->
+      describe_as "outside_document" []
+        "has a position on line %a of %a that isn't there" Line.pp line
+        Code.path path
 
 let pp_command_end ppf = function
   | Exited code -> Format.fprintf ppf "exited with code %d" code
@@ -248,149 +229,198 @@ let pp_command_end ppf = function
       Format.fprintf ppf "was killed by %a" Code.string
         (Sys.signal_to_string signal)
 
-let command_end_field = function
-  | Exited code -> ("exit_code", `Int code)
-  | Signaled signal -> ("signal", `String (Sys.signal_to_string signal))
-
-let scip_problem_code = function
-  | Not_scip _ -> "not_scip"
-  | Outside_repository _ -> "outside_repository"
-  | Malformed_range _ -> "malformed_range"
-  | Outside_document _ -> "outside_document"
-
-let pp_scip_problem ppf = function
-  | Not_scip e ->
-      Format.fprintf ppf "isn't a SCIP index: %s" (Printexc.to_string e)
-  | Outside_repository root ->
-      Format.fprintf ppf "indexes %a, which isn't in the repository" Code.string
-        root
-  | Malformed_range path ->
-      Format.fprintf ppf "has a malformed range in %a" Code.path path
-  | Outside_document (path, line) ->
-      Format.fprintf ppf "has a position on line %a of %a that isn't there"
-        Line.pp line Code.path path
-
-let pp_list pp =
-  Format.pp_print_list
-    ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
-    pp
-
 let pp_not_a_theme ppf = function
   | Some value ->
       Format.fprintf ppf "is %a, which isn't a theme" Code.string value
   | None -> Format.pp_print_string ppf "has no value"
 
-let problem_message = function
-  | No_key -> "no key is given"
-  | Unknown_modifier m ->
-      Format.asprintf
-        "%a isn't a modifier; they are `ctrl`, `alt`, `shift` and `meta`"
-        Code.string m
-  | Unknown_key k ->
-      Format.asprintf "%a is neither one character nor the name of a key (%a)"
-        Code.string k
-        (pp_list (Code.pp Named_key.pp))
-        Named_key.all
-  | Shift_with_character c ->
-      Format.asprintf
-        "%a: write the character shift types instead, such as `J` for \
-         `shift+j` or `?` for `shift+/`"
-        (Code.pp (fun ppf -> Format.fprintf ppf "shift+%s"))
-        c
+(* Facts, each a name and its value. *)
 
-(* The [message] field of a failure, for people. *)
-let message = function
-  | Review_not_found r -> Format.asprintf "no review %a" Review_id.pp r
+let text name s = (name, `String s)
+let optional_text name = function Some s -> text name s | None -> (name, `Null)
+let texts name all = (name, `List (List.map (fun s -> `String s) all))
+let review r = ("review", `Int (Review_id.to_int r))
+let thread t = ("thread", `Int (Thread_no.to_int t))
+let commit oid = text "commit" (Oid.to_string oid)
+let path name p = text name (Path.to_string p)
+let line name l = (name, `Int (Line.to_one_based l))
+let range (l : Line_range.t) = [ line "start" l.first; line "end" l.last ]
+
+let command_end = function
+  | Exited code -> ("exit_code", `Int code)
+  | Signaled signal -> text "signal" (Sys.signal_to_string signal)
+
+let not_in_commit code p oid =
+  describe_as code
+    [ path "path" p; commit oid ]
+    "%a doesn't exist in %a" Code.path p (Code.pp Oid.pp_short) oid
+
+let describe = function
+  | Review_not_found r ->
+      describe_as "review_not_found" [ review r ] "no review %a" Review_id.pp r
   | Thread_not_found (r, t) ->
-      Format.asprintf "review %a has no thread %a" Review_id.pp r Thread_no.pp t
+      describe_as "thread_not_found"
+        [ review r; thread t ]
+        "review %a has no thread %a" Review_id.pp r Thread_no.pp t
   | Draft_entry_not_found (r, e) ->
-      Format.asprintf "you have no draft entry %a on review %a"
-        Draft_entry_id.pp e Review_id.pp r
-  | Review_closed r -> Format.asprintf "review %a is closed" Review_id.pp r
-  | Open_review_exists (b, r) ->
-      Format.asprintf "branch %a already has open review %a" Code.string b
+      describe_as "draft_entry_not_found"
+        [ review r; ("entry", `Int (Draft_entry_id.to_int e)) ]
+        "you have no draft entry %a on review %a" Draft_entry_id.pp e
         Review_id.pp r
+  | Review_closed r ->
+      describe_as "review_closed"
+        [ review r ]
+        "review %a is closed" Review_id.pp r
+  | Open_review_exists (b, r) ->
+      describe_as "open_review_exists"
+        [ text "branch" b; review r ]
+        "branch %a already has open review %a" Code.string b Review_id.pp r
   | Author_only a ->
-      Format.asprintf "only the review's author may %s" (action_text a)
-  | Reviewer_only a -> Format.asprintf "only a reviewer may %s" (action_text a)
+      describe_as "author_only"
+        [ text "action" (action_code a) ]
+        "only the review's author may %s" (action_text a)
+  | Reviewer_only a ->
+      describe_as "reviewer_only"
+        [ text "action" (action_code a) ]
+        "only a reviewer may %s" (action_text a)
   | Invalid_thread_transition (t, from, to_) ->
-      Format.asprintf "thread %a is %a and can't become %a" Thread_no.pp t
-        Thread_state.pp from Thread_state.pp to_
+      describe_as "invalid_thread_transition"
+        [
+          thread t;
+          text "from" (Thread_state.to_string from);
+          text "to" (Thread_state.to_string to_);
+        ]
+        "thread %a is %a and can't become %a" Thread_no.pp t Thread_state.pp
+        from Thread_state.pp to_
   | Nothing_to_submit r ->
-      Format.asprintf
+      describe_as "nothing_to_submit"
+        [ review r ]
         "nothing to submit on review %a: no draft entries, no body and no \
          verdict"
         Review_id.pp r
   | Invalid_line_range l ->
-      Format.asprintf "invalid line range %a: it is backwards" Line_range.pp l
+      describe_as "invalid_line_range" (range l)
+        "invalid line range %a: it is backwards" Line_range.pp l
   | Lines_out_of_range (p, l, len) ->
-      Format.asprintf "lines %a are outside %a, which has %d lines"
-        Line_range.pp l Code.path p len
-  | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
-      Format.asprintf "%a doesn't exist in %a" Code.path p
-        (Code.pp Oid.pp_short) oid
-  | Name_outside_file { commit; path; line } ->
-      Format.asprintf
+      describe_as "lines_out_of_range"
+        ((path "path" p :: range l) @ [ ("file_lines", `Int len) ])
+        "lines %a are outside %a, which has %d lines" Line_range.pp l Code.path
+        p len
+  | Path_not_in_patchset (p, oid) -> not_in_commit "path_not_in_patchset" p oid
+  | File_not_found (p, oid) -> not_in_commit "file_not_found" p oid
+  | Name_outside_file { commit = oid; path = p; line = l } ->
+      describe_as "name_outside_file"
+        [ commit oid; path "path" p; line "line" l ]
         "the index of %a has a name on line %a of %a that isn't there"
-        (Code.pp Oid.pp_short) commit Line.pp line Code.path path
-  | Detached_head -> "`HEAD` is detached; check out the branch to review"
-  | Branch_not_found b -> Format.asprintf "no branch %a" Code.string b
+        (Code.pp Oid.pp_short) oid Line.pp l Code.path p
+  | Detached_head ->
+      describe_as "detached_head" []
+        "`HEAD` is detached; check out the branch to review"
+  | Branch_not_found b ->
+      describe_as "branch_not_found"
+        [ text "branch" b ]
+        "no branch %a" Code.string b
   | No_merge_base (base, head) ->
-      Format.asprintf "%a and %a have no common ancestor" Code.string base
+      describe_as "no_merge_base"
+        [ text "base" base; text "head" (Oid.to_string head) ]
+        "%a and %a have no common ancestor" Code.string base
         (Code.pp Oid.pp_short) head
   | Git_failed (args, err) ->
-      Format.asprintf "%a failed: %s" Code.string
+      describe_as "git_failed"
+        [ texts "args" args; text "stderr" err ]
+        "%a failed: %s" Code.string
         (String.concat " " ("git" :: args))
         (String.trim err)
   | Schema_mismatch problems ->
-      Format.asprintf "the database doesn't match the code's migrations: %s"
+      describe_as "schema_mismatch"
+        [ ("problems", `List (List.map Schema_problem.json problems)) ]
+        "the database doesn't match the code's migrations: %s"
         (problems |> List.map Schema_problem.message |> String.concat "; ")
   | No_author ->
-      "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set `user.name` \
-       in git config"
+      describe_as "no_author" []
+        "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set \
+         `user.name` in git config"
   | Agent_needs_name ->
-      "an agent needs a name of its own: pass `--as` or set `GIT_NIT_AUTHOR`, \
-       rather than acting as `user.name` from git config"
+      describe_as "agent_needs_name" []
+        "an agent needs a name of its own: pass `--as` or set \
+         `GIT_NIT_AUTHOR`, rather than acting as `user.name` from git config"
   | Author_kind_mismatch { author; acted_as; claimed } ->
-      Format.asprintf
+      describe_as "author_kind_mismatch"
+        [
+          text "author" (Author.to_string author);
+          text "acted_as" (Author_kind.to_string acted_as);
+          text "claimed" (Author_kind.to_string claimed);
+        ]
         "%a has acted as %a and can't act as %a too: act under another name"
         Author.pp author pp_kind acted_as pp_kind claimed
   | No_route (meth, path) ->
-      Format.asprintf "no route for %a" Code.string
+      describe_as "no_route"
+        [ text "method" meth; text "path" path ]
+        "no route for %a" Code.string
         (Format.asprintf "%s %s" meth path)
   | Host_not_allowed (Some host) ->
-      Format.asprintf "requests for host %a aren't served here" Code.string host
-  | Host_not_allowed None -> "a request without a `Host` header isn't served"
+      describe_as "host_not_allowed"
+        [ text "host" host ]
+        "requests for host %a aren't served here" Code.string host
+  | Host_not_allowed None ->
+      describe_as "host_not_allowed"
+        [ ("host", `Null) ]
+        "a request without a `Host` header isn't served"
   | Origin_not_allowed origin ->
-      Format.asprintf "requests from %a aren't allowed" Code.string origin
+      describe_as "origin_not_allowed"
+        [ text "origin" origin ]
+        "requests from %a aren't allowed" Code.string origin
   | Invalid_body reason ->
-      Format.asprintf "the request body isn't what was expected: %s" reason
+      describe_as "invalid_body"
+        [ text "reason" reason ]
+        "the request body isn't what was expected: %s" reason
   | Invalid_query (name, value) ->
-      Format.asprintf "%a isn't a valid value for %a" Code.string value
-        Code.string name
-  | Missing_query name -> Format.asprintf "the query needs %a" Code.string name
+      describe_as "invalid_query"
+        [ text "parameter" name; text "value" value ]
+        "%a isn't a valid value for %a" Code.string value Code.string name
+  | Missing_query name ->
+      describe_as "missing_query"
+        [ text "parameter" name ]
+        "the query needs %a" Code.string name
   | Review_state_not_settable state ->
-      Format.asprintf
+      describe_as "review_state_not_settable"
+        [ text "state" (Review_state_kind.to_string state) ]
         "a review can't be set to %a: only closed can be set, and a verdict \
          approves"
         Review_state_kind.pp state
-  | Commit_not_found oid -> Format.asprintf "no commit %a" (Code.pp Oid.pp) oid
+  | Commit_not_found oid ->
+      describe_as "commit_not_found"
+        [ commit oid ]
+        "no commit %a" (Code.pp Oid.pp) oid
   | Blob_not_found blob ->
-      Format.asprintf "no blob %a" (Code.pp Blob_id.pp) blob
+      describe_as "blob_not_found"
+        [ text "blob" (Blob_id.to_string blob) ]
+        "no blob %a" (Code.pp Blob_id.pp) blob
   | Unknown_key_action name ->
-      Format.asprintf
+      let setting = Format.asprintf "%s.%s" Key_action.section name in
+      describe_as "unknown_key_action"
+        [ text "setting" setting ]
         "git config sets %a, but no action is named %a; the actions are %a"
-        Code.string
-        (Format.asprintf "%s.%s" Key_action.section name)
-        Code.string name
+        Code.string setting Code.string name
         (pp_list (Code.pp Key_action.pp))
         Key_action.all
   | Invalid_key (action, problem) ->
-      Format.asprintf "git config's %a doesn't name a key: %s"
+      let problem = describe_key_problem problem in
+      describe_as "invalid_key"
+        [
+          text "action" (Key_action.to_string action);
+          text "problem" problem.code;
+        ]
+        "git config's %a doesn't name a key: %s"
         (Code.pp Key_action.pp_setting)
-        action (problem_message problem)
+        action problem.message
   | Key_bound_twice (key, first, second) ->
-      Format.asprintf
+      describe_as "key_bound_twice"
+        [
+          text "key" (Format.asprintf "%a" Key.pp key);
+          texts "actions"
+            [ Key_action.to_string first; Key_action.to_string second ];
+        ]
         "%a and %a both have the key %a; give one of them another as %a or %a \
          in git config"
         (Code.pp Key_action.pp) first (Code.pp Key_action.pp) second
@@ -400,193 +430,118 @@ let message = function
         (Code.pp Key_action.pp_setting)
         second
   | Unknown_theme_setting name ->
-      Format.asprintf "git config sets %a, but the settings are %a" Code.string
-        (Format.asprintf "%s.%s" Appearance.section name)
+      let setting = Format.asprintf "%s.%s" Appearance.section name in
+      describe_as "unknown_theme_setting"
+        [ text "setting" setting ]
+        "git config sets %a, but the settings are %a" Code.string setting
         (pp_list (Code.pp Appearance.pp_setting))
         Appearance.all
   | Unknown_theme (appearance, value) ->
-      Format.asprintf "git config's %a %a; the themes are %a"
+      describe_as "unknown_theme"
+        [
+          text "setting" (Format.asprintf "%a" Appearance.pp_setting appearance);
+          optional_text "value" value;
+        ]
+        "git config's %a %a; the themes are %a"
         (Code.pp Appearance.pp_setting)
         appearance pp_not_a_theme value
         (pp_list (Code.pp Theme.pp))
         Theme.all
   | Invalid_port value ->
-      Format.asprintf
+      describe_as "invalid_port"
+        [ text "setting" Port.setting; text "value" value ]
         "git config's %a is %a, which isn't a port from 1 to 65535" Code.string
         Port.setting Code.string value
   | No_index_command ->
-      Format.asprintf
+      describe_as "no_index_command" []
         "no index command: set %a in %a or, without that file, %a in git \
          config, as `eval \"$(git nit index setup)\"` does"
         Code.string Index_command.setting Code.path Index_command.path
         Code.string Index_command.config_setting
-  | Index_command_file_exists ->
-      Format.asprintf
-        "%a is used rather than git config, so set %a there instead" Code.path
-        Index_command.path Code.string Index_command.setting
-  | No_projects_found markers ->
-      Format.asprintf
-        "found no project to suggest an index command for: git tracks none of \
-         %a"
-        (pp_list Code.string) markers
   | Index_command_in_git_config command ->
-      Format.asprintf
+      describe_as "index_command_in_git_config"
+        [ text "command" command ]
         "%a is set as %a in git config, so it runs without being allowed; \
          unset that to stop it"
         (Code.pp Index_command.pp) command Code.string
         Index_command.config_setting
+  | Index_command_file_exists ->
+      describe_as "index_command_file_exists" []
+        "%a is used rather than git config, so set %a there instead" Code.path
+        Index_command.path Code.string Index_command.setting
+  | No_projects_found markers ->
+      describe_as "no_projects_found"
+        [ texts "files" markers ]
+        "found no project to suggest an index command for: git tracks none of \
+         %a"
+        (pp_list Code.string) markers
+  | Invalid_index_approval (command, value) ->
+      let setting = Index_command.approved_setting command in
+      describe_as "invalid_index_approval"
+        [ text "setting" setting; text "value" value ]
+        "git config's %a is %a, which is neither `y` nor `n`" Code.string
+        setting Code.string value
   | Index_command_not_allowed command ->
-      Format.asprintf "%a wants to run %a; run `git nit index allow` to let it"
-        Code.path Index_command.path (Code.pp Index_command.pp) command
+      describe_as "index_command_not_allowed"
+        [ text "command" command ]
+        "%a wants to run %a; run `git nit index allow` to let it" Code.path
+        Index_command.path (Code.pp Index_command.pp) command
   | Event_filter_failed { filter; reason } ->
-      Format.asprintf "the filter %a: %s" Code.string filter reason
+      describe_as "event_filter_failed"
+        [ text "filter" filter; text "reason" reason ]
+        "the filter %a: %s" Code.string filter reason
   | Commit_not_indexed oid ->
-      Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid
+      describe_as "commit_not_indexed"
+        [ commit oid ]
+        "%a has no code index" (Code.pp Oid.pp_short) oid
   | No_index_log oid ->
-      Format.asprintf
+      describe_as "no_index_log"
+        [ commit oid ]
         "no output from indexing %a: the command hasn't run on it since `git \
          nit serve` started, or has run on another commit since"
         (Code.pp Oid.pp_short) oid
   | Uncommitted_changes ->
-      "the working tree has uncommitted changes, so its index wouldn't be the \
-       commit's"
+      describe_as "uncommitted_changes" []
+        "the working tree has uncommitted changes, so its index wouldn't be \
+         the commit's"
   | Changed_while_indexing ->
-      "the commit checked out or its files changed while indexing"
+      describe_as "changed_while_indexing" []
+        "the commit checked out or its files changed while indexing"
   | Index_command_failed (command, ended) ->
-      Format.asprintf "%a %a" (Code.pp Index_command.pp) command pp_command_end
-        ended
+      describe_as "index_command_failed"
+        [ text "command" command; command_end ended ]
+        "%a %a" (Code.pp Index_command.pp) command pp_command_end ended
   | No_scip_files command ->
-      Format.asprintf "%a wrote no `.scip` files to %a"
-        (Code.pp Index_command.pp) command
+      describe_as "no_scip_files"
+        [ text "command" command ]
+        "%a wrote no `.scip` files to %a" (Code.pp Index_command.pp) command
         (Code.pp (fun ppf -> Format.fprintf ppf "$%s"))
         Index_command.out_dir_variable
   | Invalid_scip_file (name, problem) ->
-      Format.asprintf "%a %a" Code.path name pp_scip_problem problem
-  | Invalid_index_approval (command, value) ->
-      Format.asprintf "git config's %a is %a, which is neither `y` nor `n`"
-        Code.string
-        (Index_command.approved_setting command)
-        Code.string value
+      let problem = describe_scip_problem problem in
+      describe_as "invalid_scip_file"
+        [ path "file" name; text "problem" problem.code ]
+        "%a %s" Code.path name problem.message
   | Port_in_use port ->
-      Format.asprintf
+      describe_as "port_in_use"
+        [ ("port", `Int port) ]
         "port %a on `127.0.0.1` is in use, but not by `git nit serve` of this \
          repository; pass `--port`, or set another as %a in git config"
         Port.pp port Code.string Port.setting
   | Language_server_failed (program, problem) ->
-      Format.asprintf "the language server %a %s" Code.string program
-        (server_problem_message problem)
+      let problem = describe_server_problem problem in
+      describe_as "language_server_failed"
+        [ text "server" program; text "problem" problem.code ]
+        "the language server %a %s" Code.string program problem.message
   | No_files_to_index extensions ->
-      Format.asprintf "git tracks no files ending in %a" (pp_list Code.string)
-        extensions
+      describe_as "no_files_to_index"
+        [ texts "extensions" extensions ]
+        "git tracks no files ending in %a" (pp_list Code.string) extensions
 
-let review r = ("review", `Int (Review_id.to_int r))
-let thread t = ("thread", `Int (Thread_no.to_int t))
-let text name s = (name, `String s)
-let path name p = text name (Path.to_string p)
-let line name l = (name, `Int (Line.to_one_based l))
-let range (l : Line_range.t) = [ line "start" l.first; line "end" l.last ]
-
-(* The facts of a failure, as the fields of its JSON object. *)
-let fields = function
-  | Review_not_found r | Review_closed r | Nothing_to_submit r -> [ review r ]
-  | Thread_not_found (r, t) -> [ review r; thread t ]
-  | Draft_entry_not_found (r, e) ->
-      [ review r; ("entry", `Int (Draft_entry_id.to_int e)) ]
-  | Open_review_exists (b, r) -> [ text "branch" b; review r ]
-  | Author_only a | Reviewer_only a -> [ text "action" (action_code a) ]
-  | Invalid_thread_transition (t, from, to_) ->
-      [
-        thread t;
-        text "from" (Thread_state.to_string from);
-        text "to" (Thread_state.to_string to_);
-      ]
-  | Invalid_line_range l -> range l
-  | Lines_out_of_range (p, l, len) ->
-      (path "path" p :: range l) @ [ ("file_lines", `Int len) ]
-  | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
-      [ path "path" p; text "commit" (Oid.to_string oid) ]
-  | Name_outside_file { commit; path = p; line = l } ->
-      [ text "commit" (Oid.to_string commit); path "path" p; line "line" l ]
-  | Detached_head | No_author | Agent_needs_name | No_index_command
-  | Index_command_file_exists | Uncommitted_changes | Changed_while_indexing ->
-      []
-  | Author_kind_mismatch { author; acted_as; claimed } ->
-      [
-        text "author" (Author.to_string author);
-        text "acted_as" (Author_kind.to_string acted_as);
-        text "claimed" (Author_kind.to_string claimed);
-      ]
-  | No_route (meth, path) -> [ text "method" meth; text "path" path ]
-  | Host_not_allowed host ->
-      [ ("host", match host with Some h -> `String h | None -> `Null) ]
-  | Origin_not_allowed origin -> [ text "origin" origin ]
-  | Invalid_body reason -> [ text "reason" reason ]
-  | Invalid_query (name, value) -> [ text "parameter" name; text "value" value ]
-  | Missing_query name -> [ text "parameter" name ]
-  | Review_state_not_settable state ->
-      [ text "state" (Review_state_kind.to_string state) ]
-  | Branch_not_found b -> [ text "branch" b ]
-  | No_merge_base (base, head) ->
-      [ text "base" base; text "head" (Oid.to_string head) ]
-  | Git_failed (args, err) ->
-      [
-        ("args", `List (List.map (fun a -> `String a) args)); text "stderr" err;
-      ]
-  | Schema_mismatch problems ->
-      [ ("problems", `List (List.map Schema_problem.json problems)) ]
-  | Event_filter_failed { filter; reason } ->
-      [ text "filter" filter; text "reason" reason ]
-  | Commit_not_found oid | Commit_not_indexed oid | No_index_log oid ->
-      [ text "commit" (Oid.to_string oid) ]
-  | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]
-  | Unknown_key_action name ->
-      [ text "setting" (Format.asprintf "%s.%s" Key_action.section name) ]
-  | Invalid_key (action, problem) ->
-      [
-        text "action" (Key_action.to_string action);
-        text "problem" (problem_code problem);
-      ]
-  | Key_bound_twice (key, first, second) ->
-      [
-        text "key" (Format.asprintf "%a" Key.pp key);
-        ( "actions",
-          `List
-            [
-              `String (Key_action.to_string first);
-              `String (Key_action.to_string second);
-            ] );
-      ]
-  | Unknown_theme_setting name ->
-      [ text "setting" (Format.asprintf "%s.%s" Appearance.section name) ]
-  | Unknown_theme (appearance, value) ->
-      [
-        text "setting" (Format.asprintf "%a" Appearance.pp_setting appearance);
-        ("value", match value with Some value -> `String value | None -> `Null);
-      ]
-  | Invalid_port value -> [ text "setting" Port.setting; text "value" value ]
-  | Index_command_in_git_config command
-  | Index_command_not_allowed command
-  | No_scip_files command ->
-      [ text "command" command ]
-  | Index_command_failed (command, ended) ->
-      [ text "command" command; command_end_field ended ]
-  | Invalid_scip_file (name, problem) ->
-      [ path "file" name; text "problem" (scip_problem_code problem) ]
-  | Invalid_index_approval (command, value) ->
-      [
-        text "setting" (Index_command.approved_setting command);
-        text "value" value;
-      ]
-  | Port_in_use port -> [ ("port", `Int port) ]
-  | Language_server_failed (program, problem) ->
-      [ text "server" program; text "problem" (server_problem_code problem) ]
-  | No_projects_found markers ->
-      [ ("files", `List (List.map (fun m -> `String m) markers)) ]
-  | No_files_to_index extensions ->
-      [ ("extensions", `List (List.map (fun e -> `String e) extensions)) ]
+let kind e = (describe e).code
+let message e = (describe e).message
 
 (* A failure as JSON: its code, its facts and its message. *)
 let json e : Yojson.Safe.t =
-  `Assoc
-    ((("error", `String (kind e)) :: fields e)
-    @ [ ("message", `String (message e)) ])
+  let { code; facts; message } = describe e in
+  `Assoc ((text "error" code :: facts) @ [ text "message" message ])
