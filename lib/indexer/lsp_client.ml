@@ -143,6 +143,7 @@ let capabilities =
       (TextDocumentClientCapabilities.create
          ~definition:(DefinitionClientCapabilities.create ())
          ~declaration:(DeclarationClientCapabilities.create ())
+         ~hover:(HoverClientCapabilities.create ~contentFormat:[ Markdown ] ())
          ~semanticTokens:
            (SemanticTokensClientCapabilities.create ~formats:[ Relative ]
               ~requests:
@@ -287,6 +288,29 @@ let locations : Lsp.Types.Locations.t option -> location list = function
         (fun (l : Lsp.Types.LocationLink.t) ->
           location l.targetUri l.targetSelectionRange)
         found
+
+let marked ({ value; language } : Lsp.Types.MarkedString.t) =
+  match language with
+  | None -> value
+  | Some language -> Format.asprintf "```%s@\n%s@\n```" language value
+
+let hover_text ({ contents; _ } : Lsp.Types.Hover.t) =
+  let text =
+    match contents with
+    | `MarkupContent { value; _ } -> value
+    | `MarkedString text -> marked text
+    | `List texts -> String.concat "\n\n" (List.map marked texts)
+  in
+  if String.trim text = "" then None else Some text
+
+let hover t ~path (at : Code_index.position) =
+  let position = Lsp.Types.Position.create ~line:at.line ~character:at.byte in
+  Result.map
+    (fun answer -> Option.bind answer hover_text)
+    (request t
+       (TextDocumentHover
+          (Lsp.Types.HoverParams.create ~position ~textDocument:(document path)
+             ())))
 
 let locate t wanted ~path (at : Code_index.position) =
   let position = Lsp.Types.Position.create ~line:at.line ~character:at.byte in

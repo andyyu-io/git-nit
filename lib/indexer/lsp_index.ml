@@ -78,7 +78,13 @@ let open_project fs repo languages =
   { root; sources }
 
 (* A name in a file, and where the server says it is defined in the project. *)
-type name = { at : site; length : int; definitions : site list }
+type name = {
+  at : site;
+  length : int;
+  definitions : site list;
+  documentation : string option;  (** Only if it was asked for. *)
+}
+
 type declaration = { at : site; definition : site }
 type resolved = { names : name list; declarations : declaration list }
 
@@ -93,14 +99,18 @@ let site_in project (location : Lsp_client.location) =
       Some { path; position = location.position }
   | Some _ | None -> None
 
-let locate client project wanted (at : site) =
+(* Where the server says a name is, in the project or outside it. *)
+let locations client project wanted (at : site) =
   match
     Lsp_client.locate client wanted
       ~path:(Path.join project.root at.path)
       at.position
   with
-  | Ok locations -> List.filter_map (site_in project) locations
+  | Ok locations -> locations
   | Error _ -> []
+
+let locate client project wanted at =
+  List.filter_map (site_in project) (locations client project wanted at)
 
 (* The first name in a file for each thing it uses from another. *)
 let used_from_elsewhere names =
@@ -126,19 +136,54 @@ let declarations client project names =
         (locate client project Declaration use))
     (Site_map.bindings (used_from_elsewhere names))
 
+(* A constructor or a field: ocamllsp says what one is where it is used, but not
+   where it is defined. *)
+let is_member (token : Lsp_client.token) =
+  match token.kind with "enumMember" | "property" -> true | _ -> false
+
+(* Whether this is the first use in a file of something the project defines. *)
+let is_first_use seen at definitions =
+  let used = List.filter (fun d -> compare_site d at <> 0) definitions in
+  let is_first = List.exists (fun d -> not (Hashtbl.mem seen d)) used in
+  List.iter (fun d -> Hashtbl.replace seen d ()) used;
+  is_first
+
+(* A definition or a declaration, which is located nowhere else. *)
+let is_defining project at found =
+  List.for_all
+    (fun location ->
+      match site_in project location with
+      | Some site -> compare_site site at = 0
+      | None -> false)
+    found
+
+let hover client project (at : site) =
+  match
+    Lsp_client.hover client ~path:(Path.join project.root at.path) at.position
+  with
+  | Ok documentation -> documentation
+  | Error _ -> None
+
+let resolve_name client project seen path (token : Lsp_client.token) =
+  let at = { path; position = token.position } in
+  let found = locations client project Definition at in
+  let definitions = List.filter_map (site_in project) found in
+  let documentation =
+    if
+      is_defining project at found
+      || (is_member token && is_first_use seen at definitions)
+    then hover client project at
+    else None
+  in
+  { at; length = token.length; definitions; documentation }
+
 let resolve_file client project { path; language; text } =
   let elapsed = Logging.stopwatch () in
   let absolute = Path.join project.root path in
   Lsp_client.open_file client ~path:absolute ~language:language.id text;
   let names =
     List.map
-      (fun (token : Lsp_client.token) ->
-        let at = { path; position = token.position } in
-        {
-          at;
-          length = token.length;
-          definitions = locate client project Definition at;
-        })
+      (resolve_name client project (Hashtbl.create 64) path)
       (List.filter is_name (Lsp_client.tokens client ~path:absolute))
   in
   let declarations = declarations client project names in
@@ -202,7 +247,7 @@ let text_at project (at : site) length =
 
 let uses names =
   List.concat_map
-    (fun { at; length; definitions } ->
+    (fun { at; length; definitions; documentation = _ } ->
       List.filter_map
         (fun definition ->
           if compare_site at definition = 0 then None
@@ -222,7 +267,38 @@ let definition_name project lengths (use : reference) =
       then defined_as
       else None
 
-let definitions project lengths uses =
+(* What each definition is: as its declaration has it, whose documentation is
+   what an interface says of it, else as the definition itself does, else as its
+   first use does. *)
+let documentation { names; declarations } =
+  let add site documentation found =
+    match documentation with
+    | Some text when not (Site_map.mem site found) ->
+        Site_map.add site text found
+    | Some _ | None -> found
+  in
+  let at_names =
+    List.fold_left
+      (fun found (name : name) -> add name.at name.documentation found)
+      Site_map.empty names
+  in
+  let declared =
+    List.fold_left
+      (fun found { at; definition } ->
+        add definition (Site_map.find_opt at at_names) found)
+      Site_map.empty declarations
+  in
+  let declared_or_defined =
+    Site_map.union (fun _ declared _ -> Some declared) declared at_names
+  in
+  List.fold_left
+    (fun found (name : name) ->
+      List.fold_left
+        (fun found definition -> add definition name.documentation found)
+        found name.definitions)
+    declared_or_defined names
+
+let definitions project lengths documentation uses =
   List.fold_left
     (fun found (use : reference) ->
       Site_map.update use.definition
@@ -232,7 +308,8 @@ let definitions project lengths uses =
         found)
     Site_map.empty uses
   |> Site_map.bindings
-  |> List.map (fun (at, name) : definition -> { at; name })
+  |> List.map (fun (at, name) : definition ->
+      { at; name; documentation = Site_map.find_opt at documentation })
 
 let declared lengths { at; definition } =
   let length = Option.value (Site_map.find_opt at lengths) ~default:0 in
@@ -269,7 +346,7 @@ let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in
   let project = open_project fs repo languages in
   log_started project ~command ~jobs;
-  let { names; declarations } =
+  let ({ names; declarations } as resolved) =
     resolve proc ~clock project ~command ~jobs ~on_progress
   in
   let uses = uses names in
@@ -283,7 +360,7 @@ let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   let index =
     {
       files = files project;
-      definitions = definitions project lengths uses;
+      definitions = definitions project lengths (documentation resolved) uses;
       references =
         List.stable_sort
           (fun (a : reference) (b : reference) -> compare_site a.at b.at)

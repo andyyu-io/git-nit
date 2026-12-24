@@ -10,6 +10,8 @@ module First = struct let t = 1 end
 module Second = struct let t = 2 end
 type point = { x : int; y : int }
 let sum { x; y } = x + y
+type shape = Round of int
+let round = Round 1
 |}
 
 let interface =
@@ -18,6 +20,10 @@ module First : sig val t : int end
 module Second : sig val t : int end
 type point = { x : int; y : int }
 val sum : point -> int
+(** Adds {b both}. *)
+
+type shape = Round of int
+val round : shape
 |}
 
 let caller =
@@ -26,6 +32,7 @@ let first = Library.First.t
 let second = Library.Second.t
 let accented = ("é𝒳", Library.greet greeting)
 let shadowed = let a = 1 in let a = a + 1 in a
+let total = Library.sum { x = 1; y = 2 }
 |}
 
 let write_project dir =
@@ -139,6 +146,36 @@ let definitions_have_the_sources_names () =
   check "a punned field" (site "library.ml" 4 10) (Some "x");
   check "a file's module" (site "library.ml" 0 0) None
 
+let definitions_say_what_they_are () =
+  reading_built_project @@ fun dir ->
+  let index = index dir in
+  let check name at expected =
+    let found =
+      List.find_opt
+        (fun (d : Code_index.definition) -> Code_index.compare_site d.at at = 0)
+        index.definitions
+    in
+    Alcotest.(check (option string))
+      name (Some expected)
+      (Option.bind found (fun (d : Code_index.definition) -> d.documentation))
+  in
+  check "a value" (site "library.ml" 0 4) {|```ocaml
+string -> string
+```|};
+  check "documented in the interface" (site "library.ml" 4 4)
+    {|```ocaml
+point -> int
+```
+***
+Adds **both**.|};
+  check "a local" (site "caller.ml" 4 19) {|```ocaml
+int
+```|};
+  check "a constructor, as used" (site "library.ml" 5 13)
+    {|```ocaml
+int -> shape
+```|}
+
 let the_number_of_servers_does_not_change_the_index () =
   reading_built_project @@ fun dir ->
   Alcotest.(check bool) "same" true (index ~jobs:1 dir = index ~jobs:3 dir)
@@ -212,6 +249,7 @@ let tests =
     case "a definition lists its references" a_definition_lists_its_references;
     case "definitions have the source's names"
       definitions_have_the_sources_names;
+    case "definitions say what they are" definitions_say_what_they_are;
     case "the number of servers doesn't change the index"
       the_number_of_servers_does_not_change_the_index;
     case "progress counts every file" progress_counts_every_file;

@@ -13,7 +13,7 @@ let symbol { path; position = { line; byte } } =
 let range { line; byte } length =
   List.map Int32.of_int [ line; byte; byte + length ]
 
-let defining ({ at; name } : definition) =
+let defining ({ at; name; documentation = _ } : definition) =
   let length = Option.fold name ~none:0 ~some:String.length in
   Scip_proto.make_occurrence ~range:(range at.position length)
     ~symbol:(symbol at)
@@ -27,8 +27,10 @@ let referring ({ at; length; kind; definition } : reference) =
   Scip_proto.make_occurrence ~range:(range at.position length)
     ~symbol:(symbol definition) ~symbol_roles:(Scip.role_bits role) ()
 
-let information ({ at; name } : definition) =
-  Scip_proto.make_symbol_information ~symbol:(symbol at) ?display_name:name ()
+let information ({ at; name; documentation } : definition) =
+  Scip_proto.make_symbol_information ~symbol:(symbol at) ?display_name:name
+    ~documentation:(Option.to_list documentation)
+    ()
 
 let in_order (a : Scip_proto.occurrence) (b : Scip_proto.occurrence) =
   match List.compare Int32.compare a.range b.range with
