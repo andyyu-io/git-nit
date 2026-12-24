@@ -169,7 +169,8 @@ let status : Error.t -> Http.Status.t = function
   | Index_command_file_exists | No_projects_found _
   | Index_command_in_git_config _ | Invalid_index_approval _
   | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
-  | Index_command_failed _ | No_scip_files _ | Invalid_scip_file _ ->
+  | Event_filter_failed _ | Index_command_failed _ | No_scip_files _
+  | Invalid_scip_file _ ->
       `Internal_server_error
 
 (* Requests and their answers *)

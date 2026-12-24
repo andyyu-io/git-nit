@@ -27,6 +27,7 @@
             ocamlPackages.re
           ];
         };
+        query-json = import ./nix/query-json.nix { inherit pkgs ocamlPackages; };
         grammars = import ./nix/grammars.nix { inherit pkgs; };
         # dune runs Vite itself, as in development, on node_modules that npmConfigHook installs
         # in web/ from the lock, so the lock is the only hash to keep.
@@ -63,6 +64,7 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            query-json
             ocamlPackages.lsp
             ocamlPackages.pbrt
             ocamlPackages.ptime
@@ -133,6 +135,7 @@
             ocamlPackages.caqti-eio
             ocamlPackages.caqti-driver-sqlite3
             ocamlPackages.yojson
+            query-json
             ocamlPackages.lsp
             ocamlPackages.ocaml-protoc
             ocamlPackages.pbrt

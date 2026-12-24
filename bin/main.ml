@@ -165,6 +165,8 @@ let lines =
                  s)),
       Line_range.pp )
 
+let event_filter = Arg.conv' ~docv:"QUERY" (Event_filter.parse, Event_filter.pp)
+
 (* A command, whose term runs it once logging is set up. *)
 let logged name doc term =
   Cmd.v (Cmd.info name ~doc)
@@ -333,13 +335,24 @@ let watch =
       & info [ "once" ]
           ~doc:"Print the events waiting, or wait for one, then exit.")
   in
+  let filter =
+    Arg.(
+      value
+      & opt event_filter Event_filter.everything
+      & info [ "F"; "filter" ] ~docv:"QUERY"
+          ~doc:
+            "Print only the events that pass $(docv), and skip the others for \
+             good. It is on an event's JSON, in query-json's language, which \
+             is close to jq's: $(b,.kind != \"resolved\"). Write $(b,.field?) \
+             for a field that not every event has.")
+  in
   cmd "watch" "Print what others publish on a review, as it happens."
     Term.(
-      const (fun who rid once ->
+      const (fun who rid once filter ->
           let mode : Events.mode = if once then Once else Follow in
           run_printing Output.watch_event who @@ fun _ print session ->
-          Events.watch session rid mode print)
-      $ identity $ review $ once)
+          Events.watch ~filter session rid mode print)
+      $ identity $ review $ once $ filter)
 
 (* A command that says whether the project's index command may run, and prints
    what that covered. *)
