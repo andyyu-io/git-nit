@@ -1009,9 +1009,8 @@ module Cursors = struct
       |}
 
   let get db rid viewer =
-    Option.value
-      (Db.find_opt db get_sql (rid, viewer))
-      ~default:(Event_seq.of_int 0)
+    Db.find_opt db get_sql (rid, viewer)
+    |> Option.value ~default:(Event_seq.of_int 0)
 
   let advance_sql =
     Db.Sql.v
