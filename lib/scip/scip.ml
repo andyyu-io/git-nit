@@ -17,10 +17,13 @@ type relationship = {
   other : symbol;
 }
 
+type description = { symbol : symbol; docs : symbol_docs }
+
 type document = {
   path : Path.t;
   occurrences : occurrence list;
   relationships : relationship list;
+  descriptions : description list;
 }
 
 (* The bits of an occurrence's [symbol_roles] for the first two, which the
@@ -150,6 +153,25 @@ let relationships (document : Scip_proto.document) =
   in
   List.sort_uniq compare (List.concat_map of_symbol document.symbols)
 
+let signature (s : Scip_proto.symbol_information) : signature option =
+  match s.signature_documentation with
+  | None | Some { text = ""; _ } -> None
+  | Some { language; text; _ } -> Some { language; text }
+
+let documentation (s : Scip_proto.symbol_information) =
+  match List.filter (fun part -> String.trim part <> "") s.documentation with
+  | [] -> None
+  | parts -> Some (String.concat "\n\n" parts)
+
+let descriptions (document : Scip_proto.document) =
+  List.filter_map
+    (fun (s : Scip_proto.symbol_information) ->
+      match (signature s, documentation s) with
+      | None, None -> None
+      | signature, documentation ->
+          Some { symbol = symbol s.symbol; docs = { signature; documentation } })
+    document.symbols
+
 let read ~root ~tracked ~load bytes =
   let documents () =
     let index = decode bytes in
@@ -163,6 +185,7 @@ let read ~root ~tracked ~load bytes =
               path;
               occurrences = occurrences ~load path d;
               relationships = relationships d;
+              descriptions = descriptions d;
             }
         else None)
       index.documents

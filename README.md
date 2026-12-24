@@ -89,7 +89,7 @@ Commands print text on a terminal and JSON anywhere else. An agent that runs the
 
 ## Click through the code
 
-Point at a name in a diff to highlight its uses. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. Order the files by "Dependencies" to read each one after those it uses. This needs an index of the code, which a command of your choice builds.
+Point at a name in a diff to highlight its uses and see its type and documentation, if the index has them. Click it to see where it is defined and used, or cmd-click (ctrl-click off macOS) to go to its definition. Order the files by "Dependencies" to read each one after those it uses. This needs an index of the code, which a command of your choice builds.
 
 1. Set a command for the Rust, TypeScript, Go, Python, OCaml, C, C++ and .NET projects in the repository:
 

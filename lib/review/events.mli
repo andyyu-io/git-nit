@@ -19,7 +19,14 @@ type mode =
   | Follow  (** Until the review is closed. *)
   | Once  (** Until the first non-empty set of events. *)
 
-val watch : Session.t -> Review_id.t -> mode -> (watch_event -> unit) -> unit
+val watch :
+  ?filter:Event_filter.t ->
+  Session.t ->
+  Review_id.t ->
+  mode ->
+  (watch_event -> unit) ->
+  unit
 (** Hand each event to the callback as others publish it. The actor's cursor
     moves past a batch once the callback has returned for all of its events, so
-    if it raises on one, they all come again. *)
+    if it raises on one, they all come again. Events the filter leaves out are
+    skipped for good, and don't end [Once]. *)

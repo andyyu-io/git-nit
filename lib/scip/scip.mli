@@ -26,11 +26,15 @@ type relationship = {
   other : symbol;
 }
 
+type description = { symbol : symbol; docs : symbol_docs }
+
 type document = {
   path : Path.t;  (** From the repository's root. *)
   occurrences : occurrence list;  (** Without duplicates. *)
   relationships : relationship list;
       (** Of the symbols it defines, without duplicates. *)
+  descriptions : description list;
+      (** Of the symbols it defines that have any. *)
 }
 
 val read :

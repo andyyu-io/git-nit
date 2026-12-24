@@ -304,6 +304,20 @@ type themes = {
 *)
 type symbol_id = Ids.Symbol_id.t
 
+type signature = {
+  language: string (** As the indexer calls it, such as rust. *);
+  text: string
+}
+
+type symbol_docs = {
+  signature: signature option
+    (**
+      Absent when the indexer gives none, or writes it in the documentation,
+      as scip-typescript does.
+    *);
+  documentation: string option (** In Markdown. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 

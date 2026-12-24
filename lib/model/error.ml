@@ -110,6 +110,8 @@ type t =
           neither [y] nor [n]. *)
   | Index_command_not_allowed of Index_command.t
       (** Someone denied it, or nobody has answered. *)
+  | Event_filter_failed of { filter : string; reason : string }
+      (** On an event; query-json's reason. *)
   | Commit_not_indexed of Oid.t
   | No_index_log of Oid.t
       (** The index command hasn't run on it since serve started, or has since
@@ -171,6 +173,7 @@ let kind = function
   | Index_command_file_exists -> "index_command_file_exists"
   | No_projects_found _ -> "no_projects_found"
   | Index_command_not_allowed _ -> "index_command_not_allowed"
+  | Event_filter_failed _ -> "event_filter_failed"
   | Commit_not_indexed _ -> "commit_not_indexed"
   | No_index_log _ -> "no_index_log"
   | File_not_found _ -> "file_not_found"
@@ -425,6 +428,8 @@ let message = function
   | Index_command_not_allowed command ->
       Format.asprintf "%a wants to run %a; run `git nit index allow` to let it"
         Code.path Index_command.path (Code.pp Index_command.pp) command
+  | Event_filter_failed { filter; reason } ->
+      Format.asprintf "the filter %a: %s" Code.string filter reason
   | Commit_not_indexed oid ->
       Format.asprintf "%a has no code index" (Code.pp Oid.pp_short) oid
   | No_index_log oid ->
@@ -516,6 +521,8 @@ let fields = function
       ]
   | Schema_mismatch problems ->
       [ ("problems", `List (List.map Schema_problem.json problems)) ]
+  | Event_filter_failed { filter; reason } ->
+      [ text "filter" filter; text "reason" reason ]
   | Commit_not_found oid | Commit_not_indexed oid | No_index_log oid ->
       [ text "commit" (Oid.to_string oid) ]
   | Blob_not_found blob -> [ text "blob" (Blob_id.to_string blob) ]

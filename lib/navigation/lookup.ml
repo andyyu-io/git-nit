@@ -85,6 +85,13 @@ let locate stdenv repo commit query ~path position =
   in_index stdenv repo commit @@ fun tx index ->
   locate_in tx index query ~path position
 
+let hover stdenv repo commit ~path position =
+  in_index stdenv repo commit @@ fun tx index ->
+  Index_store.covering tx index ~path position
+  |> innermost
+  |> List.sort_uniq Symbol_id.compare
+  |> List.filter_map (Index_store.docs tx)
+
 let uses stdenv repo commit paths =
   in_index stdenv repo commit @@ fun tx index ->
   List.concat_map

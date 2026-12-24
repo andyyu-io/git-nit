@@ -1,5 +1,5 @@
 import type { Highlights } from "../highlight/highlight.ts";
-import { pieces, type Piece } from "../code/pieces.ts";
+import { pieces, type Piece } from "./pieces.ts";
 
 const prefix = "language-";
 

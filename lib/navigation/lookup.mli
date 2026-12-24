@@ -22,6 +22,17 @@ val locate :
     says are referenced together. An implementation is the definition of a
     symbol that implements this one. *)
 
+val hover :
+  Eio_unix.Stdenv.base ->
+  Git.repo ->
+  Oid.t ->
+  path:Path.t ->
+  code_position ->
+  symbol_docs list
+(** What the index says each symbol at a position in a file is, leaving out
+    those it says nothing about, such as most of a library's. Fails with
+    {!Error.Commit_not_indexed} if the commit has no index. *)
+
 val uses :
   Eio_unix.Stdenv.base ->
   Git.repo ->

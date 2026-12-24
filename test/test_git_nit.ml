@@ -4,6 +4,7 @@ let () =
     @ [
         ("paths and files", Path_tests.tests);
         ("error messages", Error_tests.tests);
+        ("event filter", Event_filter_tests.tests);
         ("test limit", Limit_tests.tests);
         ("authors", Author_tests.tests);
         ("cli", Cli_tests.tests);

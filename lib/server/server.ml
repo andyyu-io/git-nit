@@ -56,6 +56,7 @@ type _ request =
   | Index_log : Oid.t -> ((Fs.byte_source -> unit) -> unit) request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
+  | Hover : Oid.t -> symbol_docs list request
   | List_branches : branch list request
   | Show_branch : string -> branch_detail request
   | Diff : diff request
@@ -132,6 +133,8 @@ let route (meth : Http.Method.t) path =
       Option.map (fun c -> Any (View_index c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; "index"; "log" ] ->
       Option.map (fun c -> Any (Index_log c)) (Oid.of_hex c)
+  | `GET, [ "api"; "commits"; c; "hover" ] ->
+      Option.map (fun c -> Any (Hover c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -172,7 +175,8 @@ let status : Error.t -> Http.Status.t = function
   | Index_command_file_exists | No_projects_found _
   | Index_command_in_git_config _ | Invalid_index_approval _
   | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
-  | Index_command_failed _ | No_scip_files _ | Invalid_scip_file _ ->
+  | Event_filter_failed _ | Index_command_failed _ | No_scip_files _
+  | Invalid_scip_file _ ->
       `Internal_server_error
 
 (* Requests and their answers *)
@@ -274,13 +278,13 @@ let create_batch session rid body =
   let r = parse Api_j.batch_request_of_string body in
   Drafts.submit session rid r.verdict ~body:r.body
 
-let locate t uri commit query =
-  Indexes.locate t.session commit query
-    ~path:(required uri "path" (fun path -> Some (Path.of_string path)))
-    {
-      line = required uri "line" from_zero;
-      character = required uri "character" from_zero;
-    }
+let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
+
+let position_in uri : code_position =
+  {
+    line = required uri "line" from_zero;
+    character = required uri "character" from_zero;
+  }
 
 let answer : type a. t -> Uri.t -> string -> a request -> a =
  fun t uri body -> function
@@ -311,7 +315,11 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | View_index commit -> Auto_index.view t.auto_index commit
   | Index_log commit -> Auto_index.log t.auto_index commit
   | Names (commit, path) -> Indexes.names t.session commit ~path
-  | Locate (commit, query) -> locate t uri commit query
+  | Locate (commit, query) ->
+      Indexes.locate t.session commit query ~path:(path_in uri)
+        (position_in uri)
+  | Hover commit ->
+      Indexes.hover t.session commit ~path:(path_in uri) (position_in uri)
   | List_branches -> Branches.list t.session
   | Show_branch name -> Branches.show t.session name
   | Diff ->
@@ -361,6 +369,7 @@ let encode : type a. a request -> a -> Response.t = function
   | Index_log _ -> streamed Text
   | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
+  | Hover _ -> fresh (json_list Api_j.write_symbol_docs)
   | List_branches -> fresh (json_list Api_j.write_branch)
   | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
   | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
