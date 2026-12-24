@@ -7,7 +7,7 @@ import { listen } from "../lib/listen";
 import { threadState } from "../lib/format";
 import { UndrawnThreadView } from "../threads/pending";
 import { undrawnThreads, type Drafting } from "../threads/draft";
-import { ActionError } from "../ui/ui";
+import { ActionError, RadioOption } from "../ui/ui";
 
 function verdictLabel(v: A.Verdict): string {
   switch (v.kind) {
@@ -81,18 +81,14 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
           />
           <For each={props.verdicts}>
             {(v) => (
-              <label class="verdict-option">
-                <input
-                  type="radio"
-                  name="verdict"
-                  checked={verdict().kind === v.kind}
-                  onChange={() => setVerdict(v)}
-                />
-                <span>
-                  <b>{verdictLabel(v)}</b>
-                  <span class="muted">{verdictHelp(v)}</span>
-                </span>
-              </label>
+              <RadioOption
+                name="verdict"
+                checked={verdict().kind === v.kind}
+                choose={() => setVerdict(v)}
+                help={verdictHelp(v)}
+              >
+                <b>{verdictLabel(v)}</b>
+              </RadioOption>
             )}
           </For>
           <Show when={undrawn().length > 0}>

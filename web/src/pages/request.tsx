@@ -6,10 +6,10 @@ import { MarkdownEditor } from "../threads/editor";
 import * as links from "../lib/links";
 import { me } from "../lib/me";
 import { useAction } from "../lib/action";
-import { ActionError, AuthorAvatar, AuthorName, BranchLink } from "../ui/ui";
+import { ActionError, AuthorAvatar, AuthorName, BranchLink, RadioOption } from "../ui/ui";
 
 /** Who a review is requested by: you, or an agent you request it for. */
-type Requester = { kind: "Me" } | { kind: "Agent"; name: string };
+type Requester = "me" | "agent";
 
 /** What GitHub fills in for a new pull request: one commit's message, or else
     the branch's name. */
@@ -19,12 +19,13 @@ function defaults(b: A.BranchDetail): { title: string; body: string } {
   return only ? { title: only.subject, body: only.body } : { title: b.name, body: "" };
 }
 
-function author(r: Requester): A.Author | undefined {
-  switch (r.kind) {
-    case "Me":
+/** The author to request as, unless it's you, as whom the server does. */
+function author(requester: Requester, agentName: string): A.Author | undefined {
+  switch (requester) {
+    case "me":
       return undefined;
-    case "Agent":
-      return { name: r.name.trim(), kind: { kind: "Agent" } };
+    case "agent":
+      return { name: agentName.trim(), kind: { kind: "Agent" } };
   }
 }
 
@@ -44,11 +45,11 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
   const [base, setBase] = createSignal(b().compared?.base ?? "");
   const [title, setTitle] = createSignal(initial.title);
   const [body, setBody] = createSignal(initial.body);
-  const [requester, setRequester] = createSignal<Requester>({ kind: "Me" });
+  const [requester, setRequester] = createSignal<Requester>("me");
   const [agentName, setAgentName] = createSignal("");
   const action = useAction();
   const ready = () =>
-    title().trim() !== "" && base() !== "" && (requester().kind === "Me" || agentName().trim() !== "");
+    title().trim() !== "" && base() !== "" && (requester() === "me" || agentName().trim() !== "");
   const submit = () =>
     void action.run(async () => {
       const review = await client.requestReview({
@@ -56,14 +57,10 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
         body: body(),
         branch: b().name,
         base: base(),
-        author: author(requester()),
+        author: author(requester(), agentName()),
       });
       navigate(links.review(review.id));
     });
-  const chooseAgent = (name: string) => {
-    setAgentName(name);
-    setRequester({ kind: "Agent", name });
-  };
   return (
     <div class="request-review">
       <div class="box request-compare">
@@ -111,42 +108,34 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
           />
           <fieldset class="request-author">
             <legend>Requested by</legend>
-            <label class="verdict-option">
-              <input
-                type="radio"
-                name="requester"
-                checked={requester().kind === "Me"}
-                onChange={() => setRequester({ kind: "Me" })}
-              />
-              <span>
-                <span class="request-me">
-                  <AuthorAvatar author={me()} size={20} />
-                  <b>
-                    <AuthorName author={me()} />
-                  </b>
-                </span>
-                <span class="muted">You, for others to review</span>
+            <RadioOption
+              name="requester"
+              checked={requester() === "me"}
+              choose={() => setRequester("me")}
+              help="You, for others to review"
+            >
+              <span class="request-me">
+                <AuthorAvatar author={me()} size={20} />
+                <b>
+                  <AuthorName author={me()} />
+                </b>
               </span>
-            </label>
-            <label class="verdict-option">
-              <input
-                type="radio"
-                name="requester"
-                checked={requester().kind === "Agent"}
-                onChange={() => chooseAgent(agentName())}
-              />
-              <span>
-                <b>An agent</b>
-                <span class="muted">On an agent's behalf, for you to review</span>
-              </span>
-            </label>
-            <Show when={requester().kind === "Agent"}>
+            </RadioOption>
+            <RadioOption
+              name="requester"
+              checked={requester() === "agent"}
+              choose={() => setRequester("agent")}
+              help="On an agent's behalf, for you to review"
+            >
+              <b>An agent</b>
+            </RadioOption>
+            <Show when={requester() === "agent"}>
               <input
                 class="request-input request-agent"
                 placeholder="The agent's name"
                 list="known-agents"
                 value={agentName()}
-                onInput={(e) => chooseAgent(e.currentTarget.value)}
+                onInput={(e) => setAgentName(e.currentTarget.value)}
               />
               <datalist id="known-agents">
                 <For each={agents()}>{(n) => <option value={n} />}</For>
