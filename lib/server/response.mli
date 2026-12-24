@@ -16,7 +16,7 @@ val cache_control : caching -> string
 
 type body =
   | Whole of string
-  | Streamed of ((Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit)
+  | Streamed of ((Fs.byte_source -> unit) -> unit)
       (** Sent as it is read, by the function this calls with it. *)
 
 type t = {

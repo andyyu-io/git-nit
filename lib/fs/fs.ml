@@ -1,4 +1,5 @@
 type t = Eio.Fs.dir_ty Eio.Path.t
+type byte_source = Eio.Flow.source_ty Eio.Resource.t
 
 let eio fs path = Eio.Path.(fs / Path.to_string path)
 

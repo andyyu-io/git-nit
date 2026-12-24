@@ -53,9 +53,7 @@ type _ request =
   | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
-  | Index_log :
-      Oid.t
-      -> ((Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit) request
+  | Index_log : Oid.t -> ((Fs.byte_source -> unit) -> unit) request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request

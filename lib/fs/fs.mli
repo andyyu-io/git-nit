@@ -5,6 +5,9 @@
 type t = Eio.Fs.dir_ty Eio.Path.t
 (** The whole filesystem, as [Eio.Stdenv.fs] gives it. *)
 
+type byte_source = Eio.Flow.source_ty Eio.Resource.t
+(** Something to read bytes from, such as an open file. *)
+
 val eio : t -> Path.t -> Eio.Fs.dir_ty Eio.Path.t
 (** The path for Eio's own functions, such as a process's [cwd]. *)
 

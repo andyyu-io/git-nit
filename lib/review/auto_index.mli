@@ -22,7 +22,7 @@ val view : t -> Oid.t -> index_state
     running now has finished; its {!state} then. Views count until {!run} has
     next looked at them all, so a page asks again while it waits. *)
 
-val log : t -> Oid.t -> (Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit
+val log : t -> Oid.t -> (Fs.byte_source -> unit) -> unit
 (** [log t commit] is what the command printed when {!run} last ran it on a
     commit, for a function to read: from the start and then, while the command
     runs, what it prints next. It ends early if the command runs again, as that
