@@ -485,7 +485,9 @@ let names_are_what_has_an_answer () =
       in
       Alcotest.(check bool) "has an answer" true (found <> []))
     (names "a.txt");
-  Alcotest.(check int) "none" 0 (List.length (names "none.txt"))
+  match names "none.txt" with
+  | _ -> Alcotest.fail "expected file_not_found"
+  | exception Error.Error (File_not_found _) -> ()
 
 let names_share_symbols () =
   with_repo @@ fun dir ->
@@ -774,6 +776,10 @@ let the_web_api_answers () =
   Alcotest.check string "hover"
     {|[{"signature":{"language":"text","text":"x : int"}}]|}
     (get s (at "hover"));
+  let missing = at ~query:"path=none.txt&line=1&character=1" in
+  fails 404 "file_not_found" (s.call `GET (missing "definition"));
+  fails 404 "file_not_found" (s.call `GET (missing "hover"));
+  fails 404 "file_not_found" (s.call `GET (names "none.txt"));
   fails 400 "missing_query"
     (s.call `GET (at ~query:"path=a.txt&line=1" "hover"));
   fails 404 "no_route" (s.call `GET (at "rename"));
@@ -881,6 +887,14 @@ let the_cli_answers () =
   json "hover"
     {|[{"signature":{"language":"text","text":"x : int"},"documentation":"Counts."}]|}
     "hover" "a.txt:2:3";
+  List.iter
+    (fun question ->
+      let failure =
+        Cli_tests.failure ~as_:"you" dir [ "index"; question; "none.txt:1:1" ]
+      in
+      Alcotest.(check string)
+        question {|"file_not_found"|} (field "error" failure))
+    [ "definition"; "hover" ];
   json "nothing there" "[]" "definition" "a.txt:2:4";
   let text what expected question at =
     Alcotest.(check string)

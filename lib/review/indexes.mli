@@ -92,11 +92,13 @@ val locate :
   path:Path.t ->
   code_position ->
   location list
-(** {!Navigation.Lookup.locate} in this repository. *)
+(** {!Navigation.Lookup.locate} in this repository. Fails with
+    {!Error.File_not_found} if the commit has no such file. *)
 
 val hover :
   Session.t -> Oid.t -> path:Path.t -> code_position -> symbol_docs list
-(** {!Navigation.Lookup.hover} in this repository. *)
+(** {!Navigation.Lookup.hover} in this repository. Fails with
+    {!Error.File_not_found} if the commit has no such file. *)
 
 val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> Path.t list
 (** The paths of the files that differ between two commits, the new path for a
@@ -106,5 +108,5 @@ val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> Path.t list
 val names : Session.t -> Oid.t -> path:Path.t -> file_names
 (** The names in a file at a commit that a query of {!locate} finds something
     for, by position, each once: not those the index doesn't know, such as a
-    library's. Fails with {!Error.Commit_not_indexed} if the commit has no
-    index. *)
+    library's. Fails with {!Error.File_not_found} if the commit has no such
+    file, and with {!Error.Commit_not_indexed} if it has no index. *)

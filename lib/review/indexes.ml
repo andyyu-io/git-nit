@@ -152,15 +152,21 @@ let checkouts session =
 
 let has_changes session = Git.has_changes (Context.repo session)
 
+let require_file session commit path =
+  ignore (Repository.file session commit path : file_version)
+
 let locate session commit query ~path position =
+  require_file session commit path;
   Lookup.locate (Context.stdenv session) (Context.repo session) commit query
     ~path position
 
 let hover session commit ~path position =
+  require_file session commit path;
   Lookup.hover (Context.stdenv session) (Context.repo session) commit ~path
     position
 
 let names session commit ~path =
+  require_file session commit path;
   Lookup.names (Context.stdenv session) (Context.repo session) commit ~path
 
 let changed_path (file : file_diff) =
