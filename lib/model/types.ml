@@ -300,6 +300,30 @@ module Hunk_span = struct
   }
 end
 
+module Patchset = struct
+  type t = patchset
+
+  let find n patchsets =
+    match List.find_opt (fun (p : t) -> Patchset_no.equal p.n n) patchsets with
+    | Some patchset -> patchset
+    | None -> Format.kasprintf failwith "no patchset %a" Patchset_no.pp n
+
+  (* The last of a review's patchsets, oldest first: it has at least one. *)
+  let latest patchsets : t =
+    match List.rev patchsets with
+    | latest :: _ -> latest
+    | [] -> failwith "a review has at least one patchset"
+end
+
+module Batch = struct
+  type t = batch
+
+  let find n batches =
+    match List.find_opt (fun (b : t) -> Batch_no.equal b.n n) batches with
+    | Some batch -> batch
+    | None -> Format.kasprintf failwith "no batch %a" Batch_no.pp n
+end
+
 (* What [Drafts.comment] needs to start a thread. *)
 module New_thread = struct
   type t = {

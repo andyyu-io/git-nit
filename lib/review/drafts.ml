@@ -244,7 +244,6 @@ let submit session rid verdict ~body =
             |> add Log.entries entries
             |> add Log.conflicts (List.length conflicts)));
   let batch =
-    Snapshot.read session rid |> Snapshot.batch_views
-    |> List.find (fun (b : batch) -> Batch_no.equal b.n bn)
+    Snapshot.read session rid |> Snapshot.batch_views |> Batch.find bn
   in
   ({ batch; conflicts } : submitted)

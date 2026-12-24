@@ -515,6 +515,12 @@ module Comments = struct
          (with_kind ~table:"comments" ~column:"author"))
 
   let all db rid = Db.collect db all_sql rid
+
+  let in_thread tn rows =
+    rows |> List.filter (fun r -> Thread_no.equal r.thread tn)
+
+  let in_batch bn rows =
+    rows |> List.filter (fun r -> Batch_no.equal r.batch bn)
 end
 
 module State_changes = struct
@@ -598,6 +604,12 @@ module State_changes = struct
          select)
 
   let all db rid = Db.collect db all_sql rid
+
+  let in_thread tn rows =
+    rows |> List.filter (fun r -> Thread_no.equal r.thread tn)
+
+  let in_batch bn rows =
+    rows |> List.filter (fun r -> Batch_no.equal r.batch bn)
 end
 
 module Batches = struct
