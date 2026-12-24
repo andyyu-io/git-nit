@@ -1,5 +1,5 @@
 import type * as A from "../api";
-import * as client from "../lib/client";
+import * as client from "../lib/client.ts";
 import type { Pointed } from "./pointing";
 
 type Box = { left: number; top: number; bottom: number };
