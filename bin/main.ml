@@ -425,17 +425,29 @@ let place =
     & info [] ~docv:"PATH:LINE:COL"
         ~doc:
           "Where the name is in the commit checked out: a path from the \
-           repository's root, a line and a column, both from 1. Columns are \
-           UTF-16 code units.")
+           repository's root, a line and a column, both from 1.")
+
+let position_encoding =
+  Arg.(
+    value
+    & opt
+        (choice Position_encoding.all Position_encoding.to_string)
+        Position_encoding.Utf16
+    & info [ "position-encoding" ] ~docv:"ENCODING"
+        ~doc:
+          "What columns count, in $(i,PATH:LINE:COL) and in the result: \
+           $(b,utf-8) for bytes, $(b,utf-16) for UTF-16 code units, or \
+           $(b,utf-32) for characters. They differ only after a character that \
+           isn't ASCII.")
 
 (* A command that asks the index of the commit checked out about a name. *)
 let index_lookup output name doc look =
   cmd name doc
     Term.(
-      const (fun who { path; position } ->
+      const (fun who encoding { path; position } ->
           run output who @@ fun session ->
-          look session (Repository.head session) ~path position)
-      $ identity $ place)
+          look session (Repository.head session) ~encoding ~path position)
+      $ identity $ position_encoding $ place)
 
 let locate_doc : Symbol_query.t -> string = function
   | Definition -> "Find where the name at a position is defined."

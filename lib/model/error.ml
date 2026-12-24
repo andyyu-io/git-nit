@@ -117,6 +117,8 @@ type t =
       (** The index command hasn't run on it since serve started, or has since
           run on another commit, whose output replaced its own. *)
   | File_not_found of Path.t * Oid.t  (** At this commit. *)
+  | Name_outside_file of { commit : Oid.t; path : Path.t; line : int }
+      (** The commit's index has a name on this line that the file doesn't. *)
   | Uncommitted_changes  (** In the working tree, to files git tracks. *)
   | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
   | Index_command_failed of Index_command.t * command_end
@@ -177,6 +179,7 @@ let kind = function
   | Commit_not_indexed _ -> "commit_not_indexed"
   | No_index_log _ -> "no_index_log"
   | File_not_found _ -> "file_not_found"
+  | Name_outside_file _ -> "name_outside_file"
   | Uncommitted_changes -> "uncommitted_changes"
   | Changed_while_indexing -> "changed_while_indexing"
   | Index_command_failed _ -> "index_command_failed"
@@ -323,6 +326,10 @@ let message = function
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       Format.asprintf "%a doesn't exist in %a" Code.path p
         (Code.pp Oid.pp_short) oid
+  | Name_outside_file { commit; path; line } ->
+      Format.asprintf
+        "the index of %a has a name on line %d of %a that isn't there"
+        (Code.pp Oid.pp_short) commit line Code.path path
   | Detached_head -> "`HEAD` is detached; check out the branch to review"
   | Branch_not_found b -> Format.asprintf "no branch %a" Code.string b
   | No_merge_base (base, head) ->
@@ -494,6 +501,10 @@ let fields = function
       (path "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       [ path "path" p; text "commit" (Oid.to_string oid) ]
+  | Name_outside_file { commit; path = p; line } ->
+      [
+        text "commit" (Oid.to_string commit); path "path" p; ("line", `Int line);
+      ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
   | Index_command_file_exists | Uncommitted_changes | Changed_while_indexing ->
       []

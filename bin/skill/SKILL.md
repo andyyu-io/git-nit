@@ -103,6 +103,8 @@ Address them as above, then watch again, until the review is approved or closed.
    git nit index hover src/upload.ts:40:9 --as claude --agent
    ```
 
+   Columns count UTF-16 code units. Add `--position-encoding utf-8` to count bytes, as `rg --column` does, in the answer too.
+
    `definition`, `declaration` and `implementation` work the same way. `[]` means that the index knows nothing at that position; a path that isn't in the commit fails with `file_not_found`. If it fails with `commit_not_indexed`, search the text instead.
 
 3. Comment on lines, numbered as in the file at `head`. For deleted lines, add `--side old` and number them as at `base`:

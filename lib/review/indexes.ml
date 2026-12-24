@@ -155,13 +155,63 @@ let has_changes session = Git.has_changes (Context.repo session)
 let require_file session commit path =
   ignore (Repository.file session commit path : file_version)
 
-let locate session commit query ~path position =
-  require_file session commit path;
-  Lookup.locate (Context.stdenv session) (Context.repo session) commit query
-    ~path position
+(* What gives the lines of a commit's files, reading each once. *)
+let reading_lines session commit =
+  let read = Hashtbl.create 16 in
+  fun path ->
+    match Hashtbl.find_opt read path with
+    | Some lines -> lines
+    | None -> (
+        match Git.file_lines (Context.repo session) commit path with
+        | None -> Error.fail (File_not_found (path, commit))
+        | Some lines ->
+            let lines = Array.of_list lines in
+            Hashtbl.add read path lines;
+            lines)
 
-let hover session commit ~path position =
+(* Asks an index, which counts in UTF-16, about a position counted in
+   [encoding]: nothing is at one that isn't in the file. *)
+let ask_at ~(encoding : Position_encoding.t) lines ~path position ask =
+  let position =
+    match encoding with
+    | Utf16 -> Some position
+    | Utf8 | Utf32 ->
+        Position_encoding.convert ~from:encoding ~to_:Utf16 (lines path)
+          position
+  in
+  match position with None -> [] | Some position -> ask position
+
+let location_in ~(encoding : Position_encoding.t) lines commit
+    ({ path; range } as location : location) =
+  let convert (position : code_position) =
+    match
+      Position_encoding.convert ~from:Utf16 ~to_:encoding (lines path) position
+    with
+    | Some position -> position
+    | None ->
+        Error.fail (Name_outside_file { commit; path; line = position.line })
+  in
+  match encoding with
+  | Utf16 -> location
+  | Utf8 | Utf32 ->
+      {
+        path;
+        range = { start = convert range.start; end_ = convert range.end_ };
+      }
+
+let locate session commit query ~encoding ~path position =
   require_file session commit path;
+  let lines = reading_lines session commit in
+  List.map
+    (location_in ~encoding lines commit)
+    ( ask_at ~encoding lines ~path position @@ fun position ->
+      Lookup.locate (Context.stdenv session) (Context.repo session) commit query
+        ~path position )
+
+let hover session commit ~encoding ~path position =
+  require_file session commit path;
+  ask_at ~encoding (reading_lines session commit) ~path position
+  @@ fun position ->
   Lookup.hover (Context.stdenv session) (Context.repo session) commit ~path
     position
 

@@ -274,8 +274,8 @@ let locate ?(commit = "HEAD") dir query path (line, character) =
       Format.asprintf "%a %d:%d-%d" Path.pp path start.line start.character
         end_.character)
     (with_config dir (fun session ->
-         Indexes.locate session commit query ~path:(Path.of_string path)
-           { line; character }))
+         Indexes.locate session commit query ~encoding:Utf16
+           ~path:(Path.of_string path) { line; character }))
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -432,8 +432,8 @@ let what_a_symbol_is () =
     List.map
       (fun docs -> Api_j.string_of_symbol_docs docs)
       (with_config dir (fun session ->
-           Indexes.hover session head ~path:(Path.of_string path)
-             { line; character }))
+           Indexes.hover session head ~encoding:Utf16
+             ~path:(Path.of_string path) { line; character }))
   in
   let both =
     {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
@@ -921,6 +921,53 @@ Counts.|} "hover" "a.txt:1:1";
         Alcotest.failf "%s: unexpected %s" place out)
     [ "a.txt"; "a.txt:1"; ":1:1"; "a.txt:0:1"; "a.txt:1:0"; "a.txt:one:1" ]
 
+let the_cli_counts_columns_as_told () =
+  with_repo @@ fun dir ->
+  write dir "a.txt" "é𝒳z\n";
+  sh dir "git commit -q -am accents";
+  let index_with others =
+    ignore
+      (index_documents dir
+         [
+           document "a.txt" (occurrence ~role:Definition "z" (0, 3, 4) :: others);
+         ])
+  in
+  index_with [];
+  let args question encoding at =
+    [ "index"; question; at; "--position-encoding"; encoding ]
+  in
+  let ask question encoding at =
+    String.trim (Cli_tests.ok ~as_:"you" dir (args question encoding at))
+  in
+  let z encoding column =
+    Alcotest.(check string)
+      encoding
+      (Format.asprintf
+         {|[{"path":"a.txt","range":{"start":{"line":1,"character":%d},"end":{"line":1,"character":%d}}}]|}
+         column (column + 1))
+      (ask "definition" encoding (Format.asprintf "a.txt:1:%d" column))
+  in
+  z "utf-8" 7;
+  z "utf-16" 4;
+  z "utf-32" 3;
+  let nothing what at =
+    Alcotest.(check string) what "[]" (ask "definition" "utf-8" at)
+  in
+  nothing "inside a character" "a.txt:1:2";
+  nothing "after the line" "a.txt:1:9";
+  nothing "after the file" "a.txt:2:1";
+  Alcotest.(check string) "hover" "[]" (ask "hover" "utf-8" "a.txt:1:7");
+  index_with [ occurrence "z" (0, 50, 51) ];
+  let failure =
+    Cli_tests.failure ~as_:"you" dir (args "references" "utf-8" "a.txt:1:7")
+  in
+  Alcotest.(check string)
+    "a name the file doesn't have" {|"name_outside_file"|}
+    (field "error" failure);
+  Alcotest.(check int)
+    "an unknown encoding" 124
+    (Cli_tests.cli ~as_:"you" dir (args "hover" "utf-7" "a.txt:1:1")).code
+
 let a_path_can_hold_colons () =
   with_repo @@ fun dir ->
   sh dir "echo x > a:1.txt && git add -A && git commit -q -m colon";
@@ -971,5 +1018,6 @@ let tests =
       changed_files_are_ordered_by_what_they_use;
     case "the CLI indexes" the_cli_indexes;
     case "the CLI answers" the_cli_answers;
+    case "the CLI counts columns as told" the_cli_counts_columns_as_told;
     case "a path can hold colons" a_path_can_hold_colons;
   ]

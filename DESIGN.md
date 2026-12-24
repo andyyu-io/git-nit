@@ -233,11 +233,11 @@ index_run(): { commit: Oid, files: number, occurrences: number }   // runs it an
 index_setup(): { command: string, git_config: string }   // suggests one, and what sets it
 
 // the name at a position in the commit checked out, from its index
-index_definition(at: Position): Location[]
-index_declaration(at: Position): Location[]
-index_references(at: Position): Location[]
-index_implementation(at: Position): Location[]
-index_hover(at: Position): SymbolDocs[]
+index_definition(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
+index_declaration(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
+index_references(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
+index_implementation(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
+index_hover(at: Position, position_encoding: PositionEncoding = "utf-16"): SymbolDocs[]
 ```
 
 On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`, and `Position` is `PATH:LINE:COL`, with the path from the repository's root.
@@ -338,6 +338,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
 - Lines and characters count from 1 in everything git-nit stores, prints or accepts, the user's call, as the lines of threads and links do. SCIP and the language server protocol count from 0, so the code that reads and writes those converts.
 - Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts, as `scip-python`'s doesn't, is taken to count in UTF-16, the user's call over refusing it. If that is wrong, only names after a character that isn't ASCII are misplaced.
+- `--position-encoding` has the command line count columns in `utf-8`, `utf-16` or `utf-32`, the user's call, both where it asks and in the answer. The names are the language server protocol's. The default is UTF-16, so the JSON is the web API's, which has no such choice as the page counts in UTF-16. The files are read to convert, so a name that the index has outside its file then fails, as `name_outside_file`.
 - An occurrence is a name on one line. SCIP allows one to span lines, but those are left out, the user's call: git-nit's own index has none, and finding what is at a position is then a lookup by line, rather than a read of everything before it in the file.
 - That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
 - No old index is deleted yet.

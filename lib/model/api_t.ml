@@ -539,7 +539,11 @@ type logged_event = {
 
 type code_position = {
   line: int (** From 1. *);
-  character: int (** In UTF-16 code units, the line's first being 1. *)
+  character: int
+    (**
+      In UTF-16 code units, or what `git nit index` was told to count in, the
+      line's first being 1.
+    *)
 }
 
 type code_range = {
