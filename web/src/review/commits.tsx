@@ -4,7 +4,7 @@ import { day } from "../lib/format";
 import { A as Link } from "@solidjs/router";
 import { CommitIcon } from "../ui/icons";
 import * as links from "../lib/links";
-import { useReview } from "./review-page";
+import { useReview } from "./review-data";
 import { Ago, Avatar, CommitLink, CopyButton, LoadError } from "../ui/ui";
 
 type Day = { day: string; commits: A.Commit[] };

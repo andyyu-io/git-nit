@@ -1,0 +1,198 @@
+import { For, Show, type JSX, type ParentProps } from "solid-js";
+import { A as Link } from "@solidjs/router";
+import type * as A from "../api";
+import * as client from "../lib/client";
+import { isCollapsed } from "../threads/collapsed-threads";
+import { ago, fullTime, verdict } from "../lib/format";
+import { ClosedIcon, CommitIcon } from "../ui/icons";
+import * as links from "../lib/links";
+import { Markdown } from "../code/markdown";
+import { ownRange, pushedRange, patchset } from "./patchsets";
+import { useAction } from "../lib/action";
+import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadFooter } from "../threads/threads";
+import { timeline, type Item } from "./timeline";
+import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
+import { useReview } from "./review-data";
+import { Sidebar } from "./sidebar";
+
+export function Conversation() {
+  const { review } = useReview();
+  const r = review;
+  return (
+    <div class="conversation">
+      <div class="timeline">
+        <TimelineCard author={r().author} head={<>opened this review</>} at={r().patchsets[0]?.seen_at}>
+          <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
+            {(body) => (
+              <div class="body">
+                <Markdown source={body()} />
+              </div>
+            )}
+          </Show>
+        </TimelineCard>
+        <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
+        <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
+          <CloseReview review={r().id} />
+        </Show>
+      </div>
+      <Sidebar review={r()} />
+    </div>
+  );
+}
+
+/** Closes the review; the page shows it closed when the event arrives. */
+function CloseReview(props: { review: A.ReviewId }) {
+  const action = useAction();
+  const close = () =>
+    void action.run(async () => {
+      await client.patchReview(props.review, { state: { kind: "Closed" } });
+    });
+  return (
+    <div class="review-close">
+      <ActionError error={action.error()} />
+      <button class="button" disabled={action.busy()} onClick={close}>
+        <ClosedIcon class="state-icon state-closed" /> Close review
+      </button>
+    </div>
+  );
+}
+
+/** When something happened, after what it was. */
+function When(props: { at: A.Time }) {
+  return (
+    <span class="muted" title={fullTime(props.at)}>
+      {" "}
+      · {ago(props.at)}
+    </span>
+  );
+}
+
+function TimelineCard(props: ParentProps<{ author: A.Author; head: JSX.Element; at?: A.Time; class?: string }>) {
+  return (
+    <div class="timeline-card">
+      <AuthorAvatar author={props.author} size={40} />
+      <section class={`card ${props.class ?? ""}`}>
+        <div class="card-head">
+          <b><AuthorName author={props.author} /></b> {props.head}
+          <Show when={props.at}>
+            {(at) => <When at={at()} />}
+          </Show>
+        </div>
+        {props.children}
+      </section>
+    </div>
+  );
+}
+
+function TimelineItem(props: { item: Item; author: A.Author }) {
+  const item = props.item;
+  switch (item.kind) {
+    case "patchset":
+      return <PatchsetItem patchset={item.patchset} author={props.author} />;
+    case "batch":
+      return <BatchItem batch={item.batch} started={item.started} />;
+    case "closed":
+      return <ClosedItem closed={item.closed} />;
+  }
+}
+
+function ClosedItem(props: { closed: A.Closure }) {
+  const c = props.closed;
+  return (
+    <div class="timeline-event">
+      <span class="event-badge event-closed">
+        <ClosedIcon />
+      </span>
+      <span>
+        <b>
+          <AuthorName author={c.by} />
+        </b>{" "}
+        closed this
+        <When at={c.at} />
+      </span>
+    </div>
+  );
+}
+
+function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
+  const { review } = useReview();
+  const v = props.patchset;
+  const href = () => links.files(review().id, pushedRange(review(), v));
+  return (
+    <div class="timeline-event">
+      <span class="event-badge">
+        <CommitIcon />
+      </span>
+      <span>
+        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
+        <CommitLink oid={v.head} />
+        <span class="muted"> on </span>
+        <CommitLink oid={v.base} />
+        <When at={v.seen_at} />
+      </span>
+    </div>
+  );
+}
+
+/** A link to a patchset's diff, by its number. */
+function PatchsetLink(props: { n: A.PatchsetNo }) {
+  const { review } = useReview();
+  const href = () => links.files(review().id, ownRange(patchset(review(), props.n)));
+  return <Link href={href()}>patchset {props.n}</Link>;
+}
+
+function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
+  const b = props.batch;
+  return (
+    <TimelineCard
+      author={b.author}
+      class={`card-${b.verdict.kind.toLowerCase()}`}
+      head={
+        <>
+          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
+          <PatchsetLink n={b.patchset} />
+        </>
+      }
+      at={b.submitted_at}
+    >
+      <Show when={b.body}>
+        {(body) => (
+          <div class="body">
+            <Markdown source={body()} />
+          </div>
+        )}
+      </Show>
+      <For each={props.started}>{(t) => <ThreadView thread={t} />}</For>
+    </TimelineCard>
+  );
+}
+
+function ThreadView(props: { thread: A.Thread }) {
+  const { review, drafting } = useReview();
+  const t = props.thread;
+  const href = () =>
+    links.files(review().id, ownRange(patchset(review(), t.patchset))) +
+    links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
+  return (
+    <div class="thread" classList={{ "thread-collapsed": isCollapsed(t) }}>
+      <div class="thread-head">
+        <ThreadCollapseButton thread={t} />
+        <Link href={href()} class="thread-path-link">
+          <code class="thread-path">
+            {t.path}
+            <span class="muted">:{t.line_start === t.line_end ? t.line_start : `${t.line_start}–${t.line_end}`}</span>
+          </code>
+        </Link>
+        <span class="thread-head-end">
+          <AnchorPill anchor={t.anchor} />
+          <ThreadStatePill state={t.state} />
+        </span>
+      </div>
+      <Show when={!isCollapsed(t)}>
+        <Quoted quoted={t.quoted} from={t.line_start} />
+        <Comments comments={t.comments} />
+        <ThreadFooter thread={t} drafting={drafting()} />
+      </Show>
+    </div>
+  );
+}
