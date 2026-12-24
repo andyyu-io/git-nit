@@ -1,0 +1,43 @@
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import type * as A from "../api";
+import * as client from "../lib/client";
+
+/** How far reading a log has got. */
+export type Progress = { kind: "reading" } | { kind: "ended" } | { kind: "failed"; message: string };
+
+/** Where the text of a log goes. */
+export type Sink = { clear: () => void; add: (text: string) => void };
+
+/** Reads what the index command prints for a commit into `sink` as it comes,
+    and again when it starts another run, at `runStartedAt`. */
+export function followIndexLog(
+  commit: () => A.Oid,
+  runStartedAt: () => A.Time | undefined,
+  sink: Sink,
+): () => Progress {
+  const [progress, setProgress] = createSignal<Progress>({ kind: "reading" });
+  let current = new AbortController();
+  const read = async () => {
+    current.abort();
+    const mine = (current = new AbortController());
+    setProgress({ kind: "reading" });
+    sink.clear();
+    try {
+      for await (const text of client.indexLog(commit(), mine.signal)) {
+        if (mine.signal.aborted) return;
+        sink.add(text);
+      }
+      if (!mine.signal.aborted) setProgress({ kind: "ended" });
+    } catch (e) {
+      if (mine.signal.aborted) return;
+      setProgress({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  createEffect(on(commit, () => void read()));
+  /** A run's log ends by itself, so one still being read is the latest. */
+  createEffect(
+    on(runStartedAt, (at) => at !== undefined && progress().kind !== "reading" && void read(), { defer: true }),
+  );
+  onCleanup(() => current.abort());
+  return progress;
+}

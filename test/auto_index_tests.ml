@@ -324,18 +324,20 @@ let an_indexed_commit_says_so () =
   Server_tests.fails 404 "commit_not_found"
     (s.call `GET (state_path (String.make 40 '0')))
 
-(* The state of a commit, by default the one checked out in [dir], from a server
-   process. *)
-let served_state ?(meth = `GET) (s : Cli_tests.serving) dir =
-  let url = Uri.of_string s.url in
+(* What a server process answers with. *)
+let served_body ?(meth = `GET) (s : Cli_tests.serving) path =
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
   let client = Cohttp_eio.Client.make ~https:None (Eio.Stdenv.net stdenv) in
   let _, body =
     Cohttp_eio.Client.call client ~sw meth
-      (Uri.with_path url (state_path (head dir)))
+      (Uri.resolve "http" (Uri.of_string s.url) (Uri.of_string path))
   in
-  describe (index_state Eio.Buf_read.(parse_exn take_all body ~max_size:65536))
+  Eio.Buf_read.(parse_exn take_all body ~max_size:65536)
+
+(* The state of the commit checked out in [dir], from a server process. *)
+let served_state ?meth s dir =
+  describe (index_state (served_body ?meth s (state_path (head dir))))
 
 let a_worktrees_own_command_wins () =
   Server_tests.with_server @@ fun s ->
@@ -389,6 +391,86 @@ let the_state_follows_the_command () =
   eventually (Format.asprintf "indexing %s" (Unix.realpath dir));
   finish ();
   eventually "indexed"
+
+let log_path commit = Format.asprintf "%s/log" (state_path commit)
+
+(* Reads a commit's log from a server process while it is still coming. *)
+let reading_log (s : Cli_tests.serving) commit f =
+  Eio_main.run @@ fun stdenv ->
+  Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 4.0 @@ fun () ->
+  Eio.Switch.run @@ fun sw ->
+  let client = Cohttp_eio.Client.make ~https:None (Eio.Stdenv.net stdenv) in
+  let _, body =
+    Cohttp_eio.Client.get client ~sw
+      (Uri.with_path (Uri.of_string s.url) (log_path commit))
+  in
+  f (Eio.Buf_read.of_flow body ~max_size:10_000_000)
+
+let eventually_is s dir state =
+  Cli_tests.eventually state (fun () ->
+      String.starts_with ~prefix:state (served_state s dir))
+
+let the_log_is_streamed_as_it_is_written () =
+  with_review @@ fun dir ->
+  Code_index_tests.set_command dir
+    (Format.asprintf
+       "echo one; printf two; while ! test -e %s; do sleep 0.05; done; echo; \
+        printf three; exit 1"
+       (scratch dir "go"));
+  serve dir @@ fun s ->
+  let first = head dir in
+  eventually_is s dir "indexing";
+  reading_log s first (fun log ->
+      Eio.Buf_read.string "one\ntwo" log;
+      write dir ".git/go" "";
+      Alcotest.(check string)
+        "the rest, then the end" "\nthree"
+        (Eio.Buf_read.take_all log));
+  eventually_is s dir "failed";
+  Alcotest.(check string)
+    "once it has ended" "one\ntwo\nthree"
+    (reading_log s first Eio.Buf_read.take_all);
+  commit dir "next";
+  eventually_is s dir "failed";
+  Alcotest.(check bool)
+    "replaced by the next commit's" true
+    (Str_contains.contains
+       (reading_log s first Eio.Buf_read.take_all)
+       "no_index_log")
+
+let a_long_log_is_streamed_whole () =
+  with_review @@ fun dir ->
+  let output =
+    String.concat "" (List.init 300_000 (Format.asprintf "line %d\n"))
+  in
+  write dir ".git/output" output;
+  Code_index_tests.set_command dir
+    (Format.asprintf "cat %s; exit 1" (scratch dir "output"));
+  serve dir @@ fun s ->
+  eventually_is s dir "failed";
+  Alcotest.(check bool)
+    "all of it" true
+    (String.equal output (reading_log s (head dir) Eio.Buf_read.take_all))
+
+let leaving_a_log_is_not_a_failure () =
+  with_review @@ fun dir ->
+  Code_index_tests.set_command dir
+    (Format.asprintf
+       "echo one; while ! test -e %s; do echo more; sleep 0.05; done; exit 1"
+       (scratch dir "go"));
+  serve dir @@ fun s ->
+  eventually_is s dir "indexing";
+  reading_log s (head dir) (Eio.Buf_read.string "one\n");
+  over_a_check ();
+  write dir ".git/go" "";
+  eventually_is s dir "failed";
+  Alcotest.(check int) "no warning" 0 (warnings s "a connection failed")
+
+let a_commit_not_run_on_has_no_log () =
+  Server_tests.with_server @@ fun s ->
+  Server_tests.fails 404 "no_index_log" (s.call `GET (log_path (head s.dir)));
+  Server_tests.fails 404 "commit_not_found"
+    (s.call `GET (log_path (String.make 40 '0')))
 
 let view s dir = served_state ~meth:`POST s dir
 
@@ -539,6 +621,12 @@ let tests =
       an_unreadable_command_or_answer_says_so;
     case "an indexed commit says so" an_indexed_commit_says_so;
     case "the state follows the command" the_state_follows_the_command;
+    case "the log is streamed as it is written"
+      the_log_is_streamed_as_it_is_written;
+    case "a long log is streamed whole" a_long_log_is_streamed_whole;
+    case "leaving a log isn't a failure" leaving_a_log_is_not_a_failure;
+    case "a commit the command hasn't run on has no log"
+      a_commit_not_run_on_has_no_log;
     case "a viewed commit goes first" a_viewed_commit_goes_first;
     case "a viewed commit doesn't wait for a check"
       a_viewed_commit_does_not_wait_for_a_check;

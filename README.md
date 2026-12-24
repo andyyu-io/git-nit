@@ -132,7 +132,7 @@ The command runs with `sh` at the root of the worktree. It has to write one or m
 
 `lsp2scip` is installed with git-nit. For .NET, run `dotnet tool install --global scip-dotnet`; without a solution, run it in each project's directory. For C and C++, install [`scip-clang`](https://github.com/sourcegraph/scip-clang), and [Bear](https://github.com/rizsotto/Bear) for Make. The one for Make rebuilds everything in the worktree each time. If the build generates headers, build before `scip-clang` runs. For several languages, or a build first, call a script or a make target. git-nit's own is `nix develop -c make scip OUT=$SCIP_OUTDIR`, and its [Makefile](Makefile) writes an OCaml index and a TypeScript one.
 
-`.git-nit` is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index run`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`.
+`.git-nit` is in git config's syntax, so put a command with a `#` or `;` in it in double quotes. To try a command, run `git nit index run`, which indexes the commit checked out and shows what the command prints. Under `serve` that goes to `.git/git-nit-index.log`, which the page links to while it is indexing and if it fails.
 
 ## Keys and themes
 

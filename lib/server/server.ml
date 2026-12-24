@@ -53,6 +53,7 @@ type _ request =
   | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
+  | Index_log : Oid.t -> ((Fs.byte_source -> unit) -> unit) request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | Hover : Oid.t -> symbol_docs list request
@@ -130,6 +131,8 @@ let route (meth : Http.Method.t) path =
       Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
   | `POST, [ "api"; "commits"; c; "index" ] ->
       Option.map (fun c -> Any (View_index c)) (Oid.of_hex c)
+  | `GET, [ "api"; "commits"; c; "index"; "log" ] ->
+      Option.map (fun c -> Any (Index_log c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; "hover" ] ->
       Option.map (fun c -> Any (Hover c)) (Oid.of_hex c)
   | `GET, [ "api"; "commits"; c; q ] ->
@@ -154,8 +157,8 @@ let status : Error.t -> Http.Status.t = function
   | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
     ->
       `Forbidden
-  | Commit_not_found _ | Commit_not_indexed _ | File_not_found _
-  | Blob_not_found _ | Branch_not_found _ ->
+  | Commit_not_found _ | Commit_not_indexed _ | No_index_log _
+  | File_not_found _ | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
@@ -310,6 +313,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Show_file (commit, path) -> Repository.file t.session commit path
   | Index_state commit -> Auto_index.state t.auto_index commit
   | View_index commit -> Auto_index.view t.auto_index commit
+  | Index_log commit -> Auto_index.log t.auto_index commit
   | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) ->
       Indexes.locate t.session commit query ~path:(path_in uri)
@@ -335,7 +339,10 @@ let fresh write x = Response.json `OK (write x)
 
 (* An answer named by object ids, which never changes. *)
 let lasting media body : Response.t =
-  { status = `OK; media; caching = Immutable; body }
+  { status = `OK; media; caching = Immutable; body = Whole body }
+
+let streamed media send : Response.t =
+  { status = `OK; media; caching = No_store; body = Streamed send }
 
 let encode : type a. a request -> a -> Response.t = function
   | Me -> fresh (Api_j.string_of_author ?len:None)
@@ -359,6 +366,7 @@ let encode : type a. a request -> a -> Response.t = function
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
   | View_index _ -> fresh (Api_j.string_of_index_state ?len:None)
+  | Index_log _ -> streamed Text
   | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | Hover _ -> fresh (json_list Api_j.write_symbol_docs)
@@ -486,6 +494,22 @@ let answer_logged t request body =
       log_failed request e (Printexc.get_raw_backtrace ());
       raise Failed_to_answer
 
+let respond (r : Response.t) =
+  let headers =
+    Http.Header.of_list
+      [
+        ("content-type", Response.media_type r.media);
+        ("cache-control", Response.cache_control r.caching);
+      ]
+  in
+  match r.body with
+  | Whole body ->
+      Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ()
+  | Streamed read ->
+      fun writer ->
+        read (fun body ->
+            Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer)
+
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
   let t =
@@ -502,15 +526,7 @@ let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
     }
   in
   let callback _conn request body =
-    let r = answer_logged t request (read_body request body) in
-    let headers =
-      Http.Header.of_list
-        [
-          ("content-type", Response.media_type r.media);
-          ("cache-control", Response.cache_control r.caching);
-        ]
-    in
-    Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body:r.body ()
+    respond (answer_logged t request (read_body request body))
   in
   let on_error = log_broken_connection in
   match stop with

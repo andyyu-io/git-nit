@@ -57,7 +57,7 @@ export function FilePage() {
                   <code class="oid">{shortOid(params.oid!)}</code>
                 </Link>
               </span>
-              <IndexMark state={index()?.state} />
+              <IndexMark state={index()?.state} commit={index()?.commit} />
             </header>
             <Show when={!f.text.includes("\0")} fallback={<p class="muted">Binary file not shown.</p>}>
               <Lines commit={params.oid!} file={f} />

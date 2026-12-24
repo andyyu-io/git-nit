@@ -38,6 +38,9 @@ export const requestOpen = (param: string | string[] | undefined) => param === "
 /** A commit's own page, in the repository rather than a review. */
 export const commit = (oid: A.Oid) => `/commits/${oid}`;
 
+/** What the index command prints as it indexes a commit. */
+export const indexLog = (oid: A.Oid) => `${commit(oid)}/index/log`;
+
 /** A file as it is at a commit, and a line of it. */
 export const file = (oid: A.Oid, path: string, line?: number) =>
   `${commit(oid)}/files/${encodePath(path)}${line === undefined ? "" : fileLine(line)}`;

@@ -1,7 +1,7 @@
 (** What the server answers a request with. *)
 
 (** What kind of file a response holds. *)
-type media = Json | Html | Javascript | Css | Svg | Wasm | Binary
+type media = Json | Html | Javascript | Css | Svg | Wasm | Text | Binary
 
 val media_type : media -> string
 (** Its [Content-Type]. *)
@@ -14,11 +14,16 @@ type caching =
 val cache_control : caching -> string
 (** Its [Cache-Control]. *)
 
+type body =
+  | Whole of string
+  | Streamed of ((Fs.byte_source -> unit) -> unit)
+      (** Sent as it is read, by the function this calls with it. *)
+
 type t = {
   status : Http.Status.t;
   media : media;
   caching : caching;
-  body : string;
+  body : body;
 }
 
 val json : Http.Status.t -> string -> t

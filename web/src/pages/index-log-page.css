@@ -1,0 +1,27 @@
+/* What the index command prints */
+
+.index-log {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.index-log:empty {
+  display: none;
+}
+
+.index-log-note {
+  padding: 12px;
+}
+
+.index-log-cut {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-top: 0;
+}

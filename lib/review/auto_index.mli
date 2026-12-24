@@ -22,6 +22,13 @@ val view : t -> Oid.t -> index_state
     running now has finished; its {!state} then. Views count until {!run} has
     next looked at them all, so a page asks again while it waits. *)
 
+val log : t -> Oid.t -> (Fs.byte_source -> unit) -> unit
+(** [log t commit] is what the command printed when {!run} last ran it on a
+    commit, for a function to read: from the start and then, while the command
+    runs, what it prints next. It ends early if the command runs again, as that
+    replaces the output. [log t commit] fails with {!Error.No_index_log} if the
+    command hasn't run on the commit, or has run on another since. *)
+
 val default_poll_seconds : float
 (** How often [git nit serve] checks for commits with no index. *)
 

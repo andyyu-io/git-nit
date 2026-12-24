@@ -7,6 +7,7 @@ import { Commits } from "./review/commits";
 import { Files } from "./review/files";
 import { CommitPage } from "./pages/commit-page";
 import { FilePage } from "./pages/file-page";
+import { IndexLogPage } from "./pages/index-log-page";
 import { BranchesPage, BranchPage } from "./pages/branches";
 import { HoverCard } from "./code/hover-card";
 import * as links from "./lib/links";
@@ -63,6 +64,7 @@ render(
       <Route path="/" component={ReviewList} />
       <Route path="/commits/:oid" component={CommitPage} />
       <Route path="/commits/:oid/files/*path" component={FilePage} />
+      <Route path="/commits/:oid/index/log" component={IndexLogPage} />
       <Route path="/branches" component={BranchesPage} />
       <Route path="/branches/*name" component={BranchPage} />
       <Route path="/reviews/:id" component={ReviewPage}>

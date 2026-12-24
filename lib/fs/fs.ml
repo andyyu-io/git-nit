@@ -1,4 +1,5 @@
 type t = Eio.Fs.dir_ty Eio.Path.t
+type byte_source = Eio.Flow.source_ty Eio.Resource.t
 
 let eio fs path = Eio.Path.(fs / Path.to_string path)
 
@@ -12,6 +13,7 @@ let kind fs path =
 let exists fs path = kind fs path <> `Not_found
 let is_file fs path = kind fs path = `Regular_file
 let read fs path = Eio.Path.load (eio fs path)
+let with_open_in fs path f = Eio.Path.with_open_in (eio fs path) f
 let create = `Or_truncate 0o666
 let write fs path text = Eio.Path.save ~create (eio fs path) text
 let with_open_out fs path f = Eio.Path.with_open_out ~create (eio fs path) f

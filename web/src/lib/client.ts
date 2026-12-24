@@ -84,6 +84,17 @@ export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index
 /** As indexState, and asks for a commit being viewed to be indexed next. */
 export const viewIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index`, A.readIndexState);
 
+/** What the index command printed when it last ran on a commit, then what it prints until it ends, as it comes. */
+export async function* indexLog(oid: A.Oid, signal: AbortSignal): AsyncGenerator<string> {
+  const response = await send(`/api/commits/${oid}/index/log`, { signal });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    yield value;
+  }
+}
+
 export const diff = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/diff?${range(from, to)}`, A.readDiff);
 
