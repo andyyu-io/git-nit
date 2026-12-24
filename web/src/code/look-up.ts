@@ -1,6 +1,7 @@
 import * as client from "../lib/client";
 import * as links from "../lib/links";
-import { onlyDefinition, positionOf, sections, type Asked, type Section, type Spot } from "./names";
+import { onlyDefinition, sections, type Section } from "./found";
+import { positionOf, type Asked, type Spot } from "./names";
 import { Sources } from "./sources";
 
 /** The page a name is on, which entries are followed from. */

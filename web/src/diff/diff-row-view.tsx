@@ -1,6 +1,6 @@
 import { For, Match, Switch } from "solid-js";
 import { oldSide, newSide, isTarget, isTargetHalf, type Row, type DiffMode, type Target } from "./diff-rows";
-import type { Expand, Step } from "../code/diffs";
+import type { Expand, Step } from "../code/gaps";
 import { ExpandAllIcon, ExpandDownIcon, ExpandUpIcon } from "../ui/icons";
 import { PeekView } from "../code/peek-view";
 import { useDiff } from "./diff-context";

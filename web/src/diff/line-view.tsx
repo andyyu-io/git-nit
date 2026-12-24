@@ -1,7 +1,8 @@
 import { Show } from "solid-js";
 import type * as A from "../api";
 import { oldSide, newSide, isPicked, type Target } from "./diff-rows";
-import { lineNo, type Line, type SplitItem } from "../code/diffs";
+import { lineNo, type Line } from "../code/diffs";
+import type { SplitItem } from "../code/items";
 import type { Highlights } from "../highlight/highlight";
 import { PlusIcon } from "../ui/icons";
 import { anchor, type LineRef } from "../lib/links";

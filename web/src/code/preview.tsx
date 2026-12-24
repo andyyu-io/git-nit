@@ -1,6 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, onMount } from "solid-js";
 import { onResize } from "../lib/listen";
-import { markNames, linesIn, type Entry, type Spot } from "./names";
+import { markNames } from "./excerpt";
+import { linesIn } from "./peek-layout";
+import type { Entry } from "./found";
+import type { Spot } from "./names";
 import { pointing, type Pointed } from "./pointing";
 import type { Source } from "./sources";
 import { Text } from "./text";

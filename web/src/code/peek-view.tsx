@@ -3,16 +3,9 @@ import { readNames } from "./file-names";
 import { BackIcon, CloseIcon } from "../ui/icons";
 import * as links from "../lib/links";
 import type { Answer } from "./look-up";
-import {
-  listed,
-  moveTo,
-  peekHeight,
-  scrollIntoList,
-  splitPath,
-  type Entry,
-  type Listed,
-  type Spot,
-} from "./names";
+import { listed, moveTo, splitPath, type Entry, type Listed } from "./found";
+import { peekHeight, scrollIntoList } from "./peek-layout";
+import type { Spot } from "./names";
 import { isPlain, NamesList } from "./names-list";
 import type { Look, Peek } from "./peek";
 import { Preview } from "./preview";

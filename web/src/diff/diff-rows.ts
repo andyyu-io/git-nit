@@ -1,24 +1,11 @@
 import type * as A from "../api";
 import { currentLines } from "../threads/anchors.ts";
 import { startsCollapsed } from "../threads/collapsed-threads.ts";
-import {
-  filePath,
-  endingAt,
-  items,
-  lineNo,
-  split,
-  type Expand,
-  type Expansion,
-  type GapIndex,
-  type Item,
-  type Kept,
-  type Line,
-  type ParsedFile,
-  type Part,
-  type SplitItem,
-} from "../code/diffs.ts";
+import { filePath, endingAt, lineNo, type Line, type ParsedFile } from "../code/diffs.ts";
+import { items, split, type Item, type SplitItem } from "../code/items.ts";
+import type { Expand, Expansion, GapIndex, Kept, Part } from "../code/gaps.ts";
 import type { LineRef } from "../lib/links";
-import { peekHeight } from "../code/names.ts";
+import { peekHeight } from "../code/peek-layout.ts";
 import type { PendingThread } from "../threads/draft";
 import { columns, wrappedRows } from "../code/wrap.ts";
 
