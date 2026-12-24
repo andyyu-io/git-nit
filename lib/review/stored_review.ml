@@ -15,6 +15,7 @@ let find session rid =
   Context.read session (fun tx -> Store.Reviews.find tx rid)
   |> Error.or_fail (Review_not_found rid)
 
+let require session rid = ignore (find session rid : Store.Reviews.row)
 let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 
 (* Record [head] as the review's next patchset, unless another process has. *)
@@ -62,3 +63,5 @@ let synced session rid =
   let review = find session rid in
   ignore (sync session review);
   review
+
+let refresh session rid = ignore (synced session rid : Store.Reviews.row)

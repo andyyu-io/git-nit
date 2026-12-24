@@ -56,14 +56,14 @@ let show session rid =
     (Snapshot.batch_views s)
 
 let thread session rid tn =
-  ignore (Stored_review.synced session rid);
+  Stored_review.refresh session rid;
   Snapshot.read session rid
   |> Snapshot.thread_views session
   |> List.find_opt (fun (t : thread) -> Thread_no.equal t.n tn)
   |> Error.or_fail (Thread_not_found (rid, tn))
 
 let threads session rid state =
-  ignore (Stored_review.synced session rid);
+  Stored_review.refresh session rid;
   let all = Snapshot.thread_views session (Snapshot.read session rid) in
   match state with
   | None -> all
@@ -101,11 +101,11 @@ let viewed_in session rid : viewed_files =
   { review = rid; files = List.map Views.viewed_file files }
 
 let viewed session rid =
-  ignore (Stored_review.find session rid);
+  Stored_review.require session rid;
   viewed_in session rid
 
 let mark_viewed session rid (f : viewed_file) =
-  ignore (Stored_review.find session rid);
+  Stored_review.require session rid;
   let viewed_at = Time.now () in
   Context.act session (fun tx ->
       Store.Viewed_files.set tx rid
@@ -117,7 +117,7 @@ let mark_viewed session rid (f : viewed_file) =
   viewed_in session rid
 
 let unmark_viewed session rid path =
-  ignore (Stored_review.find session rid);
+  Stored_review.require session rid;
   Context.act session (fun tx ->
       Store.Viewed_files.delete tx rid ~viewer:(Context.actor_name session) path);
   Log.debug (fun m ->
