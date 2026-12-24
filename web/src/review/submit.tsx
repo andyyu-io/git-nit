@@ -1,8 +1,9 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type * as A from "../api";
 import type { ParsedFile } from "../code/diffs";
 import { MarkdownEditor } from "../threads/editor";
 import { useAction } from "../lib/action";
+import { listen } from "../lib/listen";
 import { threadState } from "../lib/format";
 import { UndrawnThreadView, undrawnThreads, type Drafting } from "../threads/threads";
 import { ActionError } from "../ui/ui";
@@ -47,10 +48,7 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
   const outside = (e: MouseEvent) => {
     if (open() && !root.contains(e.target as Node)) setOpen(false);
   };
-  onMount(() => {
-    document.addEventListener("mousedown", outside);
-    onCleanup(() => document.removeEventListener("mousedown", outside));
-  });
+  listen(document, "mousedown", outside);
   const count = () => props.drafting.entries.length;
   const undrawn = createMemo(() => undrawnThreads(props.drafting, props.files));
   const submit = () =>

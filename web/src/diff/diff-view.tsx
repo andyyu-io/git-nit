@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
@@ -40,6 +40,7 @@ import { filePath, pathOn, type ParsedFile } from "../code/diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
 import { highlights } from "../highlight/highlight";
 import { createFlash } from "../lib/flash";
+import { listen } from "../lib/listen";
 import { readNames } from "../code/file-names";
 import { followIndex, isIndexed } from "../code/index-follower";
 import { IndexMark } from "../code/index-mark";
@@ -245,8 +246,7 @@ export function DiffView(props: {
   const track = () => setActive(order.places()[fileAt(headerRows().map(rowTop), window.scrollY - margin())] ?? 0);
   onMount(() => {
     setMargin(list.getBoundingClientRect().top + window.scrollY);
-    window.addEventListener("scroll", track, { passive: true });
-    onCleanup(() => window.removeEventListener("scroll", track));
+    listen(window, "scroll", track, { passive: true });
   });
   /** The first row wholly on screen, if the diff is scrolled into, as of the
       last scroll: by the time lines wrap at a new width, the rows are laid out anew. */
@@ -257,10 +257,7 @@ export function DiffView(props: {
         ? undefined
         : virtualizer.getVirtualItems().find((item) => item.start >= window.scrollY)?.index;
   };
-  onMount(() => {
-    window.addEventListener("scroll", keepTopRow, { passive: true });
-    onCleanup(() => window.removeEventListener("scroll", keepTopRow));
-  });
+  onMount(() => listen(window, "scroll", keepTopRow, { passive: true }));
   /** Makes a change that moves files, keeping the row at the top in place, or
       the header of its file for a row that has no key of its own. */
   const keepingPlace = (change: () => void) => {

@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onMount } from "solid-js";
+import { onResize } from "../lib/listen";
 import { markNames, linesIn, type Entry, type Spot } from "./names";
 import { pointing, type Pointed } from "./pointing";
 import type { Source } from "./sources";
@@ -47,9 +48,7 @@ export function Preview(props: {
   onMount(() => {
     if (props.scrolled) scrollTo(props.scrolled);
     else centre();
-    const resized = new ResizeObserver(read);
-    resized.observe(box);
-    onCleanup(() => resized.disconnect());
+    onResize(box, read);
   });
   createEffect(on(() => [props.entry, fileLines()], centre, { defer: true }));
   return (

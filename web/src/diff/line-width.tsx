@@ -1,4 +1,5 @@
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createMemo, createSignal, onMount } from "solid-js";
+import { onResize } from "../lib/listen";
 import type { DiffMode } from "./diff-rows";
 
 /** What the diff's lines measure on screen, read from hidden lines drawn as
@@ -36,9 +37,7 @@ export function createLineWidth(mode: () => DiffMode) {
   });
   onMount(() => {
     setGeometry(readGeometry());
-    const resized = new ResizeObserver(() => setGeometry(readGeometry()));
-    resized.observe(probe);
-    onCleanup(() => resized.disconnect());
+    onResize(probe, () => setGeometry(readGeometry()));
   });
   return {
     columns,

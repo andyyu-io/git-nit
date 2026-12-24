@@ -1,5 +1,6 @@
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import type * as A from "../api";
+import { listen } from "../lib/listen";
 import type { Commenting } from "./diff-row-view";
 import type { Span } from "./diff-rows";
 import { lineNo, pathOn, type ParsedFile } from "../code/diffs";
@@ -27,10 +28,7 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
     setPicking(undefined);
     setComposing(spanOf(p));
   };
-  onMount(() => {
-    window.addEventListener("mouseup", finishPicking);
-    onCleanup(() => window.removeEventListener("mouseup", finishPicking));
-  });
+  listen(window, "mouseup", finishPicking);
   const commenting = createMemo((): Commenting | undefined => {
     const drafting = canDraft();
     return (
