@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
-import { A as Link, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
+import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import { bringIntoView } from "../ui/bring-into-view";
 import { createCollapsedFiles } from "./collapsed-files";
@@ -14,22 +14,21 @@ import {
   rowFile,
   oldSide,
   newSide,
-  contentRows,
   fileAt,
   layout,
   sameTarget,
   isTarget,
   keptBy,
-  linesDrawn,
   measured,
   rowKey,
   type Row,
   type DiffMode,
-  type Note,
-  type Context,
   type Target,
 } from "./diff-rows";
+import { followIndexes } from "./diff-indexes";
+import { DiffToolbar } from "./diff-toolbar";
 import { createFileOrder } from "./file-order";
+import { createFileRows } from "./file-rows";
 import { FileTree } from "./file-tree";
 import { filePath, pathOn, type ParsedFile } from "../code/diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
@@ -37,19 +36,16 @@ import { highlights } from "../highlight/highlight";
 import { choice } from "../lib/choice";
 import { createFlash } from "../lib/flash";
 import { listen } from "../lib/listen";
-import { readNames } from "../code/file-names";
-import { followIndex, isIndexed } from "../code/index-follower";
-import { IndexMark } from "../code/index-mark";
 import { createLineWidth } from "./line-width";
 import { useActions } from "../ui/keymap";
-import { anchor, parseAnchor, rangeParam, withParam, type LineName, type LineRef, type Range } from "../lib/links";
+import { anchor, parseAnchor, rangeParam, type LineName, type LineRef, type Range } from "../lib/links";
 import type { CodePage } from "../code/look-up";
 import { withAfter, type Spot } from "../code/names";
 import { createPeek, type SavedPeek } from "../code/peek";
 import { useScrollMemory } from "../ui/scroll-memory";
+import { createNotes } from "./notes";
 import { createViewedFiles, type Viewing } from "./viewed-files";
-import { currentLines } from "../threads/anchors";
-import { pendingThreads, type Drafting } from "../threads/draft";
+import type { Drafting } from "../threads/draft";
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
 const diffMode = (param: string | string[] | undefined): DiffMode =>
@@ -78,65 +74,18 @@ export function DiffView(props: {
   const collapsed = createCollapsedFiles(() => props.files);
   const [active, setActive] = createSignal(0);
   const expansions = createExpansions(() => props.files);
-  /** Each file's rows, kept until what they're made from changes, so
-      expanding one file doesn't rebuild the others. */
   const [search] = useSearchParams();
   const mode = () => diffMode(search.diff);
-  const built = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
   const { commenting, box } = createCommenting(
     () => props.files,
     () => props.drafting,
   );
-  const drafted = createMemo(() => (props.drafting ? pendingThreads(props.drafting) : []));
-  /** What each file draws under its lines, kept while the things drawn are
-      the same, so the file's rows aren't rebuilt. */
-  const noted = new WeakMap<ParsedFile, { from: readonly unknown[]; notes: Note[] }>();
-  const notesOn = (p: ParsedFile, index: number): Note[] => {
-    const on = (path: string, side: A.Side) => path === pathOn(p.file, side);
-    const threads = props.threads.filter((t) => {
-      const at = currentLines(t);
-      return at !== undefined && on(at.path, t.side);
-    });
-    const pending = drafted().filter((d) => {
-      const at = currentLines(d.start);
-      return at !== undefined && on(at.path, d.start.side);
-    });
-    const c = box();
-    const composer = c && c.file === index ? [c] : [];
-    const from = [...threads, ...pending, ...composer];
-    const had = noted.get(p);
-    if (had && had.from.length === from.length && had.from.every((x, i) => x === from[i])) return had.notes;
-    const notes: Note[] = [
-      ...threads.flatMap((thread): Note[] => {
-        const at = currentLines(thread);
-        return at ? [{ side: thread.side, line_end: at.line_end, row: { kind: "thread", thread, file: index } }] : [];
-      }),
-      ...pending.flatMap((d): Note[] => {
-        const at = currentLines(d.start);
-        return at
-          ? [{ side: d.start.side, line_end: at.line_end, row: { kind: "pending", pending: d, file: index } }]
-          : [];
-      }),
-      ...composer.map((row): Note => ({ side: row.span.side, line_end: row.span.last, row })),
-    ];
-    noted.set(p, { from, notes });
-    return notes;
-  };
-  const content = (p: ParsedFile, index: number): Row[] => {
-    const context: Context = { ...expansions.of(p), notes: notesOn(p, index) };
-    const b = built.get(p);
-    if (
-      b &&
-      b.mode === mode() &&
-      b.context.lines === context.lines &&
-      b.context.expansion === context.expansion &&
-      b.context.notes === context.notes
-    )
-      return b.rows;
-    const rows = contentRows(p, index, context, mode());
-    built.set(p, { context, mode: mode(), rows });
-    return rows;
-  };
+  const notesOn = createNotes(
+    () => props.threads,
+    () => props.drafting,
+    box,
+  );
+  const { rowsOf, draws } = createFileRows(mode, (p, index) => ({ ...expansions.of(p), notes: notesOn(p, index) }));
   const targetOf = (name: LineName): Target | undefined => {
     const paths = props.files.map((p) => filePath(p.file));
     const a = parseAnchor(name, new Set(paths));
@@ -144,7 +93,7 @@ export function DiffView(props: {
   };
   const rowOf = (name: LineName): Row | undefined => {
     const at = targetOf(name);
-    return at && content(props.files[at.file]!, at.file).find((r) => isTarget(r, at));
+    return at && rowsOf(props.files[at.file]!, at.file).find((r) => isTarget(r, at));
   };
   const peek = createPeek<Row>({
     page: () => page,
@@ -171,29 +120,23 @@ export function DiffView(props: {
   });
   /** A file's rows and the peek. It isn't one of the notes, as they redraw the file's lines. */
   const withPeek = (p: ParsedFile, index: number): Row[] => {
-    const rows = content(p, index);
+    const rows = rowsOf(p, index);
     const at = peeked();
     const row = peekRow();
     if (!at || !row || at.file !== index) return rows;
     const under = rows.findIndex((r) => isTarget(r, at));
     return under < 0 ? rows : withAfter(rows, under, row);
   };
-  const oldIndex = followIndex(() => props.range.from, "follow");
-  const newIndex = followIndex(() => props.range.to, "view");
+  const indexes = followIndexes(() => props.range);
   const order = createFileOrder(
     () => props.files,
     () => props.range,
-    newIndex,
+    indexes.to,
     (change) => keepingPlace(change),
   );
   const view = createMemo(() => layout(props.files, order.places(), collapsed.indexes(), withPeek));
   /** The row of each file's header, in the order they are drawn. */
   const headerRows = () => order.places().map((index) => view().fileRows[index]!);
-  /** Said once the new side is indexed, as the names on deleted lines then differ from the others. */
-  const oldNote = () =>
-    isIndexed(newIndex(), props.range.to) && oldIndex() && !isIndexed(oldIndex(), props.range.from)
-      ? "Not on deleted lines, as the commit they are from isn't indexed."
-      : undefined;
   const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
   const asked = new Set<number>();
   const colour = (index: number) => {
@@ -273,9 +216,7 @@ export function DiffView(props: {
       if (index === undefined) continue;
       colour(index);
       expansions.load(index);
-      const { old, new_ } = props.files[index]!.file;
-      if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
-      if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
+      indexes.readNames(props.files[index]!.file);
     }
   });
   /** A thread in a gap is drawn once the gap's lines are fetched, so its file can't wait to be scrolled to. */
@@ -322,11 +263,7 @@ export function DiffView(props: {
   const nameOf = (index: number, side: A.Side, line: number) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
   const location = useLocation();
-  const target = createMemo(
-    () => targetOf(location.hash),
-    undefined,
-    { equals: sameTarget },
-  );
+  const target = createMemo(() => targetOf(location.hash), undefined, { equals: sameTarget });
   /** Draws a line that is in a collapsed file, or one step from a hunk. */
   const unfold = async (index: number, line: LineRef) => {
     collapsed.set(index, false);
@@ -361,14 +298,7 @@ export function DiffView(props: {
     else navigate(`${location.pathname}${location.search}${to}`, { scroll: false });
     flash(t);
   };
-  /** The line on each side of each row of a file, collapsed or not, by the rows it was read from. */
-  const drawnLines = new WeakMap<Row[], Record<A.Side["kind"], ReadonlySet<number>>>();
-  const isDrawn = (index: number, { side, line }: LineRef) => {
-    const rows = content(props.files[index]!, index);
-    const drawn = drawnLines.get(rows) ?? linesDrawn(rows);
-    drawnLines.set(rows, drawn);
-    return drawn[side.kind].has(line);
-  };
+  const isDrawn = (index: number, line: LineRef) => draws(props.files[index]!, index, line);
   const sideAt = (commit: A.Oid): LineRef["side"] | undefined => {
     if (commit === props.range.to) return newSide;
     return commit === props.range.from ? oldSide : undefined;
@@ -417,25 +347,14 @@ export function DiffView(props: {
       <div class="files">
         <FileTree files={props.files} order={order} active={active()} />
         <div class="diff-column">
-          <div class="diff-toolbar">
-            <span class="diff-toolbar-start">
-              <span>
-                <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
-              </span>
-              <IndexMark state={newIndex()?.state} commit={newIndex()?.commit} note={oldNote()} />
-            </span>
-            <span class="diff-toolbar-end">
-              <Show when={viewed.ticks()}>
-                <span class="viewed-count">
-                  <b>{viewed.count()}</b> / {props.files.length} files viewed
-                </span>
-              </Show>
-              <ModeSwitch mode={mode()} />
-              <button class="button" onClick={collapsed.toggleAll}>
-                {collapsed.all() ? "Expand all" : "Collapse all"}
-              </button>
-            </span>
-          </div>
+          <DiffToolbar
+            files={props.files.length}
+            index={indexes.to()}
+            indexNote={indexes.note()}
+            viewed={viewed}
+            collapsed={collapsed}
+            mode={mode()}
+          />
           <div class={`diff diff-${mode()}`} ref={list}>
             <lineWidth.Probe />
             <Show when={props.files.length === 0}>
@@ -488,27 +407,4 @@ function after(rows: number[], tops: number[], at: number): number | undefined {
 /** The last of the rows that starts above a position, by the rows' offsets. */
 function before(rows: number[], tops: number[], at: number): number | undefined {
   return rows.filter((r) => tops[r]! < at - 1).pop();
-}
-
-function ModeSwitch(props: { mode: DiffMode }) {
-  const location = useLocation();
-  const href = (m: DiffMode) => {
-    switch (m) {
-      case "unified":
-        return withParam(location, "diff", undefined);
-      case "split":
-        return withParam(location, "diff", "split");
-    }
-  };
-  const option = (m: DiffMode, label: string) => (
-    <Link href={href(m)} class={props.mode === m ? "segment segment-active" : "segment"}>
-      {label}
-    </Link>
-  );
-  return (
-    <span class="segmented">
-      {option("unified", "Unified")}
-      {option("split", "Split")}
-    </span>
-  );
 }
