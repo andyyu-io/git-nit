@@ -4,6 +4,8 @@
   (language c)
   (names pty_stubs))
  (deps ../bin/main.exe ../bin/man1 ../bin/lsp2scip/lsp2scip.exe)
+ (flags
+  (:standard -open Stdx))
  (libraries
   alcotest
   caqti-eio
@@ -25,6 +27,7 @@
   scip_proto
   server
   sqlite3
+  stdx
   storage
   threads.posix
   unix

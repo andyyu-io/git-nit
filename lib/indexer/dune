@@ -1,5 +1,7 @@
 (library
  (name indexer)
+ (flags
+  (:standard -open Stdx))
  (libraries
   eio
   eio.unix
@@ -11,4 +13,5 @@
   lsp
   model
   ppx_yojson_conv_lib
+  stdx
   yojson))

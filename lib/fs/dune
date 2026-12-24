@@ -1,4 +1,6 @@
 (library
  (name fs)
  (wrapped false)
- (libraries eio eio.unix unix))
+ (flags
+  (:standard -open Stdx))
+ (libraries eio eio.unix stdx unix))

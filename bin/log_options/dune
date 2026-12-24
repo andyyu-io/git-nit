@@ -1,3 +1,5 @@
 (library
  (name log_options)
- (libraries cmdliner logging logs.cli))
+ (flags
+  (:standard -open Stdx))
+ (libraries cmdliner logging logs.cli stdx))

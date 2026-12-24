@@ -1,6 +1,8 @@
 (executable
  (name lsp2scip)
  (public_name lsp2scip)
+ (flags
+  (:standard -open Stdx))
  (libraries
   built_from
   cmdliner
@@ -17,4 +19,5 @@
   pbrt
   scip
   scip_proto
+  stdx
   unix))

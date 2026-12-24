@@ -1,6 +1,8 @@
 (executable
  (name main)
  (public_name git-nit)
+ (flags
+  (:standard -open Stdx))
  (libraries
   atdgen-runtime
   built_from
@@ -16,6 +18,7 @@
   review
   server
   skill
+  stdx
   unix
   yojson))
 
