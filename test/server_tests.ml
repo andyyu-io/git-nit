@@ -216,6 +216,9 @@ let errors_have_a_status () =
   fails 400 "invalid_body" (draft {|{"thread": 1, "body": "no kind"}|});
   fails 400 "invalid_body" (draft {|{"kind": "nope", "thread": 1}|});
   fails 400 "invalid_body" (draft {|{"kind": "reply", "thread": 1}|});
+  fails 400 "invalid_body"
+    (draft
+       {|{"kind": "start_thread", "path": "a.txt", "line_start": 0, "line_end": 1, "body": "why?"}|});
   fails 400 "invalid_query" (s.call `GET "/api/events?limit=0");
   fails 409 "nothing_to_submit"
     (s.call ~body:"{}" `POST "/api/reviews/1/batches")

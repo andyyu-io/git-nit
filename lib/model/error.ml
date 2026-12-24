@@ -40,8 +40,8 @@ type scip_problem =
   | Outside_repository of string
       (** Its root, which isn't in the repository. *)
   | Malformed_range of Path.t  (** In this document. *)
-  | Outside_document of Path.t * int
-      (** A position that isn't in this document, on this line, from 1. *)
+  | Outside_document of Path.t * Line.t
+      (** A position that isn't in this document, on this line. *)
 
 type t =
   | Review_not_found of Review_id.t
@@ -117,7 +117,7 @@ type t =
       (** The index command hasn't run on it since serve started, or has since
           run on another commit, whose output replaced its own. *)
   | File_not_found of Path.t * Oid.t  (** At this commit. *)
-  | Name_outside_file of { commit : Oid.t; path : Path.t; line : int }
+  | Name_outside_file of { commit : Oid.t; path : Path.t; line : Line.t }
       (** The commit's index has a name on this line that the file doesn't. *)
   | Uncommitted_changes  (** In the working tree, to files git tracks. *)
   | Changed_while_indexing  (** The commit checked out, or a file git tracks. *)
@@ -261,8 +261,8 @@ let pp_scip_problem ppf = function
   | Malformed_range path ->
       Format.fprintf ppf "has a malformed range in %a" Code.path path
   | Outside_document (path, line) ->
-      Format.fprintf ppf "has a position on line %d of %a that isn't there" line
-        Code.path path
+      Format.fprintf ppf "has a position on line %a of %a that isn't there"
+        Line.pp line Code.path path
 
 let pp_list pp =
   Format.pp_print_list
@@ -316,10 +316,7 @@ let message = function
          verdict"
         Review_id.pp r
   | Invalid_line_range l ->
-      Format.asprintf
-        "invalid line range %a: lines start at 1 and the range must not be \
-         backwards"
-        Line_range.pp l
+      Format.asprintf "invalid line range %a: it is backwards" Line_range.pp l
   | Lines_out_of_range (p, l, len) ->
       Format.asprintf "lines %a are outside %a, which has %d lines"
         Line_range.pp l Code.path p len
@@ -328,8 +325,8 @@ let message = function
         (Code.pp Oid.pp_short) oid
   | Name_outside_file { commit; path; line } ->
       Format.asprintf
-        "the index of %a has a name on line %d of %a that isn't there"
-        (Code.pp Oid.pp_short) commit line Code.path path
+        "the index of %a has a name on line %a of %a that isn't there"
+        (Code.pp Oid.pp_short) commit Line.pp line Code.path path
   | Detached_head -> "`HEAD` is detached; check out the branch to review"
   | Branch_not_found b -> Format.asprintf "no branch %a" Code.string b
   | No_merge_base (base, head) ->
@@ -480,7 +477,8 @@ let review r = ("review", `Int (Review_id.to_int r))
 let thread t = ("thread", `Int (Thread_no.to_int t))
 let text name s = (name, `String s)
 let path name p = text name (Path.to_string p)
-let range (l : Line_range.t) = [ ("start", `Int l.first); ("end", `Int l.last) ]
+let line name l = (name, `Int (Line.to_one_based l))
+let range (l : Line_range.t) = [ line "start" l.first; line "end" l.last ]
 
 (* The facts of a failure, as the fields of its JSON object. *)
 let fields = function
@@ -501,10 +499,8 @@ let fields = function
       (path "path" p :: range l) @ [ ("file_lines", `Int len) ]
   | Path_not_in_patchset (p, oid) | File_not_found (p, oid) ->
       [ path "path" p; text "commit" (Oid.to_string oid) ]
-  | Name_outside_file { commit; path = p; line } ->
-      [
-        text "commit" (Oid.to_string commit); path "path" p; ("line", `Int line);
-      ]
+  | Name_outside_file { commit; path = p; line = l } ->
+      [ text "commit" (Oid.to_string commit); path "path" p; line "line" l ]
   | Detached_head | No_author | Agent_needs_name | No_index_command
   | Index_command_file_exists | Uncommitted_changes | Changed_while_indexing ->
       []

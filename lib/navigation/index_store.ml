@@ -65,7 +65,7 @@ let insert_symbol_sql =
 
 let insert_occurrence_sql =
   Db.Sql.v
-    Ty.(t6 int int int int symbol_id role -->. unit)
+    Ty.(t6 int line col col symbol_id role -->. unit)
     {|
       INSERT INTO occurrences (
         document,
@@ -193,9 +193,9 @@ let range =
             start = { line; character = start_character };
             end_ = { line; character = end_character };
           })
-    @@ proj int (fun (r : code_range) -> r.start.line)
-    @@ proj int (fun (r : code_range) -> r.start.character)
-    @@ proj int (fun (r : code_range) -> r.end_.character)
+    @@ proj line (fun (r : code_range) -> r.start.line)
+    @@ proj col (fun (r : code_range) -> r.start.character)
+    @@ proj col (fun (r : code_range) -> r.end_.character)
     @@ proj_end)
 
 let found =
@@ -207,7 +207,7 @@ let found =
 
 let covering_sql =
   Db.Sql.v
-    Ty.(t5 int path int int int -->* found)
+    Ty.(t5 int path line col col -->* found)
     {|
       SELECT symbol, line, start_character, end_character
       FROM documents

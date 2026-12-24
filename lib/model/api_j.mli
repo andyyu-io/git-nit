@@ -153,14 +153,17 @@ type thread_state = Api_t.thread_state
 
 type side = Api_t.side
 
+(** A line of a file; numbered from 1. *)
+type line = Api_t.line
+
 type current_lines = Api_t.current_lines = {
   path: path
     (**
       The file they are in: the thread's own, unless the file was renamed
       since.
     *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *)
 }
 
 type anchor = Api_t.anchor
@@ -168,8 +171,8 @@ type anchor = Api_t.anchor
 type thread_start = Api_t.thread_start = {
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   quoted: string (** The lines as they were when it was drafted. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
@@ -211,8 +214,8 @@ type thread = Api_t.thread = {
     (** The patchset it was started on; its lines refer to that patchset. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   quoted: string (** The lines as they were when the thread started. *);
   created_by: author (** Who started it. *);
   created_at: time
@@ -423,8 +426,8 @@ type not_checked_out = Api_t.not_checked_out = {
 type new_thread_request = Api_t.new_thread_request = {
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
     (** Replacement text for the lines, if the comment proposes one. *)
@@ -456,12 +459,14 @@ type logged_event = Api_t.logged_event = {
   event: event (** What happened. *)
 }
 
+(** A column of a line; numbered from 1. *)
+type col = Api_t.col
+
 type code_position = Api_t.code_position = {
-  line: int (** From 1. *);
-  character: int
+  line: line;
+  character: col
     (**
-      In UTF-16 code units, or what `git nit index` was told to count in, the
-      line's first being 1.
+      In UTF-16 code units, or what `git nit index` was told to count in.
     *)
 }
 
@@ -1259,6 +1264,26 @@ val side_of_string :
   string -> side
   (** Deserialize JSON data of type {!type:side}. *)
 
+val write_line :
+  Buffer.t -> line -> unit
+  (** Output a JSON value of type {!type:line}. *)
+
+val string_of_line :
+  ?len:int -> line -> string
+  (** Serialize a value of type {!type:line}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_line :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> line
+  (** Input JSON data of type {!type:line}. *)
+
+val line_of_string :
+  string -> line
+  (** Deserialize JSON data of type {!type:line}. *)
+
 val write_current_lines :
   Buffer.t -> current_lines -> unit
   (** Output a JSON value of type {!type:current_lines}. *)
@@ -1978,6 +2003,26 @@ val read_logged_event :
 val logged_event_of_string :
   string -> logged_event
   (** Deserialize JSON data of type {!type:logged_event}. *)
+
+val write_col :
+  Buffer.t -> col -> unit
+  (** Output a JSON value of type {!type:col}. *)
+
+val string_of_col :
+  ?len:int -> col -> string
+  (** Serialize a value of type {!type:col}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_col :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> col
+  (** Input JSON data of type {!type:col}. *)
+
+val col_of_string :
+  string -> col
+  (** Deserialize JSON data of type {!type:col}. *)
 
 val write_code_position :
   Buffer.t -> code_position -> unit

@@ -29,6 +29,16 @@ let named what of_string to_string =
       | None -> Error (Format.asprintf "unknown %s: %s" what s))
     string
 
+let ordinal what of_one_based to_one_based =
+  custom
+    ~encode:(fun x -> Ok (to_one_based x))
+    ~decode:(fun n ->
+      Option.to_result (of_one_based n)
+        ~none:(Format.asprintf "%s %d, but they count from 1" what n))
+    int
+
+let line = ordinal "line" Line.of_one_based Line.to_one_based
+let col = ordinal "column" Col.of_one_based Col.to_one_based
 let oid = text_as Oid.of_string Oid.to_string
 let blob_id = text_as Blob_id.of_string Blob_id.to_string
 let path = text_as Path.of_string Path.to_string

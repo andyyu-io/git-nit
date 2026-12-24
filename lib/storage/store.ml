@@ -331,8 +331,8 @@ module Threads = struct
     patchset : Patchset_no.t;
     path : Path.t;
     side : Side.t;
-    first : int;
-    last : int;
+    first : Line.t;
+    last : Line.t;
     quoted : string;
     created_by : author;
     created_at : Time.t;
@@ -345,8 +345,8 @@ module Threads = struct
       @@ proj patchset_no (fun r -> r.patchset)
       @@ proj path (fun r -> r.path)
       @@ proj side (fun r -> r.side)
-      @@ proj int (fun r -> r.first)
-      @@ proj int (fun r -> r.last)
+      @@ proj line (fun r -> r.first)
+      @@ proj line (fun r -> r.last)
       @@ proj string (fun r -> r.quoted)
       @@ created_by
       @@ proj time (fun r -> r.created_at)
@@ -679,8 +679,8 @@ module Drafts = struct
     thread : Thread_no.t option;
     path : Path.t option;
     side : Side.t option;
-    first : int option;
-    last : int option;
+    first : Line.t option;
+    last : Line.t option;
     quoted : string option;
     state : Thread_state.t option;
     body : string option;
@@ -708,8 +708,8 @@ module Drafts = struct
       @@ proj (option thread_no) (fun c -> c.thread)
       @@ proj (option path) (fun c -> c.path)
       @@ proj (option side) (fun c -> c.side)
-      @@ proj (option int) (fun c -> c.first)
-      @@ proj (option int) (fun c -> c.last)
+      @@ proj (option line) (fun c -> c.first)
+      @@ proj (option line) (fun c -> c.last)
       @@ proj (option string) (fun c -> c.quoted)
       @@ proj (option thread_state) (fun c -> c.state)
       @@ proj (option string) (fun c -> c.body)

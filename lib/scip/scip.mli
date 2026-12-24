@@ -9,9 +9,9 @@ type symbol =
   | Local of string  (** A symbol of the one document it is in. *)
 
 type occurrence = {
-  line : int;  (** From 1. *)
-  start_character : int;  (** In UTF-16 code units, the line's first being 1. *)
-  end_character : int;  (** Just after it. *)
+  line : Line.t;
+  start_character : Col.t;  (** In UTF-16 code units. *)
+  end_character : Col.t;  (** Just after it. *)
   symbol : symbol;
   role : Symbol_role.t;
 }

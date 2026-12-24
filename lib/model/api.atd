@@ -16,6 +16,10 @@ type draft_entry_id <doc text="An entry in someone's draft, unique in the reposi
   int wrap <ocaml module="Ids.Draft_entry_id">
 type symbol_id <doc text="A symbol in one code index: files read from the same index give the same symbol the same number, and another index, even a later one of the same commit, numbers its own."> =
   int wrap <ocaml module="Ids.Symbol_id">
+type line <doc text="A line of a file; numbered from 1."> =
+  int wrap <ocaml module="Ids.Line">
+type col <doc text="A column of a line; numbered from 1."> =
+  int wrap <ocaml module="Ids.Col">
 type oid <doc text="A git commit id, in full."> =
   string wrap <ocaml module="Ids.Oid">
 type blob_id <doc text="A git blob id, in full: a file's contents."> =
@@ -79,8 +83,8 @@ type verdict = [
 type current_lines = {
   path <doc text="The file they are in: the thread's own, unless the file was renamed since.">
     : path;
-  line_start <doc text="The first line, 1-based."> : int;
-  line_end <doc text="The last line, inclusive."> : int;
+  line_start <doc text="The first line."> : line;
+  line_end <doc text="The last line, inclusive."> : line;
 }
 
 (* Where a thread's lines are in the latest patchset, found by following them
@@ -172,10 +176,10 @@ type thread = {
     : path;
   side <doc text="Which side of the diff the lines are on.">
     : side;
-  line_start <doc text="The first line, 1-based.">
-    : int;
+  line_start <doc text="The first line.">
+    : line;
   line_end <doc text="The last line, inclusive.">
-    : int;
+    : line;
   quoted <doc text="The lines as they were when the thread started.">
     : string;
   created_by <doc text="Who started it.">
@@ -198,8 +202,8 @@ type thread = {
 type thread_start = {
   path <doc text="The file, relative to the repository root."> : path;
   side <doc text="Which side of the diff the lines are on."> : side;
-  line_start <doc text="The first line, 1-based."> : int;
-  line_end <doc text="The last line, inclusive."> : int;
+  line_start <doc text="The first line."> : line;
+  line_end <doc text="The last line, inclusive."> : line;
   quoted <doc text="The lines as they were when it was drafted."> : string;
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one.">
@@ -516,8 +520,8 @@ type viewed_files = {
 type new_thread_request = {
   path <doc text="The file, relative to the repository root."> : path;
   ~side <ocaml default="`New"> <ts default="{kind: 'New'}"> <doc text="Which side of the diff the lines are on; new if left out."> : side;
-  line_start <doc text="The first line, 1-based."> : int;
-  line_end <doc text="The last line, inclusive."> : int;
+  line_start <doc text="The first line."> : line;
+  line_end <doc text="The last line, inclusive."> : line;
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one."> : string option;
 }
@@ -652,10 +656,9 @@ type keymap = {
 (* A place in a file's text. The language server protocol and SCIP count both
    from 0. *)
 type code_position = {
-  line <doc text="From 1.">
-    : int;
-  character <doc text="In UTF-16 code units, or what `git nit index` was told to count in, the line's first being 1.">
-    : int;
+  line : line;
+  character <doc text="In UTF-16 code units, or what `git nit index` was told to count in.">
+    : col;
 }
 
 type code_range = {

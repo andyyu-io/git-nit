@@ -32,8 +32,7 @@ let newest_first (a : branch) (b : branch) =
 let head_commits session (heads : Git.branch_head list) =
   heads
   |> List.map (fun (h : Git.branch_head) -> h.head)
-  |> List.sort_uniq (fun a b ->
-      String.compare (Oid.to_string a) (Oid.to_string b))
+  |> List.sort_uniq Oid.compare
   |> Git.commits_at (Context.repo session)
 
 type compared = {

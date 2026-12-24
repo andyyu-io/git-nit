@@ -2,14 +2,14 @@ open Model
 open Review
 open Types
 
+let lines = Fixtures.lines
+
 let hunk old_start old_count new_start new_count : Hunk_span.t =
   { old_start; old_count; new_start; new_count }
 
-let lines first last : Line_range.t = { first; last }
-
 let follow hunks r =
   match Line_map.follow hunks r with
-  | Some (m : Line_range.t) -> Format.asprintf "%d-%d" m.first m.last
+  | Some (m : Line_range.t) -> Format.asprintf "%a" Line_range.pp m
   | None -> "gone"
 
 let check name want hunks r = Alcotest.(check string) name want (follow hunks r)

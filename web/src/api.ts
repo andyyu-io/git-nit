@@ -28,6 +28,10 @@ export type DraftEntryId = number /*int*/
 
 export type SymbolId = number /*int*/
 
+export type Line = number /*int*/
+
+export type Col = number /*int*/
+
 export type Oid = string
 
 export type BlobId = string
@@ -70,8 +74,8 @@ export type Verdict =
 
 export type CurrentLines = {
   path: Path;
-  line_start: number /*int*/;
-  line_end: number /*int*/;
+  line_start: Line;
+  line_end: Line;
 }
 
 export type Anchor =
@@ -135,8 +139,8 @@ export type Thread = {
   patchset: PatchsetNo;
   path: Path;
   side: Side;
-  line_start: number /*int*/;
-  line_end: number /*int*/;
+  line_start: Line;
+  line_end: Line;
   quoted: string;
   created_by: Author;
   created_at: Time;
@@ -150,8 +154,8 @@ export type Thread = {
 export type ThreadStart = {
   path: Path;
   side: Side;
-  line_start: number /*int*/;
-  line_end: number /*int*/;
+  line_start: Line;
+  line_end: Line;
   quoted: string;
   body: string;
   suggestion?: string;
@@ -419,8 +423,8 @@ export type ViewedFiles = {
 export type NewThreadRequest = {
   path: Path;
   side: Side;
-  line_start: number /*int*/;
-  line_end: number /*int*/;
+  line_start: Line;
+  line_end: Line;
   body: string;
   suggestion?: string;
 }
@@ -521,8 +525,8 @@ export type Keymap = {
 }
 
 export type CodePosition = {
-  line: number /*int*/;
-  character: number /*int*/;
+  line: Line;
+  character: Col;
 }
 
 export type CodeRange = {
@@ -651,6 +655,22 @@ export function writeSymbolId(x: SymbolId, context: any = x): any {
 }
 
 export function readSymbolId(x: any, context: any = x): SymbolId {
+  return _atd_read_int(x, context);
+}
+
+export function writeLine(x: Line, context: any = x): any {
+  return _atd_write_int(x, context);
+}
+
+export function readLine(x: any, context: any = x): Line {
+  return _atd_read_int(x, context);
+}
+
+export function writeCol(x: Col, context: any = x): any {
+  return _atd_write_int(x, context);
+}
+
+export function readCol(x: any, context: any = x): Col {
   return _atd_read_int(x, context);
 }
 
@@ -836,16 +856,16 @@ export function readVerdict(x: any, context: any = x): Verdict {
 export function writeCurrentLines(x: CurrentLines, context: any = x): any {
   return {
     'path': _atd_write_required_field('CurrentLines', 'path', writePath, x.path, x),
-    'line_start': _atd_write_required_field('CurrentLines', 'line_start', _atd_write_int, x.line_start, x),
-    'line_end': _atd_write_required_field('CurrentLines', 'line_end', _atd_write_int, x.line_end, x),
+    'line_start': _atd_write_required_field('CurrentLines', 'line_start', writeLine, x.line_start, x),
+    'line_end': _atd_write_required_field('CurrentLines', 'line_end', writeLine, x.line_end, x),
   };
 }
 
 export function readCurrentLines(x: any, context: any = x): CurrentLines {
   return {
     path: _atd_read_required_field('CurrentLines', 'path', readPath, x['path'], x),
-    line_start: _atd_read_required_field('CurrentLines', 'line_start', _atd_read_int, x['line_start'], x),
-    line_end: _atd_read_required_field('CurrentLines', 'line_end', _atd_read_int, x['line_end'], x),
+    line_start: _atd_read_required_field('CurrentLines', 'line_start', readLine, x['line_start'], x),
+    line_end: _atd_read_required_field('CurrentLines', 'line_end', readLine, x['line_end'], x),
   };
 }
 
@@ -1034,8 +1054,8 @@ export function writeThread(x: Thread, context: any = x): any {
     'patchset': _atd_write_required_field('Thread', 'patchset', writePatchsetNo, x.patchset, x),
     'path': _atd_write_required_field('Thread', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
-    'line_start': _atd_write_required_field('Thread', 'line_start', _atd_write_int, x.line_start, x),
-    'line_end': _atd_write_required_field('Thread', 'line_end', _atd_write_int, x.line_end, x),
+    'line_start': _atd_write_required_field('Thread', 'line_start', writeLine, x.line_start, x),
+    'line_end': _atd_write_required_field('Thread', 'line_end', writeLine, x.line_end, x),
     'quoted': _atd_write_required_field('Thread', 'quoted', _atd_write_string, x.quoted, x),
     'created_by': _atd_write_required_field('Thread', 'created_by', writeAuthor, x.created_by, x),
     'created_at': _atd_write_required_field('Thread', 'created_at', writeTime, x.created_at, x),
@@ -1054,8 +1074,8 @@ export function readThread(x: any, context: any = x): Thread {
     patchset: _atd_read_required_field('Thread', 'patchset', readPatchsetNo, x['patchset'], x),
     path: _atd_read_required_field('Thread', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
-    line_start: _atd_read_required_field('Thread', 'line_start', _atd_read_int, x['line_start'], x),
-    line_end: _atd_read_required_field('Thread', 'line_end', _atd_read_int, x['line_end'], x),
+    line_start: _atd_read_required_field('Thread', 'line_start', readLine, x['line_start'], x),
+    line_end: _atd_read_required_field('Thread', 'line_end', readLine, x['line_end'], x),
     quoted: _atd_read_required_field('Thread', 'quoted', _atd_read_string, x['quoted'], x),
     created_by: _atd_read_required_field('Thread', 'created_by', readAuthor, x['created_by'], x),
     created_at: _atd_read_required_field('Thread', 'created_at', readTime, x['created_at'], x),
@@ -1071,8 +1091,8 @@ export function writeThreadStart(x: ThreadStart, context: any = x): any {
   return {
     'path': _atd_write_required_field('ThreadStart', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('ThreadStart', 'side', writeSide, x.side, x),
-    'line_start': _atd_write_required_field('ThreadStart', 'line_start', _atd_write_int, x.line_start, x),
-    'line_end': _atd_write_required_field('ThreadStart', 'line_end', _atd_write_int, x.line_end, x),
+    'line_start': _atd_write_required_field('ThreadStart', 'line_start', writeLine, x.line_start, x),
+    'line_end': _atd_write_required_field('ThreadStart', 'line_end', writeLine, x.line_end, x),
     'quoted': _atd_write_required_field('ThreadStart', 'quoted', _atd_write_string, x.quoted, x),
     'body': _atd_write_required_field('ThreadStart', 'body', _atd_write_string, x.body, x),
     'suggestion': _atd_write_optional_field(_atd_write_string, x.suggestion, x),
@@ -1084,8 +1104,8 @@ export function readThreadStart(x: any, context: any = x): ThreadStart {
   return {
     path: _atd_read_required_field('ThreadStart', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('ThreadStart', 'side', readSide, x['side'], x),
-    line_start: _atd_read_required_field('ThreadStart', 'line_start', _atd_read_int, x['line_start'], x),
-    line_end: _atd_read_required_field('ThreadStart', 'line_end', _atd_read_int, x['line_end'], x),
+    line_start: _atd_read_required_field('ThreadStart', 'line_start', readLine, x['line_start'], x),
+    line_end: _atd_read_required_field('ThreadStart', 'line_end', readLine, x['line_end'], x),
     quoted: _atd_read_required_field('ThreadStart', 'quoted', _atd_read_string, x['quoted'], x),
     body: _atd_read_required_field('ThreadStart', 'body', _atd_read_string, x['body'], x),
     suggestion: _atd_read_optional_field(_atd_read_string, x['suggestion'], x),
@@ -1874,8 +1894,8 @@ export function writeNewThreadRequest(x: NewThreadRequest, context: any = x): an
   return {
     'path': _atd_write_required_field('NewThreadRequest', 'path', writePath, x.path, x),
     'side': _atd_write_field_with_default(writeSide, {kind: 'New'}, x.side, x),
-    'line_start': _atd_write_required_field('NewThreadRequest', 'line_start', _atd_write_int, x.line_start, x),
-    'line_end': _atd_write_required_field('NewThreadRequest', 'line_end', _atd_write_int, x.line_end, x),
+    'line_start': _atd_write_required_field('NewThreadRequest', 'line_start', writeLine, x.line_start, x),
+    'line_end': _atd_write_required_field('NewThreadRequest', 'line_end', writeLine, x.line_end, x),
     'body': _atd_write_required_field('NewThreadRequest', 'body', _atd_write_string, x.body, x),
     'suggestion': _atd_write_optional_field(_atd_write_string, x.suggestion, x),
   };
@@ -1885,8 +1905,8 @@ export function readNewThreadRequest(x: any, context: any = x): NewThreadRequest
   return {
     path: _atd_read_required_field('NewThreadRequest', 'path', readPath, x['path'], x),
     side: _atd_read_field_with_default(readSide, {kind: 'New'}, x['side'], x),
-    line_start: _atd_read_required_field('NewThreadRequest', 'line_start', _atd_read_int, x['line_start'], x),
-    line_end: _atd_read_required_field('NewThreadRequest', 'line_end', _atd_read_int, x['line_end'], x),
+    line_start: _atd_read_required_field('NewThreadRequest', 'line_start', readLine, x['line_start'], x),
+    line_end: _atd_read_required_field('NewThreadRequest', 'line_end', readLine, x['line_end'], x),
     body: _atd_read_required_field('NewThreadRequest', 'body', _atd_read_string, x['body'], x),
     suggestion: _atd_read_optional_field(_atd_read_string, x['suggestion'], x),
   };
@@ -2239,15 +2259,15 @@ export function readKeymap(x: any, context: any = x): Keymap {
 
 export function writeCodePosition(x: CodePosition, context: any = x): any {
   return {
-    'line': _atd_write_required_field('CodePosition', 'line', _atd_write_int, x.line, x),
-    'character': _atd_write_required_field('CodePosition', 'character', _atd_write_int, x.character, x),
+    'line': _atd_write_required_field('CodePosition', 'line', writeLine, x.line, x),
+    'character': _atd_write_required_field('CodePosition', 'character', writeCol, x.character, x),
   };
 }
 
 export function readCodePosition(x: any, context: any = x): CodePosition {
   return {
-    line: _atd_read_required_field('CodePosition', 'line', _atd_read_int, x['line'], x),
-    character: _atd_read_required_field('CodePosition', 'character', _atd_read_int, x['character'], x),
+    line: _atd_read_required_field('CodePosition', 'line', readLine, x['line'], x),
+    character: _atd_read_required_field('CodePosition', 'character', readCol, x['character'], x),
   };
 }
 
