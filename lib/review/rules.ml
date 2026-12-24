@@ -61,12 +61,14 @@ let require_submittable rid ~entries ~body (verdict : verdict) =
   | `Comment, (None | Some _) | `Approve, _ | `Request_changes, _ -> ()
 
 let quote (range : Line_range.t) ~path lines =
-  if range.first < 1 || range.last < range.first then
+  if Line.compare range.last range.first < 0 then
     Error.fail (Invalid_line_range range);
   let len = List.length lines in
-  if range.last > len then Error.fail (Lines_out_of_range (path, range, len));
+  if Line.to_one_based range.last > len then
+    Error.fail (Lines_out_of_range (path, range, len));
+  let first = Line.to_index range.first and last = Line.to_index range.last in
   lines
-  |> List.filteri (fun i _ -> i + 1 >= range.first && i + 1 <= range.last)
+  |> List.filteri (fun i _ -> i >= first && i <= last)
   |> String.concat "\n"
 
 let same_role a b =

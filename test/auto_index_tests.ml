@@ -17,7 +17,7 @@ let commit dir message =
 
 (* Whether [commit], by default the one checked out in [dir], has an index. *)
 let indexed ?commit dir =
-  match Code_index_tests.locate ?commit dir Definition "a.txt" (0, 0) with
+  match Code_index_tests.locate ?commit dir Definition "a.txt" (1, 1) with
   | (_ : string list) -> true
   | exception Error.Error (Commit_not_indexed _) -> false
 

@@ -18,7 +18,6 @@ let request dir =
   as_ agent dir @@ fun session ->
   (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
-let lines first last : Line_range.t = { first; last }
 let state_name s = Review_state_kind.to_string (Review_state.kind s)
 
 let new_thread ?(side = `New) ?(path = "a.txt") ?(body = "why?") range :
@@ -554,13 +553,6 @@ let backwards_range_fails () =
   as_ you dir (fun session ->
       Drafts.comment session rid (new_thread (lines 3 2)))
 
-let line_zero_fails () =
-  with_repo @@ fun dir ->
-  let rid = request dir in
-  expect_error "invalid_line_range" @@ fun () ->
-  as_ you dir (fun session ->
-      Drafts.comment session rid (new_thread (lines 0 1)))
-
 let lines_past_the_end_fail () =
   with_repo @@ fun dir ->
   let rid = request dir in
@@ -611,7 +603,8 @@ let a_thread_survives_its_commits_being_pruned () =
 
 let where : anchor -> string = function
   | `Current l ->
-      Format.asprintf "%a:%d-%d" Path.pp l.path l.line_start l.line_end
+      Format.asprintf "%a:%a-%a" Path.pp l.path Line.pp l.line_start Line.pp
+        l.line_end
   | `Outdated -> "outdated"
 
 let current_lines who dir rid =
@@ -1355,7 +1348,6 @@ let suites =
     ( "lines",
       [
         case "backwards range fails" backwards_range_fails;
-        case "line zero fails" line_zero_fails;
         case "lines past the end fail" lines_past_the_end_fail;
         case "old side has the base file" old_side_has_the_base_file;
         case "missing path fails" missing_path_fails;

@@ -44,13 +44,12 @@ let review_with_history dir =
         (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id)
   in
   let start line session =
-    let lines : Line_range.t = { first = line; last = line } in
     ignore
       (Drafts.comment session rid
          {
            path = Path.of_string "a.txt";
            side = `New;
-           lines;
+           lines = lines line line;
            body = "why?";
            suggestion = None;
          })

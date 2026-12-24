@@ -110,8 +110,8 @@ let batch ppf (b : batch) =
   below_if_any lines ppf (Option.bind b.body written)
 
 let line_range ppf ({ first; last } : Line_range.t) =
-  if first = last then Format.pp_print_int ppf first
-  else Format.fprintf ppf "%d-%d" first last
+  if Line.equal first last then Line.pp ppf first
+  else Line_range.pp ppf { first; last }
 
 let place ~path ~(side : side) ppf range =
   Format.fprintf ppf "%a:%a%s" Path.pp path line_range range
@@ -286,7 +286,8 @@ let indexed ppf ({ commit; files; occurrences } : Indexes.indexed) =
     files (count "occurrence") occurrences
 
 let location ppf ({ path; range = { start; end_ = _ } } : location) =
-  Format.fprintf ppf "%a:%d:%d" Path.pp path start.line start.character
+  Format.fprintf ppf "%a:%a:%a" Path.pp path Line.pp start.line Col.pp
+    start.character
 
 let locations ppf = function
   | [] -> Format.pp_print_string ppf "Nothing found."

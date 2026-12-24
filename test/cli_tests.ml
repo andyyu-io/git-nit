@@ -172,13 +172,16 @@ let editing_a_draft_entry () =
   | `Start_thread s -> Alcotest.check string "body" "why?" s.body
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
-let lines_that_are_not_numbers_fail () =
+let lines_that_are_not_numbers_from_1_fail () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  let r =
-    cli ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "two"; "-m"; "x" ]
-  in
-  Alcotest.check int "usage error" 124 r.code
+  List.iter
+    (fun lines ->
+      let r =
+        cli ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; lines; "-m"; "x" ]
+      in
+      Alcotest.check int lines 124 r.code)
+    [ "two"; "0"; "0-1" ]
 
 let watch_takes_a_filter () =
   with_repo @@ fun dir ->
@@ -709,7 +712,8 @@ let tests =
     case "show says who closed" show_says_who_closed;
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
-    case "lines that are not numbers fail" lines_that_are_not_numbers_fail;
+    case "lines that are not numbers from 1 fail"
+      lines_that_are_not_numbers_from_1_fail;
     case "watch takes a filter" watch_takes_a_filter;
     case "one thread is shown" one_thread_is_shown;
     case "an error is JSON with its facts" an_error_is_json_with_its_facts;

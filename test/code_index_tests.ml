@@ -267,15 +267,16 @@ let each_commit_has_its_latest_index () =
     [ "a.txt 1:2-3 reference x#1" ]
     (stored ~commit:"HEAD~1" dir)
 
-let locate ?(commit = "HEAD") dir query path (line, character) =
+let locate ?(commit = "HEAD") dir query path (l, c) =
   let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
   List.map
     (fun ({ path; range = { start; end_ } } : location) ->
-      Format.asprintf "%a %d:%d-%d" Path.pp path start.line start.character
-        end_.character)
+      Format.asprintf "%a %a:%a-%a" Path.pp path Line.pp start.line Col.pp
+        start.character Col.pp end_.character)
     (with_config dir (fun session ->
          Indexes.locate session commit query ~encoding:Utf16
-           ~path:(Path.of_string path) { line; character }))
+           ~path:(Path.of_string path)
+           { line = line l; character = col c }))
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -428,12 +429,13 @@ let what_a_symbol_is () =
            [ occurrence "both" (0, 0, 3); occurrence "local 1" (1, 0, 3) ];
        ]);
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
-  let hover path (line, character) =
+  let hover path (l, c) =
     List.map
       (fun docs -> Api_j.string_of_symbol_docs docs)
       (with_config dir (fun session ->
            Indexes.hover session head ~encoding:Utf16
-             ~path:(Path.of_string path) { line; character }))
+             ~path:(Path.of_string path)
+             { line = line l; character = col c }))
   in
   let both =
     {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
@@ -474,13 +476,16 @@ let names_are_what_has_an_answer () =
     [ "1:1-4"; "2:1-4"; "2:1-12"; "2:5-8" ]
     (List.map
        (fun ({ range = { start; end_ }; symbols = _ } : known_name) ->
-         Format.asprintf "%d:%d-%d" start.line start.character end_.character)
+         Format.asprintf "%a:%a-%a" Line.pp start.line Col.pp start.character
+           Col.pp end_.character)
        (names "a.txt"));
   List.iter
     (fun ({ range = { start; end_ = _ }; symbols = _ } : known_name) ->
       let found =
         List.concat_map
-          (fun query -> locate dir query "a.txt" (start.line, start.character))
+          (fun query ->
+            locate dir query "a.txt"
+              (Line.to_one_based start.line, Col.to_one_based start.character))
           Symbol_query.[ Definition; Declaration; References ]
       in
       Alcotest.(check bool) "has an answer" true (found <> []))
@@ -549,6 +554,8 @@ let an_invalid_file_fails () =
   in
   check "has a malformed range in `a.txt`"
     [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];
+  check "has a malformed range in `a.txt`"
+    [ document "a.txt" [ occurrence "x" (-1, 0, 1) ] ];
   let utf8 = Scip_proto.Utf8_code_unit_offset_from_line_start in
   check "line 100 of `a.txt`"
     [ document ~encoding:utf8 "a.txt" [ occurrence "x" (99, 0, 1) ] ];

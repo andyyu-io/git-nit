@@ -282,11 +282,11 @@ module Key = struct
     | `Named n -> Named_key.pp ppf n
 end
 
-(* Lines [first] to [last], 1-based and inclusive. *)
+(* Lines [first] to [last], inclusive. *)
 module Line_range = struct
-  type t = { first : int; last : int }
+  type t = { first : Line.t; last : Line.t }
 
-  let pp ppf r = Format.fprintf ppf "%d-%d" r.first r.last
+  let pp ppf r = Format.fprintf ppf "%a-%a" Line.pp r.first Line.pp r.last
 end
 
 (* A hunk of a diff by the lines it covers on each side, as git's [@@] header
