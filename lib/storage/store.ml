@@ -267,6 +267,17 @@ module Reviews = struct
   let set_state db rid (s : Review_state.live) =
     Db.exec db set_state_sql ((s :> Review_state_kind.t), rid)
 
+  let set_body_sql =
+    Db.Sql.v
+      Ty.(t2 string review_id -->. unit)
+      {|
+        UPDATE reviews
+        SET body = ?
+        WHERE id = ?
+      |}
+
+  let set_body db rid body = Db.exec db set_body_sql (body, rid)
+
   let close_sql =
     Db.Sql.v
       Ty.(t4 review_state_kind author_name time review_id -->. unit)

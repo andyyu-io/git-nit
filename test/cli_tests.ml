@@ -126,6 +126,19 @@ let show_says_who_closed () =
        (fun (c : closure) -> Author.to_string c.by.name)
        (Review_state.closure detail.state))
 
+let editing_a_description () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  let edited =
+    Api_j.review_of_string
+      (ok ~as_:"agent" dir [ "review"; "edit"; rid; "-m"; "Why" ])
+  in
+  Alcotest.check string "body" "Why" edited.body;
+  let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "-m"; "No" ] in
+  Alcotest.check string "action" {|"edit_description"|} (field "action" f);
+  let r = cli ~as_:"agent" dir [ "review"; "edit"; rid ] in
+  Alcotest.check int "without text" 124 r.code
+
 let a_range_of_lines () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
@@ -710,6 +723,7 @@ let tests =
     case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
+    case "editing a description" editing_a_description;
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers from 1 fail"

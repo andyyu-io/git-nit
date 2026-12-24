@@ -327,6 +327,14 @@ let submit =
           Drafts.submit session rid verdict ~body)
       $ identity $ review $ verdict $ optional_body)
 
+let edit_review =
+  cmd "edit" "Replace a review's description. Author only."
+    Term.(
+      const (fun who rid body ->
+          run_reading Output.review who body @@ fun session body ->
+          Reviews.edit session rid ~body)
+      $ identity $ review $ required_body)
+
 let close =
   cmd "close" "Close a review, as its author or a reviewer."
     Term.(
@@ -479,8 +487,8 @@ let hover =
 let resource name doc commands = Cmd.group (Cmd.info name ~doc) commands
 
 let review_commands =
-  resource "review" "Request, read, watch and close reviews."
-    [ request; list_reviews; show_review; watch; close ]
+  resource "review" "Request, read, edit, watch and close reviews."
+    [ request; list_reviews; show_review; edit_review; watch; close ]
 
 let thread_commands =
   resource "thread"

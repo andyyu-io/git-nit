@@ -9,6 +9,7 @@ type action =
   | Reopen_thread
   | Approve
   | Request_changes
+  | Edit_description
 
 (* What is wrong with the key a git config setting binds. *)
 type key_problem =
@@ -196,6 +197,7 @@ let action_code = function
   | Reopen_thread -> "reopen_thread"
   | Approve -> "approve"
   | Request_changes -> "request_changes"
+  | Edit_description -> "edit_description"
 
 let action_text = function
   | Address_thread -> "mark a thread addressed"
@@ -203,6 +205,7 @@ let action_text = function
   | Reopen_thread -> "reopen a thread"
   | Approve -> "approve"
   | Request_changes -> "request changes"
+  | Edit_description -> "edit the review's description"
 
 let pp_kind ppf : Author_kind.t -> unit = function
   | `Person -> Format.pp_print_string ppf "a person"

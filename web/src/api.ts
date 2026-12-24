@@ -444,7 +444,8 @@ export type BatchRequest = {
 }
 
 export type ReviewPatch = {
-  state: ReviewStateKind;
+  state?: ReviewStateKind;
+  body?: string;
 }
 
 export type ReviewRequest = {
@@ -1966,13 +1967,15 @@ export function readBatchRequest(x: any, context: any = x): BatchRequest {
 
 export function writeReviewPatch(x: ReviewPatch, context: any = x): any {
   return {
-    'state': _atd_write_required_field('ReviewPatch', 'state', writeReviewStateKind, x.state, x),
+    'state': _atd_write_optional_field(writeReviewStateKind, x.state, x),
+    'body': _atd_write_optional_field(_atd_write_string, x.body, x),
   };
 }
 
 export function readReviewPatch(x: any, context: any = x): ReviewPatch {
   return {
-    state: _atd_read_required_field('ReviewPatch', 'state', readReviewStateKind, x['state'], x),
+    state: _atd_read_optional_field(readReviewStateKind, x['state'], x),
+    body: _atd_read_optional_field(_atd_read_string, x['body'], x),
   };
 }
 

@@ -263,9 +263,17 @@ let create_review session body =
     ()
 
 let patch_review session rid body =
-  match (parse Api_j.review_patch_of_string body).state with
-  | `Closed -> Reviews.close session rid
-  | (`Open | `Approved) as state -> Error.fail (Review_state_not_settable state)
+  match parse Api_j.review_patch_of_string body with
+  | { state = Some ((`Open | `Approved) as state); body = _ } ->
+      Error.fail (Review_state_not_settable state)
+  | { state = Some `Closed; body } ->
+      Option.iter
+        (fun body -> ignore (Reviews.edit session rid ~body : review))
+        body;
+      Reviews.close session rid
+  | { state = None; body = Some body } -> Reviews.edit session rid ~body
+  | { state = None; body = None } ->
+      Error.fail (Invalid_body "it has neither `state` nor `body`")
 
 let mark_viewed session rid path body =
   let blobs = parse Api_j.file_blobs_of_string body in

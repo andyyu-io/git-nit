@@ -546,7 +546,8 @@ type batch_request = {
 
 (* What the web API takes to change a review. *)
 type review_patch = {
-  state <doc text="The state to move it to. Only closed can be set; approved comes from a verdict."> : review_state_kind;
+  ?state <doc text="The state to move it to. Only closed can be set; approved comes from a verdict."> : review_state_kind option;
+  ?body <doc text="Its new description, in markdown, in place of the old. Only its author can change it."> : string option;
 }
 
 (* What the web API takes to open a review. *)

@@ -345,6 +345,29 @@ let patching_a_review () =
   fails 409 "review_closed"
     (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1")
 
+let patching_a_description () =
+  with_server @@ fun s ->
+  let patch review body =
+    s.call ~body `PATCH (Format.asprintf "/api/reviews/%d" review)
+  in
+  fails 403 "author_only" (patch 1 {|{"body": "Why"}|});
+  fails 400 "invalid_body" (patch 1 "{}");
+  sh s.dir "git branch topic main";
+  ignore (post s "/api/reviews" {|{"title": "Topic", "branch": "topic"}|});
+  let edited = Api_j.review_of_string (ok (patch 2 {|{"body": "Why"}|})) in
+  Alcotest.check string "edited" "Why" edited.body;
+  Alcotest.(check (option string)) "still open" None (closer_of edited.state);
+  fails 422 "review_state_not_settable"
+    (patch 2 {|{"state": "approved", "body": "Not this"}|});
+  let shown () = Api_j.review_detail_of_string (get s "/api/reviews/2") in
+  Alcotest.check string "not half applied" "Why" (shown ()).body;
+  ignore (ok (patch 2 {|{"state": "closed", "body": "Done"}|}));
+  Alcotest.check string "both, the description" "Done" (shown ()).body;
+  Alcotest.(check (option string))
+    "both, the state" (Some "you")
+    (closer_of (shown ()).state);
+  fails 409 "review_closed" (patch 2 {|{"body": "Too late"}|})
+
 let the_state_carries_the_closer () =
   with_server @@ fun s ->
   let review () = json_object (get s "/api/reviews/1") in
@@ -691,6 +714,7 @@ let tests =
     case "a closed review takes no comments" a_closed_review_takes_no_comments;
     case "the state carries the closer" the_state_carries_the_closer;
     case "patching a review" patching_a_review;
+    case "patching a description" patching_a_description;
     case "a POST without a length has no body"
       a_post_without_a_length_has_no_body;
     case "the page is served" the_page_is_served;

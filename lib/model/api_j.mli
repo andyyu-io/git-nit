@@ -345,10 +345,15 @@ type review_request = Api_t.review_request = {
 }
 
 type review_patch = Api_t.review_patch = {
-  state: review_state_kind
+  state: review_state_kind option
     (**
       The state to move it to. Only closed can be set; approved comes from a
       verdict.
+    *);
+  body: string option
+    (**
+      Its new description, in markdown, in place of the old. Only its author
+      can change it.
     *)
 }
 

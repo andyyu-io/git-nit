@@ -756,6 +756,40 @@ let only_reviewers_resolve () =
 let state_of_review who dir rid =
   as_ who dir (fun session -> state_name (Reviews.show session rid).state)
 
+let body_of_review who dir rid =
+  as_ who dir (fun session -> (Reviews.show session rid).body)
+
+let the_author_edits_the_description () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  let edited =
+    as_ agent dir (fun session -> Reviews.edit session rid ~body:"Why")
+  in
+  Alcotest.check string "returned" "Why" edited.body;
+  Alcotest.check string "read by a reviewer" "Why" (body_of_review you dir rid);
+  Alcotest.check strings "no event" [ "patchset" ]
+    (as_ you dir (fun session -> kinds (Events.pending session rid)))
+
+let only_the_author_edits_the_description () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  expect_error "author_only" (fun () ->
+      as_ you dir (fun session -> Reviews.edit session rid ~body:"Why"));
+  Alcotest.check string "unchanged" "" (body_of_review you dir rid)
+
+let editing_a_closed_reviews_description_fails () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  ignore (as_ agent dir (fun session -> Reviews.close session rid));
+  expect_error "review_closed" @@ fun () ->
+  as_ agent dir (fun session -> Reviews.edit session rid ~body:"Why")
+
+let editing_a_missing_review_fails () =
+  with_repo @@ fun dir ->
+  expect_error "review_not_found" @@ fun () ->
+  as_ agent dir (fun session ->
+      Reviews.edit session (Review_id.of_int 1) ~body:"Why")
+
 let the_author_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
@@ -1398,6 +1432,12 @@ let suites =
         case "only reviewers approve" only_reviewers_approve;
         case "only the author addresses" only_the_author_addresses;
         case "only reviewers resolve" only_reviewers_resolve;
+        case "the author edits the description" the_author_edits_the_description;
+        case "only the author edits the description"
+          only_the_author_edits_the_description;
+        case "editing a closed review's description fails"
+          editing_a_closed_reviews_description_fails;
+        case "editing a missing review fails" editing_a_missing_review_fails;
         case "the author closes" the_author_closes;
         case "a reviewer closes" a_reviewer_closes;
         case "an approved review closes" an_approved_review_closes;
