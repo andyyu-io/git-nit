@@ -114,18 +114,14 @@ let locate client project wanted at =
 (* The first name in a file for each thing it uses from another. *)
 let used_from_elsewhere names =
   names
-  |> List.fold_left
-       (fun used (name : name) ->
-         name.definitions
-         |> List.fold_left
-              (fun used (definition : site) ->
-                if
-                  Path.equal definition.path name.at.path
-                  || Site_map.mem definition used
-                then used
-                else Site_map.add definition name.at used)
-              used)
-       Site_map.empty
+  |> List.fold ~init:Site_map.empty @@ fun used (name : name) ->
+     name.definitions
+     |> List.fold ~init:used @@ fun used (definition : site) ->
+        if
+          Path.equal definition.path name.at.path
+          || Site_map.mem definition used
+        then used
+        else Site_map.add definition name.at used
 
 let declarations client project names =
   used_from_elsewhere names |> Site_map.bindings
@@ -276,38 +272,30 @@ let documentation { names; declarations } =
   in
   let at_names =
     names
-    |> List.fold_left
-         (fun found (name : name) -> add name.at name.documentation found)
-         Site_map.empty
+    |> List.fold ~init:Site_map.empty @@ fun found (name : name) ->
+       add name.at name.documentation found
   in
   let declared =
     declarations
-    |> List.fold_left
-         (fun found { at; definition } ->
-           add definition (Site_map.find_opt at at_names) found)
-         Site_map.empty
+    |> List.fold ~init:Site_map.empty @@ fun found { at; definition } ->
+       add definition (Site_map.find_opt at at_names) found
   in
   let declared_or_defined =
     Site_map.union (fun _ declared _ -> Some declared) declared at_names
   in
   names
-  |> List.fold_left
-       (fun found (name : name) ->
-         name.definitions
-         |> List.fold_left
-              (fun found definition -> add definition name.documentation found)
-              found)
-       declared_or_defined
+  |> List.fold ~init:declared_or_defined @@ fun found (name : name) ->
+     name.definitions
+     |> List.fold ~init:found @@ fun found definition ->
+        add definition name.documentation found
 
 let definitions project lengths documentation uses =
   uses
-  |> List.fold_left
-       (fun found (use : reference) ->
-         found
-         |> Site_map.update use.definition @@ function
-            | Some (Some _ as name) -> Some name
-            | Some None | None -> Some (definition_name project lengths use))
-       Site_map.empty
+  |> List.fold ~init:Site_map.empty (fun found (use : reference) ->
+      found
+      |> Site_map.update use.definition @@ function
+         | Some (Some _ as name) -> Some name
+         | Some None | None -> Some (definition_name project lengths use))
   |> Site_map.bindings
   |> List.map @@ fun (at, name) : definition ->
      { at; name; documentation = Site_map.find_opt at documentation }
@@ -355,9 +343,8 @@ let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
     Error.fail (Language_server_failed (List.hd command, No_definitions));
   let lengths =
     names
-    |> List.fold_left
-         (fun lengths (name : name) -> Site_map.add name.at name.length lengths)
-         Site_map.empty
+    |> List.fold ~init:Site_map.empty @@ fun lengths (name : name) ->
+       Site_map.add name.at name.length lengths
   in
   let index =
     {

@@ -45,15 +45,13 @@ let entry_in directory path =
 (* The entries that each entry uses, where [entry_of] is the one a path is in. *)
 let uses_between entry_of uses =
   uses
-  |> List.fold_left
-       (fun between { user; used } ->
-         between
-         |> Entry_map.update (entry_of user) @@ fun others ->
-            others
-            |> Option.value ~default:Entry_set.empty
-            |> Entry_set.add (entry_of used)
-            |> Option.some)
-       Entry_map.empty
+  |> List.fold ~init:Entry_map.empty @@ fun between { user; used } ->
+     between
+     |> Entry_map.update (entry_of user) @@ fun others ->
+        others
+        |> Option.value ~default:Entry_set.empty
+        |> Entry_set.add (entry_of used)
+        |> Option.some
 
 type visited = { seen : Entry_set.t; latest_first : entry list }
 

@@ -48,7 +48,7 @@ let applied log =
           (Schema_problem.Reverted_out_of_order
              { seq = e.seq; version = e.version; current })
   in
-  log |> List.fold_left replay (Ok []) |> Result.map List.rev
+  log |> List.fold ~init:(Ok []) replay |> Result.map List.rev
 
 let in_code migrations version = List.nth_opt migrations (version - 1)
 
@@ -101,8 +101,8 @@ let plan ~current ~target migrations =
       @ List.rev_map down_step (between target current))
 
 let revert_edited stack migrations =
-  match (List.rev stack, List.rev migrations) with
-  | (top : entry) :: _, (last : migration) :: _
+  match (List.last_opt stack, List.last_opt migrations) with
+  | Some (top : entry), Some (last : migration)
     when top.version = last.version
          && String.equal top.name last.name
          && not (String.equal top.checksum (checksum last.up)) ->
@@ -116,7 +116,7 @@ let revert_edited stack migrations =
            checksum = checksum down;
            down = None;
          }
-  | _ :: _, _ :: _ | [], _ | _, [] -> None
+  | Some _, Some _ | None, _ | _, None -> None
 
 (* The log. The runner owns this table; migrations never touch it. *)
 

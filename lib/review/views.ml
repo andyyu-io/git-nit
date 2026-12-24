@@ -11,8 +11,7 @@ let comment (c : Store.Comments.row) : comment =
     created_at = c.created_at;
   }
 
-let latest_change states : Store.State_changes.row option =
-  List.nth_opt (List.rev states) 0
+let latest_change states : Store.State_changes.row option = List.last_opt states
 
 let thread_state states : thread_state =
   match latest_change states with Some s -> s.state | None -> `Open

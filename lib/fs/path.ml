@@ -36,9 +36,9 @@ let parent path =
       Some (of_components ~absolute:(is_absolute path) (List.rev above))
 
 let file_name path =
-  match List.rev (components path) with
-  | [] | ".." :: _ -> None
-  | name :: _ -> Some name
+  match List.last_opt (components path) with
+  | None | Some ".." -> None
+  | Some name -> Some name
 
 let file_prefix path =
   file_name path

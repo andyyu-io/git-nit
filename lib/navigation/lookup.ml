@@ -112,10 +112,8 @@ let names stdenv repo commit ~path =
   in_index stdenv repo commit @@ fun tx index ->
   let symbols =
     Index_store.all tx index ~path
-    |> List.fold_left
-         (fun symbols (f : Index_store.found) ->
-           Range_map.add_to_list f.at f.id symbols)
-         Range_map.empty
+    |> List.fold ~init:Range_map.empty @@ fun symbols (f : Index_store.found) ->
+       Range_map.add_to_list f.at f.id symbols
   in
   {
     indexed_at = Index_store.created_at index;

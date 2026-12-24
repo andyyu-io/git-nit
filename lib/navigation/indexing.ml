@@ -60,9 +60,8 @@ let indexed commit (documents : Scip.document list) =
       |> List.length;
     occurrences =
       documents
-      |> List.fold_left
-           (fun total (d : Scip.document) -> total + List.length d.occurrences)
-           0;
+      |> List.fold ~init:0 (fun total (d : Scip.document) ->
+          total + List.length d.occurrences);
   }
 
 let run stdenv repo command ~log =

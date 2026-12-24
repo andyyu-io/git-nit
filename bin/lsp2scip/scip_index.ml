@@ -39,9 +39,8 @@ let in_order (a : Scip_proto.occurrence) (b : Scip_proto.occurrence) =
 
 let by_path path items =
   List.rev items
-  |> List.fold_left
-       (fun paths item -> Paths.add_to_list (path item) item paths)
-       Paths.empty
+  |> List.fold ~init:Paths.empty @@ fun paths item ->
+     Paths.add_to_list (path item) item paths
 
 let at_path path items = Paths.find_opt path items |> Option.value ~default:[]
 
