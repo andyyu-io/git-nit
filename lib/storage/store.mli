@@ -218,6 +218,10 @@ module Drafts : sig
     action ->
     Draft_entry_id.t
 
+  val find :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> row option
+  (** Only if the author has that entry. *)
+
   val list : tx -> Review_id.t -> author:Author.t -> row list
   (** In the order they were drafted. *)
 

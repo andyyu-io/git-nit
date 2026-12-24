@@ -856,10 +856,8 @@ module Drafts = struct
   let insert db rid ~author ~patchset ~drafted_at action =
     Db.find db insert_sql (rid, author, patchset, drafted_at, action)
 
-  let list_sql =
-    Db.Sql.v
-      Ty.(t2 review_id author_name -->* row)
-      {|
+  let select =
+    {|
         SELECT
           id,
           patchset,
@@ -875,10 +873,33 @@ module Drafts = struct
           body,
           suggestion
         FROM draft_entries
-        WHERE review = ?
-          AND author = ?
-        ORDER BY drafted_at, id
       |}
+
+  let find_sql =
+    Db.Sql.v
+      Ty.(t3 draft_entry_id review_id author_name -->? row)
+      (Format.asprintf
+         {|
+           %s
+           WHERE id = ?
+             AND review = ?
+             AND author = ?
+         |}
+         select)
+
+  let find db rid ~author id = Db.find_opt db find_sql (id, rid, author)
+
+  let list_sql =
+    Db.Sql.v
+      Ty.(t2 review_id author_name -->* row)
+      (Format.asprintf
+         {|
+           %s
+           WHERE review = ?
+             AND author = ?
+           ORDER BY drafted_at, id
+         |}
+         select)
 
   let list db rid ~author = Db.collect db list_sql (rid, author)
 

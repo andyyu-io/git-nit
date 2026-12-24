@@ -27,8 +27,7 @@ let require_thread tx rid tn =
     Error.fail (Thread_not_found (rid, tn))
 
 let find_entry tx rid ~author id =
-  Store.Drafts.list tx rid ~author
-  |> List.find_opt (fun (e : Store.Drafts.row) -> Draft_entry_id.equal e.id id)
+  Store.Drafts.find tx rid ~author id
   |> Error.or_fail (Draft_entry_not_found (rid, id))
 
 let log_drafted session rid (e : Store.Drafts.row) =
