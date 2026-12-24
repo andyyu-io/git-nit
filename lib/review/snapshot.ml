@@ -82,6 +82,5 @@ let batch_views (s : t) =
      Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b
 
 let review_view cx rid =
-  let row = Stored_review.find cx rid in
   let s = read cx rid in
-  Views.review row s.patchsets (thread_states s)
+  Views.review s.review s.patchsets (thread_states s)
