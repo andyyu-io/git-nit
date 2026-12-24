@@ -30,126 +30,11 @@ let refusal_field = Logging.string "refusal" ~doc:"The code of our error."
 let backtrace_field =
   Logging.string "backtrace" ~doc:"Where the exception was raised."
 
-(* A route, typed by what it answers with. *)
-type _ request =
-  | Me : author request
-  | Repository : repository request
-  | List_authors : author list request
-  | Create_review : review request
-  | List_reviews : review_summary list request
-  | Show_review : Review_id.t -> review_detail request
-  | Patch_review : Review_id.t -> review request
-  | List_threads : Review_id.t -> thread list request
-  | Show_thread : Review_id.t * Thread_no.t -> thread request
-  | Show_draft : Review_id.t -> draft request
-  | Add_entry : Review_id.t -> draft_entry request
-  | Edit_entry : Review_id.t * Draft_entry_id.t -> draft_entry request
-  | Discard : Review_id.t * Draft_entry_id.t -> draft request
-  | Create_batch : Review_id.t -> submitted request
-  | Events : event_page request
-  | Latest_event : event_page request
-  | Commits : commit list request
-  | Show_commit : Oid.t -> commit request
-  | Show_file : Oid.t * Path.t -> file_version request
-  | Index_state : Oid.t -> index_state request
-  | View_index : Oid.t -> index_state request
-  | Index_log : Oid.t -> ((Fs.byte_source -> unit) -> unit) request
-  | Names : Oid.t * Path.t -> file_names request
-  | Locate : Oid.t * Symbol_query.t -> location list request
-  | Hover : Oid.t -> symbol_docs list request
-  | List_branches : branch list request
-  | Show_branch : string -> branch_detail request
-  | Diff : diff request
-  | Diff_order : Path.t list request
-  | Blob : Blob_id.t -> string request
-  | Keymap : keymap request
-  | Themes : themes request
-  | Viewed : Review_id.t -> viewed_files request
-  | Mark_viewed : Review_id.t * Path.t -> viewed_files request
-  | Unmark_viewed : Review_id.t * Path.t -> viewed_files request
-
-type any_request = Any : _ request -> any_request
-
 let ( let* ) = Option.bind
 let num of_int s = int_of_string_opt s |> Option.map of_int
 
 (* The path that the last segments of a URL spell. *)
 let path_of segments = String.concat "/" segments |> Path.of_string
-
-let route (meth : Http.Method.t) path =
-  let review = num Review_id.of_int and thread = num Thread_no.of_int in
-  let on_thread r n f =
-    let* r = review r in
-    let* n = thread n in
-    Some (f (r, n))
-  in
-  let on_review r f = review r |> Option.map f in
-  let on_entry r e f =
-    let* r = review r in
-    let* e = num Draft_entry_id.of_int e in
-    Some (f (r, e))
-  in
-  match (meth, path) with
-  | `GET, [ "api"; "me" ] -> Some (Any Me)
-  | `GET, [ "api"; "repository" ] -> Some (Any Repository)
-  | `GET, [ "api"; "authors" ] -> Some (Any List_authors)
-  | `POST, [ "api"; "reviews" ] -> Some (Any Create_review)
-  | `GET, [ "api"; "reviews" ] -> Some (Any List_reviews)
-  | `GET, [ "api"; "reviews"; r ] -> on_review r (fun r -> Any (Show_review r))
-  | `PATCH, [ "api"; "reviews"; r ] ->
-      on_review r (fun r -> Any (Patch_review r))
-  | `GET, [ "api"; "reviews"; r; "threads" ] ->
-      on_review r (fun r -> Any (List_threads r))
-  | `GET, [ "api"; "reviews"; r; "threads"; n ] ->
-      on_thread r n (fun (r, n) -> Any (Show_thread (r, n)))
-  | `GET, [ "api"; "reviews"; r; "draft" ] ->
-      on_review r (fun r -> Any (Show_draft r))
-  | `POST, [ "api"; "reviews"; r; "draft"; "entries" ] ->
-      on_review r (fun r -> Any (Add_entry r))
-  | `PATCH, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
-      on_entry r e (fun (r, e) -> Any (Edit_entry (r, e)))
-  | `DELETE, [ "api"; "reviews"; r; "draft"; "entries"; e ] ->
-      on_entry r e (fun (r, e) -> Any (Discard (r, e)))
-  | `GET, [ "api"; "reviews"; r; "viewed" ] ->
-      on_review r (fun r -> Any (Viewed r))
-  | `PUT, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as segments) ->
-      on_review r (fun r -> Any (Mark_viewed (r, path_of segments)))
-  | `DELETE, "api" :: "reviews" :: r :: "viewed" :: (_ :: _ as segments) ->
-      on_review r (fun r -> Any (Unmark_viewed (r, path_of segments)))
-  | `POST, [ "api"; "reviews"; r; "batches" ] ->
-      on_review r (fun r -> Any (Create_batch r))
-  | `GET, [ "api"; "events" ] -> Some (Any Events)
-  | `GET, [ "api"; "events"; "latest" ] -> Some (Any Latest_event)
-  | `GET, [ "api"; "commits" ] -> Some (Any Commits)
-  | `GET, [ "api"; "commits"; c ] ->
-      Oid.of_hex c |> Option.map (fun c -> Any (Show_commit c))
-  | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as segments) ->
-      Oid.of_hex c
-      |> Option.map (fun c -> Any (Show_file (c, path_of segments)))
-  | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as segments) ->
-      Oid.of_hex c |> Option.map (fun c -> Any (Names (c, path_of segments)))
-  | `GET, [ "api"; "commits"; c; "index" ] ->
-      Oid.of_hex c |> Option.map (fun c -> Any (Index_state c))
-  | `POST, [ "api"; "commits"; c; "index" ] ->
-      Oid.of_hex c |> Option.map (fun c -> Any (View_index c))
-  | `GET, [ "api"; "commits"; c; "index"; "log" ] ->
-      Oid.of_hex c |> Option.map (fun c -> Any (Index_log c))
-  | `GET, [ "api"; "commits"; c; "hover" ] ->
-      Oid.of_hex c |> Option.map (fun c -> Any (Hover c))
-  | `GET, [ "api"; "commits"; c; q ] ->
-      let* commit = Oid.of_hex c in
-      let* query = Symbol_query.of_string q in
-      Some (Any (Locate (commit, query)))
-  | `GET, [ "api"; "branches" ] -> Some (Any List_branches)
-  | `GET, "api" :: "branches" :: (_ :: _ as name) ->
-      Some (Any (Show_branch (String.concat "/" name)))
-  | `GET, [ "api"; "diff" ] -> Some (Any Diff)
-  | `GET, [ "api"; "diff"; "order" ] -> Some (Any Diff_order)
-  | `GET, [ "api"; "blobs"; b ] ->
-      Blob_id.of_hex b |> Option.map (fun b -> Any (Blob b))
-  | `GET, [ "api"; "keymap" ] -> Some (Any Keymap)
-  | `GET, [ "api"; "themes" ] -> Some (Any Themes)
-  | _ -> None
 
 let status : Error.t -> Http.Status.t = function
   | Review_not_found _ | Thread_not_found _ | Draft_entry_not_found _
@@ -200,11 +85,6 @@ let number of_int s = Option.bind (int_of_string_opt s) of_int
 let positive = number (fun n -> if n >= 1 then Some n else None)
 let from_zero = number (fun n -> if n >= 0 then Some n else None)
 let position s = from_zero s |> Option.map Event_seq.of_int
-
-let json_list write xs =
-  let b = Buffer.create 4096 in
-  Atdgen_runtime.Oj_run.write_list write b xs;
-  Buffer.contents b
 
 let sync_if_due t =
   let now = Eio.Time.now t.clock in
@@ -290,101 +170,127 @@ let position_in uri : code_position =
     character = required uri "character" (number Col.of_one_based);
   }
 
-let answer : type a. t -> Uri.t -> string -> a request -> a =
- fun t uri body -> function
-  | Me -> Session.actor t.session
-  | Repository -> Repository.describe t.session
-  | List_authors -> Session.authors t.session
-  | Create_review -> create_review t.session body
-  | List_reviews ->
-      Reviews.list t.session (query uri "state" Review_state_kind.of_string)
-  | Show_review rid -> Reviews.show t.session rid
-  | Patch_review rid -> patch_review t.session rid body
-  | List_threads rid ->
-      Reviews.threads t.session rid (query uri "state" Thread_state.of_string)
-  | Show_thread (rid, tn) -> Reviews.thread t.session rid tn
-  | Show_draft rid -> Drafts.show t.session rid
-  | Add_entry rid -> add_entry t.session rid body
-  | Edit_entry (rid, e) -> edit_entry t.session rid e body
-  | Discard (rid, e) -> Drafts.discard t.session rid e
-  | Create_batch rid -> create_batch t.session rid body
-  | Events -> events t uri
-  | Latest_event -> Events.latest t.session
-  | Commits ->
-      let from, to_ = range uri in
-      Repository.commits t.session ~from ~to_
-  | Show_commit oid -> Repository.commit t.session oid
-  | Show_file (commit, path) -> Repository.file t.session commit path
-  | Index_state commit -> Auto_index.state t.auto_index commit
-  | View_index commit -> Auto_index.view t.auto_index commit
-  | Index_log commit -> Auto_index.log t.auto_index commit
-  | Names (commit, path) -> Indexes.names t.session commit ~path
-  | Locate (commit, query) ->
-      Indexes.locate t.session commit query ~encoding:Utf16 ~path:(path_in uri)
-        (position_in uri)
-  | Hover commit ->
-      Indexes.hover t.session commit ~encoding:Utf16 ~path:(path_in uri)
-        (position_in uri)
-  | List_branches -> Branches.list t.session
-  | Show_branch name -> Branches.show t.session name
-  | Diff ->
-      let from, to_ = range uri in
-      Repository.diff t.session ~from ~to_
-  | Diff_order ->
-      let from, to_ = range uri in
-      Indexes.reading_order t.session ~from ~to_
-  | Blob b -> Repository.blob t.session b
-  | Keymap -> t.keymap
-  | Themes -> t.themes
-  | Viewed rid -> Reviews.viewed t.session rid
-  | Mark_viewed (rid, path) -> mark_viewed t.session rid path body
-  | Unmark_viewed (rid, path) -> Reviews.unmark_viewed t.session rid path
+(* Routes, each beside its answer: [None] for a method and path the API lacks. *)
 
-let fresh write x = Response.json `OK (write x)
+let string_of_list write xs =
+  let buffer = Buffer.create 4096 in
+  Atdgen_runtime.Oj_run.write_list write buffer xs;
+  Buffer.contents buffer
+
+let json write x = Some (Response.json `OK (write x))
+let json_list write = json (string_of_list write)
 
 (* An answer named by object ids, which never changes. *)
-let lasting media body : Response.t =
-  { status = `OK; media; caching = Immutable; body = Whole body }
+let lasting media body : Response.t option =
+  Some { status = `OK; media; caching = Immutable; body = Whole body }
 
-let streamed media send : Response.t =
-  { status = `OK; media; caching = No_store; body = Streamed send }
+let streamed media send : Response.t option =
+  Some { status = `OK; media; caching = No_store; body = Streamed send }
 
-let encode : type a. a request -> a -> Response.t = function
-  | Me -> fresh (Api_j.string_of_author ?len:None)
-  | Repository -> fresh (Api_j.string_of_repository ?len:None)
-  | List_authors -> fresh (json_list Api_j.write_author)
-  | Create_review -> fresh (Api_j.string_of_review ?len:None)
-  | List_reviews -> fresh (json_list Api_j.write_review_summary)
-  | Show_review _ -> fresh (Api_j.string_of_review_detail ?len:None)
-  | Patch_review _ -> fresh (Api_j.string_of_review ?len:None)
-  | List_threads _ -> fresh (json_list Api_j.write_thread)
-  | Show_thread _ -> fresh (Api_j.string_of_thread ?len:None)
-  | Show_draft _ -> fresh (Api_j.string_of_draft ?len:None)
-  | Add_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
-  | Edit_entry _ -> fresh (Api_j.string_of_draft_entry ?len:None)
-  | Discard _ -> fresh (Api_j.string_of_draft ?len:None)
-  | Create_batch _ -> fresh (Api_j.string_of_submitted ?len:None)
-  | Events -> fresh (Api_j.string_of_event_page ?len:None)
-  | Latest_event -> fresh (Api_j.string_of_event_page ?len:None)
-  | Commits -> fun cs -> lasting Json (json_list Api_j.write_commit cs)
-  | Show_commit _ -> fun c -> lasting Json (Api_j.string_of_commit c)
-  | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
-  | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
-  | View_index _ -> fresh (Api_j.string_of_index_state ?len:None)
-  | Index_log _ -> streamed Text
-  | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
-  | Locate _ -> fresh (json_list Api_j.write_location)
-  | Hover _ -> fresh (json_list Api_j.write_symbol_docs)
-  | List_branches -> fresh (json_list Api_j.write_branch)
-  | Show_branch _ -> fresh (Api_j.string_of_branch_detail ?len:None)
-  | Diff -> fun d -> lasting Json (Api_j.string_of_diff d)
-  | Diff_order -> fresh (json_list Api_j.write_path)
-  | Blob _ -> lasting Binary
-  | Keymap -> fresh (Api_j.string_of_keymap ?len:None)
-  | Themes -> fresh (Api_j.string_of_themes ?len:None)
-  | Viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
-  | Mark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
-  | Unmark_viewed _ -> fresh (Api_j.string_of_viewed_files ?len:None)
+let review_api { session; _ } rid (meth : Http.Method.t) path uri body =
+  match (meth, path) with
+  | `GET, [] -> Reviews.show session rid |> json Api_j.string_of_review_detail
+  | `PATCH, [] -> patch_review session rid body |> json Api_j.string_of_review
+  | `GET, [ "threads" ] ->
+      query uri "state" Thread_state.of_string
+      |> Reviews.threads session rid
+      |> json_list Api_j.write_thread
+  | `GET, [ "threads"; n ] ->
+      let* tn = num Thread_no.of_int n in
+      Reviews.thread session rid tn |> json Api_j.string_of_thread
+  | `GET, [ "draft" ] -> Drafts.show session rid |> json Api_j.string_of_draft
+  | `POST, [ "draft"; "entries" ] ->
+      add_entry session rid body |> json Api_j.string_of_draft_entry
+  | `PATCH, [ "draft"; "entries"; e ] ->
+      let* entry = num Draft_entry_id.of_int e in
+      edit_entry session rid entry body |> json Api_j.string_of_draft_entry
+  | `DELETE, [ "draft"; "entries"; e ] ->
+      let* entry = num Draft_entry_id.of_int e in
+      Drafts.discard session rid entry |> json Api_j.string_of_draft
+  | `POST, [ "batches" ] ->
+      create_batch session rid body |> json Api_j.string_of_submitted
+  | `GET, [ "viewed" ] ->
+      Reviews.viewed session rid |> json Api_j.string_of_viewed_files
+  | `PUT, "viewed" :: (_ :: _ as segments) ->
+      mark_viewed session rid (path_of segments) body
+      |> json Api_j.string_of_viewed_files
+  | `DELETE, "viewed" :: (_ :: _ as segments) ->
+      Reviews.unmark_viewed session rid (path_of segments)
+      |> json Api_j.string_of_viewed_files
+  | _ -> None
+
+let commit_api { session; auto_index; _ } commit (meth : Http.Method.t) path uri
+    =
+  match (meth, path) with
+  | `GET, [] ->
+      Repository.commit session commit |> Api_j.string_of_commit |> lasting Json
+  | `GET, "files" :: (_ :: _ as segments) ->
+      Repository.file session commit (path_of segments)
+      |> Api_j.string_of_file_version |> lasting Json
+  | `GET, "names" :: (_ :: _ as segments) ->
+      Indexes.names session commit ~path:(path_of segments)
+      |> json Api_j.string_of_file_names
+  | `GET, [ "index" ] ->
+      Auto_index.state auto_index commit |> json Api_j.string_of_index_state
+  | `POST, [ "index" ] ->
+      Auto_index.view auto_index commit |> json Api_j.string_of_index_state
+  | `GET, [ "index"; "log" ] ->
+      Auto_index.log auto_index commit |> streamed Text
+  | `GET, [ "hover" ] ->
+      Indexes.hover session commit ~encoding:Utf16 ~path:(path_in uri)
+        (position_in uri)
+      |> json_list Api_j.write_symbol_docs
+  | `GET, [ q ] ->
+      let* query = Symbol_query.of_string q in
+      Indexes.locate session commit query ~encoding:Utf16 ~path:(path_in uri)
+        (position_in uri)
+      |> json_list Api_j.write_location
+  | _ -> None
+
+let api ({ session; _ } as t) (meth : Http.Method.t) path uri body =
+  match (meth, path) with
+  | `GET, [ "me" ] -> Session.actor session |> json Api_j.string_of_author
+  | `GET, [ "repository" ] ->
+      Repository.describe session |> json Api_j.string_of_repository
+  | `GET, [ "authors" ] ->
+      Session.authors session |> json_list Api_j.write_author
+  | `POST, [ "reviews" ] ->
+      create_review session body |> json Api_j.string_of_review
+  | `GET, [ "reviews" ] ->
+      query uri "state" Review_state_kind.of_string
+      |> Reviews.list session
+      |> json_list Api_j.write_review_summary
+  | _, "reviews" :: r :: path ->
+      let* rid = num Review_id.of_int r in
+      review_api t rid meth path uri body
+  | `GET, [ "events" ] -> events t uri |> json Api_j.string_of_event_page
+  | `GET, [ "events"; "latest" ] ->
+      Events.latest session |> json Api_j.string_of_event_page
+  | `GET, [ "commits" ] ->
+      let from, to_ = range uri in
+      Repository.commits session ~from ~to_
+      |> string_of_list Api_j.write_commit
+      |> lasting Json
+  | _, "commits" :: c :: path ->
+      let* commit = Oid.of_hex c in
+      commit_api t commit meth path uri
+  | `GET, [ "branches" ] ->
+      Branches.list session |> json_list Api_j.write_branch
+  | `GET, "branches" :: (_ :: _ as name) ->
+      Branches.show session (String.concat "/" name)
+      |> json Api_j.string_of_branch_detail
+  | `GET, [ "diff" ] ->
+      let from, to_ = range uri in
+      Repository.diff session ~from ~to_ |> Api_j.string_of_diff |> lasting Json
+  | `GET, [ "diff"; "order" ] ->
+      let from, to_ = range uri in
+      Indexes.reading_order session ~from ~to_ |> json_list Api_j.write_path
+  | `GET, [ "blobs"; b ] ->
+      let* blob = Blob_id.of_hex b in
+      Repository.blob session blob |> lasting Binary
+  | `GET, [ "keymap" ] -> t.keymap |> json Api_j.string_of_keymap
+  | `GET, [ "themes" ] -> t.themes |> json Api_j.string_of_themes
+  | _ -> None
 
 (* Who may call *)
 
@@ -403,14 +309,6 @@ let require_origin t headers =
              String.equal origin (Format.asprintf "http://%s" host)) ->
       ()
   | Some origin -> Error.fail (Origin_not_allowed origin)
-
-let no_route meth uri =
-  Error.fail (No_route (Http.Method.to_string meth, Uri.path uri))
-
-let api t meth uri path body =
-  match route meth path with
-  | Some (Any r) -> encode r (answer t uri body r)
-  | None -> no_route meth uri
 
 let about request =
   Logs.Tag.(
@@ -464,13 +362,14 @@ let handle t (request : Http.Request.t) body =
     |> List.filter_map @@ fun s ->
        if s = "" then None else Some (Uri.pct_decode s)
   in
+  let no_route = Error.No_route (Http.Method.to_string meth, Uri.path uri) in
   match
     require_host t headers;
     require_origin t headers;
     match (meth, path) with
-    | _, "api" :: _ -> api t meth uri path body
+    | _, "api" :: path -> api t meth path uri body |> Error.or_fail no_route
     | `GET, _ -> Static.asset path
-    | _, _ -> no_route meth uri
+    | _, _ -> Error.fail no_route
   with
   | response -> response
   | exception Error.Error e ->
