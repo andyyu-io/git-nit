@@ -19,7 +19,7 @@ import {
 } from "../code/diffs.ts";
 import type { LineRef } from "../lib/links";
 import { peekHeight } from "../code/names.ts";
-import type { PendingThread } from "../threads/threads";
+import type { PendingThread } from "../threads/draft";
 import { columns, wrappedRows } from "../code/wrap.ts";
 
 /** One row of the diff as it is drawn. Threads, drafted threads and the

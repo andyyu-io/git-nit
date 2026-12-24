@@ -4,7 +4,7 @@ import { listen } from "../lib/listen";
 import type { Commenting } from "./diff-row-view";
 import type { Span } from "./diff-rows";
 import { lineNo, pathOn, type ParsedFile } from "../code/diffs";
-import type { Drafting } from "../threads/threads";
+import type { Drafting } from "../threads/draft";
 
 /** Lines being picked by dragging from a line's comment button: where the
     drag started and the line it is over now. */

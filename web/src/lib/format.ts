@@ -66,6 +66,18 @@ export function threadState(s: A.ThreadState): string {
   }
 }
 
+/** What moving a thread to a state is called. */
+export function transition(to: A.ThreadState): string {
+  switch (to.kind) {
+    case "Open":
+      return "Reopen";
+    case "Addressed":
+      return "Mark addressed";
+    case "Resolved":
+      return "Resolve";
+  }
+}
+
 export function verdict(v: A.Verdict): string {
   switch (v.kind) {
     case "Comment":

@@ -5,7 +5,8 @@ import { MarkdownEditor } from "../threads/editor";
 import { useAction } from "../lib/action";
 import { listen } from "../lib/listen";
 import { threadState } from "../lib/format";
-import { UndrawnThreadView, undrawnThreads, type Drafting } from "../threads/threads";
+import { UndrawnThreadView } from "../threads/pending";
+import { undrawnThreads, type Drafting } from "../threads/draft";
 import { ActionError } from "../ui/ui";
 
 function verdictLabel(v: A.Verdict): string {

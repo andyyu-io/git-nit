@@ -54,7 +54,7 @@ import { createPeek, type SavedPeek } from "../code/peek";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { createViewedFiles, type Viewing } from "./viewed-files";
 import { currentLines } from "../threads/anchors";
-import { pendingThreads, type Drafting } from "../threads/threads";
+import { pendingThreads, type Drafting } from "../threads/draft";
 
 /** The mode a link asks for with ?diff=; unified when it doesn't say. */
 const diffMode = (param: string | string[] | undefined): DiffMode =>
