@@ -2,15 +2,12 @@ import {
   createEffect,
   createMemo,
   createResource,
-  createSignal,
   For,
   Match,
   on,
-  onMount,
   Show,
   Switch,
 } from "solid-js";
-import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
@@ -28,6 +25,7 @@ import { peekHeight, withAfter } from "../code/peek-layout";
 import { createPeek } from "../code/peek";
 import { PeekView } from "../code/peek-view";
 import { pointing } from "../code/pointing";
+import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { Text } from "../code/text";
 import { CommitLink, LoadError } from "../ui/ui";
@@ -104,22 +102,12 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
     return typeof under === "number" ? withAfter(lineRows(), under - 1, "peek") : lineRows();
   });
   const indexOf = (line: number) => rows().indexOf(line);
-  const [margin, setMargin] = createSignal(0);
-  const virtualizer = createWindowVirtualizer({
-    get count() {
-      return rows().length;
-    },
-    estimateSize: (i) => (rows()[i] === "peek" ? peekHeight : lineHeight),
-    get getItemKey() {
-      const all = rows();
-      return (i: number) => all[i]!;
-    },
-    get scrollMargin() {
-      return margin();
-    },
-    overscan: 30,
+  const { virtualizer, margin } = createRowVirtualizer({
+    rows,
+    keyOf: (row) => row,
+    height: (row) => (row === "peek" ? peekHeight : lineHeight),
+    list: () => list,
   });
-  onMount(() => setMargin(list.getBoundingClientRect().top + window.scrollY));
   const memory = useScrollMemory({
     what: () => links.file(props.commit, path),
     virtualizer,

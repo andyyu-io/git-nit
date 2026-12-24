@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
-import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import { bringIntoView } from "../ui/bring-into-view";
@@ -43,6 +42,7 @@ import type { CodePage } from "../code/look-up";
 import { withAfter } from "../code/peek-layout";
 import type { Spot } from "../code/names";
 import { createPeek, type SavedPeek } from "../code/peek";
+import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { createNotes } from "./notes";
 import { createViewedFiles, type Viewing } from "./viewed-files";
@@ -149,35 +149,16 @@ export function DiffView(props: {
     });
   };
   let list!: HTMLDivElement;
-  const [margin, setMargin] = createSignal(0);
   const lineWidth = createLineWidth(mode);
   const estimate = (row: Row): number => {
     const width = lineWidth.columns();
     return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
   };
-  const virtualizer = createWindowVirtualizer({
-    get count() {
-      return view().rows.length;
-    },
-    estimateSize: (i) => estimate(view().rows[i]!),
-    /** A new function for each layout, so the virtualizer lays the rows out
-        again but keeps the threads' measured heights. */
-    get getItemKey() {
-      const rows = view().rows;
-      return (i: number) => rowKey(rows[i]!, i);
-    },
-    get scrollMargin() {
-      return margin();
-    },
-    overscan: 30,
-  });
+  const { virtualizer, margin } = createRowVirtualizer({ rows: () => view().rows, keyOf: rowKey, height: estimate, list: () => list });
   /** Where a row starts, below the top of the diff, as laid out so far. */
   const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
   const track = () => setActive(order.places()[fileAt(headerRows().map(rowTop), window.scrollY - margin())] ?? 0);
-  onMount(() => {
-    setMargin(list.getBoundingClientRect().top + window.scrollY);
-    listen(window, "scroll", track, { passive: true });
-  });
+  onMount(() => listen(window, "scroll", track, { passive: true }));
   /** The first row wholly on screen, if the diff is scrolled into, as of the
       last scroll: by the time lines wrap at a new width, the rows are laid out anew. */
   let topRow: number | undefined;
