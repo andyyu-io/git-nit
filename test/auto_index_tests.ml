@@ -378,8 +378,8 @@ let the_state_follows_the_command () =
        (writes_index dir) (scratch dir "fails"));
   serve dir @@ fun s ->
   let eventually state =
-    Cli_tests.eventually state (fun () ->
-        String.equal state (served_state s dir))
+    Cli_tests.eventually state @@ fun () ->
+    String.equal state (served_state s dir)
   in
   let finish () = write dir ".git/go" "" in
   eventually (Format.asprintf "indexing %s" (Unix.realpath dir));
@@ -407,8 +407,8 @@ let reading_log (s : Cli_tests.serving) commit f =
   f (Eio.Buf_read.of_flow body ~max_size:10_000_000)
 
 let eventually_is s dir state =
-  Cli_tests.eventually state (fun () ->
-      String.starts_with ~prefix:state (served_state s dir))
+  Cli_tests.eventually state @@ fun () ->
+  String.starts_with ~prefix:state (served_state s dir)
 
 let the_log_is_streamed_as_it_is_written () =
   with_review @@ fun dir ->

@@ -177,14 +177,14 @@ let text_stays_on_one_line () =
       {|INFO test: said words=""|};
     ]
     (List.map untimed
-       (logged Text (Some Info) (fun () ->
-            List.iter log [ "plain"; "two words"; {|two
-lines|}; "" ])))
+       ( logged Text (Some Info) @@ fun () ->
+         List.iter log [ "plain"; "two words"; {|two
+lines|}; "" ] ))
 
 let a_librarys_tag_is_text () =
   match
-    logged Json (Some Info) (fun () ->
-        Log.info (fun m -> m "said" ~tags:Logs.Tag.(empty |> add foreign true)))
+    logged Json (Some Info) @@ fun () ->
+    Log.info (fun m -> m "said" ~tags:Logs.Tag.(empty |> add foreign true))
   with
   | [ line ] ->
       Alcotest.check string "tag" {|"true"|}
@@ -198,28 +198,28 @@ let a_field_every_line_has_fails () =
 
 let libraries_are_held_to_warnings () =
   ignore
-    (logged Text (Some Debug) (fun () ->
-         List.iter
-           (fun source ->
-             let name = Logs.Src.name source in
-             if
-               String.starts_with ~prefix:"cohttp" name
-               || String.starts_with ~prefix:"caqti" name
-             then
-               Alcotest.check string name "warning"
-                 (Logs.level_to_string (Logs.Src.level source)))
-           (Logs.Src.list ())))
+    ( logged Text (Some Debug) @@ fun () ->
+      List.iter
+        (fun source ->
+          let name = Logs.Src.name source in
+          if
+            String.starts_with ~prefix:"cohttp" name
+            || String.starts_with ~prefix:"caqti" name
+          then
+            Alcotest.check string name "warning"
+              (Logs.level_to_string (Logs.Src.level source)))
+        (Logs.Src.list ()) )
 
 let a_request_numbers_its_logs () =
   let logs =
     List.map json_object
-      (logged Json (Some Debug) (fun () ->
-           Server_tests.with_server @@ fun s ->
-           ignore (s.call `GET "/api/reviews/9");
-           ignore
-             (s.call `POST "/api/reviews/1/batches"
-                ~body:
-                  (Format.asprintf {|{"verdict":"comment","body":%S}|} secret))))
+      ( logged Json (Some Debug) @@ fun () ->
+        Server_tests.with_server @@ fun s ->
+        ignore (s.call `GET "/api/reviews/9");
+        ignore
+          (s.call `POST "/api/reviews/1/batches"
+             ~body:(Format.asprintf {|{"verdict":"comment","body":%S}|} secret))
+      )
   in
   let refused = the_one "refused a request" logs in
   Alcotest.check string "refused" "1" (field "request" refused);
@@ -243,12 +243,12 @@ let break_database dir =
 let a_failure_is_logged_once () =
   let logs =
     List.map json_object
-      (logged Json (Some Warning) (fun () ->
-           Server_tests.with_server @@ fun s ->
-           break_database s.dir;
-           match s.call `GET "/api/reviews/1/viewed" with
-           | _ -> Alcotest.fail "expected the connection to end"
-           | exception (End_of_file | Eio.Io _ | Failure _) -> ()))
+      ( logged Json (Some Warning) @@ fun () ->
+        Server_tests.with_server @@ fun s ->
+        break_database s.dir;
+        match s.call `GET "/api/reviews/1/viewed" with
+        | _ -> Alcotest.fail "expected the connection to end"
+        | exception (End_of_file | Eio.Io _ | Failure _) -> () )
   in
   Alcotest.check strings "messages"
     [ {|"failed to answer a request"|} ]

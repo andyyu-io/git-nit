@@ -5,12 +5,12 @@ open Types
 exception Too_slow of { took : Mtime.Span.t; limit : Mtime.Span.t }
 
 let () =
-  Printexc.register_printer (function
-    | Too_slow { took; limit } ->
-        Some
-          (Format.asprintf "the test took %a, over the limit of %a"
-             Mtime.Span.pp took Mtime.Span.pp limit)
-    | _ -> None)
+  Printexc.register_printer @@ function
+  | Too_slow { took; limit } ->
+      Some
+        (Format.asprintf "the test took %a, over the limit of %a" Mtime.Span.pp
+           took Mtime.Span.pp limit)
+  | _ -> None
 
 (* Runs [f], then fails if it took longer than [limit]. *)
 let within limit f =

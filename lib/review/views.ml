@@ -68,8 +68,8 @@ let thread_changes comments states (b : Batch_no.t) : thread_change list =
   in
   let states =
     states
-    |> List.filter (fun (s : Store.State_changes.row) ->
-        Batch_no.equal s.batch b)
+    |> List.filter @@ fun (s : Store.State_changes.row) ->
+       Batch_no.equal s.batch b
   in
   let change thread : thread_change =
     {
@@ -184,10 +184,10 @@ let event (review : Store.Reviews.row) patchsets threads batches
       in
       let threads =
         threads
-        |> List.filter (fun (t : thread) ->
-            batch.threads
-            |> List.exists (fun (c : thread_change) ->
-                Thread_no.equal t.n c.thread))
+        |> List.filter @@ fun (t : thread) ->
+           batch.threads
+           |> List.exists @@ fun (c : thread_change) ->
+              Thread_no.equal t.n c.thread
       in
       `Batch ({ review = rid; batch; threads } : batch_event)
   | Review_closed ->

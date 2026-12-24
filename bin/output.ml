@@ -33,10 +33,10 @@ type 'a t = { json : 'a -> string; text : 'a Text.printer }
 (* What people wrote can hold control characters, which a terminal would obey:
    only new lines and tabs are kept. *)
 let printable =
-  String.map (function
-    | ('\n' | '\t') as c -> c
-    | '\000' .. '\031' | '\127' -> '?'
-    | c -> c)
+  String.map @@ function
+  | ('\n' | '\t') as c -> c
+  | '\000' .. '\031' | '\127' -> '?'
+  | c -> c
 
 let rendered pp x = Format.asprintf "@[<v>%a@]" pp x |> printable
 

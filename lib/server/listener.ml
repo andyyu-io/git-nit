@@ -23,15 +23,15 @@ let probe_seconds = 2.0
 let served_at net clock port =
   let uri = Format.asprintf "%sapi/repository" (url_at port) |> Uri.of_string in
   let ask () =
-    Eio.Switch.run (fun sw ->
-        let client = Cohttp_eio.Client.make ~https:None net in
-        let response, body = Cohttp_eio.Client.get client ~sw uri in
-        match Http.Response.status response with
-        | `OK ->
-            Some
-              (Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024)
-              |> Api_j.repository_of_string)
-        | _ -> None)
+    Eio.Switch.run @@ fun sw ->
+    let client = Cohttp_eio.Client.make ~https:None net in
+    let response, body = Cohttp_eio.Client.get client ~sw uri in
+    match Http.Response.status response with
+    | `OK ->
+        Some
+          (Eio.Buf_read.(parse_exn take_all) body ~max_size:(64 * 1024)
+          |> Api_j.repository_of_string)
+    | _ -> None
   in
   match Eio.Time.with_timeout clock probe_seconds (fun () -> Ok (ask ())) with
   | Ok answer -> answer

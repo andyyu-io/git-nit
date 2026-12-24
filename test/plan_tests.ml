@@ -41,10 +41,10 @@ let every_query_uses_an_index () =
   Eio.Switch.run @@ fun sw ->
   let db = open_both ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) dir in
   let plans =
-    Db.read db (fun tx ->
-        List.map
-          (fun sql -> { sql = Db.Sql.text sql; steps = Db.query_plan tx sql })
-          (Db.Sql.all ()))
+    Db.read db @@ fun tx ->
+    List.map
+      (fun sql -> { sql = Db.Sql.text sql; steps = Db.query_plan tx sql })
+      (Db.Sql.all ())
   in
   Db.close db;
   let bad =

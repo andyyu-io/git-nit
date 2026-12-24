@@ -65,8 +65,8 @@ let deliver session rid filter emit =
 let pending session rid =
   let events = ref [] in
   ignore
-    (deliver session rid Event_filter.everything (fun e ->
-         events := e :: !events));
+    ( deliver session rid Event_filter.everything @@ fun e ->
+      events := e :: !events );
   List.rev !events
 
 type mode = Follow | Once

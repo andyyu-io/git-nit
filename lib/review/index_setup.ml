@@ -56,8 +56,8 @@ let is_marked_by path = function
 (* The paths that are one of a language's markers. *)
 let marker_paths paths language =
   paths
-  |> List.filter (fun path ->
-      List.exists (is_marked_by path) (markers language))
+  |> List.filter @@ fun path ->
+     List.exists (is_marked_by path) (markers language)
 
 (* Where a language's indexer runs to cover all its projects. *)
 type runs =
@@ -215,14 +215,14 @@ type step = { directory : Path.t; indexer : string }
 
 let steps ~repository paths language =
   directories paths language
-  |> List.mapi (fun n directory ->
-      let project =
-        Path.file_name directory |> Option.value ~default:repository
-      in
-      {
-        directory;
-        indexer = indexer paths language ~project ~output:(output language n);
-      })
+  |> List.mapi @@ fun n directory ->
+     let project =
+       Path.file_name directory |> Option.value ~default:repository
+     in
+     {
+       directory;
+       indexer = indexer paths language ~project ~output:(output language n);
+     }
 
 let in_directory { directory; indexer } =
   if Path.equal directory Path.here then indexer

@@ -37,5 +37,5 @@ let default_base = "main"
 
 let branch_at session commit =
   Git.branches (Context.repo session)
-  |> List.find_map (fun ({ name; head } : Git.branch_head) ->
-      if Oid.equal head commit then Some name else None)
+  |> List.find_map @@ fun ({ name; head } : Git.branch_head) ->
+     if Oid.equal head commit then Some name else None

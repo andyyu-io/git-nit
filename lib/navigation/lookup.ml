@@ -24,13 +24,13 @@ let inside (a : code_range) (b : code_range) =
    a value. *)
 let innermost (found : Index_store.found list) =
   found
-  |> List.filter_map (fun (f : Index_store.found) ->
-      let has_inner =
-        found
-        |> List.exists (fun (other : Index_store.found) ->
-            inside other.at f.at && compare_range other.at f.at <> 0)
-      in
-      if has_inner then None else Some f.id)
+  |> List.filter_map @@ fun (f : Index_store.found) ->
+     let has_inner =
+       found
+       |> List.exists @@ fun (other : Index_store.found) ->
+          inside other.at f.at && compare_range other.at f.at <> 0
+     in
+     if has_inner then None else Some f.id
 
 let locations tx role symbols =
   List.concat_map (fun symbol -> Index_store.locations tx symbol role) symbols
@@ -94,9 +94,9 @@ let hover stdenv repo commit ~path position =
 let uses stdenv repo commit paths =
   in_index stdenv repo commit @@ fun tx index ->
   paths
-  |> List.concat_map (fun user ->
-      Index_store.used_by tx index ~path:user
-      |> List.map (fun used : Reading_order.use -> { user; used }))
+  |> List.concat_map @@ fun user ->
+     Index_store.used_by tx index ~path:user
+     |> List.map (fun used : Reading_order.use -> { user; used })
 
 module Range_map = Map.Make (struct
   type t = code_range

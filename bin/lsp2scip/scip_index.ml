@@ -49,15 +49,15 @@ let documents { files; definitions; references } =
   let definitions = by_path (fun (d : definition) -> d.at.path) definitions in
   let references = by_path (fun (r : reference) -> r.at.path) references in
   files
-  |> List.map (fun { path; language } ->
-      let defined = at_path path definitions in
-      let occurrences =
-        List.map defining defined @ List.map referring (at_path path references)
-      in
-      Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
-        ~occurrences:(List.sort in_order occurrences)
-        ~symbols:(List.map information defined)
-        ~position_encoding:Utf8_code_unit_offset_from_line_start ())
+  |> List.map @@ fun { path; language } ->
+     let defined = at_path path definitions in
+     let occurrences =
+       List.map defining defined @ List.map referring (at_path path references)
+     in
+     Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
+       ~occurrences:(List.sort in_order occurrences)
+       ~symbols:(List.map information defined)
+       ~position_encoding:Utf8_code_unit_offset_from_line_start ()
 
 let metadata ~version ~root =
   let directory = Lsp.Uri.of_path (Format.asprintf "%a/" Path.pp root) in

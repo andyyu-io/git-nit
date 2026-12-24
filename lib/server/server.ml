@@ -461,8 +461,8 @@ let handle t (request : Http.Request.t) body =
   let meth = Http.Request.meth request in
   let path =
     Uri.path uri |> String.split_on_char '/'
-    |> List.filter_map (fun s ->
-        if s = "" then None else Some (Uri.pct_decode s))
+    |> List.filter_map @@ fun s ->
+       if s = "" then None else Some (Uri.pct_decode s)
   in
   match
     require_host t headers;
@@ -512,8 +512,8 @@ let respond (r : Response.t) =
       Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ()
   | Streamed read ->
       fun writer ->
-        read (fun body ->
-            Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer)
+        read @@ fun body ->
+        Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer
 
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = Listener.port socket in

@@ -57,8 +57,8 @@ let a_reviewed_branch_is_compared_with_its_base () =
   with_repo @@ fun dir ->
   sh dir "git branch develop main~0";
   let rid =
-    as_you dir (fun session ->
-        (Reviews.request session ~title:"t" ~body:"" ~base:"develop" ()).id)
+    as_you dir @@ fun session ->
+    (Reviews.request session ~title:"t" ~body:"" ~base:"develop" ()).id
   in
   let feature =
     List.find

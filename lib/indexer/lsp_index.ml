@@ -129,11 +129,10 @@ let used_from_elsewhere names =
 
 let declarations client project names =
   used_from_elsewhere names |> Site_map.bindings
-  |> List.concat_map (fun (definition, use) ->
-      locate client project Declaration use
-      |> List.filter_map (fun at ->
-          if compare_site at definition = 0 then None
-          else Some { at; definition }))
+  |> List.concat_map @@ fun (definition, use) ->
+     locate client project Declaration use
+     |> List.filter_map @@ fun at ->
+        if compare_site at definition = 0 then None else Some { at; definition }
 
 (* A constructor or a field: ocamllsp says what one is where it is used, but not
    where it is defined. *)
@@ -150,10 +149,10 @@ let is_first_use seen at definitions =
 (* A definition or a declaration, which is located nowhere else. *)
 let is_defining project at found =
   found
-  |> List.for_all (fun location ->
-      match site_in project location with
-      | Some site -> compare_site site at = 0
-      | None -> false)
+  |> List.for_all @@ fun location ->
+     match site_in project location with
+     | Some site -> compare_site site at = 0
+     | None -> false
 
 let hover client project (at : site) =
   match
@@ -247,11 +246,11 @@ let text_at project (at : site) length =
 
 let uses names =
   names
-  |> List.concat_map (fun { at; length; definitions; documentation = _ } ->
-      definitions
-      |> List.filter_map (fun definition ->
-          if compare_site at definition = 0 then None
-          else Some { at; length; kind = Use; definition }))
+  |> List.concat_map @@ fun { at; length; definitions; documentation = _ } ->
+     definitions
+     |> List.filter_map @@ fun definition ->
+        if compare_site at definition = 0 then None
+        else Some { at; length; kind = Use; definition }
 
 (* A definition's name as the source has it: the server's token there, or else
    the text there if it's what a use calls it. *)
@@ -305,13 +304,13 @@ let definitions project lengths documentation uses =
   |> List.fold_left
        (fun found (use : reference) ->
          found
-         |> Site_map.update use.definition (function
-           | Some (Some _ as name) -> Some name
-           | Some None | None -> Some (definition_name project lengths use)))
+         |> Site_map.update use.definition @@ function
+            | Some (Some _ as name) -> Some name
+            | Some None | None -> Some (definition_name project lengths use))
        Site_map.empty
   |> Site_map.bindings
-  |> List.map (fun (at, name) : definition ->
-      { at; name; documentation = Site_map.find_opt at documentation })
+  |> List.map @@ fun (at, name) : definition ->
+     { at; name; documentation = Site_map.find_opt at documentation }
 
 let declared lengths { at; definition } =
   let length = Site_map.find_opt at lengths |> Option.value ~default:0 in

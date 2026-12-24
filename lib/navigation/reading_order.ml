@@ -48,11 +48,11 @@ let uses_between entry_of uses =
   |> List.fold_left
        (fun between { user; used } ->
          between
-         |> Entry_map.update (entry_of user) (fun others ->
-             others
-             |> Option.value ~default:Entry_set.empty
-             |> Entry_set.add (entry_of used)
-             |> Option.some))
+         |> Entry_map.update (entry_of user) @@ fun others ->
+            others
+            |> Option.value ~default:Entry_set.empty
+            |> Entry_set.add (entry_of used)
+            |> Option.some)
        Entry_map.empty
 
 type visited = { seen : Entry_set.t; latest_first : entry list }
@@ -80,11 +80,11 @@ let in_order uses entries =
 let by_entry entry_of sort_entry uses paths =
   let entries = paths |> List.map entry_of |> Entry_set.of_list in
   in_order (uses_between entry_of uses) entries
-  |> List.concat_map (fun entry ->
-      let inside path = Entry.compare (entry_of path) entry = 0 in
-      sort_entry entry
-        (List.filter (fun { user; used } -> inside user && inside used) uses)
-        (List.filter inside paths))
+  |> List.concat_map @@ fun entry ->
+     let inside path = Entry.compare (entry_of path) entry = 0 in
+     sort_entry entry
+       (List.filter (fun { user; used } -> inside user && inside used) uses)
+       (List.filter inside paths)
 
 let by_path = by_entry (fun path -> File path) (fun _ _ paths -> paths)
 

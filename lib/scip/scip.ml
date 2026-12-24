@@ -141,16 +141,16 @@ let relations (r : Scip_proto.relationship) : Symbol_relation.t list =
     (Defined_by, r.is_definition);
     (Has_type, r.is_type_definition);
   ]
-  |> List.filter_map (fun (relation, holds) ->
-      if holds then Some relation else None)
+  |> List.filter_map @@ fun (relation, holds) ->
+     if holds then Some relation else None
 
 let relationships (document : Scip_proto.document) =
   let of_symbol (s : Scip_proto.symbol_information) =
     s.relationships
-    |> List.concat_map (fun (r : Scip_proto.relationship) ->
-        relations r
-        |> List.map (fun relation : relationship ->
-            { symbol = symbol s.symbol; relation; other = symbol r.symbol }))
+    |> List.concat_map @@ fun (r : Scip_proto.relationship) ->
+       relations r
+       |> List.map @@ fun relation : relationship ->
+          { symbol = symbol s.symbol; relation; other = symbol r.symbol }
   in
   document.symbols |> List.concat_map of_symbol |> List.sort_uniq compare
 
@@ -166,28 +166,28 @@ let documentation (s : Scip_proto.symbol_information) =
 
 let descriptions (document : Scip_proto.document) =
   document.symbols
-  |> List.filter_map (fun (s : Scip_proto.symbol_information) ->
-      match (signature s, documentation s) with
-      | None, None -> None
-      | signature, documentation ->
-          Some { symbol = symbol s.symbol; docs = { signature; documentation } })
+  |> List.filter_map @@ fun (s : Scip_proto.symbol_information) ->
+     match (signature s, documentation s) with
+     | None, None -> None
+     | signature, documentation ->
+         Some { symbol = symbol s.symbol; docs = { signature; documentation } }
 
 let read ~root ~tracked ~load bytes =
   let documents () =
     let index = decode bytes in
     let directory = directory ~root index in
     index.documents
-    |> List.filter_map (fun (d : Scip_proto.document) : document option ->
-        let path = Path.(directory / d.relative_path) in
-        if tracked path then
-          Some
-            {
-              path;
-              occurrences = occurrences ~load path d;
-              relationships = relationships d;
-              descriptions = descriptions d;
-            }
-        else None)
+    |> List.filter_map @@ fun (d : Scip_proto.document) : document option ->
+       let path = Path.(directory / d.relative_path) in
+       if tracked path then
+         Some
+           {
+             path;
+             occurrences = occurrences ~load path d;
+             relationships = relationships d;
+             descriptions = descriptions d;
+           }
+       else None
   in
   match documents () with
   | documents -> Ok documents

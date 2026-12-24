@@ -150,8 +150,8 @@ let insert_document db index globals
   |> List.iter (fun ({ symbol; relation; other } : Scip.relationship) ->
       Db.exec db insert_relationship_sql (id symbol, relation, id other));
   descriptions
-  |> List.iter (fun ({ symbol; docs } : Scip.description) ->
-      Db.exec db insert_docs_sql (id symbol, docs))
+  |> List.iter @@ fun ({ symbol; docs } : Scip.description) ->
+     Db.exec db insert_docs_sql (id symbol, docs)
 
 let replace t commit documents =
   Db.write t @@ fun db ->

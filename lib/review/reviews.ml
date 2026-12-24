@@ -39,10 +39,10 @@ let request session ?head ~title ~body ~base () =
 
 let list session state =
   Context.read session (fun tx -> Store.Reviews.list tx state)
-  |> List.map (fun (row : Store.Reviews.row) ->
-      ignore (Stored_review.sync session row);
-      let s = Snapshot.read session row.id in
-      Views.summary row s.patchsets (Snapshot.thread_states s))
+  |> List.map @@ fun (row : Store.Reviews.row) ->
+     ignore (Stored_review.sync session row);
+     let s = Snapshot.read session row.id in
+     Views.summary row s.patchsets (Snapshot.thread_states s)
 
 let show session rid =
   let row = Stored_review.synced session rid in

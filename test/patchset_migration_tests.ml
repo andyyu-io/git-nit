@@ -40,8 +40,8 @@ let rows path sql =
    with a thread addressed on the second, and a draft. *)
 let review_with_history dir =
   let rid =
-    as_ "agent" dir (fun session ->
-        (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id)
+    as_ "agent" dir @@ fun session ->
+    (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
   in
   let start line session =
     ignore

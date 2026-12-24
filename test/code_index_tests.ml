@@ -273,10 +273,10 @@ let locate ?(commit = "HEAD") dir query path (l, c) =
     (fun ({ path; range = { start; end_ } } : location) ->
       Format.asprintf "%a %a:%a-%a" Path.pp path Line.pp start.line Col.pp
         start.character Col.pp end_.character)
-    (with_config dir (fun session ->
-         Indexes.locate session commit query ~encoding:Utf16
-           ~path:(Path.of_string path)
-           { line = line l; character = col c }))
+    ( with_config dir @@ fun session ->
+      Indexes.locate session commit query ~encoding:Utf16
+        ~path:(Path.of_string path)
+        { line = line l; character = col c } )
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -432,10 +432,9 @@ let what_a_symbol_is () =
   let hover path (l, c) =
     List.map
       (fun docs -> Api_j.string_of_symbol_docs docs)
-      (with_config dir (fun session ->
-           Indexes.hover session head ~encoding:Utf16
-             ~path:(Path.of_string path)
-             { line = line l; character = col c }))
+      ( with_config dir @@ fun session ->
+        Indexes.hover session head ~encoding:Utf16 ~path:(Path.of_string path)
+          { line = line l; character = col c } )
   in
   let both =
     {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
@@ -451,8 +450,8 @@ let what_a_symbol_is () =
 
 let file_names dir path =
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
-  with_config dir (fun session ->
-      Indexes.names session head ~path:(Path.of_string path))
+  with_config dir @@ fun session ->
+  Indexes.names session head ~path:(Path.of_string path)
 
 let names_are_what_has_an_answer () =
   with_repo @@ fun dir ->
@@ -549,8 +548,8 @@ let only_an_indexed_commit_answers () =
 let an_invalid_file_fails () =
   with_repo @@ fun dir ->
   let check text documents =
-    expect_error "invalid_scip_file" text (fun () ->
-        index_documents dir documents)
+    expect_error "invalid_scip_file" text @@ fun () ->
+    index_documents dir documents
   in
   check "has a malformed range in `a.txt`"
     [ document "a.txt" [ Scip_proto.make_occurrence ~symbol:"x" () ] ];

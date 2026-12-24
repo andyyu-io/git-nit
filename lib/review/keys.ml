@@ -97,9 +97,9 @@ let rec require_distinct = function
 let keymap settings =
   let set =
     settings
-    |> List.rev_map (fun e ->
-        let action = setting_action e in
-        (action, setting_key action e))
+    |> List.rev_map @@ fun e ->
+       let action = setting_action e in
+       (action, setting_key action e)
   in
   let key_of action =
     match List.find_opt (fun (a, _) -> Key_action.equal a action) set with

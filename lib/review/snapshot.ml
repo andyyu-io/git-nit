@@ -48,8 +48,8 @@ let anchors session patchsets =
   in
   let renames = memo (fun (from, to_) -> Git.renames repo ~from ~to_) in
   let hunks =
-    memo (fun (from, to_, from_path, to_path) ->
-        Git.diff_hunks repo ~from ~to_ ~from_path ~to_path)
+    memo @@ fun (from, to_, from_path, to_path) ->
+    Git.diff_hunks repo ~from ~to_ ~from_path ~to_path
   in
   fun ~patchset ~side ~path lines ->
     let from =
@@ -70,13 +70,13 @@ let anchors session patchsets =
 
 let states_of (s : t) thread =
   s.states
-  |> List.filter (fun (st : Store.State_changes.row) ->
-      Thread_no.equal st.thread thread)
+  |> List.filter @@ fun (st : Store.State_changes.row) ->
+     Thread_no.equal st.thread thread
 
 let thread_states (s : t) =
   s.threads
-  |> List.map (fun (t : Store.Threads.row) ->
-      states_of s t.n |> Views.thread_state)
+  |> List.map @@ fun (t : Store.Threads.row) ->
+     states_of s t.n |> Views.thread_state
 
 let thread_views session (s : t) =
   let rid = s.review.id in
@@ -87,23 +87,23 @@ let thread_views session (s : t) =
   in
   let anchor = anchors session s.patchsets in
   s.threads
-  |> List.map (fun (t : Store.Threads.row) ->
-      let anchor =
-        anchor ~patchset:t.patchset ~side:t.side ~path:t.path
-          { first = t.first; last = t.last }
-      in
-      let comments =
-        s.comments
-        |> List.filter (fun (c : Store.Comments.row) ->
-            Thread_no.equal c.thread t.n)
-      in
-      Views.thread ~review:rid ~anchor ~valid_transitions comments
-        (states_of s t.n) t)
+  |> List.map @@ fun (t : Store.Threads.row) ->
+     let anchor =
+       anchor ~patchset:t.patchset ~side:t.side ~path:t.path
+         { first = t.first; last = t.last }
+     in
+     let comments =
+       s.comments
+       |> List.filter @@ fun (c : Store.Comments.row) ->
+          Thread_no.equal c.thread t.n
+     in
+     Views.thread ~review:rid ~anchor ~valid_transitions comments
+       (states_of s t.n) t
 
 let batch_views (s : t) =
   s.batches
-  |> List.map (fun (b : Store.Batches.row) ->
-      Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b)
+  |> List.map @@ fun (b : Store.Batches.row) ->
+     Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b
 
 let review_view session rid =
   let row = Stored_review.find session rid in

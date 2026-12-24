@@ -79,13 +79,13 @@ let same_role a b =
 let verdicts ~(review : Store.Reviews.row) actor =
   match review.state with
   | `Closed _ -> []
-  | `Open | `Approved ->
+  | `Open | `Approved -> (
       let role = role_of ~review actor in
       Verdict.all
-      |> List.filter (fun v ->
-          match verdict_action v with
-          | None -> true
-          | Some _ -> same_role As_reviewer role)
+      |> List.filter @@ fun v ->
+         match verdict_action v with
+         | None -> true
+         | Some _ -> same_role As_reviewer role)
 
 let valid_review_transitions (review : Store.Reviews.row) :
     Review_state_kind.t list =
@@ -94,12 +94,12 @@ let valid_review_transitions (review : Store.Reviews.row) :
 let valid_thread_transitions ~(review : Store.Reviews.row) actor ~from =
   match review.state with
   | `Closed _ -> []
-  | `Open | `Approved ->
+  | `Open | `Approved -> (
       let role = role_of ~review actor in
       Thread_state.all
-      |> List.filter (fun to_ ->
-          same_role (transition_role to_) role
-          &&
-          match transition ~from ~to_ with
-          | Allowed -> true
-          | Already_there | Not_allowed -> false)
+      |> List.filter @@ fun to_ ->
+         same_role (transition_role to_) role
+         &&
+         match transition ~from ~to_ with
+         | Allowed -> true
+         | Already_there | Not_allowed -> false)

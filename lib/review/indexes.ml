@@ -134,13 +134,13 @@ let checkouts session =
   let checkouts = Git.checkouts (Context.repo session) in
   Context.read session @@ fun tx ->
   checkouts
-  |> List.map (fun ({ head; branch; repo } : Git.checkout) ->
-      {
-        commit = head;
-        review = Option.bind branch (Store.Reviews.live_on_branch tx);
-        worktree = Git.root repo;
-        session = Context.with_repo session repo;
-      })
+  |> List.map @@ fun ({ head; branch; repo } : Git.checkout) ->
+     {
+       commit = head;
+       review = Option.bind branch (Store.Reviews.live_on_branch tx);
+       worktree = Git.root repo;
+       session = Context.with_repo session repo;
+     }
 
 let has_changes session = Git.has_changes (Context.repo session)
 

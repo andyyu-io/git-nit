@@ -10,9 +10,9 @@ let args_field =
 
 let code_field =
   Logging.field "exit_code" ~doc:"Git's exit code, null if a signal ended it."
-    (function
-    | Some code -> `Int code
-    | None -> `Null)
+  @@ function
+  | Some code -> `Int code
+  | None -> `Null
 
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo = { proc : proc; root : Path.t; common_dir : Path.t }
@@ -177,15 +177,14 @@ let base_heads repo branch =
       branch_ref branch;
     ]
   |> lines
-  |> List.find_map (fun line ->
-      match String.split_on_char ' ' line with
-      | [ ref; local; upstream_ref; track ] ->
-          (* The pattern also lists the branches under [branch/]. *)
-          if String.equal ref (branch_ref branch) then
-            Some
-              (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
-          else None
-      | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line)
+  |> List.find_map @@ fun line ->
+     match String.split_on_char ' ' line with
+     | [ ref; local; upstream_ref; track ] ->
+         (* The pattern also lists the branches under [branch/]. *)
+         if String.equal ref (branch_ref branch) then
+           Some (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
+         else None
+     | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line
 
 let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
@@ -208,9 +207,9 @@ let has_changes repo =
 let tracked_files repo =
   git repo [ "ls-files"; "-z" ]
   |> String.split_on_char '\000'
-  |> List.filter_map (function
-    | "" -> None
-    | path -> Some (Path.of_string path))
+  |> List.filter_map @@ function
+     | "" -> None
+     | path -> Some (Path.of_string path)
 
 (* A file's mode as git prints it; none for no file. *)
 let mode = function
@@ -239,8 +238,8 @@ let file repo (oid : Oid.t) path =
 
 let file_lines repo oid path =
   file repo oid path
-  |> Option.map (fun (file : file_version) ->
-      git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ] |> lines)
+  |> Option.map @@ fun (file : file_version) ->
+     git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ] |> lines
 
 let exists repo spec =
   git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
@@ -421,10 +420,10 @@ let distances repo heads commits =
     match heads.tip with Some tip -> branch_distances repo tip | None -> []
   in
   commits
-  |> Eio.Fiber.List.map ~max_fibers (fun commit ->
-      match List.find_opt (fun d -> Oid.equal d.head commit) known with
-      | Some d -> d
-      | None -> distance repo heads commit)
+  |> Eio.Fiber.List.map ~max_fibers @@ fun commit ->
+     match List.find_opt (fun d -> Oid.equal d.head commit) known with
+     | Some d -> d
+     | None -> distance repo heads commit
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are
@@ -609,7 +608,7 @@ let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
     @ if Path.equal from_path to_path then [] else [ Path.to_string to_path ])
   |> lines
   |> List.filter (String.starts_with ~prefix:"@@ ")
-  |> List.map (fun l ->
-      match hunk_span l with
-      | Some h -> h
-      | None -> Format.kasprintf failwith "git diff gave a hunk header %S" l)
+  |> List.map @@ fun l ->
+     match hunk_span l with
+     | Some h -> h
+     | None -> Format.kasprintf failwith "git diff gave a hunk header %S" l

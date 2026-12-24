@@ -106,8 +106,8 @@ let bad_key value expected () =
   expect_key_error dir
     ~local:(Format.asprintf {|[nit "keys"]
 	next-file = %s
-|} value) (fun e ->
-      Alcotest.(check string) value expected (problem_of e))
+|} value)
+  @@ fun e -> Alcotest.(check string) value expected (problem_of e)
 
 let a_setting_without_a_value_fails () =
   with_repo @@ fun dir ->
@@ -120,34 +120,32 @@ let an_unknown_action_fails () =
   with_repo @@ fun dir ->
   expect_key_error dir ~local:{|[nit "keys"]
 	next-fiel = f
-|} (function
-    | Unknown_key_action name -> Alcotest.(check string) "name" "next-fiel" name
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+|} @@ function
+  | Unknown_key_action name -> Alcotest.(check string) "name" "next-fiel" name
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let a_bad_global_setting_fails () =
   with_repo @@ fun dir ->
   expect_key_error dir ~local:"" ~global:{|[nit "keys"]
 	help = hyper+h
 |}
-    (function
-    | Invalid_key (`Help, Unknown_modifier m) ->
-        Alcotest.(check string) "modifier" "hyper" m
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+  @@ function
+  | Invalid_key (`Help, Unknown_modifier m) ->
+      Alcotest.(check string) "modifier" "hyper" m
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let a_key_bound_twice_fails () =
   with_repo @@ fun dir ->
   expect_key_error dir ~local:{|[nit "keys"]
 	files-tab = k
-|} (function
-    | Key_bound_twice (k, first, second) ->
-        Alcotest.(check string) "key" "k" (Format.asprintf "%a" Key.pp k);
-        Alcotest.(check string)
-          "first" "previous-file"
-          (Key_action.to_string first);
-        Alcotest.(check string)
-          "second" "files-tab"
-          (Key_action.to_string second)
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+|} @@ function
+  | Key_bound_twice (k, first, second) ->
+      Alcotest.(check string) "key" "k" (Format.asprintf "%a" Key.pp k);
+      Alcotest.(check string)
+        "first" "previous-file"
+        (Key_action.to_string first);
+      Alcotest.(check string) "second" "files-tab" (Key_action.to_string second)
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let moving_a_default_away_frees_its_key () =
   with_repo @@ fun dir ->

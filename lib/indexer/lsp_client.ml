@@ -285,8 +285,8 @@ let locations : Lsp.Types.Locations.t option -> location list = function
       List.map (fun (l : Lsp.Types.Location.t) -> location l.uri l.range) found
   | Some (`LocationLink found) ->
       found
-      |> List.map (fun (l : Lsp.Types.LocationLink.t) ->
-          location l.targetUri l.targetSelectionRange)
+      |> List.map @@ fun (l : Lsp.Types.LocationLink.t) ->
+         location l.targetUri l.targetSelectionRange
 
 let marked ({ value; language } : Lsp.Types.MarkedString.t) =
   match language with

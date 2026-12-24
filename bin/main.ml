@@ -52,8 +52,8 @@ let run output identity f =
 
 (* The same for an operation that takes a text, which [read] gets. *)
 let run_reading output identity read f =
-  run_printing output identity (fun stdenv print session ->
-      print (f session (read stdenv)))
+  run_printing output identity @@ fun stdenv print session ->
+  print (f session (read stdenv))
 
 let identity =
   let named =
@@ -230,8 +230,8 @@ let list_threads =
   cmd "list" "List a review's threads."
     Term.(
       const (fun who rid state ->
-          run Output.threads who (fun session ->
-              Reviews.threads session rid state))
+          run Output.threads who @@ fun session ->
+          Reviews.threads session rid state)
       $ identity $ review
       $ state_filter Thread_state.all Thread_state.to_string)
 
@@ -302,8 +302,8 @@ let edit =
   cmd "edit" "Replace the text of an entry in your draft."
     Term.(
       const (fun who rid e body ->
-          run_reading Output.draft_entry who body (fun session body ->
-              Drafts.edit session rid e ~body))
+          run_reading Output.draft_entry who body @@ fun session body ->
+          Drafts.edit session rid e ~body)
       $ identity $ review $ entry $ required_body)
 
 let discard =
@@ -475,9 +475,10 @@ let locate_doc : Symbol_query.t -> string = function
   | Implementation -> "Find what implements the name at a position."
 
 let locate query =
-  index_lookup Output.locations (Symbol_query.to_string query)
-    (locate_doc query) (fun session commit ->
-      Indexes.locate session commit query)
+  index_lookup Output.locations
+    (Symbol_query.to_string query)
+    (locate_doc query)
+  @@ fun session commit -> Indexes.locate session commit query
 
 let hover =
   index_lookup Output.hover "hover"
@@ -628,19 +629,19 @@ let version =
   logged "version"
     "Print the version git-nit was built from, as git describe prints it."
     Term.(
-      const (fun () ->
-          Eio_main.run @@ fun stdenv ->
-          exit_code stdenv Text @@ fun () ->
-          Output.print_line (Eio.Stdenv.stdout stdenv) version_text))
+      const @@ fun () ->
+      Eio_main.run @@ fun stdenv ->
+      exit_code stdenv Text @@ fun () ->
+      Output.print_line (Eio.Stdenv.stdout stdenv) version_text)
 
 let skill =
   logged "skill"
     "Print a skill, as a SKILL.md, that teaches an agent to use git-nit."
     Term.(
-      const (fun () ->
-          Eio_main.run @@ fun stdenv ->
-          exit_code stdenv Text @@ fun () ->
-          Output.print_line (Eio.Stdenv.stdout stdenv) (String.trim Skill.text)))
+      const @@ fun () ->
+      Eio_main.run @@ fun stdenv ->
+      exit_code stdenv Text @@ fun () ->
+      Output.print_line (Eio.Stdenv.stdout stdenv) (String.trim Skill.text))
 
 let () =
   exit

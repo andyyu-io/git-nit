@@ -102,8 +102,8 @@ let text style line =
       (String.uppercase_ascii (Logs.level_to_string (Some line.level)))
       line.source line.message;
     line.fields
-    |> List.iter (fun (name, value) ->
-        Format.fprintf ppf " %s=%s" name (plain value))
+    |> List.iter @@ fun (name, value) ->
+       Format.fprintf ppf " %s=%s" name (plain value)
   in
   Format.asprintf "%a" pp ()
 

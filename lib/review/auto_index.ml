@@ -126,13 +126,13 @@ let same_checkout (a : Indexes.checkout) (b : Indexes.checkout) =
 let wanted ~viewed (checkouts : Indexes.checkout list) =
   let viewed =
     viewed
-    |> List.concat_map (fun commit ->
-        List.filter (has_checked_out commit) checkouts)
+    |> List.concat_map @@ fun commit ->
+       List.filter (has_checked_out commit) checkouts
   in
   let reviewed =
     checkouts
-    |> List.filter (fun (checkout : Indexes.checkout) ->
-        Option.is_some checkout.review)
+    |> List.filter @@ fun (checkout : Indexes.checkout) ->
+       Option.is_some checkout.review
   in
   viewed @ reviewed
 
