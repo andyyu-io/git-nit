@@ -575,13 +575,6 @@ export type IndexFailure = {
   log_file: Path;
 }
 
-export type IndexLog = {
-  started_at: Time;
-  text: string;
-  next: number /*int*/;
-  ended: boolean;
-}
-
 export type IndexState =
 | { kind: 'Indexed' /* JSON: "indexed" */ }
 | { kind: 'Indexing' /* JSON: "indexing" */; value: Indexing }
@@ -2385,24 +2378,6 @@ export function readIndexFailure(x: any, context: any = x): IndexFailure {
   return {
     problem: _atd_read_required_field('IndexFailure', 'problem', readProblem, x['problem'], x),
     log_file: _atd_read_required_field('IndexFailure', 'log_file', readPath, x['log_file'], x),
-  };
-}
-
-export function writeIndexLog(x: IndexLog, context: any = x): any {
-  return {
-    'started_at': _atd_write_required_field('IndexLog', 'started_at', writeTime, x.started_at, x),
-    'text': _atd_write_required_field('IndexLog', 'text', _atd_write_string, x.text, x),
-    'next': _atd_write_required_field('IndexLog', 'next', _atd_write_int, x.next, x),
-    'ended': _atd_write_required_field('IndexLog', 'ended', _atd_write_bool, x.ended, x),
-  };
-}
-
-export function readIndexLog(x: any, context: any = x): IndexLog {
-  return {
-    started_at: _atd_read_required_field('IndexLog', 'started_at', readTime, x['started_at'], x),
-    text: _atd_read_required_field('IndexLog', 'text', _atd_read_string, x['text'], x),
-    next: _atd_read_required_field('IndexLog', 'next', _atd_read_int, x['next'], x),
-    ended: _atd_read_required_field('IndexLog', 'ended', _atd_read_bool, x['ended'], x),
   };
 }
 

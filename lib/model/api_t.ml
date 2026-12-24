@@ -666,17 +666,6 @@ type index_state = [
       *)
 ]
 
-type index_log = {
-  started_at: time
-    (**
-      When that run began: another than before means another run, whose
-      output is to be read from 0.
-    *);
-  text: string (** Whole lines, unless the run has ended. *);
-  next: int (** The offset in bytes to ask for what follows from. *);
-  ended: bool (** Whether this is all of it. *)
-}
-
 type file_mode = [
     `Regular (** A plain file. *)
   | `Executable (** A file with its executable bit set. *)

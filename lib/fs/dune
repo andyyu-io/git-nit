@@ -1,4 +1,4 @@
 (library
  (name fs)
  (wrapped false)
- (libraries eio eio.unix optint unix))
+ (libraries eio eio.unix unix))

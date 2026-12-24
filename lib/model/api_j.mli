@@ -526,17 +526,6 @@ type index_checkout = Api_t.index_checkout = {
 
 type index_state = Api_t.index_state
 
-type index_log = Api_t.index_log = {
-  started_at: time
-    (**
-      When that run began: another than before means another run, whose
-      output is to be read from 0.
-    *);
-  text: string (** Whole lines, unless the run has ended. *);
-  next: int (** The offset in bytes to ask for what follows from. *);
-  ended: bool (** Whether this is all of it. *)
-}
-
 type file_mode = Api_t.file_mode
 
 type file_version = Api_t.file_version = {
@@ -2211,26 +2200,6 @@ val read_index_state :
 val index_state_of_string :
   string -> index_state
   (** Deserialize JSON data of type {!type:index_state}. *)
-
-val write_index_log :
-  Buffer.t -> index_log -> unit
-  (** Output a JSON value of type {!type:index_log}. *)
-
-val string_of_index_log :
-  ?len:int -> index_log -> string
-  (** Serialize a value of type {!type:index_log}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_index_log :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_log
-  (** Input JSON data of type {!type:index_log}. *)
-
-val index_log_of_string :
-  string -> index_log
-  (** Deserialize JSON data of type {!type:index_log}. *)
 
 val write_file_mode :
   Buffer.t -> file_mode -> unit

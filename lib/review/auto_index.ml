@@ -219,31 +219,38 @@ let state t commit =
   Repository.require_commit t.session commit;
   state_with t ~viewed:t.viewed commit
 
-let whole_lines text =
-  match String.rindex_opt text '\n' with
-  | Some last -> String.sub text 0 (last + 1)
-  | None -> ""
-
 let is_run run = function Some other -> other == run | None -> false
+let log_buffer_bytes = 64 * 1024
 
-(* Whether the run has ended is read before the file, so that an ended run's
-   output is all there. Another run may empty the file meanwhile. *)
-let rec log t commit ~from : index_log =
+(* How often a log is checked for more once all of it has been read. *)
+let log_poll_seconds = 0.1
+
+(* Whether the run has ended is read before the file, so that nothing it printed
+   is missed. The file is another run's once [t.logged] is. *)
+let send_log t run send =
+  let stdenv = Context.stdenv t.session in
+  Fs.with_open_in (Eio.Stdenv.fs stdenv) t.log_path @@ fun file ->
+  let buffer = Cstruct.create log_buffer_bytes in
+  let rec go () =
+    let ended = not (is_run run t.running) in
+    match Eio.Flow.single_read file buffer with
+    | length ->
+        if is_run run t.logged then begin
+          send (Cstruct.sub buffer 0 length);
+          go ()
+        end
+    | exception End_of_file ->
+        if (not ended) && is_run run t.logged then begin
+          Eio.Time.sleep (Eio.Stdenv.clock stdenv) log_poll_seconds;
+          go ()
+        end
+  in
+  go ()
+
+let log t commit =
   Repository.require_commit t.session commit;
   match t.logged with
-  | Some run when Oid.equal run.commit commit ->
-      let ended = not (is_run run t.running) in
-      let fs = Eio.Stdenv.fs (Context.stdenv t.session) in
-      let written = Fs.read_from fs t.log_path from in
-      if is_run run t.logged then
-        let text = if ended then written else whole_lines written in
-        {
-          started_at = run.started_at;
-          text;
-          next = from + String.length text;
-          ended;
-        }
-      else log t commit ~from
+  | Some run when Oid.equal run.commit commit -> send_log t run
   | Some _ | None -> Error.fail (No_index_log commit)
 
 let ask t commit =

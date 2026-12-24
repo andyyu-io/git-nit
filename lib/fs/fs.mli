@@ -14,8 +14,8 @@ val exists : t -> Path.t -> bool
 val is_file : t -> Path.t -> bool
 val read : t -> Path.t -> string
 
-val read_from : t -> Path.t -> int -> string
-(** What a file holds from an offset in bytes: nothing if it ends before it. *)
+val with_open_in : t -> Path.t -> (Eio.File.ro_ty Eio.Resource.t -> 'a) -> 'a
+(** {!read} as a flow, for a file too large to hold in memory. *)
 
 val write : t -> Path.t -> string -> unit
 (** Makes the file, or replaces what it holds. *)

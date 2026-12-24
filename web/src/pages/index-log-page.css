@@ -19,3 +19,9 @@
 .index-log-note {
   padding: 12px;
 }
+
+.index-log-cut {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-top: 0;
+}

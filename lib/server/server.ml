@@ -53,7 +53,7 @@ type _ request =
   | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
-  | Index_log : Oid.t -> index_log request
+  | Index_log : Oid.t -> ((Cstruct.t -> unit) -> unit) request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
@@ -309,9 +309,7 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Show_file (commit, path) -> Repository.file t.session commit path
   | Index_state commit -> Auto_index.state t.auto_index commit
   | View_index commit -> Auto_index.view t.auto_index commit
-  | Index_log commit ->
-      Auto_index.log t.auto_index commit
-        ~from:(Option.value (query uri "from" from_zero) ~default:0)
+  | Index_log commit -> Auto_index.log t.auto_index commit
   | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) -> locate t uri commit query
   | List_branches -> Branches.list t.session
@@ -333,7 +331,10 @@ let fresh write x = Response.json `OK (write x)
 
 (* An answer named by object ids, which never changes. *)
 let lasting media body : Response.t =
-  { status = `OK; media; caching = Immutable; body }
+  { status = `OK; media; caching = Immutable; body = Whole body }
+
+let streamed media send : Response.t =
+  { status = `OK; media; caching = No_store; body = Streamed send }
 
 let encode : type a. a request -> a -> Response.t = function
   | Me -> fresh (Api_j.string_of_author ?len:None)
@@ -357,7 +358,7 @@ let encode : type a. a request -> a -> Response.t = function
   | Show_file _ -> fun f -> lasting Json (Api_j.string_of_file_version f)
   | Index_state _ -> fresh (Api_j.string_of_index_state ?len:None)
   | View_index _ -> fresh (Api_j.string_of_index_state ?len:None)
-  | Index_log _ -> fresh (Api_j.string_of_index_log ?len:None)
+  | Index_log _ -> streamed Text
   | Names _ -> fresh (Api_j.string_of_file_names ?len:None)
   | Locate _ -> fresh (json_list Api_j.write_location)
   | List_branches -> fresh (json_list Api_j.write_branch)
@@ -484,6 +485,37 @@ let answer_logged t request body =
       log_failed request e (Printexc.get_raw_backtrace ());
       raise Failed_to_answer
 
+(* Writes a body in chunks. cohttp's own way to stream one doesn't wait for the
+   browser to read it, so a long one would pile up in memory. *)
+let write_chunks send out =
+  let write_chunk part =
+    Eio.Buf_write.string out (Format.asprintf "%x\r\n" (Cstruct.length part));
+    Eio.Buf_write.cstruct out part;
+    Eio.Buf_write.string out "\r\n";
+    Eio.Buf_write.flush out
+  in
+  send (fun part -> if Cstruct.length part > 0 then write_chunk part);
+  Eio.Buf_write.string out "0\r\n\r\n";
+  Eio.Buf_write.flush out
+
+let respond (r : Response.t) =
+  let headers =
+    Http.Header.of_list
+      [
+        ("content-type", Response.media_type r.media);
+        ("cache-control", Response.cache_control r.caching);
+      ]
+  in
+  match r.body with
+  | Whole body ->
+      `Response
+        (Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ())
+  | Streamed send ->
+      let headers = Http.Header.add headers "transfer-encoding" "chunked" in
+      `Expert
+        ( Http.Response.make ~status:r.status ~headers (),
+          fun _in out -> write_chunks send out )
+
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
   let t =
@@ -500,21 +532,13 @@ let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
     }
   in
   let callback _conn request body =
-    let r = answer_logged t request (read_body request body) in
-    let headers =
-      Http.Header.of_list
-        [
-          ("content-type", Response.media_type r.media);
-          ("cache-control", Response.cache_control r.caching);
-        ]
-    in
-    Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body:r.body ()
+    respond (answer_logged t request (read_body request body))
   in
   let on_error = log_broken_connection in
   match stop with
   | Some stop ->
       Cohttp_eio.Server.run ~stop ~on_error socket
-        (Cohttp_eio.Server.make ~callback ())
+        (Cohttp_eio.Server.make_response_action ~callback ())
   | None ->
       Cohttp_eio.Server.run ~on_error socket
-        (Cohttp_eio.Server.make ~callback ())
+        (Cohttp_eio.Server.make_response_action ~callback ())
