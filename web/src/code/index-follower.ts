@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
+import { listen } from "../lib/listen";
 import { settled } from "./index-state";
 import { connected, lastEvent } from "../lib/live";
 
@@ -42,13 +43,11 @@ export function followIndex(commit: () => A.Oid, how: "view" | "follow"): () => 
   };
   createEffect(on(commit, () => void ask()));
   createEffect(on([connected, lastEvent], askAgain, { defer: true }));
-  window.addEventListener("focus", askAgain);
-  document.addEventListener("visibilitychange", askAgain);
+  listen(window, "focus", askAgain);
+  listen(document, "visibilitychange", askAgain);
   onCleanup(() => {
     turn++;
     window.clearTimeout(timer);
-    window.removeEventListener("focus", askAgain);
-    document.removeEventListener("visibilitychange", askAgain);
   });
   return heard;
 }

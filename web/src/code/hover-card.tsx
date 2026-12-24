@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import type * as A from "../api";
+import { listen } from "../lib/listen";
 import { docsOf, placeCard } from "./hover";
 import { CodeBlock, Markdown } from "./markdown";
 import { pointed } from "./pointing";
@@ -46,14 +47,9 @@ export function HoverCard() {
     const onKeyDown = () => {
       if (!inside()) close();
     };
-    window.addEventListener("scroll", onOutside, { capture: true, passive: true });
-    window.addEventListener("pointerdown", onOutside, { capture: true });
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    onCleanup(() => {
-      window.removeEventListener("scroll", onOutside, { capture: true });
-      window.removeEventListener("pointerdown", onOutside, { capture: true });
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
-    });
+    listen(window, "scroll", onOutside, { capture: true, passive: true });
+    listen(window, "pointerdown", onOutside, { capture: true });
+    listen(window, "keydown", onKeyDown, { capture: true });
   });
   return (
     <Show when={shown()} keyed>

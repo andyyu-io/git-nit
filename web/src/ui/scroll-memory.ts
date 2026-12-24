@@ -1,6 +1,7 @@
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { useBeforeLeave } from "@solidjs/router";
 import type { Virtualizer } from "@tanstack/solid-virtual";
+import { listen } from "../lib/listen";
 
 /* A page of code keeps its place in the browser's history entry, so that Back
    returns to it: the browser's own scrolling can't, as the page is short until
@@ -112,14 +113,11 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
   onMount(() => {
     const before = history.scrollRestoration;
     history.scrollRestoration = "manual";
-    window.addEventListener("popstate", onPopState);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    for (const kind of scrolls) window.addEventListener(kind, release, { passive: true, capture: true });
+    listen(window, "popstate", onPopState);
+    listen(window, "scroll", onScroll, { passive: true });
+    for (const kind of scrolls) listen(window, kind, release, { passive: true, capture: true });
     onCleanup(() => {
       history.scrollRestoration = before;
-      window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("scroll", onScroll);
-      for (const kind of scrolls) window.removeEventListener(kind, release, { capture: true });
       window.clearTimeout(still);
       release();
     });

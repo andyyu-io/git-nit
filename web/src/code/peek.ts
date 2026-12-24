@@ -1,5 +1,6 @@
 import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import type { LineName } from "../lib/links";
+import { listen } from "../lib/listen";
 import { follow, goToDefinition, lookUp, type Answer, type CodePage, type Went } from "./look-up";
 import { peekHeight, scrollToShow, type Asked, type Name, type Spot } from "./names";
 import { mark, type Pointed } from "./pointing";
@@ -190,17 +191,11 @@ export function createPeek<Row>(host: Host<Row>) {
       pressed = { x: e.clientX, y: e.clientY };
       usePage();
     };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("click", onClick);
-    window.addEventListener("keydown", usePage, { capture: true });
-    window.addEventListener("pointerdown", onPointerDown, { capture: true });
-    onCleanup(() => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("click", onClick);
-      window.removeEventListener("keydown", usePage, { capture: true });
-      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
-      mark("name-open", undefined);
-    });
+    listen(window, "keydown", onKeyDown);
+    listen(window, "click", onClick);
+    listen(window, "keydown", usePage, { capture: true });
+    listen(window, "pointerdown", onPointerDown, { capture: true });
+    onCleanup(() => mark("name-open", undefined));
   });
 
   const saved = (): SavedPeek | undefined => {
