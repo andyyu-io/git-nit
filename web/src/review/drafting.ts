@@ -1,7 +1,7 @@
 import { createMemo, createResource } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
-import type { Drafting } from "../threads/threads";
+import type { Drafting } from "../threads/draft";
 
 /** What you have drafted on a review and not yet submitted, and how to change
     it; absent once the review is closed. [refresh] reads the review again. */

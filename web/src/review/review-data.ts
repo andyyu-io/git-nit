@@ -1,7 +1,7 @@
 import { createContext, useContext } from "solid-js";
 import type * as A from "../api";
 import type { Viewing } from "../diff/viewed-files";
-import type { Drafting } from "../threads/threads";
+import type { Drafting } from "../threads/draft";
 import { createDrafting } from "./drafting";
 import { createShown } from "./shown";
 import { createViewing } from "./viewing";

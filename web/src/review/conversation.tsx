@@ -9,7 +9,8 @@ import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
 import { ownRange, pushedRange, patchset } from "./patchsets";
 import { useAction } from "../lib/action";
-import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadFooter } from "../threads/threads";
+import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadPath } from "../threads/comments";
+import { ThreadFooter } from "../threads/thread-footer";
 import { timeline, type Item } from "./timeline";
 import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
 import { useReview } from "./review-data";
@@ -178,10 +179,7 @@ function ThreadView(props: { thread: A.Thread }) {
       <div class="thread-head">
         <ThreadCollapseButton thread={t} />
         <Link href={href()} class="thread-path-link">
-          <code class="thread-path">
-            {t.path}
-            <span class="muted">:{t.line_start === t.line_end ? t.line_start : `${t.line_start}–${t.line_end}`}</span>
-          </code>
+          <ThreadPath of={t} />
         </Link>
         <span class="thread-head-end">
           <AnchorPill anchor={t.anchor} />

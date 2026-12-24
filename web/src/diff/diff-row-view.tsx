@@ -29,15 +29,11 @@ import type { Peek } from "../code/peek";
 import { PeekView } from "../code/peek-view";
 import { pointing } from "../code/pointing";
 import { Text } from "../code/text";
-import {
-  Composer,
-  InlineThread,
-  linesLabel,
-  PendingThreadView,
-  type Drafting,
-  type Write,
-  type PendingThread,
-} from "../threads/threads";
+import { Composer } from "../threads/composer";
+import { InlineThread } from "../threads/inline-thread";
+import { linesLabel } from "../threads/comments";
+import { PendingThreadView } from "../threads/pending";
+import type { Drafting, Write, PendingThread } from "../threads/draft";
 import { CollapseButton, DiffStat } from "../ui/ui";
 
 /** How lines of the diff start threads, where they can. */
