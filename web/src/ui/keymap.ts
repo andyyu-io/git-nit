@@ -130,3 +130,6 @@ export async function start(): Promise<void> {
   setKeymap(await client.keymap());
   window.addEventListener("keydown", onKeyDown);
 }
+
+/** Whether no key is held that has a click or a key do something else. */
+export const isPlain = (e: MouseEvent | KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);

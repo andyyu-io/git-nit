@@ -7,7 +7,8 @@ import { splitPath, type Entry, type FileEntries, type Section, type SectionKind
 import type { Spot } from "./names";
 import type { Source, Sources } from "./sources";
 import { Text } from "./text";
-import { Message } from "../ui/ui";
+import { isPlain } from "../ui/keymap";
+import { LoadError } from "../ui/ui";
 
 const titles: Record<SectionKind, string> = {
   definition: "Definition",
@@ -15,9 +16,6 @@ const titles: Record<SectionKind, string> = {
   implementation: "Implementations",
   references: "References",
 };
-
-/** Whether no key is held that has a click or a key do something else. */
-export const isPlain = (e: MouseEvent | KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 
 type ListProps = {
   /** The name looked up. */
@@ -83,16 +81,16 @@ function FileView(props: ListProps & { file: FileEntries }) {
         <span class="names-file-dir">{path.dir}</span>
         <span class="counter">{props.file.count}</span>
       </h4>
-      <Show when={failure(source())}>{(e) => <p class="error"><Message text={e()} /></p>}</Show>
+      <LoadError error={failure(source())} />
       <For each={props.file.entries}>{(entry) => <EntryView {...props} entry={entry} source={source()} />}</For>
     </div>
   );
 }
 
-function failure(source: Source | undefined): string | undefined {
+function failure(source: Source | undefined): unknown {
   switch (source?.kind) {
     case "failed":
-      return String(source.error);
+      return source.error;
     case "read":
     case undefined:
       return undefined;

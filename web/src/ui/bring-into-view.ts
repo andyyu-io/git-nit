@@ -6,3 +6,9 @@ export function bringIntoView(virtualizer: Virtualizer<Window, Element>, row: nu
   const inView = start >= window.scrollY && end <= window.scrollY + window.innerHeight;
   if (!inView) virtualizer.scrollToIndex(row, { align: "center" });
 }
+
+/** Whether any of an element is in the window. */
+export function onScreen(element: Element): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+}

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { continueList, linkOnPaste, wrap, type Edit, type Selected } from "./editing";
 import { highlightCode, type Highlights } from "../highlight/highlight";
 import { drawCode } from "../code/draw-code";
+import { isPlain } from "../ui/keymap";
 
 /** The text as the box draws it behind the textarea. Highlights for an older
     text colour the lines they still reach until the new ones arrive. A last
@@ -16,10 +17,9 @@ const drawn = (text: string, h: Highlights | undefined): Node[] => [
     I make the selection strong or emphasized, and Enter continues a list. */
 function keyEdit(e: KeyboardEvent, s: Selected): Edit | undefined {
   const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-  const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
   if (command && e.key.toLowerCase() === "b") return wrap(s, "**");
   if (command && e.key.toLowerCase() === "i") return wrap(s, "_");
-  if (plain && e.key === "Enter") return continueList(s);
+  if (isPlain(e) && e.key === "Enter") return continueList(s);
   return undefined;
 }
 

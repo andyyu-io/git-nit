@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import * as client from "../lib/client";
+import { memo } from "../lib/memo";
 import { splitLines } from "./diffs";
 import { highlights, type Highlights } from "../highlight/highlight";
 
@@ -13,7 +14,6 @@ export type Source =
 /** The files of a commit that a list shows lines of, each read once. */
 export class Sources {
   private readonly signal = createSignal<ReadonlyMap<string, Source>>(new Map());
-  private readonly reading = new Map<string, Promise<void>>();
   constructor(private readonly commit: A.Oid) {}
 
   /** The file as read so far. */
@@ -22,11 +22,7 @@ export class Sources {
   }
 
   /** Reads a file; done once it is coloured, or can't be read. */
-  read(path: string): Promise<void> {
-    const reading = this.reading.get(path) ?? this.load(path);
-    this.reading.set(path, reading);
-    return reading;
-  }
+  readonly read = memo((path: string) => path, (path) => this.load(path));
 
   private set(path: string, source: Source) {
     this.signal[1]((sources) => new Map(sources).set(path, source));
