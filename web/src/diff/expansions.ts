@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
+import { memo } from "../lib/memo";
 import {
   contextBlob,
   expand,
@@ -23,29 +24,25 @@ const noExpansion: Expansion = new Map();
 export function createExpansions(files: () => ParsedFile[]) {
   const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
   const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
-  const loading = new Map<A.BlobId, Promise<readonly string[] | undefined>>();
+  const readLines = memo(
+    (blob: A.BlobId) => blob,
+    async (blob) => {
+      const read = splitLines(await blobText(blob));
+      setLines((m) => new Map(m).set(blob, read));
+      return read;
+    },
+  );
   /** The lines of the file's new side, fetched once; undefined when it has
       no gaps to expand or its text can't be fetched. */
-  const linesOf = (p: ParsedFile): Promise<readonly string[] | undefined> => {
+  const linesOf = async (p: ParsedFile): Promise<readonly string[] | undefined> => {
     const blob = contextBlob(p);
-    if (!blob) return Promise.resolve(undefined);
-    let l = loading.get(blob);
-    if (!l) {
-      l = blobText(blob).then(
-        (text) => {
-          const ls = splitLines(text);
-          setLines((m) => new Map(m).set(blob, ls));
-          return ls;
-        },
-        (err: unknown) => {
-          console.warn("no text to expand", blob, err);
-          loading.delete(blob);
-          return undefined;
-        },
-      );
-      loading.set(blob, l);
+    if (!blob) return undefined;
+    try {
+      return await readLines(blob);
+    } catch (e) {
+      console.warn("no text to expand", blob, e);
+      return undefined;
     }
-    return l;
   };
   const expandGap = async (index: number, step: Step) => {
     const p = files()[index]!;

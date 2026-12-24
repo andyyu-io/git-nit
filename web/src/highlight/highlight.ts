@@ -1,6 +1,7 @@
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import { byLanguageName, byPath, byShebang, type Grammar, type GrammarPath } from "../lib/filetype";
+import { memo } from "../lib/memo";
 
 declare const brand: unique symbol;
 
@@ -34,7 +35,6 @@ export type Response =
 let worker: Worker | undefined;
 let nextId: RequestId = 0;
 const pending = new Map<RequestId, (h: Highlights | undefined) => void>();
-const cache = new Map<A.BlobId, Promise<Highlights | undefined>>();
 
 function start(): Worker {
   const w = new Worker(new URL("./highlight-worker.ts", import.meta.url), { type: "module" });
@@ -84,27 +84,26 @@ function fileGrammar(path: string, text: string): Grammar | undefined {
   }
 }
 
+const readHighlights = memo(
+  (v: A.FileVersion) => v.blob,
+  async (v) => {
+    const text = await blobText(v.blob);
+    const g = fileGrammar(v.path, text);
+    return g && request(g, text);
+  },
+);
+
 /** The highlights of a file version, or undefined when it has no grammar or
-    highlighting failed. Cached by blob, which never changes. A path that
-    can't have a grammar isn't fetched. */
-export function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
-  if (byPath(v.path).kind === "none") return Promise.resolve(undefined);
-  let h = cache.get(v.blob);
-  if (!h) {
-    h = blobText(v.blob).then(
-      (text) => {
-        const g = fileGrammar(v.path, text);
-        return g ? request(g, text) : undefined;
-      },
-      (err: unknown) => {
-        console.warn("no text to highlight", v.blob, err);
-        cache.delete(v.blob);
-        return undefined;
-      },
-    );
-    cache.set(v.blob, h);
+    highlighting failed. Kept by blob, which never changes. A path that can't
+    have a grammar isn't fetched. */
+export async function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
+  if (byPath(v.path).kind === "none") return undefined;
+  try {
+    return await readHighlights(v);
+  } catch (e) {
+    console.warn("no text to highlight", v.blob, e);
+    return undefined;
   }
-  return h;
 }
 
 /** The texts highlightCode was last asked for, per grammar, the least recently first. */

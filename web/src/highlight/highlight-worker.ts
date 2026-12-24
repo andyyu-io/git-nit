@@ -1,6 +1,7 @@
 import { Language, Parser } from "web-tree-sitter";
 import runtimeUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
-import type { Grammar, LanguageName } from "../lib/filetype";
+import type { Grammar } from "../lib/filetype";
+import { memo } from "../lib/memo";
 import { grammarUrl, type Request, type Response, type Url } from "./highlight";
 import { compile, highlightText, type Loaded } from "./highlighter";
 
@@ -8,8 +9,6 @@ import { compile, highlightText, type Loaded } from "./highlighter";
 const maxLength = 1_000_000;
 
 const ready = Parser.init({ locateFile: () => runtimeUrl });
-
-const loaded = new Map<LanguageName, Promise<Loaded>>();
 
 async function fetchText(url: Url): Promise<string> {
   const r = await fetch(url);
@@ -32,16 +31,8 @@ async function load(g: Grammar): Promise<Loaded> {
   };
 }
 
-/** Each grammar is loaded once; a failed load is forgotten, to be tried again. */
-function grammar(g: Grammar): Promise<Loaded> {
-  let l = loaded.get(g.name);
-  if (!l) {
-    l = load(g);
-    l.catch(() => loaded.delete(g.name));
-    loaded.set(g.name, l);
-  }
-  return l;
-}
+/** Each grammar is loaded once. */
+const grammar = memo((g: Grammar) => g.name, load);
 
 async function respond({ id, grammar: g, text }: Request): Promise<Response> {
   if (text.length > maxLength) return { id, kind: "plain", reason: "too-long" };
