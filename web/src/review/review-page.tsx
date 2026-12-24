@@ -34,7 +34,7 @@ import {
   type Compared,
 } from "./patchsets";
 import { retry } from "../lib/retry";
-import { Comments, Quoted, ThreadCollapseButton, ThreadFooter, useAction, type Drafting } from "../threads/threads";
+import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadFooter, useAction, type Drafting } from "../threads/threads";
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
 import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBadge, ThreadStatePill } from "../ui/ui";
@@ -565,9 +565,7 @@ function ThreadView(props: { thread: A.Thread }) {
           </code>
         </Link>
         <span class="thread-head-end">
-          <Show when={t.anchor.kind === "Outdated"}>
-            <span class="pill pill-outdated">Outdated</span>
-          </Show>
+          <AnchorPill anchor={t.anchor} />
           <ThreadStatePill state={t.state} />
         </span>
       </div>

@@ -93,8 +93,11 @@ type anchor = [
   | Current <json name="current">
       <doc text="The thread's lines are unchanged in the latest patchset, on its side; this is where they are there, moved by lines added or removed above them and by a rename of their file.">
       of current_lines
+  | Modified <json name="modified">
+      <doc text="A change since the thread's patchset edited some of its lines, removed some or added lines between them; this is where the lines in their place are, on its side. Where a change rewrote more than the thread's lines, it is a guess.">
+      of current_lines
   | Outdated <json name="outdated">
-      <doc text="A change since the thread's patchset touched its lines, or that patchset's commit is no longer in the repository.">
+      <doc text="The thread's lines were deleted since its patchset with nothing in their place, or that patchset's commit is no longer in the repository.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
 (* The branch as it was at one point: recorded whenever its head moves. *)
@@ -186,7 +189,7 @@ type thread = {
     : author;
   created_at <doc text="When it was published: when the batch that started it was submitted.">
     : time;
-  anchor <doc text="Whether the quoted lines still match the latest patchset.">
+  anchor <doc text="Where the quoted lines are in the latest patchset, and whether they changed.">
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
     : thread_state;

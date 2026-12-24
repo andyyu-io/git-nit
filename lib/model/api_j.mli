@@ -223,7 +223,10 @@ type thread = Api_t.thread = {
       When it was published: when the batch that started it was submitted.
     *);
   anchor: anchor
-    (** Whether the quoted lines still match the latest patchset. *);
+    (**
+      Where the quoted lines are in the latest patchset, and whether they
+      changed.
+    *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
   valid_transitions: thread_state list
     (**

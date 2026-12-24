@@ -47,7 +47,7 @@ git nit review edit 1 -m "Three tries, a second apart, then gives up." --as clau
    git nit thread list 1 --state open --as claude --agent
    ```
 
-   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now, or that they are outdated. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit review show 1`.
+   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now: `current` if unchanged, `modified` if edited since, or `outdated` if they were deleted or their commit is gone. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit review show 1`.
 
 2. Fix the code and commit. Commit before the next step, as it records the latest commit as the fix.
 

@@ -26,8 +26,8 @@ let read_in tx rid =
 
 let read cx rid = Context.read cx (fun tx -> read_in tx rid)
 
-let current path (r : Line_range.t) : anchor =
-  `Current { path; line_start = r.first; line_end = r.last }
+let lines_at path (r : Line_range.t) : current_lines =
+  { path; line_start = r.first; line_end = r.last }
 
 let anchors cx patchsets =
   let repo = Context.repo cx in
@@ -50,15 +50,16 @@ let anchors cx patchsets =
   fun ~patchset ~side ~path lines ->
     let from = patchsets |> Patchset.find patchset |> side_oid side in
     let to_ = side_oid side latest in
-    if Oid.equal from to_ then current path lines
+    if Oid.equal from to_ then `Current (lines_at path lines)
     else if not (Git.commit_exists repo from) then `Outdated
     else
       let to_path =
         renames (from, to_) |> List.assoc_opt path |> Option.value ~default:path
       in
       match Line_map.follow (hunks (from, to_, path, to_path)) lines with
-      | Some r -> current to_path r
-      | None -> `Outdated
+      | Unchanged r -> `Current (lines_at to_path r)
+      | Modified r -> `Modified (lines_at to_path r)
+      | Deleted -> `Outdated
 
 let thread_states (s : t) =
   s.threads

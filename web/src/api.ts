@@ -80,6 +80,7 @@ export type CurrentLines = {
 
 export type Anchor =
 | { kind: 'Current' /* JSON: "current" */; value: CurrentLines }
+| { kind: 'Modified' /* JSON: "modified" */; value: CurrentLines }
 | { kind: 'Outdated' /* JSON: "outdated" */ }
 
 export type Patchset = {
@@ -874,6 +875,8 @@ export function writeAnchor(x: Anchor, context: any = x): any {
   switch (x.kind) {
     case 'Current':
       return { 'current': writeCurrentLines(x.value, x) }
+    case 'Modified':
+      return { 'modified': writeCurrentLines(x.value, x) }
     case 'Outdated':
       return 'outdated'
   }
@@ -894,6 +897,8 @@ export function readAnchor(x: any, context: any = x): Anchor {
     switch (key) {
       case 'current':
         return { kind: 'Current', value: readCurrentLines(x['current'], x) }
+      case 'modified':
+        return { kind: 'Modified', value: readCurrentLines(x['modified'], x) }
       default:
         _atd_bad_json('Anchor', x, context)
         throw new Error('impossible')
