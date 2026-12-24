@@ -9,8 +9,7 @@ let seconds_between_logs = 5.
 
 let log ({ indexed; total } : Lsp_index.progress) =
   Log.app @@ fun m ->
-  m "indexing files"
-    ~tags:Logs.Tag.(empty |> add indexed_field indexed |> add files_field total)
+  m "indexing files" [ indexed_field indexed; files_field total ]
 
 (* Logs the first and the last, and between them at most one every
    [seconds_between_logs]. *)

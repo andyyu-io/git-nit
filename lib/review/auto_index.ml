@@ -26,7 +26,7 @@ let settle t commit outcome = Hashtbl.replace t.settled commit outcome
 let warn_once t warning =
   if not (Hashtbl.mem t.warned warning) then begin
     Hashtbl.add t.warned warning ();
-    Log.warn (fun m -> m "%s" warning)
+    Log.warn (fun m -> m warning [])
   end
 
 let problem_of = function

@@ -10,7 +10,6 @@
   eio
   fs
   logging
-  logs
   model
   stdx
   uri))

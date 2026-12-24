@@ -83,7 +83,7 @@ let rebuild tx =
   Db.collect tx tables_sql () |> List.iter (drop_table tx);
   Db.exec_script tx sql;
   Db.set_user_version tx version;
-  Log.info (fun m -> m "made the code indexes' database afresh")
+  Log.info (fun m -> m "made the code indexes' database afresh" [])
 
 let ensure db =
   if not (Db.read db is_current) then

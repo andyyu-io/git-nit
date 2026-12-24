@@ -34,11 +34,12 @@ let record_patchset cx (review : Store.Reviews.row) head =
   |> Option.iter (fun (next : patchset) ->
       Log.info @@ fun m ->
       m "recorded a new patchset"
-        ~tags:
-          Logs.Tag.(
-            empty |> add Log.review review.id
-            |> add Log.branch review.branch
-            |> add Log.patchset next.n |> add Log.head head));
+        [
+          Log.review review.id;
+          Log.branch review.branch;
+          Log.patchset next.n;
+          Log.head head;
+        ]);
   Option.is_some recorded
 
 let record_if_moved cx (review : Store.Reviews.row) =

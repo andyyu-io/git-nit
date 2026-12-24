@@ -72,9 +72,10 @@ let approve_command cx ~approved =
     (Index_command.approved_setting command)
     (if approved then "y" else "n");
   Log.info (fun m ->
-      m "%s the index command"
-        (if approved then "allowed" else "denied")
-        ~tags:Logs.Tag.(empty |> add Log.command command));
+      m
+        (if approved then "allowed the index command"
+         else "denied the index command")
+        [ Log.command command ]);
   command
 
 type setup = { command : Index_command.t; git_config : string }
@@ -110,12 +111,11 @@ let run cx command ~log =
   in
   Log.info (fun m ->
       m "indexed a commit"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add Log.commit indexed.commit
-            |> add Log.files indexed.files
-            |> add Log.occurrences indexed.occurrences));
+        [
+          Log.commit indexed.commit;
+          Log.files indexed.files;
+          Log.occurrences indexed.occurrences;
+        ]);
   indexed
 
 let exists cx commit =

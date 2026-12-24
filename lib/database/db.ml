@@ -40,11 +40,7 @@ let logged (sql : _ Sql.t) run =
   let result = run sql.request in
   Log.debug (fun m ->
       m "ran a statement"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add sql_field (one_line sql.text)
-            |> add Logging.duration (elapsed ())));
+        [ sql_field (one_line sql.text); Logging.duration (elapsed ()) ]);
   result
 
 let exec_unlogged (tx : tx) req params =

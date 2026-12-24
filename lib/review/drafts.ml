@@ -28,12 +28,12 @@ let find_entry tx rid ~author id =
 
 let log_drafted cx rid (e : Store.Drafts.row) =
   Log.info @@ fun m ->
-  m "%s"
+  m
     (match e.action with
     | `Start_thread _ -> "drafted a thread"
     | `Reply _ -> "drafted a reply"
     | `Set_state _ -> "drafted a state change")
-    ~tags:(Logs.Tag.add Log.entry e.id (Context.done_to rid cx))
+    (Context.done_to rid cx [ Log.entry e.id ])
 
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)
@@ -103,8 +103,7 @@ let edit cx rid id ~body =
     find_entry tx rid ~author id
   in
   Log.info (fun m ->
-      m "edited a draft entry"
-        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid cx)));
+      m "edited a draft entry" (Context.done_to rid cx [ Log.entry id ]));
   entry_view cx rid entry
 
 let discard cx rid id =
@@ -117,8 +116,7 @@ let discard cx rid id =
     Store.Drafts.list tx rid ~author
   in
   Log.info (fun m ->
-      m "discarded a draft entry"
-        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid cx)));
+      m "discarded a draft entry" (Context.done_to rid cx [ Log.entry id ]));
   draft_view cx rid left
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)
@@ -229,10 +227,12 @@ let submit cx rid verdict ~body =
   in
   Log.info (fun m ->
       m "submitted a batch"
-        ~tags:
-          Logs.Tag.(
-            Context.done_to rid cx |> add Log.batch bn
-            |> add Log.verdict verdict |> add Log.entries entries
-            |> add Log.conflicts (List.length conflicts)));
+        (Context.done_to rid cx
+           [
+             Log.batch bn;
+             Log.verdict verdict;
+             Log.entries entries;
+             Log.conflicts (List.length conflicts);
+           ]));
   let batch = Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find bn in
   ({ batch; conflicts } : submitted)

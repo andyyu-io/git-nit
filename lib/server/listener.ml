@@ -41,7 +41,7 @@ let served_at net clock port =
        | Yojson.Json_error _ | Atdgen_runtime.Oj_run.Error _ ) as e) ->
       Log.info (fun m ->
           m "what holds the port isn't git nit serve"
-            ~tags:Logs.Tag.(empty |> add port_field port |> add Logging.error e));
+            [ port_field port; Logging.error e ]);
       None
 
 type 'tag bound =

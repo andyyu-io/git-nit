@@ -36,11 +36,11 @@ let write_index logs root output languages jobs command =
   write_file fs output encoded;
   Log.info @@ fun m ->
   m "wrote the index"
-    ~tags:
-      Logs.Tag.(
-        empty |> add output_field output
-        |> add bytes_field (String.length encoded)
-        |> add Logging.duration (elapsed ()))
+    [
+      output_field output;
+      bytes_field (String.length encoded);
+      Logging.duration (elapsed ());
+    ]
 
 let run logs root output languages jobs command =
   match write_index logs root output languages jobs command with

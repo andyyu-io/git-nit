@@ -89,10 +89,9 @@ let watch ?(filter = Event_filter.everything) cx rid mode emit =
     else begin
       let delivered = deliver cx rid filter emit in
       Log.debug (fun m ->
-          m "read new events"
-            ~tags:(Logs.Tag.add Log.events delivered (Context.done_to rid cx)));
+          m "read new events" (Context.done_to rid cx [ Log.events delivered ]));
       if not (finished delivered) then go (Some version) (tick + 1)
     end
   in
-  Log.info (fun m -> m "watching the review" ~tags:(Context.done_to rid cx));
+  Log.info (fun m -> m "watching the review" (Context.done_to rid cx []));
   go None 0

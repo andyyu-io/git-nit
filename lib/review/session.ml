@@ -27,11 +27,9 @@ let with_open (stdenv : Eio_unix.Stdenv.base) ~dir ~actor f =
   in
   Log.debug (fun m ->
       m "opened the repository"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add Log.root (Git.root repo)
-            |> add Log.database database |> add Log.actor actor.name));
+        [
+          Log.root (Git.root repo); Log.database database; Log.actor actor.name;
+        ]);
   Fun.protect ~finally:(fun () -> Store.close store) @@ fun () ->
   let clock = Eio.Stdenv.clock stdenv in
   f (Context.make ~repo ~store ~actor ~clock ~stdenv)

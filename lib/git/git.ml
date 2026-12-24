@@ -45,10 +45,7 @@ let run proc dir args =
   in
   Log.debug (fun m ->
       m "ran git"
-        ~tags:
-          Logs.Tag.(
-            empty |> add args_field args |> add code_field code
-            |> add Logging.duration (elapsed ())));
+        [ args_field args; code_field code; Logging.duration (elapsed ()) ]);
   { code; out; err }
 
 let failed args (o : output) = Error.fail (Git_failed (args, o.err))

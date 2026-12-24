@@ -5,29 +5,48 @@
     in its fields. [Info] is for what changed, [Debug] for how. What people
     wrote, such as the text of a comment, is never logged. *)
 
-val source : string -> doc:string -> (module Logs.LOG)
+type field
+(** A fact a log is about: a name and its value. *)
+
+type log = ((string -> field list -> unit) -> unit) -> unit
+(** Logs a message and its fields:
+    [Log.info (fun m -> m "closed the review" [ Log.review id ])]. The function
+    runs only if the level is on, so what it computes costs nothing otherwise.
+*)
+
 (** The functions to log from one part of the program. *)
+module type SOURCE = sig
+  val msg : Logs.level -> log
+  val app : log
+  val err : log
+  val warn : log
+  val info : log
+  val debug : log
+end
+
+val source : string -> doc:string -> (module SOURCE)
 
 (** {1 Fields} *)
 
-val field : string -> doc:string -> ('a -> Yojson.Safe.t) -> 'a Logs.Tag.def
-(** A tag that keeps its type in JSON. Fails on the names every line has:
+val field : string -> doc:string -> ('a -> Yojson.Safe.t) -> 'a -> field
+(** Declares a field, given its name and how to write its value as JSON. What it
+    returns makes the field from a value. Fails on the names every line has:
     [time], [level], [source] and [message]. *)
 
-val string : string -> doc:string -> string Logs.Tag.def
-val int : string -> doc:string -> int Logs.Tag.def
-val path : string -> doc:string -> Path.t Logs.Tag.def
+val string : string -> doc:string -> string -> field
+val int : string -> doc:string -> int -> field
+val path : string -> doc:string -> Path.t -> field
 
-val duration : Mtime.Span.t Logs.Tag.def
+val duration : Mtime.Span.t -> field
 (** How long something took, as [duration_us]. *)
 
-val error : exn Logs.Tag.def
+val error : exn -> field
 (** The exception something failed with. *)
 
 val stopwatch : unit -> unit -> Mtime.Span.t
 (** Starts timing; what it returns gives the time since. *)
 
-val with_fields : Logs.Tag.set -> (unit -> 'a) -> 'a
+val with_fields : field list -> (unit -> 'a) -> 'a
 (** Adds fields to everything logged by a function and the fibers it starts.
     Only inside an Eio event loop. *)
 
