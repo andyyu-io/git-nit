@@ -6,7 +6,9 @@ import type { Answer } from "./look-up";
 import { listed, moveTo, splitPath, type Entry, type Listed } from "./found";
 import { peekHeight, scrollIntoList } from "./peek-layout";
 import type { Spot } from "./names";
-import { isPlain, NamesList } from "./names-list";
+import { NamesList } from "./names-list";
+import { onScreen } from "../ui/bring-into-view";
+import { isPlain } from "../ui/keymap";
 import type { Look, Peek } from "./peek";
 import { Preview } from "./preview";
 import type { Source } from "./sources";
@@ -31,10 +33,6 @@ export function PeekView(props: { peek: Peek }) {
   const peek = props.peek;
   let root!: HTMLElement;
   let keys: (e: KeyboardEvent) => void = () => {};
-  const isInView = () => {
-    const { top, bottom } = root.getBoundingClientRect();
-    return bottom > 0 && top < window.innerHeight;
-  };
   /** Keys pressed in it are its own, not the page's, unless it has been scrolled out of sight. */
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape" && isPlain(e)) {
@@ -43,7 +41,7 @@ export function PeekView(props: { peek: Peek }) {
       peek.close();
       return;
     }
-    if (isInView()) {
+    if (onScreen(root)) {
       e.stopPropagation();
       if (isPlain(e)) keys(e);
     } else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

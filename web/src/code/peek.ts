@@ -1,6 +1,7 @@
 import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import type { LineName } from "../lib/links";
 import { listen } from "../lib/listen";
+import { onScreen } from "../ui/bring-into-view";
 import { follow, goToDefinition, lookUp, type Answer, type CodePage, type Went } from "./look-up";
 import { peekHeight, scrollToShow } from "./peek-layout";
 import type { Asked, Name, Spot } from "./names";
@@ -65,11 +66,6 @@ const asked = ({ spot, character, name, range }: Pointed): AskedName => ({ spot,
 /** Whether a click is on something that isn't a peek and does nothing of its own. */
 const isOutside = (e: MouseEvent) =>
   !e.composedPath().some((on) => on instanceof Element && on.matches(".peek, a, button, input, label, select, textarea"));
-
-const onScreen = (el: HTMLElement) => {
-  const { top, bottom } = el.getBoundingClientRect();
-  return bottom > 0 && top < window.innerHeight;
-};
 
 export type Peek = ReturnType<typeof createPeek>;
 
