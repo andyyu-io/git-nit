@@ -35,6 +35,11 @@
   font-size: 12px;
 }
 
+.hover-symbol .markdown hr {
+  height: 1px;
+  margin: 6px 0;
+}
+
 .hover-symbol .markdown pre code {
   white-space: pre-wrap;
 }

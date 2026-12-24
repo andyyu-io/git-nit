@@ -38,3 +38,11 @@ val locate :
   (location list, Jsonrpc.Response.Error.t) result
 (** Where the name at a position is defined or declared. Servers also answer
     with an error for a name that has no answer, such as a definition's own. *)
+
+val hover :
+  t ->
+  path:Path.t ->
+  Code_index.position ->
+  (string option, Jsonrpc.Response.Error.t) result
+(** What an editor shows for the name at a position, such as its type and
+    documentation, in Markdown. *)

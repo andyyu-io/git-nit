@@ -76,6 +76,18 @@ let it_writes_a_scip_index () =
            (fun (s : Scip_proto.symbol_information) ->
              if String.equal s.symbol greet then Some s.display_name else None)
            d.symbols)
+       index.documents);
+  Alcotest.(check (list string))
+    "what greet is"
+    [ {|```ocaml
+string -> string
+```|} ]
+    (List.concat_map
+       (fun (d : Scip_proto.document) ->
+         List.concat_map
+           (fun (s : Scip_proto.symbol_information) ->
+             if String.equal s.symbol greet then s.documentation else [])
+           d.symbols)
        index.documents)
 
 let check_failure name dir args ~code expected =

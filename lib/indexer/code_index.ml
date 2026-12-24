@@ -26,6 +26,8 @@ type definition = {
   name : string option;
       (** [None] where the source doesn't have the name, as at the start of a
           file that is a module. *)
+  documentation : string option;
+      (** What the server shows for it on hover, in Markdown, if anything. *)
 }
 
 type kind = Use | Declaration  (** In an interface, such as an [.mli]. *)
