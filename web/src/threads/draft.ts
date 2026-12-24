@@ -1,6 +1,6 @@
 import type * as A from "../api";
-import { currentLines } from "./anchors";
-import { canDraw, type ParsedFile } from "../code/diffs";
+import { currentLines } from "./anchors.ts";
+import { canDraw, type ParsedFile } from "../code/diffs.ts";
 
 /** A thread in your draft, not yet submitted. */
 export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
