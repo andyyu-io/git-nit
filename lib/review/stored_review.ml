@@ -3,23 +3,21 @@ open Storage
 open Types
 
 let latest_in tx rid = Store.Patchsets.all tx rid |> Patchset.latest
+let latest_patchset cx rid = Context.read cx (fun tx -> latest_in tx rid)
 
-let latest_patchset session rid =
-  Context.read session (fun tx -> latest_in tx rid)
-
-let find session rid =
-  Context.read session (fun tx -> Store.Reviews.find tx rid)
+let find cx rid =
+  Context.read cx (fun tx -> Store.Reviews.find tx rid)
   |> Error.or_fail (Review_not_found rid)
 
-let require session rid = ignore (find session rid : Store.Reviews.row)
+let require cx rid = ignore (find cx rid : Store.Reviews.row)
 let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 
 (* Record [head] as the review's next patchset, unless another process has. *)
-let record_patchset session (review : Store.Reviews.row) head =
-  let base = Git.merge_base (Context.repo session) ~base:review.base head in
+let record_patchset cx (review : Store.Reviews.row) head =
+  let base = Git.merge_base (Context.repo cx) ~base:review.base head in
   let seen_at = Time.now () in
   let recorded =
-    Context.write session @@ fun tx ->
+    Context.write cx @@ fun tx ->
     let current = latest_in tx review.id in
     if Oid.equal current.head head then None
     else begin
@@ -43,20 +41,19 @@ let record_patchset session (review : Store.Reviews.row) head =
             |> add Log.patchset next.n |> add Log.head head));
   Option.is_some recorded
 
-let sync session (review : Store.Reviews.row) =
+let sync cx (review : Store.Reviews.row) =
   match review.state with
   | `Closed _ -> false
   | `Open | `Approved -> (
-      match Git.resolve_branch (Context.repo session) review.branch with
+      match Git.resolve_branch (Context.repo cx) review.branch with
       | None -> false
-      | Some head when Oid.equal head (latest_patchset session review.id).head
-        ->
+      | Some head when Oid.equal head (latest_patchset cx review.id).head ->
           false
-      | Some head -> record_patchset session review head)
+      | Some head -> record_patchset cx review head)
 
-let synced session rid =
-  let review = find session rid in
-  ignore (sync session review);
+let synced cx rid =
+  let review = find cx rid in
+  ignore (sync cx review);
   review
 
-let refresh session rid = ignore (synced session rid : Store.Reviews.row)
+let refresh cx rid = ignore (synced cx rid : Store.Reviews.row)

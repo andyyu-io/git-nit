@@ -2,25 +2,21 @@ open Model
 open Storage
 open Types
 
-let entry_view session rid =
-  let patchsets = Context.read session (fun tx -> Store.Patchsets.all tx rid) in
-  Views.draft_entry ~anchor:(Snapshot.anchors session patchsets)
+let entry_view cx rid =
+  let patchsets = Context.read cx (fun tx -> Store.Patchsets.all tx rid) in
+  Views.draft_entry ~anchor:(Snapshot.anchors cx patchsets)
 
-let draft_view session rid entries : draft =
-  let view = entry_view session rid in
-  {
-    review = rid;
-    author = Context.actor session;
-    entries = List.map view entries;
-  }
+let draft_view cx rid entries : draft =
+  let view = entry_view cx rid in
+  { review = rid; author = Context.actor cx; entries = List.map view entries }
 
-let show session rid =
-  Stored_review.refresh session rid;
+let show cx rid =
+  Stored_review.refresh cx rid;
   let entries =
-    Context.read session @@ fun tx ->
-    Store.Drafts.list tx rid ~author:(Context.actor_name session)
+    Context.read cx @@ fun tx ->
+    Store.Drafts.list tx rid ~author:(Context.actor_name cx)
   in
-  draft_view session rid entries
+  draft_view cx rid entries
 
 let require_thread tx rid tn =
   if not (Store.Threads.exists tx rid tn) then
@@ -30,49 +26,47 @@ let find_entry tx rid ~author id =
   Store.Drafts.find tx rid ~author id
   |> Error.or_fail (Draft_entry_not_found (rid, id))
 
-let log_drafted session rid (e : Store.Drafts.row) =
+let log_drafted cx rid (e : Store.Drafts.row) =
   Log.info @@ fun m ->
   m "%s"
     (match e.action with
     | `Start_thread _ -> "drafted a thread"
     | `Reply _ -> "drafted a reply"
     | `Set_state _ -> "drafted a state change")
-    ~tags:(Logs.Tag.add Log.entry e.id (Context.done_to rid session))
+    ~tags:(Logs.Tag.add Log.entry e.id (Context.done_to rid cx))
 
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)
-let add_entry session rid ?(check = fun _ -> ()) action =
-  let author = Context.actor_name session in
-  let review = Stored_review.synced session rid in
+let add_entry cx rid ?(check = fun _ -> ()) action =
+  let author = Context.actor_name cx in
+  let review = Stored_review.synced cx rid in
   Rules.require_live review;
-  let latest = Stored_review.latest_patchset session rid in
+  let latest = Stored_review.latest_patchset cx rid in
   let drafted_at = Time.now () in
   let entry =
-    Context.act session @@ fun tx ->
+    Context.act cx @@ fun tx ->
     check tx;
     let id =
       Store.Drafts.insert tx rid ~author ~patchset:latest.n ~drafted_at action
     in
     find_entry tx rid ~author id
   in
-  log_drafted session rid entry;
-  entry_view session rid entry
+  log_drafted cx rid entry;
+  entry_view cx rid entry
 
-let quoted_lines session rid (nt : New_thread.t) =
-  let oid =
-    Snapshot.side_oid nt.side (Stored_review.latest_patchset session rid)
-  in
-  match Git.file_lines (Context.repo session) oid nt.path with
+let quoted_lines cx rid (nt : New_thread.t) =
+  let oid = Snapshot.side_oid nt.side (Stored_review.latest_patchset cx rid) in
+  match Git.file_lines (Context.repo cx) oid nt.path with
   | Some lines -> Rules.quote nt.lines ~path:nt.path lines
   | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
 
-let comment session rid (nt : New_thread.t) =
-  Stored_review.require session rid;
-  let quoted = quoted_lines session rid nt in
-  add_entry session rid (`Start_thread { thread = nt; quoted })
+let comment cx rid (nt : New_thread.t) =
+  Stored_review.require cx rid;
+  let quoted = quoted_lines cx rid nt in
+  add_entry cx rid (`Start_thread { thread = nt; quoted })
 
-let reply session rid tn ~body ~suggestion =
-  add_entry session rid
+let reply cx rid tn ~body ~suggestion =
+  add_entry cx rid
     ~check:(fun tx -> require_thread tx rid tn)
     (`Reply { thread = tn; body; suggestion })
 
@@ -86,47 +80,47 @@ let drafted_state tx rid tn ~author =
          | `Set_state _ | `Start_thread _ | `Reply _ -> state)
        (Store.State_changes.current tx rid tn)
 
-let set_state session rid tn (to_ : Thread_state.t) ~body =
-  let author = Context.actor_name session in
-  let review = Stored_review.find session rid in
+let set_state cx rid tn (to_ : Thread_state.t) ~body =
+  let author = Context.actor_name cx in
+  let review = Stored_review.find cx rid in
   Rules.require_role
     (Rules.transition_role to_)
     (Rules.transition_action to_)
     ~review author;
-  add_entry session rid
+  add_entry cx rid
     ~check:(fun tx ->
       require_thread tx rid tn;
       let from = drafted_state tx rid tn ~author in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
 
-let edit session rid id ~body =
-  Rules.require_live (Stored_review.find session rid);
+let edit cx rid id ~body =
+  Rules.require_live (Stored_review.find cx rid);
   let entry =
-    Context.act session @@ fun tx ->
-    let author = Context.actor_name session in
+    Context.act cx @@ fun tx ->
+    let author = Context.actor_name cx in
     if not (Store.Drafts.set_body tx rid ~author id body) then
       Error.fail (Draft_entry_not_found (rid, id));
     find_entry tx rid ~author id
   in
   Log.info (fun m ->
       m "edited a draft entry"
-        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid session)));
-  entry_view session rid entry
+        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid cx)));
+  entry_view cx rid entry
 
-let discard session rid id =
-  Stored_review.require session rid;
+let discard cx rid id =
+  Stored_review.require cx rid;
   let left =
-    Context.act session @@ fun tx ->
-    let author = Context.actor_name session in
+    Context.act cx @@ fun tx ->
+    let author = Context.actor_name cx in
     if not (Store.Drafts.delete tx rid ~author id) then
       Error.fail (Draft_entry_not_found (rid, id));
     Store.Drafts.list tx rid ~author
   in
   Log.info (fun m ->
       m "discarded a draft entry"
-        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid session)));
-  draft_view session rid left
+        ~tags:(Logs.Tag.add Log.entry id (Context.done_to rid cx)));
+  draft_view cx rid left
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)
 
@@ -203,17 +197,17 @@ let apply_entry a (e : Store.Drafts.row) =
       None
   | `Set_state c -> apply_set_state a e c
 
-let submit session rid verdict ~body =
-  let actor = Context.actor session in
-  let review = Stored_review.synced session rid in
+let submit cx rid verdict ~body =
+  let actor = Context.actor cx in
+  let review = Stored_review.synced cx rid in
   Rules.require_live review;
   Rules.verdict_action verdict
   |> Option.iter (fun action ->
       Rules.require_role As_reviewer action ~review actor.name);
-  let latest = Stored_review.latest_patchset session rid in
+  let latest = Stored_review.latest_patchset cx rid in
   let submitted_at = Time.now () in
   let bn, entries, conflicts =
-    Context.act session @@ fun tx ->
+    Context.act cx @@ fun tx ->
     let entries = Store.Drafts.list tx rid ~author:actor.name in
     Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
     let bn = Store.Batches.next_no tx rid in
@@ -238,11 +232,8 @@ let submit session rid verdict ~body =
       m "submitted a batch"
         ~tags:
           Logs.Tag.(
-            Context.done_to rid session
-            |> add Log.batch bn |> add Log.verdict verdict
-            |> add Log.entries entries
+            Context.done_to rid cx |> add Log.batch bn
+            |> add Log.verdict verdict |> add Log.entries entries
             |> add Log.conflicts (List.length conflicts)));
-  let batch =
-    Snapshot.read session rid |> Snapshot.batch_views |> Batch.find bn
-  in
+  let batch = Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find bn in
   ({ batch; conflicts } : submitted)

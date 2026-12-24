@@ -41,12 +41,12 @@ let or_warn t what f =
   | exception e ->
       warn_once t (Format.asprintf "%s: %s" what (problem_of e).message)
 
-(* The command to run in [session]'s working tree, if it may. *)
-let allowed_command t session =
-  match Indexes.command_or ~fallback:t.session session with
+(* The command to run in [cx]'s working tree, if it may. *)
+let allowed_command t cx =
+  match Indexes.command_or ~fallback:t.session cx with
   | None -> None
   | Some found -> (
-      match Indexes.permission session found with
+      match Indexes.permission cx found with
       | Allowed -> Some found
       | Denied _ -> None
       | Unanswered { source = _; command } ->
@@ -57,12 +57,12 @@ let allowed_command t session =
                Code.path Index_command.path (Code.pp Index_command.pp) command);
           None)
 
-let create session =
+let create cx =
   let t =
     {
-      session;
+      session = cx;
       log_path =
-        Path.((Repository.describe session).common_dir / "git-nit-index.log");
+        Path.((Repository.describe cx).common_dir / "git-nit-index.log");
       settled = Hashtbl.create 16;
       running = None;
       logged = None;
@@ -71,7 +71,7 @@ let create session =
       warned = Hashtbl.create 16;
     }
   in
-  ignore (allowed_command t session : Indexes.command option);
+  ignore (allowed_command t cx : Indexes.command option);
   t
 
 let while_running t running f =
@@ -87,7 +87,9 @@ let with_log t (stdenv : Eio_unix.Stdenv.base) running f =
 
 let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
     command =
-  let { commit; review = _; worktree; session } : Indexes.checkout = checkout in
+  let { commit; review = _; worktree; session = cx } : Indexes.checkout =
+    checkout
+  in
   let running =
     {
       commit;
@@ -97,7 +99,7 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
   in
   match
     while_running t running @@ fun () ->
-    with_log t stdenv running @@ fun log -> Indexes.run session command ~log
+    with_log t stdenv running @@ fun log -> Indexes.run cx command ~log
   with
   | { commit; files = _; occurrences = _ } -> settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
@@ -163,16 +165,16 @@ let rec run t stdenv ~poll_seconds =
 
 (* Why the head of a checkout has no index, unless the command ran on it. *)
 let checkout_state t
-    ({ commit = _; review = _; worktree; session } : Indexes.checkout) :
+    ({ commit = _; review = _; worktree; session = cx } : Indexes.checkout) :
     index_state =
-  match Indexes.command_or ~fallback:t.session session with
+  match Indexes.command_or ~fallback:t.session cx with
   | None -> `No_command
   | Some found -> (
       let at = { worktree; command = Indexes.command_line found } in
-      match Indexes.permission session found with
+      match Indexes.permission cx found with
       | Unanswered source -> `Not_allowed source
       | Denied source -> `Denied source
-      | Allowed when Indexes.has_changes session -> `Uncommitted_changes at
+      | Allowed when Indexes.has_changes cx -> `Uncommitted_changes at
       | Allowed -> `Queued at)
 
 (* The state of a commit that isn't waiting for the command, if there is one. *)
