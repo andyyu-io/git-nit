@@ -5,14 +5,9 @@ import type * as A from "../api";
 import { bringIntoView } from "../ui/bring-into-view";
 import { createCollapsedFiles } from "./collapsed-files";
 import { createCommenting } from "./commenting";
-import {
-  CommentingContext,
-  ViewingContext,
-  NamesContext,
-  RowView,
-  type Names,
-  type FileColours,
-} from "./diff-row-view";
+import { DiffContext } from "./diff-context";
+import { RowView } from "./diff-row-view";
+import type { FileColours } from "./line-view";
 import {
   rowHeight,
   wrappedHeight,
@@ -323,8 +318,8 @@ export function DiffView(props: {
     },
   });
   collapsed.start(() => viewed.ticks()?.viewed);
-  const spotOf: Names["spotOf"] = (index, side, line) => fileSpot(props.files[index]!.file, props.range, side, line);
-  const nameOf: Names["nameOf"] = (index, side, line) =>
+  const spotOf = (index: number, side: A.Side, line: number) => fileSpot(props.files[index]!.file, props.range, side, line);
+  const nameOf = (index: number, side: A.Side, line: number) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
   const location = useLocation();
   const target = createMemo(
@@ -418,74 +413,70 @@ export function DiffView(props: {
     Toggle_file: () => atCurrent(collapsed.toggle),
   });
   return (
-    <CommentingContext.Provider value={commenting}>
-    <ViewingContext.Provider value={viewed.ticks}>
-    <NamesContext.Provider value={{ spotOf, nameOf, peek }}>
-    <div class="files">
-      <FileTree files={props.files} order={order} active={active()} />
-      <div class="diff-column">
-        <div class="diff-toolbar">
-          <span class="diff-toolbar-start">
-            <span>
-              <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
-            </span>
-            <IndexMark state={newIndex()?.state} commit={newIndex()?.commit} note={oldNote()} />
-          </span>
-          <span class="diff-toolbar-end">
-            <Show when={viewed.ticks()}>
-              <span class="viewed-count">
-                <b>{viewed.count()}</b> / {props.files.length} files viewed
+    <DiffContext.Provider value={{ commenting, viewing: viewed.ticks, spotOf, nameOf, peek }}>
+      <div class="files">
+        <FileTree files={props.files} order={order} active={active()} />
+        <div class="diff-column">
+          <div class="diff-toolbar">
+            <span class="diff-toolbar-start">
+              <span>
+                <b>{props.files.length}</b> {props.files.length === 1 ? "file" : "files"} changed
               </span>
+              <IndexMark state={newIndex()?.state} commit={newIndex()?.commit} note={oldNote()} />
+            </span>
+            <span class="diff-toolbar-end">
+              <Show when={viewed.ticks()}>
+                <span class="viewed-count">
+                  <b>{viewed.count()}</b> / {props.files.length} files viewed
+                </span>
+              </Show>
+              <ModeSwitch mode={mode()} />
+              <button class="button" onClick={collapsed.toggleAll}>
+                {collapsed.all() ? "Expand all" : "Collapse all"}
+              </button>
+            </span>
+          </div>
+          <div class={`diff diff-${mode()}`} ref={list}>
+            <lineWidth.Probe />
+            <Show when={props.files.length === 0}>
+              <div class="blank">
+                <h2>No changes</h2>
+                <p class="muted">The two sides of this patchset are the same.</p>
+              </div>
             </Show>
-            <ModeSwitch mode={mode()} />
-            <button class="button" onClick={collapsed.toggleAll}>
-              {collapsed.all() ? "Expand all" : "Collapse all"}
-            </button>
-          </span>
-        </div>
-        <div class={`diff diff-${mode()}`} ref={list}>
-          <lineWidth.Probe />
-          <Show when={props.files.length === 0}>
-            <div class="blank">
-              <h2>No changes</h2>
-              <p class="muted">The two sides of this patchset are the same.</p>
+            <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
+              <For each={virtualizer.getVirtualItems()}>
+                {(item) => (
+                  <Show when={view().rows[item.index]} keyed>
+                    {(row) => (
+                      <div
+                        class={measured(row) ? "row row-measured" : "row"}
+                        data-index={item.index}
+                        ref={(el) => measured(row) && virtualizer.measureElement(el)}
+                        style={{
+                          transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                          height: measured(row) ? undefined : `${item.size}px`,
+                        }}
+                      >
+                        <RowView
+                          row={row}
+                          toggle={collapsed.toggle}
+                          expand={expansions.expand}
+                          colours={colours()}
+                          target={target()}
+                          flashed={flashed()}
+                          mode={mode()}
+                        />
+                      </div>
+                    )}
+                  </Show>
+                )}
+              </For>
             </div>
-          </Show>
-          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
-            <For each={virtualizer.getVirtualItems()}>
-              {(item) => (
-                <Show when={view().rows[item.index]} keyed>
-                  {(row) => (
-                    <div
-                      class={measured(row) ? "row row-measured" : "row"}
-                      data-index={item.index}
-                      ref={(el) => measured(row) && virtualizer.measureElement(el)}
-                      style={{
-                        transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                        height: measured(row) ? undefined : `${item.size}px`,
-                      }}
-                    >
-                      <RowView
-                        row={row}
-                        toggle={collapsed.toggle}
-                        expand={expansions.expand}
-                        colours={colours()}
-                        target={target()}
-                        flashed={flashed()}
-                        mode={mode()}
-                      />
-                    </div>
-                  )}
-                </Show>
-              )}
-            </For>
           </div>
         </div>
       </div>
-    </div>
-    </NamesContext.Provider>
-    </ViewingContext.Provider>
-    </CommentingContext.Provider>
+    </DiffContext.Provider>
   );
 }
 

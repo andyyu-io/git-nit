@@ -1,7 +1,7 @@
 import { createMemo, createSignal } from "solid-js";
 import type * as A from "../api";
 import { listen } from "../lib/listen";
-import type { Commenting } from "./diff-row-view";
+import type { Commenting } from "./diff-context";
 import type { Span } from "./diff-rows";
 import { lineNo, pathOn, type ParsedFile } from "../code/diffs";
 import type { Drafting } from "../threads/draft";

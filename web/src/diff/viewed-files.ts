@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
 import type * as A from "../api";
-import type { FileViewing } from "./diff-row-view";
+import type { FileViewing } from "./diff-context";
 import { filePath, type ParsedFile } from "../code/diffs";
 
 /** Which files of a diff you have viewed, and how to tick or untick one. */
