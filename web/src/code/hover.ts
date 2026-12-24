@@ -1,5 +1,6 @@
 import type * as A from "../api";
 import * as client from "../lib/client.ts";
+import { positionOf } from "./names.ts";
 import type { Pointed } from "./pointing";
 
 type Box = { left: number; top: number; bottom: number };
@@ -26,7 +27,7 @@ export function docsOf({ spot, character, symbols: { index, symbols } }: Pointed
   const key = [index.commit, index.indexedAt, ...symbols].join(" ");
   const known = answers.get(key);
   if (known) return known;
-  const answer = client.hover(spot.commit, spot.path, { line: spot.line - 1, character }).catch((e: unknown) => {
+  const answer = client.hover(spot.commit, spot.path, positionOf({ spot, character })).catch((e: unknown) => {
     console.warn("couldn't read what a name is", spot.path, e);
     answers.delete(key);
     return [];

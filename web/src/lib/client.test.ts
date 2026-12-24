@@ -54,13 +54,13 @@ test("a name is located at an indexed commit, through a path that needs escaping
   globalThis.fetch = (path, init) => browserless(new URL(String(path), server.url), init);
   try {
     const locate = (query: client.SymbolQuery, commit = indexed) =>
-      client.locate(commit, query, uses, { line: 1, character: 8 });
-    const f: A.Location = { path: "f.ml", range: { start: { line: 0, character: 4 }, end_: { line: 0, character: 5 } } };
-    const use: A.Location = { path: uses, range: { start: { line: 1, character: 8 }, end_: { line: 1, character: 9 } } };
+      client.locate(commit, query, uses, { line: 2, character: 9 });
+    const f: A.Location = { path: "f.ml", range: { start: { line: 1, character: 5 }, end_: { line: 1, character: 6 } } };
+    const use: A.Location = { path: uses, range: { start: { line: 2, character: 9 }, end_: { line: 2, character: 10 } } };
     assert.deepEqual(await locate("definition"), [f]);
     assert.deepEqual(await locate("references"), [use]);
     assert.deepEqual(await locate("implementation"), []);
-    assert.deepEqual(await client.locate(indexed, "definition", uses, { line: 0, character: 0 }), []);
+    assert.deepEqual(await client.locate(indexed, "definition", uses, { line: 1, character: 1 }), []);
     await assert.rejects(
       locate("definition", later),
       (e) => e instanceof ApiError && e.status === 404 && e.code === "commit_not_indexed",

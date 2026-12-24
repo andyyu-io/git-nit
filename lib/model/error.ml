@@ -41,7 +41,7 @@ type scip_problem =
       (** Its root, which isn't in the repository. *)
   | Malformed_range of Path.t  (** In this document. *)
   | Outside_document of Path.t * int
-      (** A position that isn't in this document, on this line, from 0. *)
+      (** A position that isn't in this document, on this line, from 1. *)
 
 type t =
   | Review_not_found of Review_id.t
@@ -258,8 +258,8 @@ let pp_scip_problem ppf = function
   | Malformed_range path ->
       Format.fprintf ppf "has a malformed range in %a" Code.path path
   | Outside_document (path, line) ->
-      Format.fprintf ppf "has a position on line %d of %a that isn't there"
-        (line + 1) Code.path path
+      Format.fprintf ppf "has a position on line %d of %a that isn't there" line
+        Code.path path
 
 let pp_list pp =
   Format.pp_print_list

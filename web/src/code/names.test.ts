@@ -32,7 +32,7 @@ const fileNames = (names: A.KnownName[], { commit = "c", indexed_at = "t" } = {}
 
 const known = (range: A.CodeRange, ...symbols: A.SymbolId[]): A.KnownName => ({ range, symbols });
 
-const at = (path: string, line: number, character = 0): A.Location => ({
+const at = (path: string, line: number, character = 1): A.Location => ({
   path,
   range: range(line, character, character + 1),
 });
@@ -41,10 +41,10 @@ const elsewhere = { path: "z.ml", line: 1, character: 0 };
 
 test("the name at a character is the innermost the index has there", () => {
   const { lines } = fileNames([
-    known(range(0, 2, 5), 1),
-    known(range(0, 2, 11), 2),
-    known(range(0, 6, 11), 3),
-    known(range(1, 0, 3), 1, 2),
+    known(range(1, 3, 6), 1),
+    known(range(1, 3, 12), 2),
+    known(range(1, 7, 12), 3),
+    known(range(2, 1, 4), 1, 2),
   ]);
   const first = lines.get(1)!;
   assert.deepEqual(nameAt(first, 2), { start: 2, end: 5, symbols: [1] });
@@ -58,7 +58,7 @@ test("the name at a character is the innermost the index has there", () => {
 });
 
 test("a name over several lines is on each of them", () => {
-  const { lines } = fileNames([known(range(3, 8, 0, 5), 1)]);
+  const { lines } = fileNames([known(range(4, 9, 1, 6), 1)]);
   assert.deepEqual([...lines], [
     [4, [{ start: 8, end: Infinity, symbols: [1] }]],
     [5, [{ start: 0, end: Infinity, symbols: [1] }]],
@@ -67,10 +67,10 @@ test("a name over several lines is on each of them", () => {
 
 test("names are of the same thing when they share a symbol", () => {
   const names = fileNames([
-    known(range(0, 0, 1), 1),
-    known(range(0, 2, 3), 2),
-    known(range(0, 4, 5), 1, 3),
-    known(range(1, 0, 1), 3),
+    known(range(1, 1, 2), 1),
+    known(range(1, 3, 4), 2),
+    known(range(1, 5, 6), 1, 3),
+    known(range(2, 1, 2), 3),
   ]);
   const starts = (line: number, ...symbols: A.SymbolId[]) =>
     namesOf(names, line, { index: names.index, symbols }).map((n) => n.start);
@@ -81,7 +81,7 @@ test("names are of the same thing when they share a symbol", () => {
 });
 
 test("a symbol of another index is another symbol", () => {
-  const names = fileNames([known(range(0, 0, 1), 1)]);
+  const names = fileNames([known(range(1, 1, 2), 1)]);
   const of = (index: { commit?: string; indexed_at?: string }) => ({ index: fileNames([], index).index, symbols: [1] });
   assert.equal(namesOf(names, 1, of({})).length, 1);
   assert.equal(namesOf(names, 1, of({ indexed_at: "later" })).length, 0);
@@ -106,8 +106,8 @@ const none: Answers = { definition: [], declaration: [], implementation: [], ref
 
 test("sections leave out what is empty and list each line once, by file", () => {
   assert.deepEqual(sections(none, elsewhere), []);
-  const references = [at("b.ml", 4, 1), at("b.ml", 4, 9), at("a.ml", 0), at("b.ml", 6)];
-  assert.deepEqual(sections({ ...none, definition: [at("a.ml", 2)], references }, elsewhere), [
+  const references = [at("b.ml", 5, 2), at("b.ml", 5, 10), at("a.ml", 1), at("b.ml", 7)];
+  assert.deepEqual(sections({ ...none, definition: [at("a.ml", 3)], references }, elsewhere), [
     {
       kind: "definition",
       count: 1,
@@ -133,15 +133,15 @@ test("sections leave out what is empty and list each line once, by file", () => 
 
 test("a declaration given as the definition too is only the definition", () => {
   const kinds = (declaration: A.Location[]) =>
-    sections({ ...none, definition: [at("a.mli", 2)], declaration, implementation: [at("c.ml", 1)] }, elsewhere).map(
+    sections({ ...none, definition: [at("a.mli", 3)], declaration, implementation: [at("c.ml", 2)] }, elsewhere).map(
       (s) => s.kind,
     );
-  assert.deepEqual(kinds([at("a.mli", 2)]), ["definition", "implementation"]);
-  assert.deepEqual(kinds([at("a.mli", 3)]), ["definition", "declaration", "implementation"]);
+  assert.deepEqual(kinds([at("a.mli", 3)]), ["definition", "implementation"]);
+  assert.deepEqual(kinds([at("a.mli", 4)]), ["definition", "declaration", "implementation"]);
 });
 
 test("references lead from the definition, and only from there", () => {
-  const answers = { ...none, definition: [at("a.ml", 2, 4)], declaration: [at("a.mli", 0)], references: [at("b.ml", 1)] };
+  const answers = { ...none, definition: [at("a.ml", 3, 5)], declaration: [at("a.mli", 1)], references: [at("b.ml", 2)] };
   const first = (path: string, line: number, character: number) => sections(answers, { path, line, character })[0]?.kind;
   assert.equal(first("a.ml", 3, 4), "references");
   assert.equal(first("a.ml", 3, 5), "definition");
@@ -150,10 +150,10 @@ test("references lead from the definition, and only from there", () => {
 });
 
 test("there is a definition to go to when there is one, somewhere else", () => {
-  const one = at("a.ml", 2, 4);
+  const one = at("a.ml", 3, 5);
   assert.equal(onlyDefinition([one], elsewhere), one);
   assert.equal(onlyDefinition([one], { path: "a.ml", line: 3, character: 4 }), undefined);
-  assert.equal(onlyDefinition([one, at("b.ml", 1)], elsewhere), undefined);
+  assert.equal(onlyDefinition([one, at("b.ml", 2)], elsewhere), undefined);
   assert.equal(onlyDefinition([], elsewhere), undefined);
 });
 
@@ -204,7 +204,7 @@ test("a line's names are marked once each, in order, to the end of the line at m
 });
 
 test("entries are listed in the order they are drawn, once for each section", () => {
-  const found = sections({ ...none, definition: [at("a.ml", 2)], references: [at("b.ml", 4), at("a.ml", 2), at("b.ml", 1)] }, elsewhere);
+  const found = sections({ ...none, definition: [at("a.ml", 3)], references: [at("b.ml", 5), at("a.ml", 3), at("b.ml", 2)] }, elsewhere);
   assert.deepEqual(
     listed(found).map((l) => `${l.path}:${l.entry.line}`),
     ["a.ml:3", "b.ml:5", "b.ml:2", "a.ml:3"],
