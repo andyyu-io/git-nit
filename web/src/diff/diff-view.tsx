@@ -24,6 +24,7 @@ import {
   layout,
   sameTarget,
   isTarget,
+  keptBy,
   linesDrawn,
   measured,
   rowKey,
@@ -293,6 +294,12 @@ export function DiffView(props: {
       if (old && isIndexed(oldIndex(), props.range.from)) void readNames(props.range.from, old.path);
       if (new_ && isIndexed(newIndex(), props.range.to)) void readNames(props.range.to, new_.path);
     }
+  });
+  /** A thread in a gap is drawn once the gap's lines are fetched, so its file can't wait to be scrolled to. */
+  createEffect(() => {
+    props.files.forEach((p, index) => {
+      if (notesOn(p, index).some((n) => keptBy(n.row).length > 0)) expansions.load(index);
+    });
   });
   const viewed = createViewedFiles(
     () => props.files,

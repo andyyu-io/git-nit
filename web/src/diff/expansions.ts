@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import {
+  contextBlob,
   expand,
   filePath,
   gaps,
@@ -19,14 +20,6 @@ import type { LineRef } from "../lib/links";
 export type SavedExpansion = { path: string; gaps: Expansion };
 
 const noExpansion: Expansion = new Map();
-
-/** The blob whose lines fill a file's gaps: its new side, where it has an old
-    side too and so can have unchanged lines the diff leaves out. */
-function contextBlob(p: ParsedFile): A.BlobId | undefined {
-  const f = p.file;
-  if (f.changes.kind === "Binary" || p.hunks.length === 0 || !f.old || !f.new_) return undefined;
-  return f.new_.blob;
-}
 
 /** The gaps between a diff's hunks: which are expanded, and the lines that fill
     them. A file is named by its place in the diff. */

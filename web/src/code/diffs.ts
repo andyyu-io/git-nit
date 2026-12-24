@@ -143,11 +143,21 @@ export function endingAt<T extends Lines>(l: Line, threads: readonly T[]): T[] {
   return threads.filter((t) => lineNo(l, t.side) === t.line_end);
 }
 
-/** Whether a hunk of the diff has a line, by its path and number on one side:
-    if not, it is in a gap, or in a file the diff doesn't have. */
-export function inHunks(files: readonly ParsedFile[], path: string, side: A.Side, line: number): boolean {
+/** The blob whose lines fill a file's gaps: its new side, where it has an old
+    side too and so can have unchanged lines the diff leaves out. */
+export function contextBlob(p: ParsedFile): A.BlobId | undefined {
+  const f = p.file;
+  if (f.changes.kind === "Binary" || p.hunks.length === 0 || !f.old || !f.new_) return undefined;
+  return f.new_.blob;
+}
+
+/** Whether the diff can draw a line, by its path and number on one side: it
+    is in a hunk, or in a gap that can be filled. */
+export function canDraw(files: readonly ParsedFile[], path: string, side: A.Side, line: number): boolean {
   return files.some(
-    (p) => pathOn(p.file, side) === path && p.hunks.some((h) => h.lines.some((l) => lineNo(l, side) === line)),
+    (p) =>
+      pathOn(p.file, side) === path &&
+      (contextBlob(p) !== undefined || p.hunks.some((h) => h.lines.some((l) => lineNo(l, side) === line))),
   );
 }
 
@@ -316,11 +326,55 @@ export function stepTo(p: ParsedFile, lines: readonly string[] | undefined, e: E
   return how && { gap, how };
 }
 
+/** Lines drawn even where they are in a gap, first to last, as an unresolved thread is on them. */
+export type Kept = { side: A.Side; first: number; last: number };
+
+/** How many lines are drawn around those kept, as git has around a change. */
+const keptContext = 3;
+
+/** Lines [from, to) of a gap, counted from its first. */
+type Part = { from: number; to: number };
+
+/** The parts of a gap still hidden, in order. */
+function hiddenParts(g: Gap, s: Shown, kept: readonly Kept[]): Part[] {
+  return kept.reduce(
+    (parts, { side, first, last }) => {
+      const start = side.kind === "Old" ? g.old : g.new_;
+      const from = first - start - keptContext;
+      const to = last - start + 1 + keptContext;
+      if (last < start || first >= start + g.size) return parts;
+      return parts
+        .flatMap((p) => [
+          { from: p.from, to: Math.min(p.to, from) },
+          { from: Math.max(p.from, to), to: p.to },
+        ])
+        .filter((p) => p.from < p.to);
+    },
+    [{ from: s.top, to: g.size - s.bottom }].filter((p) => p.from < p.to),
+  );
+}
+
+/** Which of a gap's controls go with one of its hidden parts: down with the
+    first, as it shows more below the hunk above, and up with the last. */
+const partExpand = (expand: Expand[], part: number, parts: number): Expand[] =>
+  expand.filter((how) => {
+    switch (how) {
+      case "down":
+        return part === 0;
+      case "up":
+        return part === parts - 1;
+      case "all":
+        return true;
+    }
+  });
+
 /** A row of a file's diff: a hunk's header, which carries the controls for
-    the gap above it; the controls for the gap below the last hunk; or a line. */
+    the lines hidden above it; the controls for other hidden lines, below the
+    last hunk or above lines kept in a gap, by which part of the gap they are;
+    or a line. */
 export type Item =
   | { kind: "hunk"; header: string; gap: GapIndex; expand: Expand[] }
-  | { kind: "tail"; gap: GapIndex; expand: Expand[] }
+  | { kind: "tail"; gap: GapIndex; part: number; expand: Expand[] }
   | { kind: "line"; line: Line };
 
 function gapLines(g: Gap, from: number, to: number, lines: readonly string[] | undefined): Item[] {
@@ -334,20 +388,32 @@ function gapLines(g: Gap, from: number, to: number, lines: readonly string[] | u
   return out;
 }
 
-/** The rows of a file: in each gap, the lines shown from its top, then the
-    controls for what's still hidden, then the lines shown from its bottom;
-    then the hunk. A hunk's header goes once the gap above it is all shown. */
-export function items(hunks: Hunk[], lines: readonly string[] | undefined, e: Expansion): Item[] {
+/** The rows of a file: in each gap, the lines shown, with the controls for
+    what's still hidden where it is; then the hunk. A hunk's header is at the
+    last hidden part of the gap above it, and goes once that is all shown.
+    Lines are kept only once the new side's are known. */
+export function items(
+  hunks: Hunk[],
+  lines: readonly string[] | undefined,
+  e: Expansion,
+  kept: readonly Kept[] = [],
+): Item[] {
   const out: Item[] = [];
   gaps(hunks, lines).forEach((g, i) => {
     const s = shownOf(e, i);
     const expand = expansions(g, s, i, hunks.length);
-    out.push(...gapLines(g, 0, s.top, lines));
     const h = hunks[i];
-    if (h) {
-      if (g.size === 0 || expand.length > 0) out.push({ kind: "hunk", header: h.header, gap: i, expand });
-    } else if (expand.length > 0) out.push({ kind: "tail", gap: i, expand });
-    out.push(...gapLines(g, g.size - s.bottom, g.size, lines));
+    if (h && g.size === 0) out.push({ kind: "hunk", header: h.header, gap: i, expand });
+    const parts = hiddenParts(g, s, lines ? kept : []);
+    let shownFrom = 0;
+    parts.forEach(({ from, to }, part) => {
+      out.push(...gapLines(g, shownFrom, from, lines));
+      const how = partExpand(expand, part, parts.length);
+      if (h && part === parts.length - 1) out.push({ kind: "hunk", header: h.header, gap: i, expand: how });
+      else out.push({ kind: "tail", gap: i, part, expand: how });
+      shownFrom = to;
+    });
+    out.push(...gapLines(g, shownFrom, g.size, lines));
     for (const line of h?.lines ?? []) out.push({ kind: "line", line });
   });
   return out;
