@@ -125,6 +125,7 @@ module Oid : sig
 
   val to_string : t -> string
   val equal : t -> t -> bool
+  val compare : t -> t -> int
   val short : t -> string
   val pp : Format.formatter -> t -> unit
 
@@ -140,6 +141,7 @@ end = struct
   let of_hex s = if is_full_hex s then Some s else None
   let to_string s = s
   let equal = String.equal
+  let compare = String.compare
   let short s = if String.length s > 12 then String.sub s 0 12 else s
   let pp = Format.pp_print_string
   let pp_short ppf s = Format.pp_print_string ppf (short s)

@@ -44,8 +44,7 @@ let list session =
   let heads = Git.branches (Context.repo session) in
   let commits =
     Git.commits_at (Context.repo session)
-      (List.sort_uniq
-         (fun a b -> String.compare (Oid.to_string a) (Oid.to_string b))
+      (List.sort_uniq Oid.compare
          (List.map (fun (h : Git.branch_head) -> h.head) heads))
   in
   List.sort newest_first
