@@ -6,7 +6,6 @@ import { createCollapsedFiles } from "./collapsed-files";
 import { createCommenting } from "./commenting";
 import { DiffContext } from "./diff-context";
 import { RowView } from "./diff-row-view";
-import type { FileColours } from "./line-view";
 import {
   rowHeight,
   rowFile,
@@ -25,12 +24,12 @@ import {
 } from "./diff-rows";
 import { followIndexes } from "./diff-indexes";
 import { DiffToolbar } from "./diff-toolbar";
+import { createFileColours } from "./file-colours";
 import { createFileOrder } from "./file-order";
 import { createFileRows } from "./file-rows";
 import { FileTree } from "./file-tree";
 import { filePath, pathOn, type ParsedFile } from "../code/diffs";
 import { createExpansions, type SavedExpansion } from "./expansions";
-import { highlights } from "../highlight/highlight";
 import { choice } from "../lib/choice";
 import { createFlash } from "../lib/flash";
 import { listen } from "../lib/listen";
@@ -137,16 +136,7 @@ export function DiffView(props: {
   const view = createMemo(() => layout(props.files, order.places(), collapsed.indexes(), withPeek));
   /** The row of each file's header, in the order they are drawn. */
   const headerRows = () => order.places().map((index) => view().fileRows[index]!);
-  const [colours, setColours] = createSignal<ReadonlyMap<number, FileColours>>(new Map());
-  const asked = new Set<number>();
-  const colour = (index: number) => {
-    if (asked.has(index)) return;
-    asked.add(index);
-    const f = props.files[index]!.file;
-    void Promise.all([f.old && highlights(f.old), f.new_ && highlights(f.new_)]).then(([old, new_]) => {
-      if (old || new_) setColours((m) => new Map(m).set(index, { old, new_ }));
-    });
-  };
+  const colours = createFileColours(() => props.files);
   let list!: HTMLDivElement;
   const lineWidth = createLineWidth(mode);
   const { virtualizer, margin } = createRowVirtualizer({
@@ -196,7 +186,7 @@ export function DiffView(props: {
       const row = view().rows[item.index];
       const index = row && rowFile(row);
       if (index === undefined) continue;
-      colour(index);
+      colours.load(index);
       expansions.load(index);
       indexes.readNames(props.files[index]!.file);
     }
@@ -355,7 +345,7 @@ export function DiffView(props: {
                           row={row}
                           toggle={collapsed.toggle}
                           expand={expansions.expand}
-                          colours={colours()}
+                          colours={colours.of}
                           target={target()}
                           flashed={flashed()}
                           mode={mode()}

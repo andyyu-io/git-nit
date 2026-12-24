@@ -14,7 +14,7 @@ export function RowView(props: {
   row: Row;
   toggle: (i: number) => void;
   expand: ExpandGap;
-  colours: ReadonlyMap<number, FileColours>;
+  colours: (file: number) => FileColours | undefined;
   target: Target | undefined;
   flashed: Target | undefined;
   mode: DiffMode;
@@ -41,7 +41,7 @@ export function RowView(props: {
             line={r().line}
             file={r().file}
             path={r().path}
-            colours={props.colours.get(r().file)}
+            colours={props.colours(r().file)}
             standing={standing((t) => isTarget(r(), t), props.target, props.flashed)}
           />
         )}
@@ -52,7 +52,7 @@ export function RowView(props: {
             pair={r().pair}
             file={r().file}
             path={r().path}
-            colours={props.colours.get(r().file)}
+            colours={props.colours(r().file)}
             standing={{
               old: standing((t) => isTargetHalf(r().pair.old, oldSide, r().file, t), props.target, props.flashed),
               new_: standing((t) => isTargetHalf(r().pair.new_, newSide, r().file, t), props.target, props.flashed),

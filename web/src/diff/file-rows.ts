@@ -7,13 +7,14 @@ import { contentRows, linesDrawn, type Context, type DiffMode, type Row } from "
     they are made from changes, so that expanding one file doesn't make the
     others' again. */
 export function createFileRows(mode: () => DiffMode, contextOf: (p: ParsedFile, index: number) => Context) {
-  const made = new WeakMap<ParsedFile, { context: Context; mode: DiffMode; rows: Row[] }>();
+  const made = new WeakMap<ParsedFile, { index: number; context: Context; mode: DiffMode; rows: Row[] }>();
   const drawn = new WeakMap<Row[], Record<A.Side["kind"], ReadonlySet<number>>>();
   const rowsOf = (p: ParsedFile, index: number): Row[] => {
     const context = contextOf(p, index);
     const had = made.get(p);
     if (
       had &&
+      had.index === index &&
       had.mode === mode() &&
       had.context.lines === context.lines &&
       had.context.expansion === context.expansion &&
@@ -21,7 +22,7 @@ export function createFileRows(mode: () => DiffMode, contextOf: (p: ParsedFile, 
     )
       return had.rows;
     const rows = contentRows(p, index, context, mode());
-    made.set(p, { context, mode: mode(), rows });
+    made.set(p, { index, context, mode: mode(), rows });
     return rows;
   };
   return {
