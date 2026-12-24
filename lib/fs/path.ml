@@ -4,9 +4,8 @@ let here = "."
 let is_absolute = String.starts_with ~prefix:"/"
 
 let components path =
-  List.filter
-    (function "" | "." -> false | _ -> true)
-    (String.split_on_char '/' path)
+  String.split_on_char '/' path
+  |> List.filter (function "" | "." -> false | _ -> true)
 
 let of_components ~absolute components =
   match (absolute, String.concat "/" components) with
@@ -42,15 +41,14 @@ let file_name path =
   | name :: _ -> Some name
 
 let file_prefix path =
-  Option.map
-    (fun name ->
+  file_name path
+  |> Option.map (fun name ->
       let rec start i =
         if i < String.length name && name.[i] = '.' then start (i + 1) else i
       in
       match String.index_from_opt name (start 0) '.' with
       | Some dot -> String.sub name 0 dot
       | None -> name)
-    (file_name path)
 
 let extension path =
   Option.bind (file_name path) @@ fun name ->

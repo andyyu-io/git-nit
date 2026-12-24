@@ -17,7 +17,9 @@ let with_open_in fs path f = Eio.Path.with_open_in (eio fs path) f
 let create = `Or_truncate 0o666
 let write fs path text = Eio.Path.save ~create (eio fs path) text
 let with_open_out fs path f = Eio.Path.with_open_out ~create (eio fs path) f
-let read_dir fs path = List.map Path.of_string (Eio.Path.read_dir (eio fs path))
+
+let read_dir fs path =
+  eio fs path |> Eio.Path.read_dir |> List.map Path.of_string
 
 let rec make_temp_dir fs random ~prefix =
   let path =
