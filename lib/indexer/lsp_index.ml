@@ -76,11 +76,7 @@ let open_project fs repo languages =
          (List.map (fun l -> Format.asprintf ".%s" l.extension) languages));
   Log.debug (fun m ->
       m "read the files to index"
-        ~tags:
-          Logs.Tag.(
-            empty
-            |> add files_field (Hashtbl.length sources)
-            |> add Logging.duration (elapsed ())));
+        [ files_field (Hashtbl.length sources); Logging.duration (elapsed ()) ]);
   { root; sources }
 
 (* A name in a file, and where the server says it is defined in the project. *)
@@ -190,14 +186,14 @@ let resolve_file client project { path; language; text; _ } =
   Lsp_client.close_file client ~path:absolute;
   Log.debug (fun m ->
       m "indexed a file"
-        ~tags:
-          Logs.Tag.(
-            empty |> add path_field path
-            |> add names_field (List.length names)
-            |> add undefined_field
-                 (List.length
-                    (List.filter (fun name -> name.definitions = []) names))
-            |> add Logging.duration (elapsed ())));
+        [
+          path_field path;
+          names_field (List.length names);
+          undefined_field
+            (List.length
+               (List.filter (fun name -> name.definitions = []) names));
+          Logging.duration (elapsed ());
+        ]);
   { names; declarations }
 
 let rec resolve_queue client project queue ~on_file =
@@ -321,22 +317,21 @@ let files project : file list =
 let log_started project ~command ~jobs =
   Log.info @@ fun m ->
   m "indexing the repository"
-    ~tags:
-      Logs.Tag.(
-        empty
-        |> add files_field (Hashtbl.length project.sources)
-        |> add jobs_field jobs |> add command_field command)
+    [
+      files_field (Hashtbl.length project.sources);
+      jobs_field jobs;
+      command_field command;
+    ]
 
 let log_indexed index elapsed =
   Log.info @@ fun m ->
   m "indexed the repository"
-    ~tags:
-      Logs.Tag.(
-        empty
-        |> add files_field (List.length index.files)
-        |> add definitions_field (List.length index.definitions)
-        |> add references_field (List.length index.references)
-        |> add Logging.duration elapsed)
+    [
+      files_field (List.length index.files);
+      definitions_field (List.length index.definitions);
+      references_field (List.length index.references);
+      Logging.duration elapsed;
+    ]
 
 let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in

@@ -63,9 +63,7 @@ let rec log_stderr program source =
   | line ->
       Log.debug (fun m ->
           m "the language server wrote to stderr"
-            ~tags:
-              Logs.Tag.(
-                empty |> add program_field program |> add line_field line));
+            [ program_field program; line_field line ]);
       log_stderr program source
   | exception End_of_file -> `Stop_daemon
 
@@ -191,9 +189,7 @@ let start ~sw proc ~clock ~command ~root =
   Eio.Flow.close in_r;
   Eio.Flow.close out_w;
   Eio.Flow.close err_w;
-  Log.debug (fun m ->
-      m "started the language server"
-        ~tags:Logs.Tag.(empty |> add program_field program));
+  Log.debug (fun m -> m "started the language server" [ program_field program ]);
   let outgoing = Eio.Stream.create max_int in
   Eio.Fiber.fork_daemon ~sw (fun () -> write_packets in_w outgoing);
   Eio.Fiber.fork_daemon ~sw (fun () ->
@@ -212,10 +208,7 @@ let start ~sw proc ~clock ~command ~root =
   initialize t ~root;
   Log.debug (fun m ->
       m "the language server is ready"
-        ~tags:
-          Logs.Tag.(
-            empty |> add program_field program
-            |> add Logging.duration (elapsed ())));
+        [ program_field program; Logging.duration (elapsed ()) ]);
   t
 
 let open_file t ~path ~language text =

@@ -13,7 +13,6 @@
   fs
   log_options
   logging
-  logs
   model
   review
   server

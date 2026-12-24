@@ -157,6 +157,10 @@ let logged format level f =
 module Log = (val Logging.source "test" ~doc:"These tests")
 
 let words = Logging.string "words" ~doc:"Any text."
+
+(* A library's own source and tag. *)
+module Library = (val Logs.src_log (Logs.Src.create "library"))
+
 let foreign = Logs.Tag.def "foreign" Format.pp_print_bool
 
 (* Drops the time a line starts with. *)
@@ -166,9 +170,7 @@ let untimed line =
   | None -> Alcotest.failf "no time in %s" line
 
 let text_stays_on_one_line () =
-  let log value =
-    Log.info (fun m -> m "said" ~tags:Logs.Tag.(empty |> add words value))
-  in
+  let log value = Log.info (fun m -> m "said" [ words value ]) in
   Alcotest.check strings "lines"
     [
       "INFO test: said words=plain";
@@ -181,10 +183,21 @@ let text_stays_on_one_line () =
          List.iter log [ "plain"; "two words"; {|two
 lines|}; "" ] ))
 
+let a_log_that_is_off_computes_nothing () =
+  let computed = ref false in
+  let written =
+    logged Text (Some Info) @@ fun () ->
+    Log.debug (fun m ->
+        computed := true;
+        m "said" [])
+  in
+  Alcotest.check strings "lines" [] written;
+  Alcotest.(check bool) "computed" false !computed
+
 let a_librarys_tag_is_text () =
   match
     logged Json (Some Info) @@ fun () ->
-    Log.info (fun m -> m "said" ~tags:Logs.Tag.(empty |> add foreign true))
+    Library.warn (fun m -> m "said" ~tags:Logs.Tag.(empty |> add foreign true))
   with
   | [ line ] ->
       Alcotest.check string "tag" {|"true"|}
@@ -193,7 +206,7 @@ let a_librarys_tag_is_text () =
 
 let a_field_every_line_has_fails () =
   match Logging.string "message" ~doc:"Taken." with
-  | _ -> Alcotest.fail "expected Invalid_argument"
+  | (_ : string -> Logging.field) -> Alcotest.fail "expected Invalid_argument"
   | exception Invalid_argument _ -> ()
 
 let libraries_are_held_to_warnings () =
@@ -269,6 +282,7 @@ let tests =
     case "lsp2scip logs too" lsp2scip_logs_too;
     case "lsp2scip shows progress by default" lsp2scip_shows_progress_by_default;
     case "text stays on one line" text_stays_on_one_line;
+    case "a log that is off computes nothing" a_log_that_is_off_computes_nothing;
     case "a library's tag is text" a_librarys_tag_is_text;
     case "a field every line has fails" a_field_every_line_has_fails;
     case "libraries are held to warnings" libraries_are_held_to_warnings;

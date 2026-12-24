@@ -43,5 +43,5 @@ val write : t -> (Store.tx -> 'a) -> 'a
     {!Error.Author_kind_mismatch} depending on whether the branch had moved, and
     could fix a new name's kind just because it looked at a review. *)
 
-val done_to : Review_id.t -> t -> Logs.Tag.set
+val done_to : Review_id.t -> t -> Logging.field list -> Logging.field list
 (** The fields of something the actor did to a review. *)

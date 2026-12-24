@@ -39,5 +39,4 @@ let act t f =
   claim_kind tx t.actor;
   f tx
 
-let done_to rid t =
-  Logs.Tag.(empty |> add Log.review rid |> add Log.actor t.actor.name)
+let done_to rid t fields = Log.review rid :: Log.actor t.actor.name :: fields

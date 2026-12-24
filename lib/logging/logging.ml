@@ -1,10 +1,39 @@
+type field = Field : 'a Logs.Tag.def * 'a -> field
+
+let tags_of fields =
+  fields
+  |> List.fold ~init:Logs.Tag.empty @@ fun tags (Field (tag, value)) ->
+     Logs.Tag.add tag value tags
+
+type log = ((string -> field list -> unit) -> unit) -> unit
+
+module type SOURCE = sig
+  val msg : Logs.level -> log
+  val app : log
+  val err : log
+  val warn : log
+  val info : log
+  val debug : log
+end
+
 (* The sources made here, as opposed to those of the libraries we use. *)
 let sources = ref []
 
-let source name ~doc =
+let source name ~doc : (module SOURCE) =
   let made = Logs.Src.create name ~doc in
   sources := made :: !sources;
-  Logs.src_log made
+  let module Log = (val Logs.src_log made) in
+  (module struct
+    let msg level f =
+      Log.msg level @@ fun m ->
+      f (fun message fields -> m "%s" message ~tags:(tags_of fields))
+
+    let app = msg App
+    let err = msg Error
+    let warn = msg Warning
+    let info = msg Info
+    let debug = msg Debug
+  end)
 
 (* A tag's set gives its value back only to its own definition, so each is kept
    with how to write it. *)
@@ -30,7 +59,7 @@ let field name ~doc to_json =
   let pp ppf value = Format.pp_print_string ppf (plain (to_json value)) in
   let tag = Logs.Tag.def name ~doc pp in
   fields := Known (tag, to_json) :: !fields;
-  tag
+  fun value -> Field (tag, value)
 
 let string name ~doc = field name ~doc (fun s -> `String s)
 let path name ~doc = field name ~doc (fun path -> `String (Path.to_string path))
@@ -61,8 +90,8 @@ let union outer inner =
     (fun (V (def, value)) tags -> Logs.Tag.add def value tags)
     inner outer
 
-let with_fields tags f =
-  Eio.Fiber.with_binding context (union (current_fields ()) tags) f
+let with_fields fields f =
+  Eio.Fiber.with_binding context (union (current_fields ()) (tags_of fields)) f
 
 let json_of_tag tags (Logs.Tag.V (def, value)) =
   let written (Known (known, to_json)) =

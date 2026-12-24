@@ -9,7 +9,6 @@
   fs
   git
   logging
-  logs
   model
   navigation
   query-json.core

@@ -310,16 +310,14 @@ let require_origin t headers =
       ()
   | Some origin -> Error.fail (Origin_not_allowed origin)
 
-let about request =
-  Logs.Tag.(
-    empty
-    |> add method_field (Http.Method.to_string (Http.Request.meth request))
-    |> add target_field (Http.Request.resource request))
+let about request fields =
+  method_field (Http.Method.to_string (Http.Request.meth request))
+  :: target_field (Http.Request.resource request)
+  :: fields
 
 let log_refused request e =
   Log.info @@ fun m ->
-  m "refused a request"
-    ~tags:Logs.Tag.(about request |> add refusal_field (Error.kind e))
+  m "refused a request" (about request [ refusal_field (Error.kind e) ])
 
 (* A request that takes this long is logged at info, not debug. *)
 let slow = Mtime.Span.(1 * s)
@@ -330,11 +328,11 @@ let log_answered request (response : Response.t) elapsed =
   in
   Log.msg level @@ fun m ->
   m "answered a request"
-    ~tags:
-      Logs.Tag.(
-        about request
-        |> add status_field (Http.Status.to_int response.status)
-        |> add Logging.duration elapsed)
+    (about request
+       [
+         status_field (Http.Status.to_int response.status);
+         Logging.duration elapsed;
+       ])
 
 (* Ends the connection of a request whose failure is already logged. *)
 exception Failed_to_answer
@@ -342,16 +340,15 @@ exception Failed_to_answer
 let log_failed request e backtrace =
   Log.err @@ fun m ->
   m "failed to answer a request"
-    ~tags:
-      Logs.Tag.(
-        about request |> add Logging.error e
-        |> add backtrace_field (Printexc.raw_backtrace_to_string backtrace))
+    (about request
+       [
+         Logging.error e;
+         backtrace_field (Printexc.raw_backtrace_to_string backtrace);
+       ])
 
 let log_broken_connection = function
   | Failed_to_answer -> ()
-  | e ->
-      Log.warn @@ fun m ->
-      m "a connection failed" ~tags:Logs.Tag.(empty |> add Logging.error e)
+  | e -> Log.warn @@ fun m -> m "a connection failed" [ Logging.error e ]
 
 let handle t (request : Http.Request.t) body =
   let headers = Http.Request.headers request in
@@ -386,8 +383,7 @@ let read_body request body =
 (* Answers a request, logging how it went. *)
 let answer_logged t request body =
   t.requests <- t.requests + 1;
-  Logging.with_fields Logs.Tag.(empty |> add request_field t.requests)
-  @@ fun () ->
+  Logging.with_fields [ request_field t.requests ] @@ fun () ->
   let elapsed = Logging.stopwatch () in
   match handle t request body with
   | response ->

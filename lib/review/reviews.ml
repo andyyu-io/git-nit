@@ -31,10 +31,8 @@ let request cx ?head ~title ~body ~base () =
   in
   Log.info (fun m ->
       m "requested a review"
-        ~tags:
-          Logs.Tag.(
-            Context.done_to rid cx |> add Log.branch branch |> add Log.base base
-            |> add Log.head head));
+        (Context.done_to rid cx
+           [ Log.branch branch; Log.base base; Log.head head ]));
   Snapshot.review_view cx rid
 
 let list cx state =
@@ -72,7 +70,7 @@ let edit cx rid ~body =
   Rules.require_role As_author Edit_description ~review (Context.actor_name cx);
   Rules.require_live review;
   Context.act cx (fun tx -> Store.Reviews.set_body tx rid body);
-  Log.info (fun m -> m "edited the description" ~tags:(Context.done_to rid cx));
+  Log.info (fun m -> m "edited the description" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
 let close cx rid =
@@ -83,7 +81,7 @@ let close cx rid =
       Store.Reviews.close tx rid { by = Context.actor cx; at };
       Store.Events.insert tx rid Review_closed ~author:(Context.actor_name cx)
         ~occurred_at:at);
-  Log.info (fun m -> m "closed the review" ~tags:(Context.done_to rid cx));
+  Log.info (fun m -> m "closed the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
 (* Viewed files *)
@@ -106,8 +104,7 @@ let mark_viewed cx rid (f : viewed_file) =
       Store.Viewed_files.set tx rid ~viewer:(Context.actor_name cx)
         { path = f.path; blobs = f.blobs; viewed_at });
   Log.debug (fun m ->
-      m "marked a file viewed"
-        ~tags:(Logs.Tag.add Log.path f.path (Context.done_to rid cx)));
+      m "marked a file viewed" (Context.done_to rid cx [ Log.path f.path ]));
   viewed_in cx rid
 
 let unmark_viewed cx rid path =
@@ -115,8 +112,7 @@ let unmark_viewed cx rid path =
   Context.act cx (fun tx ->
       Store.Viewed_files.delete tx rid ~viewer:(Context.actor_name cx) path);
   Log.debug (fun m ->
-      m "unmarked a viewed file"
-        ~tags:(Logs.Tag.add Log.path path (Context.done_to rid cx)));
+      m "unmarked a viewed file" (Context.done_to rid cx [ Log.path path ]));
   viewed_in cx rid
 
 let sync cx =

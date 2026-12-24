@@ -12,7 +12,6 @@
   indexer
   log_options
   logging
-  logs
   lsp
   model
   mtime

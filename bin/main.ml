@@ -24,15 +24,10 @@ let exit_code stdenv format f =
 
 let guard stdenv format f =
   let elapsed = Logging.stopwatch () in
-  Log.debug (fun m ->
-      m "started" ~tags:Logs.Tag.(empty |> add version_field version_text));
+  Log.debug (fun m -> m "started" [ version_field version_text ]);
   let code = exit_code stdenv format f in
   Log.debug (fun m ->
-      m "finished"
-        ~tags:
-          Logs.Tag.(
-            empty |> add exit_code_field code
-            |> add Logging.duration (elapsed ())));
+      m "finished" [ exit_code_field code; Logging.duration (elapsed ()) ]);
   code
 
 let with_session stdenv identity f =
@@ -522,8 +517,7 @@ let open_browser proc ~out url =
   try Eio.Process.run proc ~stdout:out [ browser_command proc; url ]
   with Eio.Io _ as e ->
     Log.warn @@ fun m ->
-    m "couldn't open the browser"
-      ~tags:Logs.Tag.(empty |> add url_field url |> add Logging.error e)
+    m "couldn't open the browser" [ url_field url; Logging.error e ]
 
 (* A socket on the port given, else the one git config stores, else a free
    one, which it then stores; or the URL of this repository's server already
@@ -545,8 +539,7 @@ let announce stdenv ~print ~no_open url =
       (Eio.Stdenv.process_mgr stdenv)
       ~out:(Eio.Stdenv.stderr stdenv) url
 
-let log_serving message url =
-  Log.info (fun m -> m "%s" message ~tags:Logs.Tag.(empty |> add url_field url))
+let log_serving message url = Log.info (fun m -> m message [ url_field url ])
 
 let serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
     ~no_open socket =

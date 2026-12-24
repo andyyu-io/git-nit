@@ -217,10 +217,7 @@ let log_migrated ~target = function
   | _ :: _ as steps ->
       Log.info @@ fun m ->
       m "migrated the database"
-        ~tags:
-          Logs.Tag.(
-            empty |> add version_field target
-            |> add steps_field (List.length steps))
+        [ version_field target; steps_field (List.length steps) ]
 
 let log_table_sql =
   Db.Sql.v

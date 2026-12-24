@@ -18,5 +18,4 @@ let stored_port cx =
 let store_port cx port =
   Git.set_local_config (Context.repo cx) Port.setting
     (Format.asprintf "%a" Port.pp port);
-  Log.info @@ fun m ->
-  m "stored the port in git config" ~tags:Logs.Tag.(empty |> add Log.port port)
+  Log.info @@ fun m -> m "stored the port in git config" [ Log.port port ]

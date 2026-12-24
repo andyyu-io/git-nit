@@ -9,7 +9,6 @@
   git
   jsonrpc
   logging
-  logs
   lsp
   model
   ppx_yojson_conv_lib
