@@ -15,7 +15,7 @@ let draft_view session rid entries : draft =
   }
 
 let show session rid =
-  ignore (Stored_review.synced session rid);
+  Stored_review.refresh session rid;
   let entries =
     Context.read session @@ fun tx ->
     Store.Drafts.list tx rid ~author:(Context.actor_name session)
@@ -68,7 +68,7 @@ let quoted_lines session rid (nt : New_thread.t) =
   | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
 
 let comment session rid (nt : New_thread.t) =
-  ignore (Stored_review.find session rid);
+  Stored_review.require session rid;
   let quoted = quoted_lines session rid nt in
   add_entry session rid (`Start_thread { thread = nt; quoted })
 
@@ -116,7 +116,7 @@ let edit session rid id ~body =
   entry_view session rid entry
 
 let discard session rid id =
-  ignore (Stored_review.find session rid);
+  Stored_review.require session rid;
   let left =
     Context.act session @@ fun tx ->
     let author = Context.actor_name session in

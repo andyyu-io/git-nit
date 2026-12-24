@@ -40,7 +40,7 @@ let latest session : event_page =
    did, so one that wasn't printed whole is read again. It moves past those the
    filter leaves out too. The number emitted. *)
 let deliver session rid filter emit =
-  ignore (Stored_review.synced session rid);
+  Stored_review.refresh session rid;
   let viewer = Context.actor_name session in
   let rows, s =
     Context.read session @@ fun tx ->
