@@ -27,13 +27,13 @@ let read_in tx rid =
     batches = Store.Batches.all tx rid;
   }
 
-let read session rid =
-  Store.read (Context.store session) (fun tx -> read_in tx rid)
+let read session rid = Context.read session (fun tx -> read_in tx rid)
 
 let current path (r : Line_range.t) : anchor =
   `Current { path; line_start = r.first; line_end = r.last }
 
 let anchors session patchsets =
+  let repo = Context.repo session in
   let latest =
     match List.rev patchsets with
     | r :: _ -> r
@@ -49,12 +49,10 @@ let anchors session patchsets =
           Hashtbl.add table key v;
           v
   in
-  let renames =
-    memo (fun (from, to_) -> Git.renames (Context.repo session) ~from ~to_)
-  in
+  let renames = memo (fun (from, to_) -> Git.renames repo ~from ~to_) in
   let hunks =
     memo (fun (from, to_, from_path, to_path) ->
-        Git.diff_hunks (Context.repo session) ~from ~to_ ~from_path ~to_path)
+        Git.diff_hunks repo ~from ~to_ ~from_path ~to_path)
   in
   fun ~patchset ~side ~path lines ->
     let from =
@@ -65,7 +63,7 @@ let anchors session patchsets =
     in
     let to_ = side_oid side latest in
     if Oid.equal from to_ then current path lines
-    else if not (Git.commit_exists (Context.repo session) from) then `Outdated
+    else if not (Git.commit_exists repo from) then `Outdated
     else
       let to_path =
         Option.value ~default:path (List.assoc_opt path (renames (from, to_)))
@@ -87,7 +85,8 @@ let thread_states (s : t) =
 let thread_views session (s : t) =
   let rid = s.review.id in
   let valid_transitions from =
-    Rules.valid_thread_transitions ~review:s.review (Context.actor session).name
+    Rules.valid_thread_transitions ~review:s.review
+      (Context.actor_name session)
       ~from
   in
   let anchor = anchors session s.patchsets in

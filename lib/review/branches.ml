@@ -7,9 +7,9 @@ type reviewed = { review : Review_id.t option; base_name : string }
 
 let reviewed session name =
   let review =
-    Store.read (Context.store session) (fun tx ->
-        Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
-        Store.Reviews.find tx rid)
+    Context.read session @@ fun tx ->
+    Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
+    Store.Reviews.find tx rid
   in
   match review with
   | Some (r : Store.Reviews.row) -> { review = Some r.id; base_name = r.base }

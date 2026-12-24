@@ -35,12 +35,12 @@ let command_or ~fallback session =
   command (if has_command_file session then session else fallback)
 
 let has_command_at session commit =
-  match Git.file (Context.repo session) commit Index_command.path with
+  let repo = Context.repo session in
+  match Git.file repo commit Index_command.path with
   | None -> Option.is_some (command session)
   | Some file ->
       Option.is_some
-        (Git.config_value ~source:(Blob file.blob) (Context.repo session)
-           Index_command.setting)
+        (Git.config_value ~source:(Blob file.blob) repo Index_command.setting)
 
 let approved session command =
   match
@@ -139,7 +139,7 @@ type checkout = {
 
 let checkouts session =
   let checkouts = Git.checkouts (Context.repo session) in
-  Store.read (Context.store session) @@ fun tx ->
+  Context.read session @@ fun tx ->
   List.map
     (fun ({ head; branch; repo } : Git.checkout) ->
       {

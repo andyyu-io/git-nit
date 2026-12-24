@@ -14,8 +14,8 @@ let make ~repo ~store ~actor ~clock ~stdenv =
   { repo; store; actor; clock; stdenv }
 
 let repo t = t.repo
-let store t = t.store
 let actor t = t.actor
+let actor_name t = t.actor.name
 let clock t = t.clock
 let stdenv t = t.stdenv
 let with_repo t repo = { t with repo }
@@ -31,8 +31,11 @@ let claim_kind tx (actor : author) =
       Error.fail
         (Author_kind_mismatch { author = actor.name; acted_as; claimed })
 
+let read t f = Store.read t.store f
+let write t f = Store.write t.store f
+
 let act session f =
-  Store.write session.store @@ fun tx ->
+  write session @@ fun tx ->
   claim_kind tx session.actor;
   f tx
 
