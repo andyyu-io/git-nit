@@ -113,10 +113,10 @@ let config_entry ~prefix text =
           Some (String.sub text (i + 1) (String.length text - i - 1)) )
     | None -> (text, None)
   in
-  let n = String.length prefix in
-  if String.length full <= n || not (String.equal (String.sub full 0 n) prefix)
-  then Format.kasprintf failwith "git config listed %s, outside %s" full prefix;
-  { name = String.sub full n (String.length full - n); value }
+  match String.strip_prefix ~prefix full with
+  | Some name -> { name; value }
+  | None ->
+      Format.kasprintf failwith "git config listed %s, outside %s" full prefix
 
 let config_section repo section =
   let prefix = Format.asprintf "%s." section in
@@ -309,17 +309,11 @@ type branch_head = { name : string; head : Oid.t }
 
 let heads_prefix = "refs/heads/"
 
-let after_prefix prefix s =
-  if String.starts_with ~prefix s then
-    let n = String.length prefix in
-    Some (String.sub s n (String.length s - n))
-  else None
-
 let branch_head line =
   let malformed () = Format.kasprintf failwith "Git.branches: a line %S" line in
   match String.split_on_char ' ' line with
   | [ ref; oid ] -> (
-      match after_prefix heads_prefix ref with
+      match String.strip_prefix ~prefix:heads_prefix ref with
       | Some name -> { name; head = Oid.of_string oid }
       | None -> malformed ())
   | _ -> malformed ()
@@ -351,14 +345,17 @@ let worktree_records out =
 
 let checkout repo record =
   let attribute name =
-    List.find_map (after_prefix (Format.asprintf "%s " name)) record
+    let prefix = Format.asprintf "%s " name in
+    List.find_map (String.strip_prefix ~prefix) record
   in
   match (attribute "worktree", attribute "HEAD", attribute "prunable") with
   | Some root, Some head, None ->
       Some
         {
           head = Oid.of_string head;
-          branch = Option.bind (attribute "branch") (after_prefix heads_prefix);
+          branch =
+            Option.bind (attribute "branch")
+              (String.strip_prefix ~prefix:heads_prefix);
           repo = { repo with root = Path.of_string root };
         }
   | _, _, _ -> None
@@ -442,10 +439,11 @@ let rec parse_raw acc = function
   | "" :: patch -> (List.rev acc, String.concat "\000" patch)
   | meta :: rest -> (
       let fields =
-        String.sub meta 1 (String.length meta - 1) |> String.split_on_char ' '
+        String.strip_prefix ~prefix:":" meta
+        |> Option.map (String.split_on_char ' ')
       in
       match fields with
-      | [ old_mode; new_mode; old_blob; new_blob; status ] ->
+      | Some [ old_mode; new_mode; old_blob; new_blob; status ] ->
           let letter = status.[0] in
           let similarity =
             String.sub status 1 (String.length status - 1) |> int_of_string_opt
@@ -550,11 +548,9 @@ let hunk_span line : Hunk_span.t option =
     | _ -> None
   in
   match String.split_on_char ' ' line with
-  | "@@" :: old :: new_ :: "@@" :: _
-    when String.starts_with ~prefix:"-" old
-         && String.starts_with ~prefix:"+" new_ -> (
-      let tail s = String.sub s 1 (String.length s - 1) in
-      match (span (tail old), span (tail new_)) with
+  | "@@" :: old :: new_ :: "@@" :: _ -> (
+      let after prefix s = Option.bind (String.strip_prefix ~prefix s) span in
+      match (after "-" old, after "+" new_) with
       | Some (old_start, old_count), Some (new_start, new_count) ->
           Some { old_start; old_count; new_start; new_count }
       | _ -> None)
