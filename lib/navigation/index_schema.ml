@@ -80,7 +80,7 @@ let drop_table tx name =
   Db.exec_script tx (Format.asprintf {|DROP TABLE "%s"|} name)
 
 let rebuild tx =
-  List.iter (drop_table tx) (Db.collect tx tables_sql ());
+  Db.collect tx tables_sql () |> List.iter (drop_table tx);
   Db.exec_script tx sql;
   Db.set_user_version tx version;
   Log.info (fun m -> m "made the code indexes' database afresh")

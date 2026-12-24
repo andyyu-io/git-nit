@@ -5,9 +5,9 @@ let run_command stdenv repo command ~out_dir ~log =
   Eio.Switch.run @@ fun sw ->
   let variable = Format.asprintf "%s=" Index_command.out_dir_variable in
   let inherited =
-    List.filter
-      (fun entry -> not (String.starts_with ~prefix:variable entry))
-      (Array.to_list (Unix.environment ()))
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry ->
+        not (String.starts_with ~prefix:variable entry))
   in
   let child =
     Eio.Process.spawn ~sw
@@ -16,8 +16,8 @@ let run_command stdenv repo command ~out_dir ~log =
       ~stdin:(Eio.Flow.string_source "")
       ~stdout:log ~stderr:log
       ~env:
-        (Array.of_list
-           (Format.asprintf "%s%a" variable Path.pp out_dir :: inherited))
+        (Format.asprintf "%s%a" variable Path.pp out_dir :: inherited
+        |> Array.of_list)
       [ "sh"; "-c"; command ]
   in
   match Eio.Process.await child with
@@ -29,39 +29,40 @@ let run_command stdenv repo command ~out_dir ~log =
 (* The documents of every SCIP file in a directory. *)
 let read_scip_files fs repo command dir =
   let names =
-    List.filter
-      (fun name ->
+    Fs.read_dir fs dir
+    |> List.filter (fun name ->
         Path.extension name = Some "scip" && Fs.is_file fs (Path.join dir name))
-      (Fs.read_dir fs dir)
   in
   if names = [] then Error.fail (No_scip_files command);
   let root = Git.root repo in
   let tracked = Hashtbl.create 1024 in
-  List.iter
-    (fun path -> Hashtbl.replace tracked path ())
-    (Git.tracked_files repo);
+  Git.tracked_files repo
+  |> List.iter (fun path -> Hashtbl.replace tracked path ());
   let load path = Fs.read fs (Path.join root path) in
-  List.concat_map
-    (fun name ->
+  names
+  |> List.concat_map (fun name ->
       match
-        Scip.read ~root ~tracked:(Hashtbl.mem tracked) ~load
-          (Fs.read fs (Path.join dir name))
+        Fs.read fs (Path.join dir name)
+        |> Scip.read ~root ~tracked:(Hashtbl.mem tracked) ~load
       with
       | Ok documents -> documents
       | Error problem -> Error.fail (Invalid_scip_file (name, problem)))
-    names
 
 type indexed = { commit : Oid.t; files : int; occurrences : int }
 
 let indexed commit (documents : Scip.document list) =
-  let paths = List.map (fun (d : Scip.document) -> d.path) documents in
   {
     commit;
-    files = List.length (List.sort_uniq Path.compare paths);
+    files =
+      documents
+      |> List.map (fun (d : Scip.document) -> d.path)
+      |> List.sort_uniq Path.compare
+      |> List.length;
     occurrences =
-      List.fold_left
-        (fun total (d : Scip.document) -> total + List.length d.occurrences)
-        0 documents;
+      documents
+      |> List.fold_left
+           (fun total (d : Scip.document) -> total + List.length d.occurrences)
+           0;
   }
 
 let run stdenv repo command ~log =

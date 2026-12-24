@@ -137,20 +137,21 @@ let insert_document db index globals
     | Global name -> find_or_insert_symbol db index globals name
     | Local name -> find_or_insert_symbol db index locals name
   in
-  List.iter
-    (fun ({ line; start_character; end_character; symbol; role } :
-           Scip.occurrence) ->
+  occurrences
+  |> List.iter (fun (o : Scip.occurrence) ->
       Db.exec db insert_occurrence_sql
-        (document, line, start_character, end_character, id symbol, role))
-    occurrences;
-  List.iter
-    (fun ({ symbol; relation; other } : Scip.relationship) ->
-      Db.exec db insert_relationship_sql (id symbol, relation, id other))
-    relationships;
-  List.iter
-    (fun ({ symbol; docs } : Scip.description) ->
+        ( document,
+          o.line,
+          o.start_character,
+          o.end_character,
+          id o.symbol,
+          o.role ));
+  relationships
+  |> List.iter (fun ({ symbol; relation; other } : Scip.relationship) ->
+      Db.exec db insert_relationship_sql (id symbol, relation, id other));
+  descriptions
+  |> List.iter (fun ({ symbol; docs } : Scip.description) ->
       Db.exec db insert_docs_sql (id symbol, docs))
-    descriptions
 
 let replace t commit documents =
   Db.write t @@ fun db ->
@@ -294,7 +295,7 @@ let used_by db (index : index) ~path =
   let sources role =
     Db.collect db used_by_sql (index.id, path, Symbol_role.Reference, role)
   in
-  List.sort_uniq Path.compare (sources Definition @ sources Declaration)
+  sources Definition @ sources Declaration |> List.sort_uniq Path.compare
 
 let others_sql =
   Db.Sql.v

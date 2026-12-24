@@ -44,15 +44,16 @@ let entry_in directory path =
 
 (* The entries that each entry uses, where [entry_of] is the one a path is in. *)
 let uses_between entry_of uses =
-  List.fold_left
-    (fun between { user; used } ->
-      Entry_map.update (entry_of user)
-        (fun others ->
-          Some
-            (Entry_set.add (entry_of used)
-               (Option.value others ~default:Entry_set.empty)))
-        between)
-    Entry_map.empty uses
+  uses
+  |> List.fold_left
+       (fun between { user; used } ->
+         between
+         |> Entry_map.update (entry_of user) (fun others ->
+             others
+             |> Option.value ~default:Entry_set.empty
+             |> Entry_set.add (entry_of used)
+             |> Option.some))
+       Entry_map.empty
 
 type visited = { seen : Entry_set.t; latest_first : entry list }
 
@@ -60,7 +61,7 @@ let rec visit uses entry visited =
   if Entry_set.mem entry visited.seen then visited
   else
     let used =
-      Option.value (Entry_map.find_opt entry uses) ~default:Entry_set.empty
+      Entry_map.find_opt entry uses |> Option.value ~default:Entry_set.empty
     in
     let before =
       Entry_set.fold (visit uses) used
@@ -77,14 +78,13 @@ let in_order uses entries =
 
 (* The paths entry by entry, those of each as [sort_entry] puts them. *)
 let by_entry entry_of sort_entry uses paths =
-  let entries = Entry_set.of_list (List.map entry_of paths) in
-  List.concat_map
-    (fun entry ->
+  let entries = paths |> List.map entry_of |> Entry_set.of_list in
+  in_order (uses_between entry_of uses) entries
+  |> List.concat_map (fun entry ->
       let inside path = Entry.compare (entry_of path) entry = 0 in
       sort_entry entry
         (List.filter (fun { user; used } -> inside user && inside used) uses)
         (List.filter inside paths))
-    (in_order (uses_between entry_of uses) entries)
 
 let by_path = by_entry (fun path -> File path) (fun _ _ paths -> paths)
 
@@ -100,6 +100,7 @@ let sort ~uses paths =
   let changed = Path_set.of_list paths in
   let is_changed path = Path_set.mem path changed in
   let uses =
-    List.filter (fun { user; used } -> is_changed user && is_changed used) uses
+    uses
+    |> List.filter (fun { user; used } -> is_changed user && is_changed used)
   in
   sort_in Path.here uses paths
