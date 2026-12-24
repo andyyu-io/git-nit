@@ -101,22 +101,22 @@ let text style line =
       (Fmt.styled (level_style line.level) Fmt.string)
       (String.uppercase_ascii (Logs.level_to_string (Some line.level)))
       line.source line.message;
-    List.iter
-      (fun (name, value) -> Format.fprintf ppf " %s=%s" name (plain value))
-      line.fields
+    line.fields
+    |> List.iter (fun (name, value) ->
+        Format.fprintf ppf " %s=%s" name (plain value))
   in
   Format.asprintf "%a" pp ()
 
 let json line =
-  Yojson.Safe.to_string
-    (`Assoc
-       ([
-          ("time", `String line.time);
-          ("level", `String (Logs.level_to_string (Some line.level)));
-          ("source", `String line.source);
-          ("message", `String line.message);
-        ]
-       @ line.fields))
+  `Assoc
+    ([
+       ("time", `String line.time);
+       ("level", `String (Logs.level_to_string (Some line.level)));
+       ("source", `String line.source);
+       ("message", `String line.message);
+     ]
+    @ line.fields)
+  |> Yojson.Safe.to_string
 
 let reporter write to_string =
   let report source level ~over k msgf =
@@ -124,20 +124,18 @@ let reporter write to_string =
     Format.kasprintf
       (fun message ->
         let tags = union (current_fields ()) tags in
-        write
-          (to_string
-             {
-               time =
-                 Ptime.to_rfc3339 ~frac_s:3 ~tz_offset_s:0 (Ptime_clock.now ());
-               level;
-               source = Logs.Src.name source;
-               message;
-               fields =
-                 List.rev
-                   (Logs.Tag.fold
-                      (fun tag fields -> json_of_tag tags tag :: fields)
-                      tags []);
-             });
+        {
+          time = Ptime.to_rfc3339 ~frac_s:3 ~tz_offset_s:0 (Ptime_clock.now ());
+          level;
+          source = Logs.Src.name source;
+          message;
+          fields =
+            Logs.Tag.fold
+              (fun tag fields -> json_of_tag tags tag :: fields)
+              tags []
+            |> List.rev;
+        }
+        |> to_string |> write;
         over ();
         k ())
       message
