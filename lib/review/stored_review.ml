@@ -2,11 +2,7 @@ open Model
 open Storage
 open Types
 
-let latest_in tx rid : patchset =
-  match Store.Patchsets.all tx rid |> List.rev with
-  | r :: _ -> r
-  | [] ->
-      Format.kasprintf failwith "review %a has no patchsets" Review_id.pp rid
+let latest_in tx rid = Store.Patchsets.all tx rid |> Patchset.latest
 
 let latest_patchset session rid =
   Context.read session (fun tx -> latest_in tx rid)

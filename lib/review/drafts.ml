@@ -27,8 +27,7 @@ let require_thread tx rid tn =
     Error.fail (Thread_not_found (rid, tn))
 
 let find_entry tx rid ~author id =
-  Store.Drafts.list tx rid ~author
-  |> List.find_opt (fun (e : Store.Drafts.row) -> Draft_entry_id.equal e.id id)
+  Store.Drafts.find tx rid ~author id
   |> Error.or_fail (Draft_entry_not_found (rid, id))
 
 let log_drafted session rid (e : Store.Drafts.row) =
@@ -244,7 +243,6 @@ let submit session rid verdict ~body =
             |> add Log.entries entries
             |> add Log.conflicts (List.length conflicts)));
   let batch =
-    Snapshot.read session rid |> Snapshot.batch_views
-    |> List.find (fun (b : batch) -> Batch_no.equal b.n bn)
+    Snapshot.read session rid |> Snapshot.batch_views |> Batch.find bn
   in
   ({ batch; conflicts } : submitted)

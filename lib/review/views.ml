@@ -62,27 +62,16 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
   { id = e.id; patchset = e.patchset; drafted_at = e.drafted_at; action }
 
 let thread_changes comments states (b : Batch_no.t) : thread_change list =
-  let comments =
-    comments
-    |> List.filter (fun (c : Store.Comments.row) -> Batch_no.equal c.batch b)
-  in
-  let states =
-    states
-    |> List.filter @@ fun (s : Store.State_changes.row) ->
-       Batch_no.equal s.batch b
-  in
+  let comments = comments |> Store.Comments.in_batch b in
+  let states = states |> Store.State_changes.in_batch b in
   let change thread : thread_change =
     {
       thread;
-      comments =
-        comments
-        |> List.filter (fun (c : Store.Comments.row) ->
-            Thread_no.equal c.thread thread)
-        |> List.map comment;
+      comments = comments |> Store.Comments.in_thread thread |> List.map comment;
       state =
-        List.rev states
-        |> List.find_opt (fun (s : Store.State_changes.row) ->
-            Thread_no.equal s.thread thread)
+        states
+        |> Store.State_changes.in_thread thread
+        |> latest_change
         |> Option.map (fun (s : Store.State_changes.row) -> s.state);
     }
   in
@@ -102,10 +91,7 @@ let batch ~threads (b : Store.Batches.row) : batch =
     submitted_at = b.submitted_at;
   }
 
-let latest_no patchsets =
-  match List.rev patchsets with
-  | (r : patchset) :: _ -> r.n
-  | [] -> invalid_arg "a review has at least one patchset"
+let latest_no patchsets = (Patchset.latest patchsets).n
 
 let count (state : thread_state) states =
   states |> List.filter (fun s -> s = state) |> List.length
@@ -174,14 +160,10 @@ let event (review : Store.Reviews.row) patchsets threads batches
   let rid = review.id in
   match e.kind with
   | Patchset_published n ->
-      let patchset =
-        patchsets |> List.find (fun (r : patchset) -> Patchset_no.equal r.n n)
-      in
+      let patchset = patchsets |> Patchset.find n in
       `Patchset ({ review = rid; patchset } : patchset_event)
   | Batch_published n ->
-      let batch =
-        batches |> List.find (fun (b : batch) -> Batch_no.equal b.n n)
-      in
+      let batch = batches |> Batch.find n in
       let threads =
         threads
         |> List.filter @@ fun (t : thread) ->

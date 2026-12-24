@@ -134,6 +134,12 @@ module Comments : sig
 
   val all : tx -> Review_id.t -> row list
   (** Oldest first. *)
+
+  val in_thread : Thread_no.t -> row list -> row list
+  (** Of rows already read, one thread's, in the same order. Runs no query. *)
+
+  val in_batch : Batch_no.t -> row list -> row list
+  (** Of rows already read, one batch's, in the same order. Runs no query. *)
 end
 
 module State_changes : sig
@@ -158,6 +164,12 @@ module State_changes : sig
 
   val all : tx -> Review_id.t -> row list
   (** Oldest first. *)
+
+  val in_thread : Thread_no.t -> row list -> row list
+  (** Of rows already read, one thread's, in the same order. Runs no query. *)
+
+  val in_batch : Batch_no.t -> row list -> row list
+  (** Of rows already read, one batch's, in the same order. Runs no query. *)
 
   val latest : tx -> Review_id.t -> Thread_no.t -> row option
   (** The thread's latest change, if it has one. *)
@@ -205,6 +217,10 @@ module Drafts : sig
     drafted_at:Time.t ->
     action ->
     Draft_entry_id.t
+
+  val find :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> row option
+  (** Only if the author has that entry. *)
 
   val list : tx -> Review_id.t -> author:Author.t -> row list
   (** In the order they were drafted. *)

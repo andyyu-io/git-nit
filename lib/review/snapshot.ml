@@ -31,11 +31,7 @@ let current path (r : Line_range.t) : anchor =
 
 let anchors session patchsets =
   let repo = Context.repo session in
-  let latest =
-    match List.rev patchsets with
-    | r :: _ -> r
-    | [] -> failwith "a review has at least one patchset"
-  in
+  let latest = Patchset.latest patchsets in
   let memo f =
     let table = Hashtbl.create 8 in
     fun key ->
@@ -52,11 +48,7 @@ let anchors session patchsets =
     Git.diff_hunks repo ~from ~to_ ~from_path ~to_path
   in
   fun ~patchset ~side ~path lines ->
-    let from =
-      patchsets
-      |> List.find (fun (r : patchset) -> Patchset_no.equal r.n patchset)
-      |> side_oid side
-    in
+    let from = patchsets |> Patchset.find patchset |> side_oid side in
     let to_ = side_oid side latest in
     if Oid.equal from to_ then current path lines
     else if not (Git.commit_exists repo from) then `Outdated
@@ -68,15 +60,10 @@ let anchors session patchsets =
       | Some r -> current to_path r
       | None -> `Outdated
 
-let states_of (s : t) thread =
-  s.states
-  |> List.filter @@ fun (st : Store.State_changes.row) ->
-     Thread_no.equal st.thread thread
-
 let thread_states (s : t) =
   s.threads
   |> List.map @@ fun (t : Store.Threads.row) ->
-     states_of s t.n |> Views.thread_state
+     s.states |> Store.State_changes.in_thread t.n |> Views.thread_state
 
 let thread_views session (s : t) =
   let rid = s.review.id in
@@ -92,13 +79,9 @@ let thread_views session (s : t) =
        anchor ~patchset:t.patchset ~side:t.side ~path:t.path
          { first = t.first; last = t.last }
      in
-     let comments =
-       s.comments
-       |> List.filter @@ fun (c : Store.Comments.row) ->
-          Thread_no.equal c.thread t.n
-     in
-     Views.thread ~review:rid ~anchor ~valid_transitions comments
-       (states_of s t.n) t
+     let comments = s.comments |> Store.Comments.in_thread t.n in
+     let states = s.states |> Store.State_changes.in_thread t.n in
+     Views.thread ~review:rid ~anchor ~valid_transitions comments states t
 
 let batch_views (s : t) =
   s.batches
