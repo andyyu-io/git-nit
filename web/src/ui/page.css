@@ -4,6 +4,12 @@
   padding: 24px 32px 64px;
 }
 
+@media (max-width: 900px) {
+  .page {
+    padding: 16px;
+  }
+}
+
 .page-title {
   font-size: 24px;
   font-weight: 600;
@@ -37,34 +43,6 @@
   border-radius: 0 0 6px 6px;
 }
 
-/* A commit's page */
-
-.commit-header {
-  margin-bottom: 24px;
-}
-
-.commit-header-message {
-  padding: 16px;
-}
-
-.commit-header-message h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.commit-header-meta {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-
-.commit-ids {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
 .blank {
   padding: 48px 16px;
   text-align: center;
@@ -91,6 +69,27 @@
 
 a.button:hover {
   text-decoration: none;
+}
+
+.button-primary {
+  border-color: transparent;
+  background: var(--button-primary);
+  color: #fff;
+}
+
+.button-primary:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--button-primary) 85%, #fff);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button-small {
+  align-self: flex-start;
+  padding: 1px 8px;
 }
 
 .icon-button {

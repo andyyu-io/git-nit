@@ -7,6 +7,12 @@
   align-items: start;
 }
 
+@media (max-width: 900px) {
+  .conversation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .timeline {
   position: relative;
   padding-bottom: 16px;
@@ -166,87 +172,6 @@ p.body {
   border-bottom: 1px solid var(--border);
 }
 
-.thread-path {
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-head-end {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-
-.quoted {
-  padding: 4px 0;
-  background: var(--inset);
-  border-bottom: 1px solid var(--border);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.quoted-line {
-  display: flex;
-}
-
-.quoted-line .no {
-  flex: none;
-  width: 48px;
-  padding-right: 12px;
-  text-align: right;
-  color: var(--muted);
-  user-select: none;
-}
-
-.quoted-line .text {
-  white-space: pre;
-  overflow: hidden;
-}
-
-.comment {
-  display: flex;
-  gap: 10px;
-  padding: 12px;
-  border-top: 1px solid var(--border-muted);
-}
-
-.quoted + .comment {
-  border-top: none;
-}
-
-.comment-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.comment .body {
-  padding: 4px 0 0;
-}
-
-.suggestion {
-  margin-top: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.suggestion-head {
-  padding: 4px 12px;
-  background: var(--subtle);
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.suggestion pre {
-  padding: 8px 12px;
-  background: var(--add-line);
-}
-
 .sidebar section {
   padding-bottom: 16px;
   margin-bottom: 16px;
@@ -314,4 +239,13 @@ p.body {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+
+.thread-path-link {
+  color: inherit;
+}
+
+.side-patchset {
+  display: contents;
+  color: inherit;
 }

@@ -1,0 +1,110 @@
+/* The shared components */
+
+.composer-error {
+  padding: 0 8px 8px;
+  color: var(--closed);
+  font-size: 12px;
+}
+
+.collapse {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.collapse:hover {
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+}
+
+.collapse .icon {
+  transition: transform 0.12s;
+}
+
+.collapse-closed .icon {
+  transform: rotate(-90deg);
+}
+
+.file-status-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.file-status-icon.status-added {
+  color: var(--open);
+}
+
+.file-status-icon.status-deleted {
+  color: var(--closed);
+}
+
+.counter {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 2em;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  color: var(--fg);
+}
+
+.oid-link:hover {
+  text-decoration: none;
+}
+
+.oid-link:hover .oid {
+  color: var(--accent);
+}
+
+.branch-link:hover {
+  text-decoration: none;
+}
+
+.branch-link:hover .branch {
+  text-decoration: underline;
+}
+
+/* Diff stats */
+
+.diffstat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.added-count {
+  color: var(--open);
+}
+
+.deleted-count {
+  color: var(--closed);
+}
+
+.squares {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.square {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+
+.square-add {
+  background: var(--open);
+}
+
+.square-del {
+  background: var(--closed);
+}

@@ -73,9 +73,3 @@
   margin-right: auto;
   font-size: 12px;
 }
-
-.composer-error {
-  padding: 0 8px 8px;
-  color: var(--closed);
-  font-size: 12px;
-}

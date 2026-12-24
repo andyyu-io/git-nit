@@ -1,13 +1,5 @@
 /* Branches */
 
-.branch-link:hover {
-  text-decoration: none;
-}
-
-.branch-link:hover .branch {
-  text-decoration: underline;
-}
-
 .branch-list {
   list-style: none;
   padding: 0;

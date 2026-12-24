@@ -1,11 +1,5 @@
 /* Whether names can be clicked */
 
-.diff-toolbar-start {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .index-mark {
   position: relative;
   display: inline-flex;
@@ -52,11 +46,6 @@
 }
 
 @media (max-width: 700px) {
-  .diff-toolbar-start,
-  .file-page-header {
-    position: relative;
-  }
-
   .index-mark {
     position: static;
   }

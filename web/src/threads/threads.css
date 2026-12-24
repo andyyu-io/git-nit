@@ -93,31 +93,6 @@
   background: color-mix(in srgb, var(--target-line) 35%, transparent);
 }
 
-.button-primary {
-  border-color: transparent;
-  background: var(--button-primary);
-  color: #fff;
-}
-
-.button-primary:hover {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--button-primary) 85%, #fff);
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.button-small {
-  align-self: flex-start;
-  padding: 1px 8px;
-}
-
-.pill-pending {
-  color: var(--addressed);
-}
-
 .composer-main {
   display: flex;
   flex-direction: column;
