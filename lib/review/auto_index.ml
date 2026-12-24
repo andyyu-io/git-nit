@@ -220,37 +220,48 @@ let state t commit =
   state_with t ~viewed:t.viewed commit
 
 let is_run run = function Some other -> other == run | None -> false
-let log_buffer_bytes = 64 * 1024
 
 (* How often a log is checked for more once all of it has been read. *)
 let log_poll_seconds = 0.1
 
-(* Whether the run has ended is read before the file, so that nothing it printed
-   is missed. The file is another run's once [t.logged] is. *)
-let send_log t run send =
-  let stdenv = Context.stdenv t.session in
-  Fs.with_open_in (Eio.Stdenv.fs stdenv) t.log_path @@ fun file ->
-  let buffer = Cstruct.create log_buffer_bytes in
-  let rec go () =
-    let ended = not (is_run run t.running) in
+(* The output of a run, which ends when the run has, or when another run
+   replaces it. *)
+module Log_source = struct
+  type nonrec t = {
+    auto_index : t;
+    run : running;
+    file : Eio.File.ro_ty Eio.Resource.t;
+  }
+
+  let read_methods = []
+
+  (* Whether the run has ended is read before the file, so that nothing it
+     printed is missed. *)
+  let rec single_read ({ auto_index; run; file } as t) buffer =
+    let ended = not (is_run run auto_index.running) in
+    let is_replaced () = not (is_run run auto_index.logged) in
     match Eio.Flow.single_read file buffer with
-    | length ->
-        if is_run run t.logged then begin
-          send (Cstruct.sub buffer 0 length);
-          go ()
-        end
-    | exception End_of_file ->
-        if (not ended) && is_run run t.logged then begin
-          Eio.Time.sleep (Eio.Stdenv.clock stdenv) log_poll_seconds;
-          go ()
-        end
-  in
-  go ()
+    | _ when is_replaced () -> raise End_of_file
+    | length -> length
+    | exception End_of_file when not (ended || is_replaced ()) ->
+        let stdenv = Context.stdenv auto_index.session in
+        Eio.Time.sleep (Eio.Stdenv.clock stdenv) log_poll_seconds;
+        single_read t buffer
+end
+
+let log_source =
+  let handler = Eio.Flow.Pi.source (module Log_source) in
+  fun auto_index run file ->
+    Eio.Resource.T ({ Log_source.auto_index; run; file }, handler)
+
+let read_log t run f =
+  let fs = Eio.Stdenv.fs (Context.stdenv t.session) in
+  Fs.with_open_in fs t.log_path @@ fun file -> f (log_source t run file)
 
 let log t commit =
   Repository.require_commit t.session commit;
   match t.logged with
-  | Some run when Oid.equal run.commit commit -> send_log t run
+  | Some run when Oid.equal run.commit commit -> read_log t run
   | Some _ | None -> Error.fail (No_index_log commit)
 
 let ask t commit =

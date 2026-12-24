@@ -16,9 +16,8 @@ val cache_control : caching -> string
 
 type body =
   | Whole of string
-  | Streamed of ((Cstruct.t -> unit) -> unit)
-      (** Given what sends a part of it, sends them all as they come. A part is
-          on its way to the browser once that returns. *)
+  | Streamed of ((Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit)
+      (** Sent as it is read, by the function this calls with it. *)
 
 type t = {
   status : Http.Status.t;

@@ -20,7 +20,9 @@ let cache_control = function
   | No_store -> "no-store"
   | Immutable -> "public, max-age=31536000, immutable"
 
-type body = Whole of string | Streamed of ((Cstruct.t -> unit) -> unit)
+type body =
+  | Whole of string
+  | Streamed of ((Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit)
 
 type t = {
   status : Http.Status.t;

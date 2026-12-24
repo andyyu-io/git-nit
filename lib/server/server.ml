@@ -53,7 +53,9 @@ type _ request =
   | Show_file : Oid.t * Path.t -> file_version request
   | Index_state : Oid.t -> index_state request
   | View_index : Oid.t -> index_state request
-  | Index_log : Oid.t -> ((Cstruct.t -> unit) -> unit) request
+  | Index_log :
+      Oid.t
+      -> ((Eio.Flow.source_ty Eio.Resource.t -> unit) -> unit) request
   | Names : Oid.t * Path.t -> file_names request
   | Locate : Oid.t * Symbol_query.t -> location list request
   | List_branches : branch list request
@@ -485,19 +487,6 @@ let answer_logged t request body =
       log_failed request e (Printexc.get_raw_backtrace ());
       raise Failed_to_answer
 
-(* Writes a body in chunks. cohttp's own way to stream one doesn't wait for the
-   browser to read it, so a long one would pile up in memory. *)
-let write_chunks send out =
-  let write_chunk part =
-    Eio.Buf_write.string out (Format.asprintf "%x\r\n" (Cstruct.length part));
-    Eio.Buf_write.cstruct out part;
-    Eio.Buf_write.string out "\r\n";
-    Eio.Buf_write.flush out
-  in
-  send (fun part -> if Cstruct.length part > 0 then write_chunk part);
-  Eio.Buf_write.string out "0\r\n\r\n";
-  Eio.Buf_write.flush out
-
 let respond (r : Response.t) =
   let headers =
     Http.Header.of_list
@@ -508,13 +497,11 @@ let respond (r : Response.t) =
   in
   match r.body with
   | Whole body ->
-      `Response
-        (Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ())
-  | Streamed send ->
-      let headers = Http.Header.add headers "transfer-encoding" "chunked" in
-      `Expert
-        ( Http.Response.make ~status:r.status ~headers (),
-          fun _in out -> write_chunks send out )
+      Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ()
+  | Streamed read ->
+      fun writer ->
+        read (fun body ->
+            Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer)
 
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
@@ -538,7 +525,7 @@ let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   match stop with
   | Some stop ->
       Cohttp_eio.Server.run ~stop ~on_error socket
-        (Cohttp_eio.Server.make_response_action ~callback ())
+        (Cohttp_eio.Server.make ~callback ())
   | None ->
       Cohttp_eio.Server.run ~on_error socket
-        (Cohttp_eio.Server.make_response_action ~callback ())
+        (Cohttp_eio.Server.make ~callback ())
