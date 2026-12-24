@@ -120,22 +120,18 @@ let insert_docs_sql =
       ON CONFLICT DO NOTHING
     |}
 
-(* The id a name has in [ids], inserting its symbol the first time. *)
-let find_or_insert_symbol db index ids name =
-  match Hashtbl.find_opt ids name with
-  | Some id -> id
-  | None ->
-      let id = Db.find db insert_symbol_sql (index, name) in
-      Hashtbl.add ids name id;
-      id
+(* What gives a name's id, inserting its symbol the first time. *)
+let symbol_ids db index =
+  Fun.memo (module String) @@ fun name ->
+  Db.find db insert_symbol_sql (index, name)
 
-let insert_document db index globals
+let insert_document db index global
     ({ path; occurrences; relationships; descriptions } : Scip.document) =
   let document = Db.find db insert_document_sql (index, path) in
-  let locals = Hashtbl.create 64 in
+  let local = symbol_ids db index in
   let id : Scip.symbol -> Symbol_id.t = function
-    | Global name -> find_or_insert_symbol db index globals name
-    | Local name -> find_or_insert_symbol db index locals name
+    | Global name -> global name
+    | Local name -> local name
   in
   occurrences
   |> List.iter (fun (o : Scip.occurrence) ->
@@ -157,7 +153,7 @@ let replace t commit documents =
   Db.write t @@ fun db ->
   Db.exec db delete_sql commit;
   let index = Db.find db insert_index_sql (commit, Time.now ()) in
-  List.iter (insert_document db index (Hashtbl.create 1024)) documents
+  List.iter (insert_document db index (symbol_ids db index)) documents
 
 type tx = Db.tx
 type index = { id : int; created_at : Time.t }

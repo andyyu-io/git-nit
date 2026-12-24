@@ -7,6 +7,7 @@ module type ID = sig
   val of_int : int -> t
   val to_int : t -> int
   val equal : t -> t -> bool
+  val hash : t -> int
   val compare : t -> t -> int
   val to_string : t -> string
   val pp : Format.formatter -> t -> unit
@@ -20,6 +21,7 @@ module Id () : ID = struct
   let of_int n = n
   let to_int n = n
   let equal = Int.equal
+  let hash = Int.hash
   let compare = Int.compare
   let to_string = string_of_int
   let pp = Format.pp_print_int
@@ -125,6 +127,7 @@ module Oid : sig
 
   val to_string : t -> string
   val equal : t -> t -> bool
+  val hash : t -> int
   val compare : t -> t -> int
   val short : t -> string
   val pp : Format.formatter -> t -> unit
@@ -141,6 +144,7 @@ end = struct
   let of_hex s = if is_full_hex s then Some s else None
   let to_string s = s
   let equal = String.equal
+  let hash = String.hash
   let compare = String.compare
   let short s = if String.length s > 12 then String.sub s 0 12 else s
   let pp = Format.pp_print_string

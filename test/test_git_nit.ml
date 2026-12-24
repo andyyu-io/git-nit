@@ -4,6 +4,7 @@ let () =
     @ [
         ("concurrently", Concurrently_tests.tests);
         ("strings", String_tests.tests);
+        ("functions", Fun_tests.tests);
         ("paths and files", Path_tests.tests);
         ("error messages", Error_tests.tests);
         ("event filter", Event_filter_tests.tests);

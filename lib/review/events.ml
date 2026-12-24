@@ -14,18 +14,9 @@ let since cx after ~limit =
   if limit < 1 then
     Format.kasprintf invalid_arg "Events.since: limit %d is below 1" limit;
   let rows = Context.read cx (fun tx -> Store.Events.since tx after ~limit) in
-  let reviews =
-    rows
-    |> List.fold ~init:[] @@ fun acc (r : Store.Events.row) ->
-       if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc then
-         acc
-       else (r.review, event_viewer cx r.review) :: acc
-  in
+  let viewer = Fun.memo (module Review_id) (event_viewer cx) in
   let logged (r : Store.Events.row) : logged_event =
-    let _, view =
-      reviews |> List.find (fun (rid, _) -> Review_id.equal rid r.review)
-    in
-    { seq = r.seq; event = view r }
+    { seq = r.seq; event = viewer r.review r }
   in
   let as_of =
     match List.last_opt rows with Some last -> last.seq | None -> after

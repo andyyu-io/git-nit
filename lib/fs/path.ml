@@ -19,6 +19,7 @@ let of_string text =
 let to_string path = path
 let pp = Format.pp_print_string
 let equal = String.equal
+let hash = String.hash
 let compare = String.compare
 
 let join directory path =
