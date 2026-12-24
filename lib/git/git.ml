@@ -80,13 +80,13 @@ let first_line s =
     | None -> s)
 
 let lines s =
-  match List.rev (String.split_on_char '\n' s) with
+  match String.split_on_char '\n' s |> List.rev with
   | "" :: rest -> List.rev rest
   | all -> List.rev all
 
 let discover proc dir =
   let path args =
-    Path.of_string (first_line (ok proc dir ("rev-parse" :: args)))
+    ok proc dir ("rev-parse" :: args) |> first_line |> Path.of_string
   in
   {
     proc;
@@ -130,8 +130,8 @@ let config_entry ~prefix text =
 let config_section repo section =
   let prefix = Format.asprintf "%s." section in
   let pattern =
-    Format.asprintf "^%s"
-      (String.concat "\\." (String.split_on_char '.' prefix))
+    String.split_on_char '.' prefix
+    |> String.concat "\\." |> Format.asprintf "^%s"
   in
   match git_opt repo [ "config"; "-z"; "--get-regexp"; pattern ] with
   | Some out ->
@@ -149,7 +149,7 @@ let current_branch repo =
 let resolve_ref repo ref =
   git_opt repo
     [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]
-  |> Option.map (fun out -> Oid.of_string (first_line out))
+  |> Option.map (fun out -> first_line out |> Oid.of_string)
 
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
@@ -170,16 +170,14 @@ let tracked repo ~local ~upstream_ref ~track =
   | _ -> Format.kasprintf failwith "Git.base_heads: a branch tracks as %S" track
 
 let base_heads repo branch =
-  let listed =
-    git repo
-      [
-        "for-each-ref";
-        "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
-        branch_ref branch;
-      ]
-  in
-  List.find_map
-    (fun line ->
+  git repo
+    [
+      "for-each-ref";
+      "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
+      branch_ref branch;
+    ]
+  |> lines
+  |> List.find_map (fun line ->
       match String.split_on_char ' ' line with
       | [ ref; local; upstream_ref; track ] ->
           (* The pattern also lists the branches under [branch/]. *)
@@ -188,7 +186,6 @@ let base_heads repo branch =
               (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
           else None
       | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line)
-    (lines listed)
 
 let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
@@ -241,10 +238,9 @@ let file repo (oid : Oid.t) path =
   | _ -> None
 
 let file_lines repo oid path =
-  Option.map
-    (fun (file : file_version) ->
+  file repo oid path
+  |> Option.map (fun (file : file_version) ->
       git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ] |> lines)
-    (file repo oid path)
 
 let exists repo spec =
   git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
@@ -274,8 +270,9 @@ let rec parse_commits = function
       {
         oid = Oid.of_string (String.trim oid);
         parents =
-          List.map Oid.of_string
-            (List.filter (fun p -> p <> "") (String.split_on_char ' ' parents));
+          String.split_on_char ' ' parents
+          |> List.filter (fun p -> p <> "")
+          |> List.map Oid.of_string;
         author;
         authored_at = Time.of_string authored_at;
         subject;
@@ -382,7 +379,7 @@ let checkouts repo =
 
 let count repo revs =
   let out = git repo ("rev-list" :: "--count" :: revs) in
-  match int_of_string_opt (first_line out) with
+  match first_line out |> int_of_string_opt with
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
 
@@ -423,12 +420,11 @@ let distances repo heads commits =
   let known =
     match heads.tip with Some tip -> branch_distances repo tip | None -> []
   in
-  Eio.Fiber.List.map ~max_fibers
-    (fun commit ->
+  commits
+  |> Eio.Fiber.List.map ~max_fibers (fun commit ->
       match List.find_opt (fun d -> Oid.equal d.head commit) known with
       | Some d -> d
       | None -> distance repo heads commit)
-    commits
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are
@@ -455,13 +451,13 @@ let rec parse_raw acc = function
   | "" :: patch -> (List.rev acc, String.concat "\000" patch)
   | meta :: rest -> (
       let fields =
-        String.split_on_char ' ' (String.sub meta 1 (String.length meta - 1))
+        String.sub meta 1 (String.length meta - 1) |> String.split_on_char ' '
       in
       match fields with
       | [ old_mode; new_mode; old_blob; new_blob; status ] ->
           let letter = status.[0] in
           let similarity =
-            int_of_string_opt (String.sub status 1 (String.length status - 1))
+            String.sub status 1 (String.length status - 1) |> int_of_string_opt
           in
           let old_path, new_path, rest =
             match (letter, rest) with
@@ -488,7 +484,7 @@ let starts_with prefix s = String.starts_with ~prefix s
 let rec changes = function
   | line :: _ when starts_with "Binary files " line -> `Binary
   | line :: _ as lines when starts_with "@@ " line ->
-      `Text (Format.asprintf "%s\n" (String.concat "\n" lines))
+      `Text (String.concat "\n" lines |> Format.asprintf "%s\n")
   | _ :: rest -> changes rest
   | [] -> `Text ""
 
@@ -533,8 +529,8 @@ let diff repo ~from ~to_ =
         "--";
       ]
   in
-  let entries, patch = parse_raw [] (String.split_on_char '\000' out) in
-  let sections = sections [] None (lines patch) in
+  let entries, patch = String.split_on_char '\000' out |> parse_raw [] in
+  let sections = lines patch |> sections [] None in
   if List.length entries <> List.length sections then
     Format.kasprintf failwith "Git.diff: %d files but %d patch sections"
       (List.length entries) (List.length sections);
