@@ -72,12 +72,6 @@ let git_opt repo args =
   | Some 1 -> None
   | Some _ | None -> failed args o
 
-let first_line s =
-  String.trim
-    (match String.index_opt s '\n' with
-    | Some i -> String.sub s 0 i
-    | None -> s)
-
 let lines s =
   match String.split_on_char '\n' s |> List.rev with
   | "" :: rest -> List.rev rest
@@ -85,7 +79,7 @@ let lines s =
 
 let discover proc dir =
   let path args =
-    ok proc dir ("rev-parse" :: args) |> first_line |> Path.of_string
+    ok proc dir ("rev-parse" :: args) |> String.trim |> Path.of_string
   in
   {
     proc;
@@ -102,7 +96,8 @@ let config_value ?(source = Config) repo name =
     | File path -> [ "--file"; Path.to_string path ]
     | Blob blob -> [ "--blob"; Blob_id.to_string blob ]
   in
-  git_opt repo (("config" :: from) @ [ "--get"; name ]) |> Option.map first_line
+  git_opt repo (("config" :: from) @ [ "--get"; name ])
+  |> Option.map String.trim
 
 let set_local_config repo name value =
   ignore (git repo [ "config"; "--local"; name; value ])
@@ -143,12 +138,12 @@ let config_section repo section =
 let current_branch repo =
   git_opt repo [ "symbolic-ref"; "--short"; "-q"; "HEAD" ]
   |> Error.or_fail Detached_head
-  |> first_line
+  |> String.trim
 
 let resolve_ref repo ref =
   git_opt repo
     [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]
-  |> Option.map (fun out -> first_line out |> Oid.of_string)
+  |> Option.map (fun out -> String.trim out |> Oid.of_string)
 
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
@@ -192,11 +187,11 @@ let merge_base repo ~base (head : Oid.t) =
   let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
   git_opt repo ("merge-base" :: Oid.to_string head :: base_revs heads)
   |> Error.or_fail (No_merge_base (base, head))
-  |> first_line |> Oid.of_string
+  |> String.trim |> Oid.of_string
 
 let head repo =
   git repo [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
-  |> first_line |> Oid.of_string
+  |> String.trim |> Oid.of_string
 
 let has_changes repo =
   git repo
@@ -378,7 +373,7 @@ let checkouts repo =
 
 let count repo revs =
   let out = git repo ("rev-list" :: "--count" :: revs) in
-  match first_line out |> int_of_string_opt with
+  match String.trim out |> int_of_string_opt with
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
 

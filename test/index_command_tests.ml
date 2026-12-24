@@ -94,6 +94,19 @@ let an_answer_is_for_one_command () =
   approve dir false;
   check_approved dir command (Some false)
 
+let a_command_can_have_several_lines () =
+  with_command ~text:{|[index]
+	command = "make one\nmake two"
+|} @@ fun dir ->
+  let command = {|make one
+make two|} in
+  check_command dir (Some command);
+  check_approved dir command None;
+  approve dir true;
+  check_approved dir command (Some true);
+  check_approved dir "make one" None;
+  check_approved dir {|make one\nmake two|} None
+
 let worktrees_share_the_answer () =
   with_command @@ fun dir ->
   approve dir true;
@@ -119,6 +132,7 @@ let tests =
       a_command_in_git_config_needs_no_answer;
     case "a malformed file fails" a_malformed_file_fails;
     case "an answer is for one command" an_answer_is_for_one_command;
+    case "a command can have several lines" a_command_can_have_several_lines;
     case "worktrees share the answer" worktrees_share_the_answer;
     case "another answer fails" another_answer_fails;
   ]

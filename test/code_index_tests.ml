@@ -678,6 +678,7 @@ let a_failed_command_fails () =
     expect_error kind text (fun () -> index dir)
   in
   fails "exit 3" "index_command_failed" "exited with code 3";
+  fails {|true\nexit 4|} "index_command_failed" "exited with code 4";
   fails "kill -TERM $$" "index_command_failed" "was killed by";
   fails "true" "no_scip_files" "wrote no `.scip` files to `$SCIP_OUTDIR`"
 
