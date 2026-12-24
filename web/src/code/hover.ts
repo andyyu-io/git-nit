@@ -1,5 +1,6 @@
 import type * as A from "../api";
 import * as client from "../lib/client.ts";
+import { memo } from "../lib/memo.ts";
 import { positionOf } from "./names.ts";
 import type { Pointed } from "./pointing";
 
@@ -20,18 +21,17 @@ export function placeCard(name: Box, card: Size, window: Size): { left: number; 
   };
 }
 
-const answers = new Map<string, Promise<readonly A.SymbolDocs[]>>();
+const readDocs = memo(
+  ({ symbols: { index, symbols } }: Pointed) => [index.commit, index.indexedAt, ...symbols].join(" "),
+  (at): Promise<readonly A.SymbolDocs[]> => client.hover(at.spot.commit, at.spot.path, positionOf(at)),
+);
 
-/** What the index says a name is, asked once for each set of symbols. */
-export function docsOf({ spot, character, symbols: { index, symbols } }: Pointed): Promise<readonly A.SymbolDocs[]> {
-  const key = [index.commit, index.indexedAt, ...symbols].join(" ");
-  const known = answers.get(key);
-  if (known) return known;
-  const answer = client.hover(spot.commit, spot.path, positionOf({ spot, character })).catch((e: unknown) => {
-    console.warn("couldn't read what a name is", spot.path, e);
-    answers.delete(key);
+/** What the index says a name is, asked once for each set of symbols; nothing if it can't be read. */
+export async function docsOf(at: Pointed): Promise<readonly A.SymbolDocs[]> {
+  try {
+    return await readDocs(at);
+  } catch (e) {
+    console.warn("couldn't read what a name is", at.spot.path, e);
     return [];
-  });
-  answers.set(key, answer);
-  return answer;
+  }
 }
