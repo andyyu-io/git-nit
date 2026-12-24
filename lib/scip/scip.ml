@@ -4,9 +4,9 @@ open Types
 type symbol = Global of string | Local of string
 
 type occurrence = {
-  line : int;
-  start_character : int;
-  end_character : int;
+  line : Line.t;
+  start_character : Col.t;
+  end_character : Col.t;
   symbol : symbol;
   role : Symbol_role.t;
 }
@@ -68,17 +68,20 @@ let encoding (document : Scip_proto.document) : Position_encoding.t =
       Utf16
   | Utf32_code_unit_offset_from_line_start -> Utf32
 
-(* SCIP counts lines and characters from 0. *)
+(* [None] if it is malformed. *)
 let range (occurrence : Scip_proto.occurrence) : code_range option =
   let range line character end_line end_character : code_range option =
-    let position line character : code_position =
-      { line = Int32.to_int line + 1; character = Int32.to_int character + 1 }
+    let position line character : code_position option =
+      match
+        ( Line.of_zero_based (Int32.to_int line),
+          Col.of_zero_based (Int32.to_int character) )
+      with
+      | Some line, Some character -> Some { line; character }
+      | None, _ | _, None -> None
     in
-    Some
-      {
-        start = position line character;
-        end_ = position end_line end_character;
-      }
+    match (position line character, position end_line end_character) with
+    | Some start, Some end_ -> Some { start; end_ }
+    | None, _ | _, None -> None
   in
   match (occurrence.typed_range, occurrence.range) with
   | Some (Single_line_range r), _ ->
@@ -116,7 +119,7 @@ let occurrences ~load path (document : Scip_proto.document) =
     match (o.symbol, range o) with
     | "", _ -> None
     | _, None -> raise (Invalid (Malformed_range relative_path))
-    | _, Some { start; end_ } when start.line <> end_.line -> None
+    | _, Some { start; end_ } when not (Line.equal start.line end_.line) -> None
     | name, Some { start; end_ } ->
         Some
           {

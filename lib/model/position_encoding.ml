@@ -31,8 +31,12 @@ let convert_offset ~from ~to_ line offset =
 
 let convert ~from ~to_ lines ({ line; character } : Api_t.code_position) :
     Api_t.code_position option =
-  if line < 1 || line > Array.length lines then None
+  let index = Ids.Line.to_index line in
+  if index >= Array.length lines then None
   else
+    let offset =
+      convert_offset ~from ~to_ lines.(index) (Ids.Col.to_index character)
+    in
     Option.map
-      (fun offset : Api_t.code_position -> { line; character = offset + 1 })
-      (convert_offset ~from ~to_ lines.(line - 1) (character - 1))
+      (fun character : Api_t.code_position -> { line; character })
+      (Option.bind offset Ids.Col.of_zero_based)

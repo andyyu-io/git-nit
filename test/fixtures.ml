@@ -22,6 +22,10 @@ let within limit f =
 let case name f =
   Alcotest.test_case name `Quick (fun () -> within Mtime.Span.(5 * s) f)
 
+let line n = Option.get (Line.of_one_based n)
+let col n = Option.get (Col.of_one_based n)
+let lines first last : Line_range.t = { first = line first; last = line last }
+
 (* A repository with a base branch [main] and a branch [feature] that changes
    a.txt, checked out. *)
 

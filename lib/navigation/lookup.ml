@@ -2,8 +2,8 @@ open Model
 open Types
 
 let compare_position (a : code_position) (b : code_position) =
-  match Int.compare a.line b.line with
-  | 0 -> Int.compare a.character b.character
+  match Line.compare a.line b.line with
+  | 0 -> Col.compare a.character b.character
   | order -> order
 
 let compare_range (a : code_range) (b : code_range) =

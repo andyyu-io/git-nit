@@ -148,8 +148,12 @@ let state_filter all to_string =
     & opt (some (choice all to_string)) None
     & info [ "state" ] ~docv:"STATE" ~doc:"Only those in $(docv).")
 
+let parse_ordinal of_one_based s =
+  Option.bind (int_of_string_opt s) of_one_based
+
 let parse_lines s : Line_range.t option =
-  match List.map int_of_string_opt (String.split_on_char '-' s) with
+  let line = parse_ordinal Line.of_one_based in
+  match List.map line (String.split_on_char '-' s) with
   | [ Some n ] -> Some { first = n; last = n }
   | [ Some first; Some last ] -> Some { first; last }
   | _ -> None
@@ -161,7 +165,9 @@ let lines =
         | Some l -> Ok l
         | None ->
             Error
-              (Format.asprintf "%S is not a line or a range of lines (N or N-M)"
+              (Format.asprintf
+                 "%S is not a line or a range of lines (N or N-M, counting \
+                  from 1)"
                  s)),
       Line_range.pp )
 
@@ -402,15 +408,19 @@ let parse_place s =
   match List.rev (String.split_on_char ':' s) with
   | character :: line :: (_ :: _ as path) -> (
       let path = String.concat ":" (List.rev path) in
-      match (path, int_of_string_opt line, int_of_string_opt character) with
+      match
+        ( path,
+          parse_ordinal Line.of_one_based line,
+          parse_ordinal Col.of_one_based character )
+      with
       | "", _, _ -> None
-      | _, Some line, Some character when line >= 1 && character >= 1 ->
+      | _, Some line, Some character ->
           Some { path = Path.of_string path; position = { line; character } }
       | _, _, _ -> None)
   | _ -> None
 
 let pp_place ppf { path; position = { line; character } } =
-  Format.fprintf ppf "%a:%d:%d" Path.pp path line character
+  Format.fprintf ppf "%a:%a:%a" Path.pp path Line.pp line Col.pp character
 
 let place =
   let parse s =

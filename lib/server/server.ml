@@ -195,12 +195,9 @@ let query uri name of_string =
       | Some v -> Some v
       | None -> Error.fail (Invalid_query (name, value)))
 
-let positive s =
-  Option.bind (int_of_string_opt s) (fun n -> if n >= 1 then Some n else None)
-
-let from_zero s =
-  Option.bind (int_of_string_opt s) (fun n -> if n >= 0 then Some n else None)
-
+let number of_int s = Option.bind (int_of_string_opt s) of_int
+let positive = number (fun n -> if n >= 1 then Some n else None)
+let from_zero = number (fun n -> if n >= 0 then Some n else None)
 let position s = Option.map Event_seq.of_int (from_zero s)
 
 let json_list write xs =
@@ -282,8 +279,8 @@ let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
 
 let position_in uri : code_position =
   {
-    line = required uri "line" positive;
-    character = required uri "character" positive;
+    line = required uri "line" (number Line.of_one_based);
+    character = required uri "character" (number Col.of_one_based);
   }
 
 let answer : type a. t -> Uri.t -> string -> a request -> a =

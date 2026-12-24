@@ -37,7 +37,7 @@ let comment_and_submit who dir rid =
        {
          path = Path.of_string "a.txt";
          side = `New;
-         lines = { first = 2; last = 2 };
+         lines = lines 2 2;
          body = "why?";
          suggestion = None;
        });

@@ -196,14 +196,17 @@ type side = [
   | `New (** The branch head: the code as the branch makes it. *)
 ]
 
+(** A line of a file; numbered from 1. *)
+type line = Ids.Line.t
+
 type current_lines = {
   path: path
     (**
       The file they are in: the thread's own, unless the file was renamed
       since.
     *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *)
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *)
 }
 
 type anchor = [
@@ -223,8 +226,8 @@ type anchor = [
 type thread_start = {
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   quoted: string (** The lines as they were when it was drafted. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
@@ -266,8 +269,8 @@ type thread = {
     (** The patchset it was started on; its lines refer to that patchset. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   quoted: string (** The lines as they were when the thread started. *);
   created_by: author (** Who started it. *);
   created_at: time
@@ -496,8 +499,8 @@ type not_checked_out = {
 type new_thread_request = {
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on; new if left out. *);
-  line_start: int (** The first line, 1-based. *);
-  line_end: int (** The last line, inclusive. *);
+  line_start: line (** The first line. *);
+  line_end: line (** The last line, inclusive. *);
   body: string (** The first comment, as markdown. *);
   suggestion: string option
     (** Replacement text for the lines, if the comment proposes one. *)
@@ -537,12 +540,14 @@ type logged_event = {
   event: event (** What happened. *)
 }
 
+(** A column of a line; numbered from 1. *)
+type col = Ids.Col.t
+
 type code_position = {
-  line: int (** From 1. *);
-  character: int
+  line: line;
+  character: col
     (**
-      In UTF-16 code units, or what `git nit index` was told to count in, the
-      line's first being 1.
+      In UTF-16 code units, or what `git nit index` was told to count in.
     *)
 }
 

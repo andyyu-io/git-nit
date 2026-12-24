@@ -93,8 +93,8 @@ module Threads : sig
     patchset : Patchset_no.t;
     path : Path.t;
     side : Side.t;
-    first : int;
-    last : int;
+    first : Line.t;
+    last : Line.t;
     quoted : string;
     created_by : author;
     created_at : Time.t;  (** When it was published. *)

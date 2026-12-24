@@ -27,6 +27,78 @@ module Id () : ID = struct
   let unwrap n = n
 end
 
+(* A line of a file, or a column of a line. People count them from 1, and so does
+   git-nit; arrays, strings, SCIP and the language server protocol count from 0.
+   An [int] doesn't say which it is, so each way in or out does. *)
+module type ORDINAL = sig
+  type t
+
+  val of_one_based : int -> t option
+  (** [None] below 1. *)
+
+  val of_zero_based : int -> t option
+  (** [None] below 0. *)
+
+  val to_one_based : t -> int
+
+  val to_index : t -> int
+  (** From 0, for an array or a string. *)
+
+  val shift : t -> int -> t
+  (** The one so many after it, or before it if negative. Raises
+      [Invalid_argument] before the first. *)
+
+  val equal : t -> t -> bool
+  val compare : t -> t -> int
+
+  val pp : Format.formatter -> t -> unit
+  (** From 1. *)
+
+  val wrap : int -> t
+  (** From 1, as the JSON has it. Raises [Atdgen_runtime.Oj_run.Error] below 1.
+  *)
+
+  val unwrap : t -> int
+end
+
+module Ordinal (Name : sig
+  val plural : string
+end) : ORDINAL = struct
+  type t = int
+
+  let of_one_based n = if n >= 1 then Some n else None
+  let of_zero_based n = if n >= 0 then Some (n + 1) else None
+  let to_one_based n = n
+  let to_index n = n - 1
+
+  let shift n by =
+    match of_one_based (n + by) with
+    | Some shifted -> shifted
+    | None -> Format.kasprintf invalid_arg "%s count from 1" Name.plural
+
+  let equal = Int.equal
+  let compare = Int.compare
+  let pp = Format.pp_print_int
+
+  let wrap n =
+    match of_one_based n with
+    | Some n -> n
+    | None ->
+        raise
+          (Atdgen_runtime.Oj_run.Error
+             (Format.asprintf "%s count from 1, not %d" Name.plural n))
+
+  let unwrap n = n
+end
+
+module Line = Ordinal (struct
+  let plural = "lines"
+end)
+
+module Col = Ordinal (struct
+  let plural = "columns"
+end)
+
 module Review_id = Id ()
 module Thread_no = Id ()
 module Patchset_no = Id ()
