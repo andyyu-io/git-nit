@@ -67,7 +67,7 @@ Only the review's author can mark threads addressed. If you aren't, reply instea
 When asked to wait, run this in the background, as it blocks until there is something to read:
 
 ```
-git nit review watch 1 --once --filter 'kind!=resolved' --as claude --agent
+git nit review watch 1 --once --filter '.kind != "resolved"' --as claude --agent
 ```
 
 The filter skips threads being resolved, which need nothing from you. It prints what others have published since you last watched, one JSON object a line, for each thing they did. Its `kind` is one of:

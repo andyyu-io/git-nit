@@ -360,9 +360,9 @@ let watch_once_waits_for_what_passes_its_filter () =
   ignore (submit you dir rid);
   as_ agent dir @@ fun session ->
   let filter =
-    match Event_filter.parse "kind notin (resolved, comment)" with
+    match Event_filter.parse {|.kind != "resolved" and .kind != "comment"|} with
     | Ok filter -> filter
-    | Error p -> Alcotest.failf "%a" Event_filter.pp_problem p
+    | Error reason -> Alcotest.fail reason
   in
   let seen = ref [] in
   Eio.Fiber.both
@@ -374,6 +374,19 @@ let watch_once_waits_for_what_passes_its_filter () =
       ignore (submit ~verdict:`Approve you dir rid));
   Alcotest.check strings "what passes" [ "approved" ] (kinds !seen);
   Alcotest.check strings "the rest was skipped" []
+    (kinds (Events.pending session rid))
+
+let an_event_its_filter_fails_on_isnt_skipped () =
+  with_thread @@ fun dir rid _ ->
+  as_ agent dir @@ fun session ->
+  let filter =
+    match Event_filter.parse {|.knd == "comment"|} with
+    | Ok filter -> filter
+    | Error reason -> Alcotest.fail reason
+  in
+  expect_error "event_filter_failed" (fun () ->
+      Events.watch ~filter session rid Once ignore);
+  Alcotest.check strings "still to read" [ "comment" ]
     (kinds (Events.pending session rid))
 
 let watch_skips_a_batch_that_did_nothing () =
@@ -1303,6 +1316,8 @@ let suites =
           watch_prints_each_thing_a_batch_did;
         case "watch --once waits for what passes its filter"
           watch_once_waits_for_what_passes_its_filter;
+        case "an event its filter fails on isn't skipped"
+          an_event_its_filter_fails_on_isnt_skipped;
         case "watch skips a batch that did nothing"
           watch_skips_a_batch_that_did_nothing;
         case "own events are not reported" own_events_are_not_reported;

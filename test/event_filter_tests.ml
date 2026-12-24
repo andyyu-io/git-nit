@@ -52,7 +52,7 @@ let all = List.map kind_in_json events
 let parsed text =
   match Event_filter.parse text with
   | Ok filter -> filter
-  | Error p -> Alcotest.failf "%s: %a" text Event_filter.pp_problem p
+  | Error reason -> Alcotest.failf "%s: %s" text reason
 
 let passing filter =
   List.filter (Event_filter.passes filter) events |> List.map kind_in_json
@@ -60,79 +60,50 @@ let passing filter =
 let check text expected =
   Alcotest.(check (list string)) text expected (passing (parsed text))
 
-let without left_out =
-  List.filter (fun kind -> not (List.mem kind left_out)) all
+let without left_out = List.filter (fun kind -> kind <> left_out) all
 
 let everything_passes_no_filter () =
   Alcotest.(check (list string)) "all" all (passing Event_filter.everything)
 
-let each_kind_is_named_as_in_json () =
-  List.iter (fun kind -> check (Format.asprintf "kind=%s" kind) [ kind ]) all
+let events_are_filtered_by_their_json () =
+  List.iter
+    (fun kind -> check (Format.asprintf {|.kind == "%s"|} kind) [ kind ])
+    all;
+  check {|.kind != "resolved"|} (without "resolved");
+  check {|.kind == "comment" or .kind == "note"|} [ "comment"; "note" ];
+  check {|.author?.name? == "Andy Yu"|} (without "patchset");
+  check {|.comment?.body? == "why?"|} [ "comment" ];
+  check {|select(.kind == "comment")|} [ "comment" ];
+  check ".patchset?" [ "patchset" ]
 
-let the_operators () =
-  check "kind=comment" [ "comment" ];
-  check "kind==comment" [ "comment" ];
-  check "kind!=resolved" (without [ "resolved" ]);
-  check "kind in (comment, reopened)" [ "comment"; "reopened" ];
-  check "kind notin (resolved,addressed)" (without [ "resolved"; "addressed" ])
-
-let spaces_dont_matter () =
-  check "  kind  =  comment  " [ "comment" ];
-  check "kind in(comment,note)" [ "comment"; "note" ];
-  check "kind notin ( resolved ) , kind != note"
-    (without [ "resolved"; "note" ])
-
-let every_requirement_must_be_met () =
-  check "kind in (comment, note), author.name=Andy Yu" [ "comment"; "note" ];
-  check "kind in (comment, note), author.name=bot" [];
-  check "kind!=note,kind=note" []
-
-let a_patchset_has_no_author () =
-  check "author.name=Andy Yu" (without [ "patchset" ]);
-  check "author.name!=Andy Yu" [ "patchset" ];
-  check "author.name notin (Andy Yu, bot)" [ "patchset" ]
-
-let printing_reads_back () =
-  let text = "kind notin (resolved, note), author.name in (Andy Yu)" in
+let a_filter_prints_as_written () =
+  let text = {|.kind != "resolved"|} in
   Alcotest.check string "printed" text
     (Format.asprintf "%a" Event_filter.pp (parsed text))
 
-let refused text message =
-  match Event_filter.parse text with
-  | Ok _ -> Alcotest.failf "expected %S to be refused" text
-  | Error p ->
-      Alcotest.check string text message
-        (Format.asprintf "%a" Event_filter.pp_problem p)
+let contains message expected =
+  if not (Str_contains.contains message expected) then
+    Alcotest.failf "expected %S in %S" expected message
 
-let mistakes_are_refused () =
-  refused "path=a.txt"
-    "`path` isn't a key to filter by: use `kind`, `author.name`";
-  refused "kind=comments"
-    "`comments` isn't a kind of event: use `patchset`, `comment`, `addressed`, \
-     `resolved`, `reopened`, `note`, `approved`, `changes_requested`, `closed`";
-  refused "kind notin (resolved, nope)"
-    "`nope` isn't a kind of event: use `patchset`, `comment`, `addressed`, \
-     `resolved`, `reopened`, `note`, `approved`, `changes_requested`, `closed`";
-  refused "kind" "`kind` needs one of `=`, `!=`, `in`, `notin` after its key";
-  refused "kind=resolved, " "a requirement, such as `kind=comment`, is missing";
-  refused "" "a requirement, such as `kind=comment`, is missing";
-  List.iter
-    (fun text ->
-      refused text
-        "`kind` needs a value, or a list in parentheses after `in` or `notin`")
-    [ "kind="; "kind in comment"; "kind in ()"; "kind in (note,)" ];
-  refused "kind in (note" "the list for `kind` doesn't end with `)`";
-  refused "kind=(note)" "`(note)` can't have `(` in it"
+let bad_syntax_is_refused () =
+  match Event_filter.parse ".kind ==" with
+  | Ok _ -> Alcotest.fail "expected it to be refused"
+  | Error reason -> contains reason "Problem parsing"
+
+let a_missing_field_fails () =
+  let filter = parsed {|.author.name == "Andy Yu"|} in
+  match Event_filter.passes filter (List.hd events) with
+  | _ -> Alcotest.fail "expected a patchset to have no author"
+  | exception Error.Error (Event_filter_failed { filter; reason }) ->
+      Alcotest.check string "filter" {|.author.name == "Andy Yu"|} filter;
+      contains reason {|field "author"|}
 
 let tests =
   let case = Fixtures.case in
   [
     case "everything passes no filter" everything_passes_no_filter;
-    case "each kind is named as in JSON" each_kind_is_named_as_in_json;
-    case "the operators" the_operators;
-    case "spaces don't matter" spaces_dont_matter;
-    case "every requirement must be met" every_requirement_must_be_met;
-    case "a patchset has no author" a_patchset_has_no_author;
-    case "printing reads back" printing_reads_back;
-    case "mistakes are refused" mistakes_are_refused;
+    case "events are filtered by their JSON" events_are_filtered_by_their_json;
+    case "a filter prints as written" a_filter_prints_as_written;
+    case "bad syntax is refused" bad_syntax_is_refused;
+    case "a missing field fails" a_missing_field_fails;
   ]

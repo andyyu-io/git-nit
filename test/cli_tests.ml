@@ -188,12 +188,18 @@ let watch_takes_a_filter () =
   let watch ?(flag = "--filter") filter =
     cli ~as_:"agent" dir [ "review"; "watch"; rid; flag; filter ]
   in
-  let r = watch "kind=nope" in
+  let r = watch ".kind ==" in
   Alcotest.check int "usage error" 124 r.code;
   Alcotest.(check bool)
     "says why" true
-    (Str_contains.contains r.out "`nope` isn't a kind of event");
-  let r = watch ~flag:"-F" "kind!=note" in
+    (Str_contains.contains r.out "Problem parsing");
+  let r = watch {|.knd == "note"|} in
+  Alcotest.check int "fails on an event" 1 r.code;
+  let failure = Yojson.Safe.from_string r.out in
+  Alcotest.(check string)
+    "error" "event_filter_failed"
+    Yojson.Safe.Util.(to_string (member "error" failure));
+  let r = watch ~flag:"-F" {|.kind != "note"|} in
   Alcotest.check int "watches" 0 r.code;
   match String.split_on_char '\n' (String.trim r.out) with
   | [ line ] -> (

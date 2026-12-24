@@ -165,13 +165,7 @@ let lines =
                  s)),
       Line_range.pp )
 
-let event_filter =
-  Arg.conv' ~docv:"FILTER"
-    ( (fun s ->
-        Result.map_error
-          (Format.asprintf "%a" Event_filter.pp_problem)
-          (Event_filter.parse s)),
-      Event_filter.pp )
+let event_filter = Arg.conv' ~docv:"QUERY" (Event_filter.parse, Event_filter.pp)
 
 (* A command, whose term runs it once logging is set up. *)
 let logged name doc term =
@@ -345,12 +339,12 @@ let watch =
     Arg.(
       value
       & opt event_filter Event_filter.everything
-      & info [ "F"; "filter" ] ~docv:"FILTER"
+      & info [ "F"; "filter" ] ~docv:"QUERY"
           ~doc:
-            "Print only the events that meet $(docv), and skip the others for \
-             good. It is written like a Kubernetes selector, on the fields \
-             $(b,kind) and $(b,author.name): $(b,kind!=resolved), or $(b,kind \
-             in (comment, reopened), author.name=andy). A comma means and.")
+            "Print only the events that pass $(docv), and skip the others for \
+             good. It is on an event's JSON, in query-json's language, which \
+             is close to jq's: $(b,.kind != \"resolved\"). Write $(b,.field?) \
+             for a field that not every event has.")
   in
   cmd "watch" "Print what others publish on a review, as it happens."
     Term.(

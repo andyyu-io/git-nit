@@ -10,4 +10,6 @@
   logs
   model
   navigation
-  storage))
+  query-json.core
+  storage
+  yojson))
