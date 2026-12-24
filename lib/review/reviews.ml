@@ -40,12 +40,12 @@ let request cx ?head ~title ~body ~base () =
 let list cx state =
   Context.read cx (fun tx -> Store.Reviews.list tx state)
   |> List.map @@ fun (row : Store.Reviews.row) ->
-     ignore (Stored_review.sync cx row);
+     ignore (Stored_review.record_if_moved cx row);
      let s = Snapshot.read cx row.id in
      Views.summary row s.patchsets (Snapshot.thread_states s)
 
 let show cx rid =
-  let row = Stored_review.synced cx rid in
+  let row = Stored_review.refresh cx rid in
   let s = Snapshot.read cx rid in
   Views.detail
     ~verdicts:(Rules.verdicts ~review:row (Context.actor_name cx))
@@ -55,20 +55,20 @@ let show cx rid =
     (Snapshot.batch_views s)
 
 let thread cx rid tn =
-  Stored_review.refresh cx rid;
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   Snapshot.read cx rid |> Snapshot.thread_views cx
   |> List.find_opt (fun (t : thread) -> Thread_no.equal t.n tn)
   |> Error.or_fail (Thread_not_found (rid, tn))
 
 let threads cx rid state =
-  Stored_review.refresh cx rid;
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let all = Snapshot.read cx rid |> Snapshot.thread_views cx in
   match state with
   | None -> all
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
 let edit cx rid ~body =
-  let review = Stored_review.synced cx rid in
+  let review = Stored_review.refresh cx rid in
   Rules.require_role As_author Edit_description ~review (Context.actor_name cx);
   Rules.require_live review;
   Context.act cx (fun tx -> Store.Reviews.set_body tx rid body);
@@ -76,7 +76,7 @@ let edit cx rid ~body =
   Snapshot.review_view cx rid
 
 let close cx rid =
-  let review = Stored_review.synced cx rid in
+  let review = Stored_review.refresh cx rid in
   Rules.require_live review;
   let at = Time.now () in
   Context.act cx (fun tx ->
@@ -121,4 +121,4 @@ let unmark_viewed cx rid path =
 
 let sync cx =
   Context.read cx (fun tx -> Store.Reviews.list tx None)
-  |> List.iter (fun row -> ignore (Stored_review.sync cx row))
+  |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row))
