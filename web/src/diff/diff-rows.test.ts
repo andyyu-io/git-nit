@@ -183,7 +183,7 @@ test("an unresolved thread in a gap is drawn with the lines around it, and a res
     assert.ok(isTarget(open[at - 1]!, { file: 0, line: { side: newSide, line: 40 } }));
     assert.deepEqual(
       open.flatMap((r) => (r.kind === "tail" ? [r.expand] : [])),
-      [["down"], []],
+      [["down", "up"], ["all"]],
     );
     const keys = open.map(rowKey);
     assert.equal(new Set(keys).size, keys.length);

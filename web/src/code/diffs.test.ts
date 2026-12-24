@@ -15,9 +15,11 @@ import {
   split,
   splitLines,
   stepTo,
+  type Expand,
   type Expansion,
   type Hunk,
   type Item,
+  type Kept,
   type Line,
   type SplitItem,
 } from "./diffs.ts";
@@ -68,6 +70,18 @@ function sketch(rows: Item[]): string[] {
 
 const none: Expansion = new Map();
 
+/** Presses one of a gap's controls: the last hidden part's that has it, or the one from line `from` of the gap. */
+function press(e: Expansion, gap: number, how: Expand, kept: Kept[] = [], from?: number, hs = twoHunks, lines = after): Expansion {
+  const row = items(hs, lines, e, kept)
+    .flatMap((r) => (r.kind === "line" ? [] : [r]))
+    .filter((r) => r.gap === gap && r.expand.includes(how) && (from === undefined || r.hidden.from === from))
+    .at(-1);
+  assert.ok(row);
+  return expand(e, { gap, hidden: row.hidden, how });
+}
+
+const keep = (first: number, last = first, side: A.Side = { kind: "New" }): Kept[] => [{ side, first, last }];
+
 test("splitLines drops only the newline that ends the file", () => {
   assert.deepEqual(splitLines("a\nb\n"), ["a", "b"]);
   assert.deepEqual(splitLines("a\nb"), ["a", "b"]);
@@ -100,12 +114,11 @@ test("hunk headers carry the controls for the gap above them, and a tail row for
 });
 
 test("expanding down shows a step below the hunk above, then the rest in one", () => {
-  const [, middle] = gaps(twoHunks, after);
-  const once = expand(none, 1, middle!, "down");
+  const once = press(none, 1, "down");
   const rows = sketch(items(twoHunks, after, once));
   const at = rows.indexOf("hunk 1 [all]");
   assert.deepEqual(rows.slice(at - 21, at), ["  33 33", ...Array.from({ length: 20 }, (_, i) => `  ${34 + i} ${34 + i}`)]);
-  const all = sketch(items(twoHunks, after, expand(once, 1, middle!, "all")));
+  const all = sketch(items(twoHunks, after, press(once, 1, "all")));
   assert.ok(!all.some((r) => r.startsWith("hunk 1")));
   assert.deepEqual(all.slice(all.indexOf("  33 33"), all.indexOf("- 70")), [
     "  33 33",
@@ -114,35 +127,52 @@ test("expanding down shows a step below the hunk above, then the rest in one", (
 });
 
 test("lines kept in a gap are drawn with context, and controls for what's hidden on each side", () => {
-  const rows = sketch(items(twoHunks, after, none, [{ side: { kind: "New" }, first: 50, last: 51 }]));
+  const rows = sketch(items(twoHunks, after, none, keep(50, 51)));
   const from = rows.indexOf("  33 33");
   assert.deepEqual(rows.slice(from, from + 12), [
     "  33 33",
-    "tail 1 [down]",
+    "tail 1 [all]",
     ...Array.from({ length: 8 }, (_, i) => `  ${47 + i} ${47 + i}`),
-    "hunk 1 [up]",
+    "hunk 1 [all]",
     "  67 67",
   ]);
 });
 
 test("lines kept beside a hunk or lines already shown join them", () => {
-  const [, middle] = gaps(twoHunks, after);
   const kept = (first: number, e = none) =>
-    sketch(items(twoHunks, after, e, [{ side: { kind: "New" }, first, last: first }])).filter((r) => /^(tail|hunk) 1/.test(r));
+    sketch(items(twoHunks, after, e, keep(first))).filter((r) => /^(tail|hunk) 1/.test(r));
   assert.deepEqual(kept(35), ["hunk 1 [down up]"]);
   assert.deepEqual(kept(65), ["hunk 1 [down up]"]);
-  assert.deepEqual(kept(50, expand(none, 1, middle!, "down")), ["hunk 1 [all]"]);
+  assert.deepEqual(kept(50, press(none, 1, "down")), ["hunk 1 [all]"]);
 });
 
 test("lines kept are found by their side, and wait for the file's lines", () => {
   const inserted = ["new", ...after];
   const hs = hunks(text(before), text(inserted));
   const kept = (lines: readonly string[] | undefined, side: A.Side, line: number) =>
-    sketch(items(hs, lines, none, [{ side, first: line, last: line }]));
+    sketch(items(hs, lines, none, keep(line, line, side)));
   assert.ok(kept(inserted, { kind: "Old" }, 50).includes("  50 51"));
   assert.ok(kept(inserted, { kind: "New" }, 51).includes("  50 51"));
   assert.ok(!kept(undefined, { kind: "New" }, 51).includes("  50 51"));
   assert.deepEqual(kept(inserted, { kind: "New" }, 900), kept(inserted, { kind: "New" }, 31));
+});
+
+test("lines hidden beside kept ones expand from them as from a hunk, and stay when those go", () => {
+  const lines = change(before, [5]);
+  const hs = hunks(text(before), text(lines));
+  const kept = keep(50);
+  const controls = (e: Expansion, k: Kept[]) => sketch(items(hs, lines, e, k)).filter((r) => r.startsWith("tail"));
+  const drawn = (e: Expansion, k: Kept[]) =>
+    items(hs, lines, e, k).flatMap((r) => (r.kind === "line" && r.line.type === "normal" && r.line.new_ > 8 ? [r.line.new_] : []));
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  assert.deepEqual(controls(none, kept), ["tail 1 [down up]", "tail 1 [down]"]);
+  const down = press(none, 1, "down", kept, 45, hs, lines);
+  assert.deepEqual(drawn(down, kept), range(47, 73));
+  const both = press(down, 1, "up", kept, 0, hs, lines);
+  assert.deepEqual(drawn(both, kept), range(27, 73));
+  assert.deepEqual(controls(both, kept), ["tail 1 [all]", "tail 1 [down]"]);
+  assert.deepEqual(drawn(both, []), [...range(27, 46), ...range(54, 73)]);
+  assert.deepEqual(controls(both, []), ["tail 1 [all]", "tail 1 [all]", "tail 1 [down]"]);
 });
 
 test("a line is one step away when a step from a hunk shows it", () => {
@@ -152,8 +182,10 @@ test("a line is one step away when a step from a hunk shows it", () => {
     files: [{ status: { kind: "Modified" }, changes: { kind: "Text", value: "" } }],
   });
   const file = { ...parsed!, hunks: twoHunks };
-  const to = (line: number, lines: readonly string[] | undefined = after, e = none) =>
-    stepTo(file, lines, e, { kind: "New" }, line);
+  const to = (line: number, lines: readonly string[] | undefined = after, e = none, side: A.Side = { kind: "New" }) => {
+    const step = stepTo(file, lines, e, side, line);
+    return step && { gap: step.gap, how: step.how };
+  };
   assert.equal(to(30), undefined);
   assert.equal(to(6), undefined);
   assert.deepEqual(to(7), { gap: 0, how: "up" });
@@ -165,24 +197,21 @@ test("a line is one step away when a step from a hunk shows it", () => {
   assert.equal(to(101), undefined);
   assert.deepEqual(to(93, undefined), { gap: 2, how: "down" });
   assert.equal(to(94, undefined), undefined);
-  const once = expand(none, 0, gaps(twoHunks, after)[0]!, "up");
+  const once = press(none, 0, "up");
   assert.deepEqual(to(6, after, once), { gap: 0, how: "all" });
   assert.equal(to(7, after, once), undefined);
-  assert.deepEqual(stepTo(file, after, none, { kind: "Old" }, 34), { gap: 1, how: "down" });
+  assert.deepEqual(to(34, after, none, { kind: "Old" }), { gap: 1, how: "down" });
 });
 
 test("expanding up shows lines just above the hunk, below its header", () => {
-  const [first] = gaps(twoHunks, after);
-  const rows = sketch(items(twoHunks, after, expand(none, 0, first!, "up")));
+  const rows = sketch(items(twoHunks, after, press(none, 0, "up")));
   assert.deepEqual(rows.slice(0, 3), ["hunk 0 [all]", "  7 7", "  8 8"]);
   assert.equal(rows[20], "  26 26");
   assert.equal(rows[21], "  27 27");
 });
 
 test("a gap shown whole loses its row, and a step never goes past the gap", () => {
-  const [first] = gaps(twoHunks, after);
-  const e = expand(expand(expand(none, 0, first!, "up"), 0, first!, "up"), 0, first!, "down");
-  assert.deepEqual(e.get(0), { top: 0, bottom: 26 });
+  const e = press(press(none, 0, "up"), 0, "all");
   assert.deepEqual(sketch(items(twoHunks, after, e)).slice(0, 2), ["  1 1", "  2 2"]);
 });
 
@@ -191,7 +220,7 @@ test("lines below an insertion keep both sides' numbers", () => {
   const hs = hunks(text(before), text(inserted));
   const tail = gaps(hs, inserted).at(-1)!;
   assert.deepEqual(tail, { old: 54, new_: 56, size: 47 });
-  const rows = sketch(items(hs, inserted, expand(none, 1, tail, "down")));
+  const rows = sketch(items(hs, inserted, press(none, 1, "down", [], undefined, hs, inserted)));
   assert.deepEqual(rows.slice(-2), ["  73 75", "tail 1 [down]"]);
 });
 
@@ -204,8 +233,8 @@ test("a hunk at the top of the file has a header without controls, and one at th
 });
 
 test("lines the diff says the file has but it doesn't are an error", () => {
-  const [first] = gaps(twoHunks, after);
-  assert.throws(() => items(twoHunks, after.slice(0, 10), expand(none, 0, first!, "up")), /line 11 of a gap isn't in the file/);
+  const e = press(none, 0, "up");
+  assert.throws(() => items(twoHunks, after.slice(0, 10), e), /line 11 of a gap isn't in the file/);
 });
 
 /** Each split row in short: old number and new number, "." for an empty side. */
@@ -248,8 +277,7 @@ test("the split view leaves the new side empty beside a longer run of deletions"
 });
 
 test("the split view keeps expanded lines and the controls in place", () => {
-  const [first] = gaps(twoHunks, after);
-  const rows = sketchSplit(split(items(twoHunks, after, expand(none, 0, first!, "up"))));
+  const rows = sketchSplit(split(items(twoHunks, after, press(none, 0, "up"))));
   assert.deepEqual(rows.slice(0, 2), ["hunk", "normal 7 | normal 7"]);
   assert.equal(rows.at(-1), "tail");
   assert.equal(rows.filter((r) => r === "del 30 | add 30").length, 1);
