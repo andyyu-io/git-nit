@@ -12,9 +12,8 @@ let latest_patchset session rid =
   Context.read session (fun tx -> latest_in tx rid)
 
 let find session rid =
-  match Context.read session (fun tx -> Store.Reviews.find tx rid) with
-  | Some r -> r
-  | None -> Error.fail (Review_not_found rid)
+  Context.read session (fun tx -> Store.Reviews.find tx rid)
+  |> Error.or_fail (Review_not_found rid)
 
 let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 

@@ -194,11 +194,7 @@ let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
 
 let merge_base repo ~base (head : Oid.t) =
-  let heads =
-    match base_heads repo base with
-    | Some heads -> heads
-    | None -> Error.fail (Branch_not_found base)
-  in
+  let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
   let args = "merge-base" :: Oid.to_string head :: base_revs heads in
   let o = run repo.proc repo.root args in
   match o.code with

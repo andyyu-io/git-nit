@@ -134,6 +134,9 @@ exception Error of t
 
 let fail e = raise (Error e)
 
+(* What the option holds, for [option |> Error.or_fail error]. *)
+let or_fail error = function Some v -> v | None -> fail error
+
 (* The [error] field of a failure, for callers to branch on. *)
 let kind = function
   | Review_not_found _ -> "review_not_found"

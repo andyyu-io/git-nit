@@ -16,10 +16,7 @@ type t = {
 
 let read_in tx rid =
   {
-    review =
-      (match Store.Reviews.find tx rid with
-      | Some r -> r
-      | None -> Error.fail (Review_not_found rid));
+    review = Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid);
     patchsets = Store.Patchsets.all tx rid;
     threads = Store.Threads.all tx rid;
     comments = Store.Comments.all tx rid;

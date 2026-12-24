@@ -9,9 +9,7 @@ let request session ?head ~title ~body ~base () =
     match head with Some b -> b | None -> Git.current_branch repo
   in
   let head =
-    match Git.resolve_branch repo branch with
-    | Some h -> h
-    | None -> Error.fail (Branch_not_found branch)
+    Git.resolve_branch repo branch |> Error.or_fail (Branch_not_found branch)
   in
   let fork = Git.merge_base repo ~base head in
   let now = Time.now () in
@@ -59,13 +57,10 @@ let show session rid =
 
 let thread session rid tn =
   ignore (Stored_review.synced session rid);
-  match
-    List.find_opt
-      (fun (t : thread) -> Thread_no.equal t.n tn)
-      (Snapshot.thread_views session (Snapshot.read session rid))
-  with
-  | Some t -> t
-  | None -> Error.fail (Thread_not_found (rid, tn))
+  Snapshot.read session rid
+  |> Snapshot.thread_views session
+  |> List.find_opt (fun (t : thread) -> Thread_no.equal t.n tn)
+  |> Error.or_fail (Thread_not_found (rid, tn))
 
 let threads session rid state =
   ignore (Stored_review.synced session rid);
