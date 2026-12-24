@@ -140,7 +140,8 @@ let suggestion =
     & opt (some string) None
     & info [ "suggestion" ] ~docv:"TEXT" ~doc:"Replacement text for the lines.")
 
-let choice all to_string = Arg.enum (List.map (fun v -> (to_string v, v)) all)
+let choice all to_string =
+  all |> List.map (fun v -> (to_string v, v)) |> Arg.enum
 
 let state_filter all to_string =
   Arg.(
@@ -153,7 +154,7 @@ let parse_ordinal of_one_based s =
 
 let parse_lines s : Line_range.t option =
   let line = parse_ordinal Line.of_one_based in
-  match List.map line (String.split_on_char '-' s) with
+  match String.split_on_char '-' s |> List.map line with
   | [ Some n ] -> Some { first = n; last = n }
   | [ Some first; Some last ] -> Some { first; last }
   | _ -> None
@@ -404,18 +405,16 @@ let index_run =
     Term.(
       const (fun who ->
           run_printing Output.indexed who @@ fun stdenv print session ->
-          print
-            (Indexes.run session
-               (Indexes.require_command session)
-               ~log:(Eio.Stdenv.stderr stdenv)))
+          let command = Indexes.require_command session in
+          Indexes.run session command ~log:(Eio.Stdenv.stderr stdenv) |> print)
       $ identity)
 
 type place = { path : Path.t; position : code_position }
 
 let parse_place s =
-  match List.rev (String.split_on_char ':' s) with
+  match String.split_on_char ':' s |> List.rev with
   | character :: line :: (_ :: _ as path) -> (
-      let path = String.concat ":" (List.rev path) in
+      let path = List.rev path |> String.concat ":" in
       match
         ( path,
           parse_ordinal Line.of_one_based line,
@@ -432,10 +431,12 @@ let pp_place ppf { path; position = { line; character } } =
 
 let place =
   let parse s =
-    Option.to_result (parse_place s)
-      ~none:
-        (Format.asprintf
-           "%S is not a position in a file (PATH:LINE:COL, counting from 1)" s)
+    parse_place s
+    |> Option.to_result
+         ~none:
+           (Format.asprintf
+              "%S is not a position in a file (PATH:LINE:COL, counting from 1)"
+              s)
   in
   Arg.(
     required
@@ -508,8 +509,8 @@ let index_commands =
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
   match
-    String.trim
-      (Eio.Process.parse_out proc Eio.Buf_read.take_all [ "uname"; "-s" ])
+    Eio.Process.parse_out proc Eio.Buf_read.take_all [ "uname"; "-s" ]
+    |> String.trim
   with
   | "Darwin" -> "open"
   | _ -> "xdg-open"
