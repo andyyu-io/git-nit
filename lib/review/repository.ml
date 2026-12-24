@@ -36,7 +36,6 @@ let file session oid path =
 let default_base = "main"
 
 let branch_at session commit =
-  List.find_map
-    (fun ({ name; head } : Git.branch_head) ->
+  Git.branches (Context.repo session)
+  |> List.find_map (fun ({ name; head } : Git.branch_head) ->
       if Oid.equal head commit then Some name else None)
-    (Git.branches (Context.repo session))

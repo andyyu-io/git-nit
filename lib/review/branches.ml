@@ -60,7 +60,8 @@ let compare_with session base_name branches =
 
 let compare_all session heads =
   let branches =
-    List.map (fun (h : Git.branch_head) -> (h, reviewed session h.name)) heads
+    heads
+    |> List.map (fun (h : Git.branch_head) -> (h, reviewed session h.name))
   in
   branches
   |> List.map (fun (_, { base_name; _ }) -> base_name)

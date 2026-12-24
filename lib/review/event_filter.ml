@@ -30,7 +30,7 @@ let passes filter event =
   match filter with
   | Everything -> true
   | Query { source; expression } -> (
-      let json = Yojson.Safe.from_string (Api_j.string_of_watch_event event) in
+      let json = Api_j.string_of_watch_event event |> Yojson.Safe.from_string in
       match
         Interpreter.execute ~colorize:false ~verbose:false expression json
       with

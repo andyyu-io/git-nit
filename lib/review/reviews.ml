@@ -15,9 +15,9 @@ let request session ?head ~title ~body ~base () =
   let now = Time.now () in
   let rid =
     Context.act session @@ fun tx ->
-    Option.iter
-      (fun existing -> Error.fail (Open_review_exists (branch, existing)))
-      (Store.Reviews.live_on_branch tx branch);
+    Store.Reviews.live_on_branch tx branch
+    |> Option.iter (fun existing ->
+        Error.fail (Open_review_exists (branch, existing)));
     let rid =
       Store.Reviews.insert tx ~title ~body ~author ~branch ~base ~created_at:now
     in
@@ -38,12 +38,11 @@ let request session ?head ~title ~body ~base () =
   Snapshot.review_view session rid
 
 let list session state =
-  List.map
-    (fun (row : Store.Reviews.row) ->
+  Context.read session (fun tx -> Store.Reviews.list tx state)
+  |> List.map (fun (row : Store.Reviews.row) ->
       ignore (Stored_review.sync session row);
       let s = Snapshot.read session row.id in
       Views.summary row s.patchsets (Snapshot.thread_states s))
-    (Context.read session (fun tx -> Store.Reviews.list tx state))
 
 let show session rid =
   let row = Stored_review.synced session rid in
@@ -64,10 +63,10 @@ let thread session rid tn =
 
 let threads session rid state =
   Stored_review.refresh session rid;
-  let all = Snapshot.thread_views session (Snapshot.read session rid) in
+  let all = Snapshot.read session rid |> Snapshot.thread_views session in
   match state with
   | None -> all
-  | Some st -> List.filter (fun (t : thread) -> t.state = st) all
+  | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
 let edit session rid ~body =
   let review = Stored_review.synced session rid in
@@ -126,6 +125,5 @@ let unmark_viewed session rid path =
   viewed_in session rid
 
 let sync session =
-  List.iter
-    (fun row -> ignore (Stored_review.sync session row))
-    (Context.read session (fun tx -> Store.Reviews.list tx None))
+  Context.read session (fun tx -> Store.Reviews.list tx None)
+  |> List.iter (fun row -> ignore (Stored_review.sync session row))

@@ -125,14 +125,14 @@ let same_checkout (a : Indexes.checkout) (b : Indexes.checkout) =
 (* The checkouts to index, those of the commits [viewed] first. *)
 let wanted ~viewed (checkouts : Indexes.checkout list) =
   let viewed =
-    List.concat_map
-      (fun commit -> List.filter (has_checked_out commit) checkouts)
-      viewed
+    viewed
+    |> List.concat_map (fun commit ->
+        List.filter (has_checked_out commit) checkouts)
   in
   let reviewed =
-    List.filter
-      (fun (checkout : Indexes.checkout) -> Option.is_some checkout.review)
-      checkouts
+    checkouts
+    |> List.filter (fun (checkout : Indexes.checkout) ->
+        Option.is_some checkout.review)
   in
   viewed @ reviewed
 
@@ -146,7 +146,7 @@ let rec index_wanted t stdenv ~tried =
       || List.exists (same_checkout checkout) tried)
   in
   let checkouts = Indexes.checkouts t.session in
-  match List.find_opt is_waiting (wanted ~viewed:t.viewed checkouts) with
+  match wanted ~viewed:t.viewed checkouts |> List.find_opt is_waiting with
   | Some checkout ->
       or_warn t (Format.asprintf "not indexing %a" Code.path checkout.worktree)
         (fun () -> index t stdenv checkout);
@@ -188,11 +188,11 @@ let is_queued : index_state -> bool = function
 
 let waiting_state t ~viewed commit : index_state =
   let here =
-    List.filter (has_checked_out commit) (Indexes.checkouts t.session)
+    Indexes.checkouts t.session |> List.filter (has_checked_out commit)
   in
-  match List.map (checkout_state t) (wanted ~viewed here) with
+  match wanted ~viewed here |> List.map (checkout_state t) with
   | first :: _ as states ->
-      Option.value (List.find_opt is_queued states) ~default:first
+      List.find_opt is_queued states |> Option.value ~default:first
   | [] when here = [] ->
       not_waiting t commit
         (`Not_checked_out { branch = Repository.branch_at t.session commit })

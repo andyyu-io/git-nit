@@ -3,7 +3,7 @@ open Storage
 open Types
 
 let latest_in tx rid : patchset =
-  match List.rev (Store.Patchsets.all tx rid) with
+  match Store.Patchsets.all tx rid |> List.rev with
   | r :: _ -> r
   | [] ->
       Format.kasprintf failwith "review %a has no patchsets" Review_id.pp rid
@@ -36,16 +36,15 @@ let record_patchset session (review : Store.Reviews.row) head =
       Some next
     end
   in
-  Option.iter
-    (fun (next : patchset) ->
+  recorded
+  |> Option.iter (fun (next : patchset) ->
       Log.info @@ fun m ->
       m "recorded a new patchset"
         ~tags:
           Logs.Tag.(
             empty |> add Log.review review.id
             |> add Log.branch review.branch
-            |> add Log.patchset next.n |> add Log.head head))
-    recorded;
+            |> add Log.patchset next.n |> add Log.head head));
   Option.is_some recorded
 
 let sync session (review : Store.Reviews.row) =
