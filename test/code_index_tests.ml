@@ -274,8 +274,8 @@ let locate ?(commit = "HEAD") dir query path (line, character) =
       Format.asprintf "%a %d:%d-%d" Path.pp path start.line start.character
         end_.character)
     (with_config dir (fun session ->
-         Indexes.locate session commit query ~path:(Path.of_string path)
-           { line; character }))
+         Indexes.locate session commit query ~encoding:Utf16
+           ~path:(Path.of_string path) { line; character }))
 
 let it_reads_a_real_indexer () =
   Lsp_index_tests.with_built_project @@ fun dir ->
@@ -432,8 +432,8 @@ let what_a_symbol_is () =
     List.map
       (fun docs -> Api_j.string_of_symbol_docs docs)
       (with_config dir (fun session ->
-           Indexes.hover session head ~path:(Path.of_string path)
-             { line; character }))
+           Indexes.hover session head ~encoding:Utf16
+             ~path:(Path.of_string path) { line; character }))
   in
   let both =
     {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
@@ -485,7 +485,9 @@ let names_are_what_has_an_answer () =
       in
       Alcotest.(check bool) "has an answer" true (found <> []))
     (names "a.txt");
-  Alcotest.(check int) "none" 0 (List.length (names "none.txt"))
+  match names "none.txt" with
+  | _ -> Alcotest.fail "expected file_not_found"
+  | exception Error.Error (File_not_found _) -> ()
 
 let names_share_symbols () =
   with_repo @@ fun dir ->
@@ -774,6 +776,10 @@ let the_web_api_answers () =
   Alcotest.check string "hover"
     {|[{"signature":{"language":"text","text":"x : int"}}]|}
     (get s (at "hover"));
+  let missing = at ~query:"path=none.txt&line=1&character=1" in
+  fails 404 "file_not_found" (s.call `GET (missing "definition"));
+  fails 404 "file_not_found" (s.call `GET (missing "hover"));
+  fails 404 "file_not_found" (s.call `GET (names "none.txt"));
   fails 400 "missing_query"
     (s.call `GET (at ~query:"path=a.txt&line=1" "hover"));
   fails 404 "no_route" (s.call `GET (at "rename"));
@@ -835,6 +841,145 @@ let the_cli_indexes () =
        (git_out dir [ "rev-parse"; "HEAD" ]))
     (String.trim (Cli_tests.ok ~as_:"you" dir [ "index"; "run" ]))
 
+let the_cli_answers () =
+  with_repo @@ fun dir ->
+  let ask ?(flags = []) question at =
+    String.trim
+      (Cli_tests.ok ~as_:"you" dir ([ "index"; question; at ] @ flags))
+  in
+  let failure =
+    Cli_tests.failure ~as_:"you" dir [ "index"; "hover"; "a.txt:1:1" ]
+  in
+  Alcotest.(check string)
+    "not indexed" {|"commit_not_indexed"|} (field "error" failure);
+  let x =
+    Scip_proto.make_symbol_information ~symbol:"x"
+      ~signature_documentation:
+        (Scip_proto.make_signature ~language:"text" ~text:"x : int" ())
+      ~documentation:[ "Counts." ] ()
+  in
+  let y =
+    Scip_proto.make_symbol_information ~symbol:"y"
+      ~relationships:
+        [ Scip_proto.make_relationship ~symbol:"x" ~is_implementation:true () ]
+      ()
+  in
+  ignore
+    (index_documents dir
+       [
+         document "a.txt" ~symbols:[ x; y ]
+           [
+             occurrence ~role:Definition "x" (0, 0, 3);
+             occurrence "x" (1, 0, 3);
+             occurrence ~role:Definition "y" (2, 0, 3);
+           ];
+         document "b.txt"
+           [
+             occurrence ~role:Declaration "x" (0, 1, 3); occurrence "x" (1, 0, 1);
+           ];
+       ]);
+  let json what expected question at =
+    Alcotest.(check string) what expected (ask question at)
+  in
+  json "definition"
+    {|[{"path":"a.txt","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":4}}}]|}
+    "definition" "a.txt:2:3";
+  json "hover"
+    {|[{"signature":{"language":"text","text":"x : int"},"documentation":"Counts."}]|}
+    "hover" "a.txt:2:3";
+  List.iter
+    (fun question ->
+      let failure =
+        Cli_tests.failure ~as_:"you" dir [ "index"; question; "none.txt:1:1" ]
+      in
+      Alcotest.(check string)
+        question {|"file_not_found"|} (field "error" failure))
+    [ "definition"; "hover" ];
+  json "nothing there" "[]" "definition" "a.txt:2:4";
+  let text what expected question at =
+    Alcotest.(check string)
+      what expected
+      (ask ~flags:[ "-o"; "text" ] question at)
+  in
+  text "definition as text" "a.txt:1:1" "definition" "b.txt:2:1";
+  text "declaration as text" "b.txt:1:2" "declaration" "a.txt:1:1";
+  text "references as text" {|a.txt:2:1
+b.txt:2:1|} "references" "a.txt:1:1";
+  text "implementation as text" "a.txt:3:1" "implementation" "a.txt:1:1";
+  text "hover as text" {|x : int
+
+Counts.|} "hover" "a.txt:1:1";
+  text "no place" "Nothing found." "references" "a.txt:3:1";
+  text "no docs" "Nothing found." "hover" "a.txt:3:1";
+  List.iter
+    (fun place ->
+      let ({ code; out } : Cli_tests.result) =
+        Cli_tests.cli ~as_:"you" dir [ "index"; "definition"; place ]
+      in
+      Alcotest.(check int) place 124 code;
+      if not (Str_contains.contains out "is not a position in a file") then
+        Alcotest.failf "%s: unexpected %s" place out)
+    [ "a.txt"; "a.txt:1"; ":1:1"; "a.txt:0:1"; "a.txt:1:0"; "a.txt:one:1" ]
+
+let the_cli_counts_columns_as_told () =
+  with_repo @@ fun dir ->
+  write dir "a.txt" "é𝒳z\n";
+  sh dir "git commit -q -am accents";
+  let index_with others =
+    ignore
+      (index_documents dir
+         [
+           document "a.txt" (occurrence ~role:Definition "z" (0, 3, 4) :: others);
+         ])
+  in
+  index_with [];
+  let args question encoding at =
+    [ "index"; question; at; "--position-encoding"; encoding ]
+  in
+  let ask question encoding at =
+    String.trim (Cli_tests.ok ~as_:"you" dir (args question encoding at))
+  in
+  let z encoding column =
+    Alcotest.(check string)
+      encoding
+      (Format.asprintf
+         {|[{"path":"a.txt","range":{"start":{"line":1,"character":%d},"end":{"line":1,"character":%d}}}]|}
+         column (column + 1))
+      (ask "definition" encoding (Format.asprintf "a.txt:1:%d" column))
+  in
+  z "utf-8" 7;
+  z "utf-16" 4;
+  z "utf-32" 3;
+  let nothing what at =
+    Alcotest.(check string) what "[]" (ask "definition" "utf-8" at)
+  in
+  nothing "inside a character" "a.txt:1:2";
+  nothing "after the line" "a.txt:1:9";
+  nothing "after the file" "a.txt:2:1";
+  Alcotest.(check string) "hover" "[]" (ask "hover" "utf-8" "a.txt:1:7");
+  index_with [ occurrence "z" (0, 50, 51) ];
+  let failure =
+    Cli_tests.failure ~as_:"you" dir (args "references" "utf-8" "a.txt:1:7")
+  in
+  Alcotest.(check string)
+    "a name the file doesn't have" {|"name_outside_file"|}
+    (field "error" failure);
+  Alcotest.(check int)
+    "an unknown encoding" 124
+    (Cli_tests.cli ~as_:"you" dir (args "hover" "utf-7" "a.txt:1:1")).code
+
+let a_path_can_hold_colons () =
+  with_repo @@ fun dir ->
+  sh dir "echo x > a:1.txt && git add -A && git commit -q -m colon";
+  ignore
+    (index_documents dir
+       [ document "a:1.txt" [ occurrence ~role:Definition "x" (0, 0, 1) ] ]);
+  Alcotest.(check string)
+    "found" "a:1.txt:1:1"
+    (String.trim
+       (Cli_tests.ok ~as_:"you" dir
+          [ "index"; "definition"; "a:1.txt:1:1"; "-o"; "text" ]))
+
 let tests =
   [
     case "it stores what indexers write" it_stores_what_indexers_write;
@@ -872,4 +1017,7 @@ let tests =
     case "changed files are ordered by what they use"
       changed_files_are_ordered_by_what_they_use;
     case "the CLI indexes" the_cli_indexes;
+    case "the CLI answers" the_cli_answers;
+    case "the CLI counts columns as told" the_cli_counts_columns_as_told;
+    case "a path can hold colons" a_path_can_hold_colons;
   ]

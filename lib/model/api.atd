@@ -654,7 +654,7 @@ type keymap = {
 type code_position = {
   line <doc text="From 1.">
     : int;
-  character <doc text="In UTF-16 code units, the line's first being 1.">
+  character <doc text="In UTF-16 code units, or what `git nit index` was told to count in, the line's first being 1.">
     : int;
 }
 

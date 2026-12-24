@@ -8,6 +8,8 @@ let require_commit session oid =
   if not (Git.commit_exists (Context.repo session) oid) then
     Error.fail (Commit_not_found oid)
 
+let head session = Git.head (Context.repo session)
+
 let commits session ~from ~to_ =
   require_commit session from;
   require_commit session to_;

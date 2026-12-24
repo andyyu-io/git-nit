@@ -115,3 +115,6 @@ let indexed =
          ])
   in
   { json; text = Text.indexed }
+
+let locations = { json = json_list Api_j.write_location; text = Text.locations }
+let hover = { json = json_list Api_j.write_symbol_docs; text = Text.hover }

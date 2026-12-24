@@ -93,16 +93,13 @@ let symbol name : symbol =
   if String.starts_with ~prefix:"local " name then Local name else Global name
 
 (* A position in a document counted in one encoding, in UTF-16. *)
-let in_utf16 encoding ~document lines ({ line; character } : code_position) :
-    code_position =
-  let lines = Lazy.force lines in
-  let found =
-    if line < 1 || line > Array.length lines then None
-    else Position_encoding.to_utf16 encoding lines.(line - 1) (character - 1)
-  in
-  match found with
-  | Some before -> { line; character = before + 1 }
-  | None -> raise (Invalid (Outside_document (document, line)))
+let in_utf16 encoding ~document lines (position : code_position) =
+  match
+    Position_encoding.convert ~from:encoding ~to_:Utf16 (Lazy.force lines)
+      position
+  with
+  | Some position -> position
+  | None -> raise (Invalid (Outside_document (document, position.line)))
 
 let occurrences ~load path (document : Scip_proto.document) =
   let relative_path = Path.of_string document.relative_path in

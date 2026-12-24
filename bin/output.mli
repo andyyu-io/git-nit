@@ -43,3 +43,5 @@ val serving : serving t
 val index_approval : Text.index_approval t
 val index_setup : Indexes.setup t
 val indexed : Indexes.indexed t
+val locations : location list t
+val hover : symbol_docs list t

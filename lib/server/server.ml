@@ -176,7 +176,7 @@ let status : Error.t -> Http.Status.t = function
   | Index_command_in_git_config _ | Invalid_index_approval _
   | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
   | Event_filter_failed _ | Index_command_failed _ | No_scip_files _
-  | Invalid_scip_file _ ->
+  | Invalid_scip_file _ | Name_outside_file _ ->
       `Internal_server_error
 
 (* Requests and their answers *)
@@ -316,10 +316,11 @@ let answer : type a. t -> Uri.t -> string -> a request -> a =
   | Index_log commit -> Auto_index.log t.auto_index commit
   | Names (commit, path) -> Indexes.names t.session commit ~path
   | Locate (commit, query) ->
-      Indexes.locate t.session commit query ~path:(path_in uri)
+      Indexes.locate t.session commit query ~encoding:Utf16 ~path:(path_in uri)
         (position_in uri)
   | Hover commit ->
-      Indexes.hover t.session commit ~path:(path_in uri) (position_in uri)
+      Indexes.hover t.session commit ~encoding:Utf16 ~path:(path_in uri)
+        (position_in uri)
   | List_branches -> Branches.list t.session
   | Show_branch name -> Branches.show t.session name
   | Diff ->

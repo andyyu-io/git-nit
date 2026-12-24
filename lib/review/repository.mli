@@ -9,6 +9,9 @@ val describe : Session.t -> repository
 val require_commit : Session.t -> Oid.t -> unit
 (** Fail with {!Error.Commit_not_found} unless the repository has the commit. *)
 
+val head : Session.t -> Oid.t
+(** The commit checked out. *)
+
 val commits : Session.t -> from:Oid.t -> to_:Oid.t -> commit list
 (** The commits after [from] up to [to_], oldest first. *)
 

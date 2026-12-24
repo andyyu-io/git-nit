@@ -26,4 +26,6 @@ val index_setup : Indexes.setup printer
 (** Only the shell command, to copy or run. *)
 
 val indexed : Indexes.indexed printer
+val locations : location list printer
+val hover : symbol_docs list printer
 val error : Error.t printer

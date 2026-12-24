@@ -201,39 +201,104 @@ As JSON, a failure exits 1 and prints one object with a stable code, the facts a
 
 ### Commands
 
-Written as signatures: the command, with `_` for the space in it, its arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
+Written as an OCaml interface: a value for each command, with `_` for the space in its name, returning what is printed. A labelled argument is a flag, and the others are positional. The types are in `lib/model/api.atd`, with a doc comment on every field, except those defined here and `lines`, `position`, `position_encoding` and `event_filter`, which are only arguments.
 
-```ts
-review_request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
-review_list(state?: ReviewState): ReviewSummary[]
-review_show(review: ReviewId): ReviewDetail
-thread_list(review: ReviewId, state?: ThreadState): Thread[]
-thread_show(review: ReviewId, thread: ThreadNo): Thread
+```ocaml
+val review_request :
+  ?body:string -> ?base:string -> ?head:string -> string -> review
+(** Takes the title. [base] is [main] by default, and [head] the current branch.
+*)
 
-// drafts: nothing is seen by others until draft_submit
-draft_show(review: ReviewId): Draft
-thread_start(review: ReviewId, path: string, lines: Lines, body: string,
-             side: Side = "new", suggestion?: string): DraftEntry
-thread_reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): DraftEntry
-thread_address(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
-thread_resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
-thread_reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
-draft_edit(review: ReviewId, entry: DraftEntryId, body: string): DraftEntry       // replaces the text
-draft_discard(review: ReviewId, entry: DraftEntryId): Draft
-draft_submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
-                                                  // approve and request_changes: reviewer only
+val review_list : ?state:review_state_kind -> unit -> review_summary list
+val review_show : review_id -> review_detail
 
-review_close(review: ReviewId): Review                   // author or reviewer
-review_watch(review: ReviewId, once?: boolean, filter?: EventFilter): stream of Event   // one JSON object per line, or as text
+val review_watch :
+  ?once:bool -> ?filter:event_filter -> review_id -> watch_event Seq.t
+(** One JSON object per line, or as text. *)
 
-// whether .git-nit's index command may run (see Code navigation)
-index_allow(): { command: string, approved: true }
-index_deny(): { command: string, approved: false }
-index_run(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
-index_setup(): { command: string, git_config: string }   // suggests one, and what sets it
+val review_close : review_id -> review
+(** Author or reviewer. *)
+
+val thread_list : ?state:thread_state -> review_id -> thread list
+val thread_show : review_id -> thread_no -> thread
+
+(** {1 Drafts}
+
+    Nothing is seen by others until {!draft_submit}. *)
+
+val thread_start :
+  ?side:side ->
+  ?suggestion:string ->
+  body:string ->
+  review_id ->
+  path ->
+  lines ->
+  draft_entry
+(** [side] is [new] by default. *)
+
+val thread_reply :
+  ?suggestion:string -> body:string -> review_id -> thread_no -> draft_entry
+
+val thread_address : ?body:string -> review_id -> thread_no -> draft_entry
+(** Author only. *)
+
+val thread_resolve : ?body:string -> review_id -> thread_no -> draft_entry
+(** Reviewer only. *)
+
+val thread_reopen : ?body:string -> review_id -> thread_no -> draft_entry
+(** Reviewer only. *)
+
+val draft_show : review_id -> draft
+
+val draft_edit : body:string -> review_id -> draft_entry_id -> draft_entry
+(** Replaces the text. *)
+
+val draft_discard : review_id -> draft_entry_id -> draft
+
+val draft_submit : ?verdict:verdict -> ?body:string -> review_id -> submitted
+(** [verdict] is [comment] by default; the others are for reviewers only. *)
+
+(** {1 The code index}
+
+    See Code navigation. *)
+
+type index_approval = { command : string; approved : bool }
+
+val index_allow : unit -> index_approval
+(** Let the command in [.git-nit] run. *)
+
+val index_deny : unit -> index_approval
+
+type indexed = { commit : oid; files : int; occurrences : int }
+
+val index_run : unit -> indexed
+(** Runs the command and stores the commit's index. *)
+
+type index_setup = { command : string; git_config : string }
+
+val index_setup : unit -> index_setup
+(** Suggests a command, and what sets it. *)
+
+(** These look up the name at a position in the commit checked out.
+    [position_encoding] is [utf-16] by default. *)
+
+val index_definition :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_declaration :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_references :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_implementation :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_hover :
+  ?position_encoding:position_encoding -> position -> symbol_docs list
 ```
 
-On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
+On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `lines` is `42` or `40-45`, and `position` is `PATH:LINE:COL`, with the path from the repository's root.
 
 ### `review watch`
 
@@ -331,12 +396,15 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
 - Lines and characters count from 1 in everything git-nit stores, prints or accepts, the user's call, as the lines of threads and links do. SCIP and the language server protocol count from 0, so the code that reads and writes those converts.
 - Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts, as `scip-python`'s doesn't, is taken to count in UTF-16, the user's call over refusing it. If that is wrong, only names after a character that isn't ASCII are misplaced.
+- `--position-encoding` has the command line count columns in `utf-8`, `utf-16` or `utf-32`, the user's call, both where it asks and in the answer. The names are the language server protocol's. The default is UTF-16, so the JSON is the web API's, which has no such choice as the page counts in UTF-16. The files are read to convert, so a name that the index has outside its file then fails, as `name_outside_file`.
 - An occurrence is a name on one line. SCIP allows one to span lines, but those are left out, the user's call: git-nit's own index has none, and finding what is at a position is then a lookup by line, rather than a read of everything before it in the file.
 - That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
 - No old index is deleted yet.
 - The page asks as an editor asks a language server, the user's idea: the questions and the answers are the protocol's (`textDocument/definition` and so on), but for counting from 1, over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
+- The command line asks the same questions of the commit checked out, `git nit index definition src/io.rs:40:9`, and prints the same JSON, so that an agent can check callers and types without searching the text. It reads the database directly, so `git nit serve` needn't be running. The user's calls: a command for each question, and a position rather than a symbol's name.
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
+- A path that isn't a file in the commit is a 404, `file_not_found`, the user's call, so that a mistyped path doesn't look like a name with no uses. The command line fails with the same error.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
 - A few words beside the file count, such as `Indexed`, and on a file's page, say whether the commit has an index (`GET /api/commits/:oid/index`), and if not, why and what to run, such as `git nit index allow`; pointing at them gives the details. Words rather than an icon, so that they can be read without pointing. While indexing they count the time since the command started: git-nit doesn't know how far a command is. A project with no `.git-nit` command says so too, the user's call, so that the page is never silent about why names can't be clicked. The page asks every 2 s while the state is one that `serve` may change, and never again once there is an index.
 - A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.

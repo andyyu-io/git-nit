@@ -396,6 +396,75 @@ let index_run =
                ~log:(Eio.Stdenv.stderr stdenv)))
       $ identity)
 
+type place = { path : Path.t; position : code_position }
+
+let parse_place s =
+  match List.rev (String.split_on_char ':' s) with
+  | character :: line :: (_ :: _ as path) -> (
+      let path = String.concat ":" (List.rev path) in
+      match (path, int_of_string_opt line, int_of_string_opt character) with
+      | "", _, _ -> None
+      | _, Some line, Some character when line >= 1 && character >= 1 ->
+          Some { path = Path.of_string path; position = { line; character } }
+      | _, _, _ -> None)
+  | _ -> None
+
+let pp_place ppf { path; position = { line; character } } =
+  Format.fprintf ppf "%a:%d:%d" Path.pp path line character
+
+let place =
+  let parse s =
+    Option.to_result (parse_place s)
+      ~none:
+        (Format.asprintf
+           "%S is not a position in a file (PATH:LINE:COL, counting from 1)" s)
+  in
+  Arg.(
+    required
+    & pos 0 (some (conv' ~docv:"PATH:LINE:COL" (parse, pp_place))) None
+    & info [] ~docv:"PATH:LINE:COL"
+        ~doc:
+          "Where the name is in the commit checked out: a path from the \
+           repository's root, a line and a column, both from 1.")
+
+let position_encoding =
+  Arg.(
+    value
+    & opt
+        (choice Position_encoding.all Position_encoding.to_string)
+        Position_encoding.Utf16
+    & info [ "position-encoding" ] ~docv:"ENCODING"
+        ~doc:
+          "What columns count, in $(i,PATH:LINE:COL) and in the result: \
+           $(b,utf-8) for bytes, $(b,utf-16) for UTF-16 code units, or \
+           $(b,utf-32) for characters. They differ only after a character that \
+           isn't ASCII.")
+
+(* A command that asks the index of the commit checked out about a name. *)
+let index_lookup output name doc look =
+  cmd name doc
+    Term.(
+      const (fun who encoding { path; position } ->
+          run output who @@ fun session ->
+          look session (Repository.head session) ~encoding ~path position)
+      $ identity $ position_encoding $ place)
+
+let locate_doc : Symbol_query.t -> string = function
+  | Definition -> "Find where the name at a position is defined."
+  | Declaration -> "Find where the name at a position is declared."
+  | References -> "Find the uses of the name at a position."
+  | Implementation -> "Find what implements the name at a position."
+
+let locate query =
+  index_lookup Output.locations (Symbol_query.to_string query)
+    (locate_doc query) (fun session commit ->
+      Indexes.locate session commit query)
+
+let hover =
+  index_lookup Output.hover "hover"
+    "Show the signature and documentation of the name at a position."
+    Indexes.hover
+
 (* The commands that act on one kind of thing. *)
 let resource name doc commands = Cmd.group (Cmd.info name ~doc) commands
 
@@ -413,8 +482,10 @@ let draft_commands =
     [ show_draft; edit; discard; submit ]
 
 let index_commands =
-  resource "index" "Index the code, so that names can be looked up."
-    [ index_setup; index_run; allow; deny ]
+  resource "index" "Index the code, and look names up in the index."
+    ([ index_setup; index_run; allow; deny ]
+    @ List.map locate Symbol_query.all
+    @ [ hover ])
 
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
