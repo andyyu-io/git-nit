@@ -76,7 +76,7 @@ val tracked_files : repo -> Path.t list
 val file : repo -> Oid.t -> Path.t -> file_version option
 (** A file at a commit, or [None] if the path isn't a file there. *)
 
-val file_lines : repo -> Oid.t -> Path.t -> string list option
+val file_lines : repo -> Oid.t -> Path.t -> string array option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
 
 val commit_exists : repo -> Oid.t -> bool

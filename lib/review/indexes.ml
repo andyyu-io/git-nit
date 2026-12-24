@@ -155,7 +155,6 @@ let reading_lines cx commit =
         match Git.file_lines (Context.repo cx) commit path with
         | None -> Error.fail (File_not_found (path, commit))
         | Some lines ->
-            let lines = Array.of_list lines in
             Hashtbl.add read path lines;
             lines)
 

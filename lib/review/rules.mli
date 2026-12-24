@@ -58,5 +58,5 @@ val require_submittable :
   Review_id.t -> entries:int -> body:string option -> Verdict.t -> unit
 (** A batch must publish draft entries, carry a body, or give a verdict. *)
 
-val quote : Line_range.t -> path:Path.t -> string list -> string
+val quote : Line_range.t -> path:Path.t -> string array -> string
 (** The lines of a file a new thread quotes, checking the range. *)
