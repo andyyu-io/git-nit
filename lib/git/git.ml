@@ -36,9 +36,8 @@ let run proc dir args =
   in
   Eio.Flow.close out_w;
   Eio.Flow.close err_w;
-  let out, err =
-    Eio.Fiber.pair (fun () -> read_all out_r) (fun () -> read_all err_r)
-  in
+  let open Concurrently in
+  let+ out = fun () -> read_all out_r and+ err = fun () -> read_all err_r in
   let code =
     match Eio.Process.await child with
     | `Exited n -> Some n
@@ -386,10 +385,10 @@ let count repo revs =
 type distance = { head : Oid.t; ahead : int; behind : int }
 
 let distance repo heads head =
-  let ahead, behind =
-    Eio.Fiber.pair
-      (fun () -> count repo (ahead_revs heads head))
-      (fun () -> count repo (base_revs heads @ [ "--not"; Oid.to_string head ]))
+  let open Concurrently in
+  let+ ahead = fun () -> count repo (ahead_revs heads head)
+  and+ behind =
+   fun () -> count repo (base_revs heads @ [ "--not"; Oid.to_string head ])
   in
   { head; ahead; behind }
 
