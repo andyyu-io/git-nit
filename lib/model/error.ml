@@ -344,7 +344,7 @@ let message = function
         (String.trim err)
   | Schema_mismatch problems ->
       Format.asprintf "the database doesn't match the code's migrations: %s"
-        (String.concat "; " (List.map Schema_problem.message problems))
+        (problems |> List.map Schema_problem.message |> String.concat "; ")
   | No_author ->
       "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set `user.name` \
        in git config"
