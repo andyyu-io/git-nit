@@ -41,7 +41,7 @@ let record_patchset cx (review : Store.Reviews.row) head =
             |> add Log.patchset next.n |> add Log.head head));
   Option.is_some recorded
 
-let sync cx (review : Store.Reviews.row) =
+let record_if_moved cx (review : Store.Reviews.row) =
   match review.state with
   | `Closed _ -> false
   | `Open | `Approved -> (
@@ -51,9 +51,7 @@ let sync cx (review : Store.Reviews.row) =
           false
       | Some head -> record_patchset cx review head)
 
-let synced cx rid =
+let refresh cx rid =
   let review = find cx rid in
-  ignore (sync cx review);
+  ignore (record_if_moved cx review : bool);
   review
-
-let refresh cx rid = ignore (synced cx rid : Store.Reviews.row)

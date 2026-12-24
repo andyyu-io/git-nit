@@ -39,7 +39,7 @@ let latest cx : event_page =
    did, so one that wasn't printed whole is read again. It moves past those the
    filter leaves out too. The number emitted. *)
 let deliver cx rid filter emit =
-  Stored_review.refresh cx rid;
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let viewer = Context.actor_name cx in
   let rows, s =
     Context.read cx @@ fun tx ->
@@ -79,7 +79,7 @@ let watch ?(filter = Event_filter.everything) cx rid mode emit =
   let rec go seen tick =
     let moved =
       tick mod polls_per_git_check = 0
-      && Stored_review.sync cx (Stored_review.find cx rid)
+      && Stored_review.record_if_moved cx (Stored_review.find cx rid)
     in
     let version = Context.read cx Store.data_version in
     if seen = Some version && not moved then begin

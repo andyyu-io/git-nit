@@ -11,7 +11,7 @@ let draft_view cx rid entries : draft =
   { review = rid; author = Context.actor cx; entries = List.map view entries }
 
 let show cx rid =
-  Stored_review.refresh cx rid;
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let entries =
     Context.read cx @@ fun tx ->
     Store.Drafts.list tx rid ~author:(Context.actor_name cx)
@@ -39,7 +39,7 @@ let log_drafted cx rid (e : Store.Drafts.row) =
    transaction. *)
 let add_entry cx rid ?(check = fun _ -> ()) action =
   let author = Context.actor_name cx in
-  let review = Stored_review.synced cx rid in
+  let review = Stored_review.refresh cx rid in
   Rules.require_live review;
   let latest = Stored_review.latest_patchset cx rid in
   let drafted_at = Time.now () in
@@ -198,7 +198,7 @@ let apply_entry a (e : Store.Drafts.row) =
 
 let submit cx rid verdict ~body =
   let actor = Context.actor cx in
-  let review = Stored_review.synced cx rid in
+  let review = Stored_review.refresh cx rid in
   Rules.require_live review;
   Rules.verdict_action verdict
   |> Option.iter (fun action ->
