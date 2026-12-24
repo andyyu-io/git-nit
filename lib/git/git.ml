@@ -58,6 +58,21 @@ let ok proc dir args =
   let o = run proc dir args in
   match o.code with Some 0 -> o.out | _ -> failed args o
 
+(* What git prints when run in the repository, which must succeed. *)
+let git repo args = ok repo.proc repo.root args
+
+(* The same, or [None] if git exits with 1. Git gives that code no general
+   meaning, so this is only for commands that exit with 1 to say there is no such
+   thing: [config --get] and [--get-regexp], [rev-parse --verify -q],
+   [merge-base] and [symbolic-ref -q]. With any other command it would hide a
+   failure as [None]. *)
+let git_opt repo args =
+  let o = run repo.proc repo.root args in
+  match o.code with
+  | Some 0 -> Some o.out
+  | Some 1 -> None
+  | Some _ | None -> failed args o
+
 let first_line s =
   String.trim
     (match String.index_opt s '\n' with
@@ -88,15 +103,10 @@ let config_value ?(source = Config) repo name =
     | File path -> [ "--file"; Path.to_string path ]
     | Blob blob -> [ "--blob"; Blob_id.to_string blob ]
   in
-  let args = ("config" :: from) @ [ "--get"; name ] in
-  let o = run repo.proc repo.root args in
-  match o.code with
-  | Some 0 -> Some (first_line o.out)
-  | Some 1 -> None
-  | _ -> failed args o
+  git_opt repo (("config" :: from) @ [ "--get"; name ]) |> Option.map first_line
 
 let set_local_config repo name value =
-  ignore (ok repo.proc repo.root [ "config"; "--local"; name; value ])
+  ignore (git repo [ "config"; "--local"; name; value ])
 
 let user_name repo = config_value repo "user.name"
 
@@ -123,33 +133,23 @@ let config_section repo section =
     Format.asprintf "^%s"
       (String.concat "\\." (String.split_on_char '.' prefix))
   in
-  let args = [ "config"; "-z"; "--get-regexp"; pattern ] in
-  let o = run repo.proc repo.root args in
-  match o.code with
-  | Some 0 ->
-      List.filter_map
-        (function "" -> None | e -> Some (config_entry ~prefix e))
-        (String.split_on_char '\000' o.out)
-  | Some 1 -> []
-  | _ -> failed args o
+  match git_opt repo [ "config"; "-z"; "--get-regexp"; pattern ] with
+  | Some out ->
+      String.split_on_char '\000' out
+      |> List.filter_map (function
+        | "" -> None
+        | e -> Some (config_entry ~prefix e))
+  | None -> []
 
 let current_branch repo =
-  let args = [ "symbolic-ref"; "--short"; "-q"; "HEAD" ] in
-  let o = run repo.proc repo.root args in
-  match o.code with
-  | Some 0 -> first_line o.out
-  | Some 1 -> Error.fail Detached_head
-  | _ -> failed args o
+  git_opt repo [ "symbolic-ref"; "--short"; "-q"; "HEAD" ]
+  |> Error.or_fail Detached_head
+  |> first_line
 
 let resolve_ref repo ref =
-  let args =
+  git_opt repo
     [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]
-  in
-  let o = run repo.proc repo.root args in
-  match o.code with
-  | Some 0 -> Some (Oid.of_string (first_line o.out))
-  | Some 1 -> None
-  | _ -> failed args o
+  |> Option.map (fun out -> Oid.of_string (first_line out))
 
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
@@ -171,7 +171,7 @@ let tracked repo ~local ~upstream_ref ~track =
 
 let base_heads repo branch =
   let listed =
-    ok repo.proc repo.root
+    git repo
       [
         "for-each-ref";
         "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
@@ -195,33 +195,25 @@ let base_revs { local; upstream; tip = _ } =
 
 let merge_base repo ~base (head : Oid.t) =
   let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
-  let args = "merge-base" :: Oid.to_string head :: base_revs heads in
-  let o = run repo.proc repo.root args in
-  match o.code with
-  | Some 0 -> Oid.of_string (first_line o.out)
-  | Some 1 -> Error.fail (No_merge_base (base, head))
-  | _ -> failed args o
+  git_opt repo ("merge-base" :: Oid.to_string head :: base_revs heads)
+  |> Error.or_fail (No_merge_base (base, head))
+  |> first_line |> Oid.of_string
 
 let head repo =
-  Oid.of_string
-    (first_line
-       (ok repo.proc repo.root [ "rev-parse"; "--verify"; "HEAD^{commit}" ]))
+  git repo [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
+  |> first_line |> Oid.of_string
 
 let has_changes repo =
-  not
-    (String.equal ""
-       (ok repo.proc repo.root
-          [
-            "--no-optional-locks";
-            "status";
-            "--porcelain";
-            "--untracked-files=no";
-          ]))
+  git repo
+    [ "--no-optional-locks"; "status"; "--porcelain"; "--untracked-files=no" ]
+  |> String.equal "" |> not
 
 let tracked_files repo =
-  List.filter_map
-    (function "" -> None | path -> Some (Path.of_string path))
-    (String.split_on_char '\000' (ok repo.proc repo.root [ "ls-files"; "-z" ]))
+  git repo [ "ls-files"; "-z" ]
+  |> String.split_on_char '\000'
+  |> List.filter_map (function
+    | "" -> None
+    | path -> Some (Path.of_string path))
 
 (* A file's mode as git prints it; none for no file. *)
 let mode = function
@@ -238,8 +230,7 @@ let version mode blob path =
 (* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
 let file repo (oid : Oid.t) path =
   let listed =
-    ok repo.proc repo.root
-      [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
+    git repo [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
   in
   match String.split_on_char '\t' listed with
   | [ entry; _ ] -> (
@@ -252,22 +243,18 @@ let file repo (oid : Oid.t) path =
 let file_lines repo oid path =
   Option.map
     (fun (file : file_version) ->
-      lines
-        (ok repo.proc repo.root
-           [ "cat-file"; "blob"; Blob_id.to_string file.blob ]))
+      git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ] |> lines)
     (file repo oid path)
 
 let exists repo spec =
-  let args = [ "rev-parse"; "--verify"; "-q"; spec ] in
-  let o = run repo.proc repo.root args in
-  match o.code with Some 0 -> true | Some 1 -> false | _ -> failed args o
+  git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
 
 let commit_exists repo oid =
   exists repo (Format.asprintf "%a^{commit}" Oid.pp oid)
 
 let blob repo id =
   if exists repo (Format.asprintf "%a^{blob}" Blob_id.pp id) then
-    Some (ok repo.proc repo.root [ "cat-file"; "blob"; Blob_id.to_string id ])
+    Some (git repo [ "cat-file"; "blob"; Blob_id.to_string id ])
   else None
 
 (* Commits *)
@@ -299,16 +286,16 @@ let rec parse_commits = function
   | _ :: _ :: _ -> failwith "Git.commits: a record with fewer than six fields"
 
 let log repo args =
-  parse_commits
-    (String.split_on_char '\000'
-       (ok repo.proc repo.root
-          ([
-             "log";
-             "--no-color";
-             "--no-show-signature";
-             Format.asprintf "--format=%s" commit_format;
-           ]
-          @ args @ [ "--" ])))
+  git repo
+    ([
+       "log";
+       "--no-color";
+       "--no-show-signature";
+       Format.asprintf "--format=%s" commit_format;
+     ]
+    @ args @ [ "--" ])
+  |> String.split_on_char '\000'
+  |> parse_commits
 
 let commits repo ~from ~to_ =
   log repo [ "--reverse"; Format.asprintf "%a..%a" Oid.pp from Oid.pp to_ ]
@@ -350,15 +337,14 @@ let branch_head line =
   | _ -> malformed ()
 
 let branches repo =
-  List.map branch_head
-    (lines
-       (ok repo.proc repo.root
-          [
-            "for-each-ref";
-            "--sort=refname";
-            "--format=%(refname) %(objectname)";
-            heads_prefix;
-          ]))
+  git repo
+    [
+      "for-each-ref";
+      "--sort=refname";
+      "--format=%(refname) %(objectname)";
+      heads_prefix;
+    ]
+  |> lines |> List.map branch_head
 
 type checkout = { head : Oid.t; branch : string option; repo : repo }
 
@@ -390,12 +376,12 @@ let checkout repo record =
   | _, _, _ -> None
 
 let checkouts repo =
-  List.filter_map (checkout repo)
-    (worktree_records
-       (ok repo.proc repo.root [ "worktree"; "list"; "--porcelain"; "-z" ]))
+  git repo [ "worktree"; "list"; "--porcelain"; "-z" ]
+  |> worktree_records
+  |> List.filter_map (checkout repo)
 
 let count repo revs =
-  let out = ok repo.proc repo.root ("rev-list" :: "--count" :: revs) in
+  let out = git repo ("rev-list" :: "--count" :: revs) in
   match int_of_string_opt (first_line out) with
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
@@ -422,15 +408,13 @@ let branch_distance line =
 
 (* How far every branch is from one commit, from a single git process. *)
 let branch_distances repo tip =
-  List.map branch_distance
-    (lines
-       (ok repo.proc repo.root
-          [
-            "for-each-ref";
-            Format.asprintf "--format=%%(objectname) %%(ahead-behind:%a)" Oid.pp
-              tip;
-            heads_prefix;
-          ]))
+  git repo
+    [
+      "for-each-ref";
+      Format.asprintf "--format=%%(objectname) %%(ahead-behind:%a)" Oid.pp tip;
+      heads_prefix;
+    ]
+  |> lines |> List.map branch_distance
 
 (* How many commits are compared at once, each by two git processes. *)
 let max_fibers = 4
@@ -524,7 +508,7 @@ let rec sections acc current = function
 
 let diff repo ~from ~to_ =
   let out =
-    ok repo.proc repo.root
+    git repo
       [
         "-c";
         "diff.suppressBlankEmpty=false";
@@ -599,7 +583,7 @@ let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
         Format.kasprintf failwith "git diff --name-status gave %S"
           (String.concat "\x00" fields)
   in
-  ok repo.proc repo.root
+  git repo
     [
       "diff";
       "-M";
@@ -613,7 +597,7 @@ let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
   |> pairs
 
 let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
-  ok repo.proc repo.root
+  git repo
     ([
        "--literal-pathspecs";
        "diff";
