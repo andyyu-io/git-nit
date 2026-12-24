@@ -201,46 +201,104 @@ As JSON, a failure exits 1 and prints one object with a stable code, the facts a
 
 ### Commands
 
-Written as signatures: the command, with `_` for the space in it, its arguments, then what is printed. The types are in `lib/model/api.atd`, with a doc comment on every field.
+Written as an OCaml interface: a value for each command, with `_` for the space in its name, returning what is printed. A labelled argument is a flag, and the others are positional. The types are in `lib/model/api.atd`, with a doc comment on every field, except those defined here and `lines`, `position`, `position_encoding` and `event_filter`, which are only arguments.
 
-```ts
-review_request(title: string, body?: string, base = "main", head?: string): Review      // head defaults to the current branch
-review_list(state?: ReviewState): ReviewSummary[]
-review_show(review: ReviewId): ReviewDetail
-thread_list(review: ReviewId, state?: ThreadState): Thread[]
-thread_show(review: ReviewId, thread: ThreadNo): Thread
+```ocaml
+val review_request :
+  ?body:string -> ?base:string -> ?head:string -> string -> review
+(** Takes the title. [base] is [main] by default, and [head] the current branch.
+*)
 
-// drafts: nothing is seen by others until draft_submit
-draft_show(review: ReviewId): Draft
-thread_start(review: ReviewId, path: string, lines: Lines, body: string,
-             side: Side = "new", suggestion?: string): DraftEntry
-thread_reply(review: ReviewId, thread: ThreadNo, body: string, suggestion?: string): DraftEntry
-thread_address(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry   // author
-thread_resolve(review: ReviewId, thread: ThreadNo): DraftEntry                    // reviewer
-thread_reopen(review: ReviewId, thread: ThreadNo, body?: string): DraftEntry      // reviewer
-draft_edit(review: ReviewId, entry: DraftEntryId, body: string): DraftEntry       // replaces the text
-draft_discard(review: ReviewId, entry: DraftEntryId): Draft
-draft_submit(review: ReviewId, verdict: Verdict = "comment", body?: string): Submitted
-                                                  // approve and request_changes: reviewer only
+val review_list : ?state:review_state_kind -> unit -> review_summary list
+val review_show : review_id -> review_detail
 
-review_close(review: ReviewId): Review                   // author or reviewer
-review_watch(review: ReviewId, once?: boolean, filter?: EventFilter): stream of Event   // one JSON object per line, or as text
+val review_watch :
+  ?once:bool -> ?filter:event_filter -> review_id -> watch_event Seq.t
+(** One JSON object per line, or as text. *)
 
-// whether .git-nit's index command may run (see Code navigation)
-index_allow(): { command: string, approved: true }
-index_deny(): { command: string, approved: false }
-index_run(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
-index_setup(): { command: string, git_config: string }   // suggests one, and what sets it
+val review_close : review_id -> review
+(** Author or reviewer. *)
 
-// the name at a position in the commit checked out, from its index
-index_definition(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
-index_declaration(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
-index_references(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
-index_implementation(at: Position, position_encoding: PositionEncoding = "utf-16"): Location[]
-index_hover(at: Position, position_encoding: PositionEncoding = "utf-16"): SymbolDocs[]
+val thread_list : ?state:thread_state -> review_id -> thread list
+val thread_show : review_id -> thread_no -> thread
+
+(** {1 Drafts}
+
+    Nothing is seen by others until {!draft_submit}. *)
+
+val thread_start :
+  ?side:side ->
+  ?suggestion:string ->
+  body:string ->
+  review_id ->
+  path ->
+  lines ->
+  draft_entry
+(** [side] is [new] by default. *)
+
+val thread_reply :
+  ?suggestion:string -> body:string -> review_id -> thread_no -> draft_entry
+
+val thread_address : ?body:string -> review_id -> thread_no -> draft_entry
+(** Author only. *)
+
+val thread_resolve : ?body:string -> review_id -> thread_no -> draft_entry
+(** Reviewer only. *)
+
+val thread_reopen : ?body:string -> review_id -> thread_no -> draft_entry
+(** Reviewer only. *)
+
+val draft_show : review_id -> draft
+
+val draft_edit : body:string -> review_id -> draft_entry_id -> draft_entry
+(** Replaces the text. *)
+
+val draft_discard : review_id -> draft_entry_id -> draft
+
+val draft_submit : ?verdict:verdict -> ?body:string -> review_id -> submitted
+(** [verdict] is [comment] by default; the others are for reviewers only. *)
+
+(** {1 The code index}
+
+    See Code navigation. *)
+
+type index_approval = { command : string; approved : bool }
+
+val index_allow : unit -> index_approval
+(** Let the command in [.git-nit] run. *)
+
+val index_deny : unit -> index_approval
+
+type indexed = { commit : oid; files : int; occurrences : int }
+
+val index_run : unit -> indexed
+(** Runs the command and stores the commit's index. *)
+
+type index_setup = { command : string; git_config : string }
+
+val index_setup : unit -> index_setup
+(** Suggests a command, and what sets it. *)
+
+(** These look up the name at a position in the commit checked out.
+    [position_encoding] is [utf-16] by default. *)
+
+val index_definition :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_declaration :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_references :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_implementation :
+  ?position_encoding:position_encoding -> position -> location list
+
+val index_hover :
+  ?position_encoding:position_encoding -> position -> symbol_docs list
 ```
 
-On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`, and `Position` is `PATH:LINE:COL`, with the path from the repository's root.
+On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `lines` is `42` or `40-45`, and `position` is `PATH:LINE:COL`, with the path from the repository's root.
 
 ### `review watch`
 
