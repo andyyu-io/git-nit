@@ -1,4 +1,5 @@
 import type * as A from "../api";
+import { currentLines } from "../threads/anchors.ts";
 import { startsCollapsed } from "../threads/collapsed-threads.ts";
 import {
   filePath,
@@ -10,6 +11,7 @@ import {
   type Expansion,
   type GapIndex,
   type Item,
+  type Kept,
   type Line,
   type ParsedFile,
   type SplitItem,
@@ -25,7 +27,7 @@ import { columns, wrappedRows } from "../code/wrap.ts";
 export type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
   | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
-  | { kind: "tail"; file: number; gap: GapIndex; expand: Expand[] }
+  | { kind: "tail"; file: number; gap: GapIndex; part: number; expand: Expand[] }
   | { kind: "line"; line: Line; file: number; path: string }
   | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number; path: string }
   | { kind: "thread"; thread: A.Thread; file: number }
@@ -211,12 +213,38 @@ function itemRow(item: Item, file: number, path: string): Row {
   }
 }
 
+const keptLines = (t: { anchor: A.Anchor; side: A.Side }): Kept[] => {
+  const at = currentLines(t);
+  return at ? [{ side: t.side, first: at.line_start, last: at.line_end }] : [];
+};
+
+/** The lines a row drawn under them keeps in the diff: an unresolved or drafted thread's. */
+export function keptBy(row: Row): Kept[] {
+  switch (row.kind) {
+    case "thread":
+      return row.thread.state.kind === "Resolved" ? [] : keptLines(row.thread);
+    case "pending":
+      return keptLines(row.pending.start);
+    case "file":
+    case "hunk":
+    case "tail":
+    case "line":
+    case "pair":
+    case "composer":
+    case "peek":
+    case "note":
+    case "end":
+      return [];
+  }
+}
+
 /** What's known of a file beyond its diff: its new side's lines, once
     fetched, which of its gaps are expanded, and what is drawn under its lines. */
 export type Context = { lines?: readonly string[]; expansion: Expansion; notes: readonly Note[] };
 
 function textRows(p: ParsedFile, index: number, context: Context, mode: DiffMode): Row[] {
-  const its = items(p.hunks, context.lines, context.expansion);
+  const kept = context.notes.flatMap((n) => keptBy(n.row));
+  const its = items(p.hunks, context.lines, context.expansion, kept);
   const path = filePath(p.file);
   switch (mode) {
     case "unified":
@@ -397,8 +425,9 @@ export function rowKey(row: Row, index: number): string | number {
     case "file":
       return `file ${row.index}`;
     case "hunk":
+      return `hunk ${row.file} ${row.gap}`;
     case "tail":
-      return `${row.kind} ${row.file} ${row.gap}`;
+      return `tail ${row.file} ${row.gap} ${row.part}`;
     case "note":
     case "end":
       return index;

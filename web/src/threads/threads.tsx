@@ -3,7 +3,7 @@ import type * as A from "../api";
 import { MarkdownEditor } from "./editor";
 import { currentLines } from "./anchors";
 import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
-import { inHunks, type ParsedFile } from "../code/diffs";
+import { canDraw, type ParsedFile } from "../code/diffs";
 import { ApiError } from "../lib/failure";
 import { ago, fullTime } from "../lib/format";
 import { Markdown } from "../code/markdown";
@@ -131,12 +131,11 @@ export function pendingThreads(d: Drafting): PendingThread[] {
 }
 
 /** The new threads of a draft that the latest patchset's diff doesn't draw:
-    outdated ones, and once its files are read, those whose last line isn't in
-    a hunk. */
+    outdated ones, and once its files are read, those in a file it doesn't have. */
 export function undrawnThreads(d: Drafting, files: readonly ParsedFile[] | undefined): PendingThread[] {
   return pendingThreads(d).filter(({ start }) => {
     const at = currentLines(start);
-    return at === undefined || (files !== undefined && !inHunks(files, at.path, start.side, at.line_end));
+    return at === undefined || (files !== undefined && !canDraw(files, at.path, start.side, at.line_end));
   });
 }
 

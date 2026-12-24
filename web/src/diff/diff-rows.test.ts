@@ -146,6 +146,52 @@ test("a note on a line the diff leaves out isn't drawn", () => {
   assert.deepEqual(sketch(rowsOf("unified", withNotes(box(newSide, 90)))), sketch(rowsOf("unified")));
 });
 
+const thread = (state: A.ThreadState["kind"], line: number): Note => ({
+  side: newSide,
+  line_end: line,
+  row: {
+    kind: "thread",
+    file: 0,
+    thread: {
+      review: 1,
+      n: 1,
+      patchset: 1,
+      path: "far.ts",
+      side: newSide,
+      line_start: line,
+      line_end: line,
+      quoted: "",
+      created_by: { kind: { kind: "Person" }, name: "ann" },
+      created_at: "2026-01-01T00:00:00Z",
+      anchor: { kind: "Current", value: { path: "far.ts", line_start: line, line_end: line } },
+      state: { kind: state },
+      valid_transitions: [],
+      comments: [],
+    },
+  },
+});
+
+test("an unresolved thread in a gap is drawn with the lines around it, and a resolved one isn't", () => {
+  const before = Array.from({ length: 60 }, (_, i) => `${i + 1}`);
+  const after = ["changed", ...before.slice(1)];
+  const far = parsed("far.ts", textChange(lines(...before), lines(...after)));
+  for (const mode of ["unified", "split"] as const) {
+    const rows = (state: A.ThreadState["kind"]) =>
+      contentRows(far, 0, { lines: after, expansion: new Map(), notes: [thread(state, 40)] }, mode);
+    const open = rows("Open");
+    const at = open.findIndex((r) => r.kind === "thread");
+    assert.ok(isTarget(open[at - 1]!, { file: 0, line: { side: newSide, line: 40 } }));
+    assert.deepEqual(
+      open.flatMap((r) => (r.kind === "tail" ? [r.expand] : [])),
+      [["down"], []],
+    );
+    const keys = open.map(rowKey);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.ok(rows("Addressed").some((r) => r.kind === "thread"));
+    assert.ok(!rows("Resolved").some((r) => r.kind === "thread"));
+  }
+});
+
 test("a line is as high as the rows it wraps to, and a pair as its longer side", () => {
   const long = parsed("long.ts", textChange(lines("x".repeat(25)), lines("x".repeat(5))));
   const heights = (mode: DiffMode, width: number) =>

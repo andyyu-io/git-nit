@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { createTwoFilesPatch } from "diff";
 import type * as A from "../api";
 import {
+  canDraw,
   endingAt,
   expand,
   fileBlobs,
   gaps,
-  inHunks,
   isViewed,
   items,
   parse,
@@ -111,6 +111,38 @@ test("expanding down shows a step below the hunk above, then the rest in one", (
     "  33 33",
     ...Array.from({ length: 36 }, (_, i) => `  ${34 + i} ${34 + i}`),
   ]);
+});
+
+test("lines kept in a gap are drawn with context, and controls for what's hidden on each side", () => {
+  const rows = sketch(items(twoHunks, after, none, [{ side: { kind: "New" }, first: 50, last: 51 }]));
+  const from = rows.indexOf("  33 33");
+  assert.deepEqual(rows.slice(from, from + 12), [
+    "  33 33",
+    "tail 1 [down]",
+    ...Array.from({ length: 8 }, (_, i) => `  ${47 + i} ${47 + i}`),
+    "hunk 1 [up]",
+    "  67 67",
+  ]);
+});
+
+test("lines kept beside a hunk or lines already shown join them", () => {
+  const [, middle] = gaps(twoHunks, after);
+  const kept = (first: number, e = none) =>
+    sketch(items(twoHunks, after, e, [{ side: { kind: "New" }, first, last: first }])).filter((r) => /^(tail|hunk) 1/.test(r));
+  assert.deepEqual(kept(35), ["hunk 1 [down up]"]);
+  assert.deepEqual(kept(65), ["hunk 1 [down up]"]);
+  assert.deepEqual(kept(50, expand(none, 1, middle!, "down")), ["hunk 1 [all]"]);
+});
+
+test("lines kept are found by their side, and wait for the file's lines", () => {
+  const inserted = ["new", ...after];
+  const hs = hunks(text(before), text(inserted));
+  const kept = (lines: readonly string[] | undefined, side: A.Side, line: number) =>
+    sketch(items(hs, lines, none, [{ side, first: line, last: line }]));
+  assert.ok(kept(inserted, { kind: "Old" }, 50).includes("  50 51"));
+  assert.ok(kept(inserted, { kind: "New" }, 51).includes("  50 51"));
+  assert.ok(!kept(undefined, { kind: "New" }, 51).includes("  50 51"));
+  assert.deepEqual(kept(inserted, { kind: "New" }, 900), kept(inserted, { kind: "New" }, 31));
 });
 
 test("a line is one step away when a step from a hunk shows it", () => {
@@ -251,7 +283,7 @@ test("a thread on one side is not drawn after a line only on the other", () => {
   assert.deepEqual(endingAt({ type: "del", old: 5, text: "" }, threads), threads);
 });
 
-test("a line is in a hunk by its path and number on its side, and not in a gap", () => {
+test("a line can be drawn in a hunk or a gap of its file, by its path on its side", () => {
   const file: A.FileDiff = {
     status: { kind: "Renamed" },
     old: version("a.ml"),
@@ -259,12 +291,14 @@ test("a line is in a hunk by its path and number on its side, and not in a gap",
     changes: { kind: "Text", value: "@@ -10,3 +10,4 @@\n ten\n+added\n eleven\n twelve\n" },
   };
   const files = parse({ from_: "0", to_: "1", files: [file] });
-  assert.equal(inHunks(files, "b.ml", new_, 13), true);
-  assert.equal(inHunks(files, "a.ml", old_, 13), false);
-  assert.equal(inHunks(files, "a.ml", old_, 12), true);
-  assert.equal(inHunks(files, "a.ml", new_, 11), false);
-  assert.equal(inHunks(files, "b.ml", new_, 9), false);
-  assert.equal(inHunks(files, "c.ml", new_, 11), false);
+  assert.equal(canDraw(files, "b.ml", new_, 13), true);
+  assert.equal(canDraw(files, "b.ml", new_, 9), true);
+  assert.equal(canDraw(files, "a.ml", old_, 12), true);
+  assert.equal(canDraw(files, "a.ml", new_, 11), false);
+  assert.equal(canDraw(files, "c.ml", new_, 11), false);
+  const added = parse({ from_: "0", to_: "1", files: [{ ...file, status: { kind: "Added" }, old: undefined }] });
+  assert.equal(canDraw(added, "b.ml", new_, 13), true);
+  assert.equal(canDraw(added, "b.ml", new_, 14), false);
 });
 
 test("a renamed file has its old path on the old side", () => {
