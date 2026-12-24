@@ -3,6 +3,7 @@ import { filePath, type ParsedFile } from "../code/diffs";
 import { ChevronIcon, FileStatusIcon, FolderIcon } from "../ui/icons";
 import { useActions } from "../ui/keymap";
 import { anchor } from "../lib/links";
+import { toggled } from "../lib/sets";
 import { OrderSwitch, type createFileOrder } from "./file-order";
 import { treeRows, type TreeRow } from "./tree";
 
@@ -57,12 +58,7 @@ export function FileTree(props: { files: ParsedFile[]; order: ReturnType<typeof 
       .map((index) => ({ p: props.files[index]!, index }))
       .filter(({ p }) => filePath(p.file).toLowerCase().includes(filter().toLowerCase()));
   const [closedDirs, setClosedDirs] = createSignal<ReadonlySet<string>>(new Set());
-  const toggleDir = (path: string) =>
-    setClosedDirs((s) => {
-      const next = new Set(s);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
+  const toggleDir = (path: string) => setClosedDirs((dirs) => toggled(dirs, path));
   const tree = createMemo(() =>
     treeRows(
       shown().map((leaf) => ({ path: filePath(leaf.p.file), leaf })),

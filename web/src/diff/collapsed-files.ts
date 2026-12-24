@@ -1,5 +1,6 @@
 import { createEffect, createSignal } from "solid-js";
 import { filePath, type ParsedFile } from "../code/diffs";
+import { toggled } from "../lib/sets";
 
 /** Which of a diff's files are collapsed, by their place in it. */
 export function createCollapsedFiles(files: () => ParsedFile[]) {
@@ -9,19 +10,8 @@ export function createCollapsedFiles(files: () => ParsedFile[]) {
   const all = () => collapsed().size === files().length;
   return {
     indexes: collapsed,
-    toggle: (index: number) =>
-      setCollapsed((c) => {
-        const next = new Set(c);
-        if (!next.delete(index)) next.add(index);
-        return next;
-      }),
-    set: (index: number, shut: boolean) =>
-      setCollapsed((c) => {
-        const next = new Set(c);
-        if (shut) next.add(index);
-        else next.delete(index);
-        return next;
-      }),
+    toggle: (index: number) => setCollapsed((c) => toggled(c, index)),
+    set: (index: number, shut: boolean) => setCollapsed((c) => (c.has(index) === shut ? c : toggled(c, index))),
     /** Whether every file is collapsed. */
     all,
     toggleAll: () => setCollapsed(all() ? new Set<number>() : new Set(files().map((_, i) => i))),
