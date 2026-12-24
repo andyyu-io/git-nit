@@ -97,7 +97,7 @@ let expect_key_error ?global ~local:text dir check =
       Alcotest.(check bool) "message" true (String.length (Error.message e) > 0)
 
 let problem_of = function
-  | Error.Invalid_key (`Next_file, p) -> Error.problem_code p
+  | Error.Invalid_key (`Next_file, p) -> (Error.describe_key_problem p).code
   | e ->
       Alcotest.failf "expected invalid_key on next-file, got %s" (Error.kind e)
 
