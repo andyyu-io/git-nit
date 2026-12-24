@@ -45,7 +45,7 @@ let list session state =
     (fun (row : Store.Reviews.row) ->
       ignore (Stored_review.sync session row);
       let s = Snapshot.read session row.id in
-      Views.summary row s.patchsets (Snapshot.thread_views session s))
+      Views.summary row s.patchsets (Snapshot.thread_states s))
     (Store.read (Context.store session) (fun tx -> Store.Reviews.list tx state))
 
 let show session rid =

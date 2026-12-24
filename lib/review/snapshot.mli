@@ -34,6 +34,10 @@ val anchors :
     latest, through a rename of their file. If that patchset's commit is gone
     the thread is outdated: there is nothing to follow. *)
 
+val thread_states : t -> thread_state list
+(** The state of each thread, without the git diffs {!thread_views} follows
+    their lines through. *)
+
 val thread_views : Context.t -> t -> thread list
 val batch_views : t -> batch list
 val review_view : Context.t -> Review_id.t -> review

@@ -15,6 +15,9 @@ val thread :
 (** A thread from its own comments and state changes; [valid_transitions] gives
     the states the viewer may move it to from the state it is in. *)
 
+val thread_state : Store.State_changes.row list -> thread_state
+(** The state of a thread from its own state changes, oldest first. *)
+
 val draft_entry :
   anchor:
     (patchset:Patchset_no.t ->
@@ -37,9 +40,11 @@ val thread_changes :
     number. Takes the review's comments and state changes, oldest first. *)
 
 val summary :
-  Store.Reviews.row -> patchset list -> thread list -> review_summary
+  Store.Reviews.row -> patchset list -> thread_state list -> review_summary
+(** Takes the state of each of the review's threads. *)
 
-val review : Store.Reviews.row -> patchset list -> thread list -> review
+val review : Store.Reviews.row -> patchset list -> thread_state list -> review
+(** As {!summary}. *)
 
 val detail :
   verdicts:verdict list ->

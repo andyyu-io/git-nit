@@ -74,6 +74,16 @@ let anchors session patchsets =
       | Some r -> current to_path r
       | None -> `Outdated
 
+let states_of (s : t) thread =
+  List.filter
+    (fun (st : Store.State_changes.row) -> Thread_no.equal st.thread thread)
+    s.states
+
+let thread_states (s : t) =
+  List.map
+    (fun (t : Store.Threads.row) -> Views.thread_state (states_of s t.n))
+    s.threads
+
 let thread_views session (s : t) =
   let rid = s.review.id in
   let valid_transitions from =
@@ -91,10 +101,7 @@ let thread_views session (s : t) =
         (List.filter
            (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
            s.comments)
-        (List.filter
-           (fun (st : Store.State_changes.row) -> Thread_no.equal st.thread t.n)
-           s.states)
-        t)
+        (states_of s t.n) t)
     s.threads
 
 let batch_views (s : t) =
@@ -106,4 +113,4 @@ let batch_views (s : t) =
 let review_view session rid =
   let row = Stored_review.find session rid in
   let s = read session rid in
-  Views.review row s.patchsets (thread_views session s)
+  Views.review row s.patchsets (thread_states s)
