@@ -685,6 +685,21 @@ type file_names = {
     : known_name list;
 }
 
+(* A piece of code that declares a symbol, as its indexer wrote it. *)
+type signature = {
+  language <doc text="As the indexer calls it, such as rust.">
+    : string;
+  text : string;
+}
+
+(* What a code index says a symbol is: a signature, documentation or both. *)
+type symbol_docs = {
+  ?signature <doc text="Absent when the indexer gives none, or writes it in the documentation, as scip-typescript does.">
+    : signature option;
+  ?documentation <doc text="In Markdown.">
+    : string option;
+}
+
 (* What went wrong, as an error the web API answers with says it. *)
 type problem = {
   ?error <doc text="The error's stable code; absent for a failure that has none.">

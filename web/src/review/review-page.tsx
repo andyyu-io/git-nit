@@ -18,7 +18,7 @@ import { BranchIcon, ClosedIcon, CommitIcon } from "../ui/icons";
 import { useActions } from "../ui/keymap";
 import * as links from "../lib/links";
 import { eventReview, lastEvent } from "../lib/live";
-import { Markdown } from "../threads/markdown";
+import { Markdown } from "../code/markdown";
 import { me } from "../lib/me";
 import {
   betweenRange,

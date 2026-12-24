@@ -545,6 +545,16 @@ export type FileNames = {
   names: KnownName[];
 }
 
+export type Signature = {
+  language: string;
+  text: string;
+}
+
+export type SymbolDocs = {
+  signature?: Signature;
+  documentation?: string;
+}
+
 export type Problem = {
   error?: string;
   message: string;
@@ -2294,6 +2304,34 @@ export function readFileNames(x: any, context: any = x): FileNames {
   return {
     indexed_at: _atd_read_required_field('FileNames', 'indexed_at', readTime, x['indexed_at'], x),
     names: _atd_read_required_field('FileNames', 'names', _atd_read_array(readKnownName), x['names'], x),
+  };
+}
+
+export function writeSignature(x: Signature, context: any = x): any {
+  return {
+    'language': _atd_write_required_field('Signature', 'language', _atd_write_string, x.language, x),
+    'text': _atd_write_required_field('Signature', 'text', _atd_write_string, x.text, x),
+  };
+}
+
+export function readSignature(x: any, context: any = x): Signature {
+  return {
+    language: _atd_read_required_field('Signature', 'language', _atd_read_string, x['language'], x),
+    text: _atd_read_required_field('Signature', 'text', _atd_read_string, x['text'], x),
+  };
+}
+
+export function writeSymbolDocs(x: SymbolDocs, context: any = x): any {
+  return {
+    'signature': _atd_write_optional_field(writeSignature, x.signature, x),
+    'documentation': _atd_write_optional_field(_atd_write_string, x.documentation, x),
+  };
+}
+
+export function readSymbolDocs(x: any, context: any = x): SymbolDocs {
+  return {
+    signature: _atd_read_optional_field(readSignature, x['signature'], x),
+    documentation: _atd_read_optional_field(_atd_read_string, x['documentation'], x),
   };
 }
 

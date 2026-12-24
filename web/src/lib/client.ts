@@ -63,11 +63,16 @@ export const file = (oid: A.Oid, path: string) =>
 /** What to ask of the name at a position, as an editor asks a language server. */
 export type SymbolQuery = "definition" | "declaration" | "references" | "implementation";
 
+const positionIn = (path: string, { line, character }: A.CodePosition) =>
+  new URLSearchParams({ path, line: String(line), character: String(character) });
+
 /** Where the name at a position of a file at a commit is defined, declared, used or implemented. */
-export const locate = (oid: A.Oid, query: SymbolQuery, path: string, { line, character }: A.CodePosition) => {
-  const at = new URLSearchParams({ path, line: String(line), character: String(character) });
-  return call("GET", `/api/commits/${oid}/${query}?${at}`, list(A.readLocation));
-};
+export const locate = (oid: A.Oid, query: SymbolQuery, path: string, at: A.CodePosition) =>
+  call("GET", `/api/commits/${oid}/${query}?${positionIn(path, at)}`, list(A.readLocation));
+
+/** What the index says the name at a position of a file at a commit is. */
+export const hover = (oid: A.Oid, path: string, at: A.CodePosition) =>
+  call("GET", `/api/commits/${oid}/hover?${positionIn(path, at)}`, list(A.readSymbolDocs));
 
 /** The names that have an answer in a file at a commit, and their symbols. */
 export const names = (oid: A.Oid, path: string) =>

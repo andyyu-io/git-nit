@@ -156,6 +156,10 @@ let locate session commit query ~path position =
   Lookup.locate (Context.stdenv session) (Context.repo session) commit query
     ~path position
 
+let hover session commit ~path position =
+  Lookup.hover (Context.stdenv session) (Context.repo session) commit ~path
+    position
+
 let names session commit ~path =
   Lookup.names (Context.stdenv session) (Context.repo session) commit ~path
 

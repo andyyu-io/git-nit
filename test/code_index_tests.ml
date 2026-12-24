@@ -392,6 +392,61 @@ let a_definition_may_be_elsewhere () =
     [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
     (definition (3, 0))
 
+let what_a_symbol_is () =
+  with_repo @@ fun dir ->
+  let signature language text = Scip_proto.make_signature ~language ~text () in
+  let symbols =
+    Scip_proto.
+      [
+        make_symbol_information ~symbol:"both"
+          ~signature_documentation:(signature "rust" "fn both()")
+          ~documentation:[ "Does *both*."; ""; "Twice." ]
+          ();
+        make_symbol_information ~symbol:"local 1"
+          ~documentation:[ "```ts\nvar x: string\n```" ]
+          ();
+        make_symbol_information ~symbol:"bare"
+          ~signature_documentation:(signature "" "") ();
+      ]
+  in
+  let again =
+    Scip_proto.make_symbol_information ~symbol:"both"
+      ~documentation:[ "Another." ] ()
+  in
+  ignore
+    (index_documents dir
+       [
+         document "a.txt" ~symbols
+           [
+             occurrence ~role:Definition "both" (0, 0, 3);
+             occurrence "both" (1, 0, 3);
+             occurrence "local 1" (1, 0, 3);
+             occurrence ~role:Definition "bare" (2, 0, 3);
+             occurrence "library" (3, 0, 3);
+           ];
+         document "b.txt" ~symbols:[ again ]
+           [ occurrence "both" (0, 0, 3); occurrence "local 1" (1, 0, 3) ];
+       ]);
+  let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
+  let hover path (line, character) =
+    List.map
+      (fun docs -> Api_j.string_of_symbol_docs docs)
+      (with_config dir (fun session ->
+           Indexes.hover session head ~path:(Path.of_string path)
+             { line; character }))
+  in
+  let both =
+    {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
+  in
+  let local = {|{"documentation":"```ts\nvar x: string\n```"}|} in
+  strings "a definition" [ both ] (hover "a.txt" (0, 1));
+  strings "every symbol of a name" [ both; local ] (hover "a.txt" (1, 1));
+  strings "a symbol with neither" [] (hover "a.txt" (2, 1));
+  strings "a symbol that isn't described" [] (hover "a.txt" (3, 1));
+  strings "no symbol" [] (hover "a.txt" (0, 3));
+  strings "another file, as first described" [ both ] (hover "b.txt" (0, 1));
+  strings "another file's local" [] (hover "b.txt" (1, 1))
+
 let file_names dir path =
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
   with_config dir (fun session ->
@@ -647,6 +702,14 @@ let set_server_command (s : Server_tests.server) =
         (scip_index (Unix.realpath s.dir)
            [
              document "a.txt"
+               ~symbols:
+                 [
+                   Scip_proto.make_symbol_information ~symbol:"x"
+                     ~signature_documentation:
+                       (Scip_proto.make_signature ~language:"text"
+                          ~text:"x : int" ())
+                     ();
+                 ]
                [
                  occurrence ~role:Definition "x" (0, 0, 3);
                  occurrence "x" (1, 0, 3);
@@ -675,6 +738,7 @@ let the_web_api_answers () =
   in
   fails 404 "commit_not_indexed" (s.call `GET (at "definition"));
   fails 404 "commit_not_indexed" (s.call `GET (names "a.txt"));
+  fails 404 "commit_not_indexed" (s.call `GET (at "hover"));
   let order =
     Format.asprintf "/api/diff/order?from=%s&to=%s" (rev s "main")
       (rev s "feature")
@@ -707,7 +771,12 @@ let the_web_api_answers () =
   Alcotest.check string "references" (location 1) (get s (at "references"));
   Alcotest.check string "declaration" "[]" (get s (at "declaration"));
   Alcotest.check string "implementation" "[]" (get s (at "implementation"));
-  fails 404 "no_route" (s.call `GET (at "hover"));
+  Alcotest.check string "hover"
+    {|[{"signature":{"language":"text","text":"x : int"}}]|}
+    (get s (at "hover"));
+  fails 400 "missing_query"
+    (s.call `GET (at ~query:"path=a.txt&line=0" "hover"));
+  fails 404 "no_route" (s.call `GET (at "rename"));
   fails 400 "missing_query"
     (s.call `GET (at ~query:"path=a.txt&line=0" "definition"));
   fails 400 "invalid_query"
@@ -782,6 +851,7 @@ let tests =
     case "the four questions" the_four_questions;
     case "which symbol is at a position" which_symbol_is_at_a_position;
     case "a definition may be elsewhere" a_definition_may_be_elsewhere;
+    case "what a symbol is" what_a_symbol_is;
     case "names are what has an answer" names_are_what_has_an_answer;
     case "names share symbols" names_share_symbols;
     case "only an indexed commit answers" only_an_indexed_commit_answers;

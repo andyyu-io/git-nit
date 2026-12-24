@@ -169,6 +169,7 @@ GET    /api/commits/:oid/definition?path=&line=&character=       Location[]
 GET    /api/commits/:oid/declaration?path=&line=&character=      Location[]
 GET    /api/commits/:oid/references?path=&line=&character=       Location[]
 GET    /api/commits/:oid/implementation?path=&line=&character=   Location[]
+GET    /api/commits/:oid/hover?path=&line=&character=            SymbolDocs[]
 GET    /api/branches                          Branch[]                   // newest commit first
 GET    /api/branches/:name                    BranchDetail               // the name may hold slashes
 GET    /api/diff?from=&to=                    Diff
@@ -319,6 +320,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
   code_indexes   commit
   documents      code_index, path
   symbols        code_index, name
+  symbol_docs    symbol, signature (language and text), documentation
   occurrences    document, line, start and end character, symbol, role (definition, declaration or reference)
   relationships  symbol, relation, other
   ```
@@ -336,9 +338,12 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - A few words beside the file count, such as `Indexed`, and on a file's page, say whether the commit has an index (`GET /api/commits/:oid/index`), and if not, why and what to run, such as `git nit index allow`; pointing at them gives the details. Words rather than an icon, so that they can be read without pointing. While indexing they count the time since the command started: git-nit doesn't know how far a command is. A project with no `.git-nit` command says so too, the user's call, so that the page is never silent about why names can't be clicked. The page asks every 2 s while the state is one that `serve` may change, and never again once there is an index.
 - A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
 - With the pointer on a name that has an answer, no key needed, that name and every other drawn use, definition and declaration of the same symbol get a background, as in VS Code: in the diff, on a file's page and in the peek's preview. The user's call, a background and not an underline. All of them look alike, the definition too.
-- The page asks for a drawn file's names once its commit is indexed (`GET /api/commits/:oid/names/:path`), each with the numbers of its symbols, so hovering asks nothing, nor does a click anywhere else. Names that share a symbol are marked, but not those of another symbol that the references include, such as an interface's method for one that implements it.
+- The page asks for a drawn file's names once its commit is indexed (`GET /api/commits/:oid/names/:path`), each with the numbers of its symbols, so marking them asks nothing, nor does a click anywhere else. Names that share a symbol are marked, but not those of another symbol that the references include, such as an interface's method for one that implements it.
 - A symbol's number means something only within one index. So only the side of the diff the pointer is on is marked, as the other side is another commit. The answer says when the commit was indexed, and names read before it was indexed again don't match those read after, until the page is reloaded.
 - The background is a CSS custom highlight, which changes no elements; a browser without them shows only the pointer.
+- Resting the pointer on a name for 300 ms shows a card with its signature and documentation, as the index has them for the symbol, so a generic function shows its general type, not the type at that use. The user's call: that is good enough. Showing it on hover rather than in the peek is for the user to try, so it isn't settled.
+- The card is above the name, or below it when there is no room. The pointer can move into it, to scroll or select. Scrolling the page, a click or a key closes it.
+- The signature and the documentation are separate where the indexer separates them, as `rust-analyzer` does. `scip-typescript` writes the signature as a code block in the documentation, which is shown as it is. `lsp2scip` writes neither yet, so OCaml names have no card.
 - Clicking a name opens a peek under its line, as VS Code's Peek Definition does: a preview of a file on the left, and on the right the name's definition, declaration, implementations and references, whichever there are, grouped by file. On the definition itself, the references come first. It replaced a floating panel by the name. The user tried it and kept it over a sidebar like GitHub's, once it was easy to close.
 - The peek is a row of the diff or of the file's page, across both halves of the split view and above any threads on the line, so it covers nothing. It is always 360 px tall. There is one at a time.
 - A click or the arrow keys select an entry, which changes only the preview. Enter or a double click follows it, and the preview's header links to the file's page. Clicking a name in the preview shows its results in the same peek; Backspace or a button goes back to the name before.
@@ -353,7 +358,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - A new patchset closes the peek, as its answers are of the old commit, unless it is on a deleted line the diff still has.
 - The peek opens once all four answers are in, waiting up to 150 ms more for the first files' source. It reads the others as they are scrolled to.
 - The page finds the character under the pointer from the browser's caret position, so names aren't elements of their own. A click that selects text, or with another modifier key, doesn't ask.
-- Left out: types and documentation on hover, names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
+- Left out: names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
 ## Prior art
 

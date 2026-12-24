@@ -8,6 +8,7 @@ import { Files } from "./review/files";
 import { CommitPage } from "./pages/commit-page";
 import { FilePage } from "./pages/file-page";
 import { BranchesPage, BranchPage } from "./pages/branches";
+import { HoverCard } from "./code/hover-card";
 import * as links from "./lib/links";
 import * as live from "./lib/live";
 import { load as loadMe, me } from "./lib/me";
@@ -50,6 +51,7 @@ function Shell(props: ParentProps) {
         </span>
       </header>
       {props.children}
+      <HoverCard />
       <KeyHelp />
     </>
   );

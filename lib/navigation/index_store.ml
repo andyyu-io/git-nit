@@ -88,6 +88,38 @@ let insert_relationship_sql =
       ON CONFLICT DO NOTHING
     |}
 
+(* A symbol's signature, as its language and text, and its documentation. *)
+let symbol_docs =
+  Ty.(
+    product (fun language text documentation : (symbol_docs, _) result ->
+        match (language, text) with
+        | Some language, Some text ->
+            Ok { signature = Some { language; text }; documentation }
+        | None, None -> Ok { signature = None; documentation }
+        | Some _, None | None, Some _ ->
+            Error "a signature without its language or its text")
+    @@ proj (option string) (fun (d : symbol_docs) ->
+        Option.map (fun (s : signature) -> s.language) d.signature)
+    @@ proj (option string) (fun (d : symbol_docs) ->
+        Option.map (fun (s : signature) -> s.text) d.signature)
+    @@ proj (option string) (fun (d : symbol_docs) -> d.documentation)
+    @@ proj_end)
+
+(* Two documents may describe one global symbol: the first is kept. *)
+let insert_docs_sql =
+  Db.Sql.v
+    Ty.(t2 symbol_id symbol_docs -->. unit)
+    {|
+      INSERT INTO symbol_docs (
+        symbol,
+        signature_language,
+        signature,
+        documentation
+      )
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT DO NOTHING
+    |}
+
 (* The id a name has in [ids], inserting its symbol the first time. *)
 let find_or_insert_symbol db index ids name =
   match Hashtbl.find_opt ids name with
@@ -98,7 +130,7 @@ let find_or_insert_symbol db index ids name =
       id
 
 let insert_document db index globals
-    ({ path; occurrences; relationships } : Scip.document) =
+    ({ path; occurrences; relationships; descriptions } : Scip.document) =
   let document = Db.find db insert_document_sql (index, path) in
   let locals = Hashtbl.create 64 in
   let id : Scip.symbol -> Symbol_id.t = function
@@ -114,7 +146,11 @@ let insert_document db index globals
   List.iter
     (fun ({ symbol; relation; other } : Scip.relationship) ->
       Db.exec db insert_relationship_sql (id symbol, relation, id other))
-    relationships
+    relationships;
+  List.iter
+    (fun ({ symbol; docs } : Scip.description) ->
+      Db.exec db insert_docs_sql (id symbol, docs))
+    descriptions
 
 let replace t commit documents =
   Db.write t @@ fun db ->
@@ -226,6 +262,17 @@ let locations_sql =
     |}
 
 let locations db symbol role = Db.collect db locations_sql (symbol, role)
+
+let docs_sql =
+  Db.Sql.v
+    Ty.(symbol_id -->? symbol_docs)
+    {|
+      SELECT signature_language, signature, documentation
+      FROM symbol_docs
+      WHERE symbol = ?
+    |}
+
+let docs db symbol = Db.find_opt db docs_sql symbol
 
 let used_by_sql =
   Db.Sql.v

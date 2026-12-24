@@ -32,8 +32,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `lib`: what isn't drawn, such as the API client, links, formatting and live updates.
   - `ui`: shared components, icons, keys, themes and scrolling.
   - `highlight`: syntax highlighting and its worker.
-  - `code`: parsed diffs, code text, names, the peek and the state of the index.
-  - `threads`: threads, the comment editor and markdown.
+  - `code`: parsed diffs, code text, Markdown, names, the peek, the hover card and the state of the index.
+  - `threads`: threads and the comment editor.
   - `diff`: a diff's files, drawn, with their tree.
   - `review`: the review page and its tabs.
   - `pages`: the other pages.

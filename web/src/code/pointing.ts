@@ -55,6 +55,20 @@ let frame: number | undefined;
 /** What the name under the pointer is a name of. */
 const [hovered, setHovered] = createSignal<Symbols | undefined>(undefined, { equals: sameSymbols });
 
+const sameName = (a: Pointed | undefined, b: Pointed | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.spot.commit === b.spot.commit &&
+    a.spot.path === b.spot.path &&
+    a.spot.line === b.spot.line &&
+    a.name.start === b.name.start &&
+    sameSymbols(a.symbols, b.symbols));
+
+/** The name under the pointer, whichever of its characters the pointer is on. */
+const [pointed, setPointed] = createSignal<Pointed | undefined>(undefined, { equals: sameName });
+export { pointed };
+
 /** The names on a line that are of what the name under the pointer is of. */
 export function hoveredOn(spot: Spot): readonly Name[] {
   const symbols = hovered();
@@ -72,6 +86,7 @@ function show() {
     marked = element;
   }
   setHovered(found?.symbols);
+  setPointed(found);
 }
 
 /** Looks at what is under the pointer once a frame, however often it moves. */

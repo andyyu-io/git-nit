@@ -94,6 +94,10 @@ val locate :
   location list
 (** {!Navigation.Lookup.locate} in this repository. *)
 
+val hover :
+  Session.t -> Oid.t -> path:Path.t -> code_position -> symbol_docs list
+(** {!Navigation.Lookup.hover} in this repository. *)
+
 val reading_order : Session.t -> from:Oid.t -> to_:Oid.t -> Path.t list
 (** The paths of the files that differ between two commits, the new path for a
     rename, in {!Navigation.Reading_order.sort}'s order by what they use at
