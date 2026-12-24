@@ -79,6 +79,10 @@
   color: var(--muted);
 }
 
+.pill-pending {
+  color: var(--addressed);
+}
+
 .state-icon.state-open,
 .count-open {
   color: var(--open);

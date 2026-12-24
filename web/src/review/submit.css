@@ -1,11 +1,5 @@
 /* Submitting a review */
 
-.tabs-end {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .submit-review {
   position: relative;
 }

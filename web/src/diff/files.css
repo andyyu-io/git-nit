@@ -101,19 +101,6 @@
   text-overflow: ellipsis;
 }
 
-.file-status-icon {
-  flex: none;
-  color: var(--muted);
-}
-
-.file-status-icon.status-added {
-  color: var(--open);
-}
-
-.file-status-icon.status-deleted {
-  color: var(--closed);
-}
-
 .status-chip {
   flex: none;
   padding: 0 6px;
@@ -149,6 +136,18 @@
   gap: 8px;
   margin-bottom: 12px;
   color: var(--muted);
+}
+
+.diff-toolbar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 700px) {
+  .diff-toolbar-start {
+    position: relative;
+  }
 }
 
 .diff-toolbar b {
@@ -239,29 +238,6 @@
 
 .file-header-collapsed {
   border-radius: 6px;
-}
-
-.collapse {
-  all: unset;
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.collapse:hover {
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
-}
-
-.collapse .icon {
-  transition: transform 0.12s;
-}
-
-.collapse-closed .icon {
-  transform: rotate(-90deg);
 }
 
 .file-path a {
@@ -486,7 +462,6 @@
 }
 
 @media (max-width: 900px) {
-  .conversation,
   .files {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -494,9 +469,5 @@
   .file-tree {
     position: static;
     max-height: 240px;
-  }
-
-  .page {
-    padding: 16px;
   }
 }
