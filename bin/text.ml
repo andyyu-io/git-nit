@@ -11,7 +11,8 @@ let list = Format.pp_print_list
 
 (* Text people wrote, keeping its lines. *)
 let lines ppf text =
-  list Format.pp_print_string ppf (String.split_on_char '\n' (String.trim text))
+  String.trim text |> String.split_on_char '\n'
+  |> list Format.pp_print_string ppf
 
 (* A block on lines of its own, indented below what it belongs to. *)
 let below pp ppf x = Format.fprintf ppf "@,  @[<v>%a@]" pp x
@@ -128,10 +129,8 @@ let anchor ~path ~(range : Line_range.t) ppf : anchor -> unit = function
         Format.fprintf ppf ", now at %a:%a" Path.pp now.path line_range current
 
 let quote ppf text =
-  list
-    (fun ppf line -> Format.fprintf ppf "> %s" line)
-    ppf
-    (String.split_on_char '\n' text)
+  String.split_on_char '\n' text
+  |> list (fun ppf line -> Format.fprintf ppf "> %s" line) ppf
 
 let suggestion ppf text = Format.fprintf ppf "suggestion:%a" (below quote) text
 

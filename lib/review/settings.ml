@@ -2,10 +2,10 @@ open Model
 open Types
 
 let keymap session =
-  Keys.keymap (Git.config_section (Context.repo session) Key_action.section)
+  Git.config_section (Context.repo session) Key_action.section |> Keys.keymap
 
 let themes session =
-  Themes.themes (Git.config_section (Context.repo session) Appearance.section)
+  Git.config_section (Context.repo session) Appearance.section |> Themes.themes
 
 let stored_port session =
   match Git.config_value (Context.repo session) Port.setting with

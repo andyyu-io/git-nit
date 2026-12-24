@@ -6,7 +6,7 @@ let tool = "lsp2scip"
 
 let symbol { path; position = { line; byte } } =
   let escaped =
-    String.concat "``" (String.split_on_char '`' (Path.to_string path))
+    Path.to_string path |> String.split_on_char '`' |> String.concat "``"
   in
   Format.asprintf "%s . . . `%s`/`%d:%d`." tool escaped line byte
 
@@ -38,26 +38,26 @@ let in_order (a : Scip_proto.occurrence) (b : Scip_proto.occurrence) =
   | order -> order
 
 let by_path path items =
-  List.fold_left
-    (fun paths item -> Paths.add_to_list (path item) item paths)
-    Paths.empty (List.rev items)
+  List.rev items
+  |> List.fold_left
+       (fun paths item -> Paths.add_to_list (path item) item paths)
+       Paths.empty
 
-let at_path path items = Option.value (Paths.find_opt path items) ~default:[]
+let at_path path items = Paths.find_opt path items |> Option.value ~default:[]
 
 let documents { files; definitions; references } =
   let definitions = by_path (fun (d : definition) -> d.at.path) definitions in
   let references = by_path (fun (r : reference) -> r.at.path) references in
-  List.map
-    (fun { path; language } ->
-      let defined = at_path path definitions in
-      let occurrences =
-        List.map defining defined @ List.map referring (at_path path references)
-      in
-      Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
-        ~occurrences:(List.sort in_order occurrences)
-        ~symbols:(List.map information defined)
-        ~position_encoding:Utf8_code_unit_offset_from_line_start ())
-    files
+  files
+  |> List.map @@ fun { path; language } ->
+     let defined = at_path path definitions in
+     let occurrences =
+       List.map defining defined @ List.map referring (at_path path references)
+     in
+     Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
+       ~occurrences:(List.sort in_order occurrences)
+       ~symbols:(List.map information defined)
+       ~position_encoding:Utf8_code_unit_offset_from_line_start ()
 
 let metadata ~version ~root =
   let directory = Lsp.Uri.of_path (Format.asprintf "%a/" Path.pp root) in

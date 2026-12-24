@@ -96,11 +96,10 @@ let rec require_distinct = function
 
 let keymap settings =
   let set =
-    List.rev_map
-      (fun e ->
-        let action = setting_action e in
-        (action, setting_key action e))
-      settings
+    settings
+    |> List.rev_map @@ fun e ->
+       let action = setting_action e in
+       (action, setting_key action e)
   in
   let key_of action =
     match List.find_opt (fun (a, _) -> Key_action.equal a action) set with
@@ -108,7 +107,7 @@ let keymap settings =
     | None -> default action
   in
   let bindings =
-    List.map (fun action -> { action; key = key_of action }) Key_action.all
+    Key_action.all |> List.map (fun action -> { action; key = key_of action })
   in
   require_distinct bindings;
   { bindings }

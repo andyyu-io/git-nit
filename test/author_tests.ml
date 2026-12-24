@@ -91,8 +91,8 @@ let discarding_checks_the_kind () =
   let rid = request claude dir in
   let drafted = as_ claude dir (fun session -> comment session rid) in
   expect_mismatch (fun () ->
-      as_ (as_other_kind claude) dir (fun session ->
-          Drafts.discard session rid drafted.id));
+      as_ (as_other_kind claude) dir @@ fun session ->
+      Drafts.discard session rid drafted.id);
   as_ claude dir @@ fun session ->
   Alcotest.(check (list int))
     "still drafted"

@@ -23,16 +23,14 @@ let inside (a : code_range) (b : code_range) =
    is an occurrence too. One name can be of several symbols, such as a type and
    a value. *)
 let innermost (found : Index_store.found list) =
-  List.filter_map
-    (fun (f : Index_store.found) ->
-      let has_inner =
-        List.exists
-          (fun (other : Index_store.found) ->
-            inside other.at f.at && compare_range other.at f.at <> 0)
-          found
-      in
-      if has_inner then None else Some f.id)
-    found
+  found
+  |> List.filter_map @@ fun (f : Index_store.found) ->
+     let has_inner =
+       found
+       |> List.exists @@ fun (other : Index_store.found) ->
+          inside other.at f.at && compare_range other.at f.at <> 0
+     in
+     if has_inner then None else Some f.id
 
 let locations tx role symbols =
   List.concat_map (fun symbol -> Index_store.locations tx symbol role) symbols
@@ -54,19 +52,20 @@ let references tx symbols =
   locations tx Reference (symbols @ List.concat_map linked symbols)
 
 let implementations tx symbols =
-  definitions tx
-    (List.concat_map
-       (fun symbol -> Index_store.related_to tx symbol Implements)
-       symbols)
+  symbols
+  |> List.concat_map (fun symbol -> Index_store.related_to tx symbol Implements)
+  |> definitions tx
 
 let locate_in tx index (query : Symbol_query.t) ~path position =
-  let symbols = innermost (Index_store.covering tx index ~path position) in
-  List.sort_uniq compare_location
-    (match query with
+  let symbols = Index_store.covering tx index ~path position |> innermost in
+  let found =
+    match query with
     | Definition -> definitions tx symbols
     | Declaration -> locations tx Declaration symbols
     | References -> references tx symbols
-    | Implementation -> implementations tx symbols)
+    | Implementation -> implementations tx symbols
+  in
+  List.sort_uniq compare_location found
 
 let is_indexed stdenv repo commit =
   Index_store.with_open stdenv repo @@ fun store ->
@@ -94,12 +93,10 @@ let hover stdenv repo commit ~path position =
 
 let uses stdenv repo commit paths =
   in_index stdenv repo commit @@ fun tx index ->
-  List.concat_map
-    (fun user ->
-      List.map
-        (fun used : Reading_order.use -> { user; used })
-        (Index_store.used_by tx index ~path:user))
-    paths
+  paths
+  |> List.concat_map @@ fun user ->
+     Index_store.used_by tx index ~path:user
+     |> List.map (fun used : Reading_order.use -> { user; used })
 
 module Range_map = Map.Make (struct
   type t = code_range
@@ -114,13 +111,13 @@ let known_name (range, symbols) : known_name =
 let names stdenv repo commit ~path =
   in_index stdenv repo commit @@ fun tx index ->
   let symbols =
-    List.fold_left
-      (fun symbols (f : Index_store.found) ->
-        Range_map.add_to_list f.at f.id symbols)
-      Range_map.empty
-      (Index_store.all tx index ~path)
+    Index_store.all tx index ~path
+    |> List.fold_left
+         (fun symbols (f : Index_store.found) ->
+           Range_map.add_to_list f.at f.id symbols)
+         Range_map.empty
   in
   {
     indexed_at = Index_store.created_at index;
-    names = List.map known_name (Range_map.bindings symbols);
+    names = Range_map.bindings symbols |> List.map known_name;
   }

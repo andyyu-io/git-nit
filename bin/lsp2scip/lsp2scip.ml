@@ -26,9 +26,9 @@ let write_index logs root output languages jobs command =
   let fs = Eio.Stdenv.fs stdenv in
   let repo = Git.discover proc root in
   let index =
-    Progress.with_shown logs status (fun on_progress ->
-        Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) ~fs repo
-          { command; languages } ~jobs ~on_progress)
+    Progress.with_shown logs status @@ fun on_progress ->
+    Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) ~fs repo
+      { command; languages } ~jobs ~on_progress
   in
   let elapsed = Logging.stopwatch () in
   let scip = Scip_index.make ~version ~root:(Git.root repo) index in

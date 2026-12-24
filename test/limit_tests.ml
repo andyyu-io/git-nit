@@ -16,9 +16,9 @@ let a_slow_test_fails_with_its_time () =
 
 let a_slow_failure_is_kept () =
   match
-    within limit (fun () ->
-        Unix.sleepf 0.1;
-        raise Exit)
+    within limit @@ fun () ->
+    Unix.sleepf 0.1;
+    raise Exit
   with
   | () -> Alcotest.fail "expected the failure"
   | exception Exit -> ()

@@ -106,9 +106,9 @@ let a_temp_dir_is_removed () =
   Eio_main.run @@ fun stdenv ->
   let fs = Eio.Stdenv.fs stdenv in
   let dir =
-    Fs.with_temp_dir fs ~prefix:"git-nit-fs" (fun dir ->
-        Fs.write fs Path.(dir / "a") "";
-        dir)
+    Fs.with_temp_dir fs ~prefix:"git-nit-fs" @@ fun dir ->
+    Fs.write fs Path.(dir / "a") "";
+    dir
   in
   Alcotest.(check bool) "gone" false (Fs.exists fs dir)
 
@@ -134,9 +134,9 @@ let a_failure_has_a_reason () =
     (reason (fun () -> Fs.read fs Path.(dir / "missing")));
   Alcotest.(check string)
     "a directory" "Is a directory"
-    (reason (fun () ->
-         Fs.write fs dir "";
-         ""))
+    ( reason @@ fun () ->
+      Fs.write fs dir "";
+      "" )
 
 let tests =
   [

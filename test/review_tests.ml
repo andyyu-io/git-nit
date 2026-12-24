@@ -213,9 +213,8 @@ let request_of_another_branch () =
   let feature = git_out dir [ "rev-parse"; "feature" ] in
   sh dir "git checkout -q main";
   let r =
-    as_ agent dir (fun session ->
-        Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main"
-          ())
+    as_ agent dir @@ fun session ->
+    Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main" ()
   in
   Alcotest.(check string) "branch" "feature" r.branch;
   Alcotest.(check string)
@@ -226,9 +225,8 @@ let request_of_another_branch_on_a_detached_head () =
   with_repo @@ fun dir ->
   sh dir "git checkout -q --detach";
   let r =
-    as_ agent dir (fun session ->
-        Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main"
-          ())
+    as_ agent dir @@ fun session ->
+    Reviews.request session ~head:"feature" ~title:"t" ~body:"" ~base:"main" ()
   in
   Alcotest.(check string) "branch" "feature" r.branch
 
@@ -249,8 +247,8 @@ let drafts_are_hidden_until_submitted () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 2 2)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 2 2))
   in
   Alcotest.check string "quoted" "two changed" (started e).quoted;
   as_ you dir (fun session ->
@@ -470,8 +468,8 @@ let discarding_someone_elses_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 1 1)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 1 1))
   in
   expect_error "draft_entry_not_found" @@ fun () ->
   as_ agent dir (fun session -> Drafts.discard session rid e.id)
@@ -523,8 +521,8 @@ let editing_someone_elses_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 1 1)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 1 1))
   in
   expect_error "draft_entry_not_found" @@ fun () ->
   edit_entry agent dir rid e.id
@@ -533,8 +531,8 @@ let editing_a_submitted_entry_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 1 1)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 1 1))
   in
   ignore (submit you dir rid);
   expect_error "draft_entry_not_found" @@ fun () -> edit_entry you dir rid e.id
@@ -543,8 +541,8 @@ let editing_on_a_closed_review_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 1 1)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 1 1))
   in
   as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" (fun () -> edit_entry you dir rid e.id)
@@ -571,15 +569,15 @@ let backwards_range_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "invalid_line_range" @@ fun () ->
-  as_ you dir (fun session ->
-      Drafts.comment session rid (new_thread (lines 3 2)))
+  as_ you dir @@ fun session ->
+  Drafts.comment session rid (new_thread (lines 3 2))
 
 let lines_past_the_end_fail () =
   with_repo @@ fun dir ->
   let rid = request dir in
   expect_error "lines_out_of_range" @@ fun () ->
-  as_ you dir (fun session ->
-      Drafts.comment session rid (new_thread (lines 4 5)))
+  as_ you dir @@ fun session ->
+  Drafts.comment session rid (new_thread (lines 4 5))
 
 let old_side_has_the_base_file () =
   with_repo @@ fun dir ->
@@ -629,8 +627,8 @@ let where : anchor -> string = function
   | `Outdated -> "outdated"
 
 let current_lines who dir rid =
-  as_ who dir (fun session ->
-      where (List.hd (Reviews.threads session rid None)).anchor)
+  as_ who dir @@ fun session ->
+  where (List.hd (Reviews.threads session rid None)).anchor
 
 let a_thread_follows_its_lines_down () =
   with_thread @@ fun dir rid _ ->
@@ -700,14 +698,14 @@ let drafted_then push =
 let a_drafted_thread_follows_its_lines () =
   Alcotest.check strings "each followed on its own"
     [ "c.txt:3-3"; "outdated" ]
-    (drafted_then (fun dir ->
-         sh dir "git mv a.txt c.txt";
-         write dir "c.txt" {|zero
+    ( drafted_then @@ fun dir ->
+      sh dir "git mv a.txt c.txt";
+      write dir "c.txt" {|zero
 one
 two changed
 three
 four, edited
-|}))
+|} )
 
 let a_deleted_file_outdates_drafted_threads () =
   Alcotest.check strings "outdated" [ "outdated"; "outdated" ]
@@ -717,8 +715,8 @@ let editing_an_entry_keeps_where_it_is () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let e =
-    as_ you dir (fun session ->
-        Drafts.comment session rid (new_thread (lines 2 2)))
+    as_ you dir @@ fun session ->
+    Drafts.comment session rid (new_thread (lines 2 2))
   in
   Alcotest.check string "drafted" "a.txt:2-2" (where (started e).anchor);
   write dir "a.txt" {|zero
@@ -787,8 +785,8 @@ let editing_a_closed_reviews_description_fails () =
 let editing_a_missing_review_fails () =
   with_repo @@ fun dir ->
   expect_error "review_not_found" @@ fun () ->
-  as_ agent dir (fun session ->
-      Reviews.edit session (Review_id.of_int 1) ~body:"Why")
+  as_ agent dir @@ fun session ->
+  Reviews.edit session (Review_id.of_int 1) ~body:"Why"
 
 let the_author_closes () =
   with_repo @@ fun dir ->
@@ -802,10 +800,10 @@ let a_reviewer_closes () =
   ignore (as_ you dir (fun session -> Reviews.close session rid));
   Alcotest.check string "state" "closed" (state_of_review agent dir rid);
   Alcotest.check strings "the author sees it" [ "closed" ]
-    (as_ agent dir (fun session ->
-         let seen = ref [] in
-         Events.watch session rid Once (fun e -> seen := e :: !seen);
-         kinds (List.rev !seen)))
+    ( as_ agent dir @@ fun session ->
+      let seen = ref [] in
+      Events.watch session rid Once (fun e -> seen := e :: !seen);
+      kinds (List.rev !seen) )
 
 let an_approved_review_closes () =
   with_repo @@ fun dir ->
@@ -995,8 +993,8 @@ let a_closed_review_takes_nothing () =
   let rid = request dir in
   as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun session ->
-      Drafts.comment session rid (new_thread (lines 1 1)))
+  as_ you dir @@ fun session ->
+  Drafts.comment session rid (new_thread (lines 1 1))
 
 let a_review_closed_before_submit_rejects_the_draft () =
   with_repo @@ fun dir ->
@@ -1269,9 +1267,8 @@ let unmarking_a_file () =
   let rid = request dir in
   ignore (mark you dir rid (a_txt dir));
   let unmark () =
-    as_ you dir (fun session ->
-        shown_viewed
-          (Reviews.unmark_viewed session rid (Path.of_string "a.txt")))
+    as_ you dir @@ fun session ->
+    shown_viewed (Reviews.unmark_viewed session rid (Path.of_string "a.txt"))
   in
   Alcotest.check strings "unmarking answers" [] (unmark ());
   Alcotest.check strings "after" [] (viewed you dir rid);
@@ -1326,8 +1323,8 @@ let marking_in_an_unknown_review_fails () =
   expect_error "review_not_found" (fun () -> mark you dir missing (a_txt dir));
   expect_error "review_not_found" (fun () -> viewed you dir missing);
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun session ->
-      Reviews.unmark_viewed session missing (Path.of_string "a.txt"))
+  as_ you dir @@ fun session ->
+  Reviews.unmark_viewed session missing (Path.of_string "a.txt")
 
 let suites =
   [

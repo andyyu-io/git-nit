@@ -37,6 +37,5 @@ let convert ~from ~to_ lines ({ line; character } : Api_t.code_position) :
     let offset =
       convert_offset ~from ~to_ lines.(index) (Ids.Col.to_index character)
     in
-    Option.map
-      (fun character : Api_t.code_position -> { line; character })
-      (Option.bind offset Ids.Col.of_zero_based)
+    Option.bind offset Ids.Col.of_zero_based
+    |> Option.map (fun character : Api_t.code_position -> { line; character })

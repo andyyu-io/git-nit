@@ -79,13 +79,13 @@ let reply session rid tn ~body ~suggestion =
 
 (* The state a thread will be in once the actor's draft is applied. *)
 let drafted_state tx rid tn ~author =
-  List.fold_left
-    (fun state (e : Store.Drafts.row) ->
-      match e.action with
-      | `Set_state c when Thread_no.equal c.thread tn -> c.state
-      | `Set_state _ | `Start_thread _ | `Reply _ -> state)
-    (Store.State_changes.current tx rid tn)
-    (Store.Drafts.list tx rid ~author)
+  Store.Drafts.list tx rid ~author
+  |> List.fold_left
+       (fun state (e : Store.Drafts.row) ->
+         match e.action with
+         | `Set_state c when Thread_no.equal c.thread tn -> c.state
+         | `Set_state _ | `Start_thread _ | `Reply _ -> state)
+       (Store.State_changes.current tx rid tn)
 
 let set_state session rid tn (to_ : Thread_state.t) ~body =
   let author = Context.actor_name session in
@@ -191,7 +191,7 @@ let apply_set_state a (e : Store.Drafts.row) (c : state_change) :
     | Already_there -> None
     | Not_allowed -> Some (conflict a e c ~found)
   in
-  Option.iter (fun body -> post a c.thread ~body ~suggestion:None) c.body;
+  c.body |> Option.iter (fun body -> post a c.thread ~body ~suggestion:None);
   conflict
 
 let apply_entry a (e : Store.Drafts.row) =
@@ -208,9 +208,9 @@ let submit session rid verdict ~body =
   let actor = Context.actor session in
   let review = Stored_review.synced session rid in
   Rules.require_live review;
-  Option.iter
-    (fun action -> Rules.require_role As_reviewer action ~review actor.name)
-    (Rules.verdict_action verdict);
+  Rules.verdict_action verdict
+  |> Option.iter (fun action ->
+      Rules.require_role As_reviewer action ~review actor.name);
   let latest = Stored_review.latest_patchset session rid in
   let submitted_at = Time.now () in
   let bn, entries, conflicts =
@@ -230,7 +230,7 @@ let submit session rid verdict ~body =
     let a = { tx; rid; author = actor; bn; submitted_at } in
     let conflicts = List.filter_map (apply_entry a) entries in
     Store.Drafts.clear tx rid ~author:actor.name;
-    Option.iter (Store.Reviews.set_state tx rid) (Rules.verdict_state verdict);
+    Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
     Store.Events.insert tx rid (Batch_published bn) ~author:actor.name
       ~occurred_at:submitted_at;
     (bn, List.length entries, conflicts)
@@ -244,8 +244,7 @@ let submit session rid verdict ~body =
             |> add Log.entries entries
             |> add Log.conflicts (List.length conflicts)));
   let batch =
-    List.find
-      (fun (b : batch) -> Batch_no.equal b.n bn)
-      (Snapshot.batch_views (Snapshot.read session rid))
+    Snapshot.read session rid |> Snapshot.batch_views
+    |> List.find (fun (b : batch) -> Batch_no.equal b.n bn)
   in
   ({ batch; conflicts } : submitted)

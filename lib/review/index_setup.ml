@@ -46,7 +46,8 @@ let marker_pattern = function
   | Name name -> name
   | Extension extension -> Format.asprintf "*.%s" extension
 
-let all_markers = List.map marker_pattern (List.concat_map markers languages)
+let all_markers =
+  languages |> List.concat_map markers |> List.map marker_pattern
 
 let is_marked_by path = function
   | Name name -> Path.file_name path = Some name
@@ -54,9 +55,9 @@ let is_marked_by path = function
 
 (* The paths that are one of a language's markers. *)
 let marker_paths paths language =
-  List.filter
-    (fun path -> List.exists (is_marked_by path) (markers language))
-    paths
+  paths
+  |> List.filter @@ fun path ->
+     List.exists (is_marked_by path) (markers language)
 
 (* Where a language's indexer runs to cover all its projects. *)
 type runs =
@@ -80,8 +81,9 @@ let outermost directories =
 
 (* The directories with one of a language's markers. *)
 let marked paths language =
-  List.sort_uniq Path.compare
-    (List.filter_map Path.parent (marker_paths paths language))
+  marker_paths paths language
+  |> List.filter_map Path.parent
+  |> List.sort_uniq Path.compare
 
 let is_c_or_cpp path =
   match Path.extension path with
@@ -101,14 +103,14 @@ let preferred_to = function
    say that it does. *)
 let rec built_with paths c_build_system =
   let covered =
-    List.concat_map (built_with paths) (preferred_to c_build_system)
+    preferred_to c_build_system |> List.concat_map (built_with paths)
   in
   let sources =
-    List.filter (fun path -> is_c_or_cpp path && not (is_in covered path)) paths
+    paths
+    |> List.filter (fun path -> is_c_or_cpp path && not (is_in covered path))
   in
-  List.filter
-    (fun directory -> List.exists (is_in [ directory ]) sources)
-    (marked paths (C_and_cpp c_build_system))
+  marked paths (C_and_cpp c_build_system)
+  |> List.filter (fun directory -> List.exists (is_in [ directory ]) sources)
 
 (* The directories of projects, unless there are solutions, which say what
    projects there are. *)
@@ -182,13 +184,11 @@ let scip_clang c_build_system ~output =
 (* One run indexes a project once, however many of the solutions it is in. *)
 let index_solutions paths ~output =
   let solutions =
-    List.map
-      (fun path -> word (Path.to_string path))
-      (marker_paths paths (Dotnet Solution))
+    marker_paths paths (Dotnet Solution)
+    |> List.map (fun path -> word (Path.to_string path))
+    |> String.concat " "
   in
-  Format.asprintf "scip-dotnet index %s --output %s"
-    (String.concat " " solutions)
-    output
+  Format.asprintf "scip-dotnet index %s --output %s" solutions output
 
 let indexer paths language ~project ~output =
   match language with
@@ -214,16 +214,15 @@ let indexer paths language ~project ~output =
 type step = { directory : Path.t; indexer : string }
 
 let steps ~repository paths language =
-  List.mapi
-    (fun n directory ->
-      let project =
-        Option.value (Path.file_name directory) ~default:repository
-      in
-      {
-        directory;
-        indexer = indexer paths language ~project ~output:(output language n);
-      })
-    (directories paths language)
+  directories paths language
+  |> List.mapi @@ fun n directory ->
+     let project =
+       Path.file_name directory |> Option.value ~default:repository
+     in
+     {
+       directory;
+       indexer = indexer paths language ~project ~output:(output language n);
+     }
 
 let in_directory { directory; indexer } =
   if Path.equal directory Path.here then indexer
@@ -238,7 +237,7 @@ let command ~repository paths : Index_command.t option =
   match List.concat_map (steps ~repository paths) languages with
   | [] -> None
   | [ step ] -> Some (in_directory step)
-  | steps -> Some (String.concat " && " (List.map in_subshell steps))
+  | steps -> Some (steps |> List.map in_subshell |> String.concat " && ")
 
 let git_config (command : Index_command.t) =
   Format.asprintf "git config %s %s" Index_command.config_setting

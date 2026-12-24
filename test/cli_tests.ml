@@ -488,8 +488,8 @@ let serve_warns_until_the_index_command_is_answered () =
 	command = make scip
 |};
   let warns () =
-    with_serve ~browser:recording_browser [ "--no-open" ] dir (fun s ->
-        Str_contains.contains (read s.stderr) "`make scip`")
+    with_serve ~browser:recording_browser [ "--no-open" ] dir @@ fun s ->
+    Str_contains.contains (read s.stderr) "`make scip`"
   in
   let check = Alcotest.(check bool) in
   check "unanswered" true (warns ());

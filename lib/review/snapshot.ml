@@ -48,36 +48,35 @@ let anchors session patchsets =
   in
   let renames = memo (fun (from, to_) -> Git.renames repo ~from ~to_) in
   let hunks =
-    memo (fun (from, to_, from_path, to_path) ->
-        Git.diff_hunks repo ~from ~to_ ~from_path ~to_path)
+    memo @@ fun (from, to_, from_path, to_path) ->
+    Git.diff_hunks repo ~from ~to_ ~from_path ~to_path
   in
   fun ~patchset ~side ~path lines ->
     let from =
-      side_oid side
-        (List.find
-           (fun (r : patchset) -> Patchset_no.equal r.n patchset)
-           patchsets)
+      patchsets
+      |> List.find (fun (r : patchset) -> Patchset_no.equal r.n patchset)
+      |> side_oid side
     in
     let to_ = side_oid side latest in
     if Oid.equal from to_ then current path lines
     else if not (Git.commit_exists repo from) then `Outdated
     else
       let to_path =
-        Option.value ~default:path (List.assoc_opt path (renames (from, to_)))
+        renames (from, to_) |> List.assoc_opt path |> Option.value ~default:path
       in
       match Line_map.follow (hunks (from, to_, path, to_path)) lines with
       | Some r -> current to_path r
       | None -> `Outdated
 
 let states_of (s : t) thread =
-  List.filter
-    (fun (st : Store.State_changes.row) -> Thread_no.equal st.thread thread)
-    s.states
+  s.states
+  |> List.filter @@ fun (st : Store.State_changes.row) ->
+     Thread_no.equal st.thread thread
 
 let thread_states (s : t) =
-  List.map
-    (fun (t : Store.Threads.row) -> Views.thread_state (states_of s t.n))
-    s.threads
+  s.threads
+  |> List.map @@ fun (t : Store.Threads.row) ->
+     states_of s t.n |> Views.thread_state
 
 let thread_views session (s : t) =
   let rid = s.review.id in
@@ -87,24 +86,24 @@ let thread_views session (s : t) =
       ~from
   in
   let anchor = anchors session s.patchsets in
-  List.map
-    (fun (t : Store.Threads.row) ->
-      let anchor =
-        anchor ~patchset:t.patchset ~side:t.side ~path:t.path
-          { first = t.first; last = t.last }
-      in
-      Views.thread ~review:rid ~anchor ~valid_transitions
-        (List.filter
-           (fun (c : Store.Comments.row) -> Thread_no.equal c.thread t.n)
-           s.comments)
-        (states_of s t.n) t)
-    s.threads
+  s.threads
+  |> List.map @@ fun (t : Store.Threads.row) ->
+     let anchor =
+       anchor ~patchset:t.patchset ~side:t.side ~path:t.path
+         { first = t.first; last = t.last }
+     in
+     let comments =
+       s.comments
+       |> List.filter @@ fun (c : Store.Comments.row) ->
+          Thread_no.equal c.thread t.n
+     in
+     Views.thread ~review:rid ~anchor ~valid_transitions comments
+       (states_of s t.n) t
 
 let batch_views (s : t) =
-  List.map
-    (fun (b : Store.Batches.row) ->
-      Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b)
-    s.batches
+  s.batches
+  |> List.map @@ fun (b : Store.Batches.row) ->
+     Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b
 
 let review_view session rid =
   let row = Stored_review.find session rid in

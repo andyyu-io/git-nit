@@ -11,21 +11,17 @@ let command_line = function
   | From_file { source = _; command } | From_git_config command -> command
 
 let has_command_file session =
-  Fs.exists
-    (Eio.Stdenv.fs (Context.stdenv session))
-    (Path.join (Git.root (Context.repo session)) Index_command.path)
+  Path.join (Git.root (Context.repo session)) Index_command.path
+  |> Fs.exists (Eio.Stdenv.fs (Context.stdenv session))
 
 let command_in_file session =
   let repo = Context.repo session in
-  Option.map
-    (fun command -> From_file { source = Git.root repo; command })
-    (Git.config_value ~source:(File Index_command.path) repo
-       Index_command.setting)
+  Git.config_value ~source:(File Index_command.path) repo Index_command.setting
+  |> Option.map (fun command -> From_file { source = Git.root repo; command })
 
 let command_in_git_config session =
-  Option.map
-    (fun command -> From_git_config command)
-    (Git.config_value (Context.repo session) Index_command.config_setting)
+  Git.config_value (Context.repo session) Index_command.config_setting
+  |> Option.map (fun command -> From_git_config command)
 
 let command session =
   if has_command_file session then command_in_file session
@@ -39,8 +35,8 @@ let has_command_at session commit =
   match Git.file repo commit Index_command.path with
   | None -> Option.is_some (command session)
   | Some file ->
-      Option.is_some
-        (Git.config_value ~source:(Blob file.blob) repo Index_command.setting)
+      Git.config_value ~source:(Blob file.blob) repo Index_command.setting
+      |> Option.is_some
 
 let approved session command =
   match
@@ -90,9 +86,9 @@ let suggest_command session =
   let repo = Context.repo session in
   let repository =
     let root = Git.root repo in
-    Option.value (Path.file_name root) ~default:(Path.to_string root)
+    Path.file_name root |> Option.value ~default:(Path.to_string root)
   in
-  match Index_setup.command ~repository (Git.tracked_files repo) with
+  match Git.tracked_files repo |> Index_setup.command ~repository with
   | Some command -> { command; git_config = Index_setup.git_config command }
   | None -> Error.fail (No_projects_found Index_setup.all_markers)
 
@@ -137,15 +133,14 @@ type checkout = {
 let checkouts session =
   let checkouts = Git.checkouts (Context.repo session) in
   Context.read session @@ fun tx ->
-  List.map
-    (fun ({ head; branch; repo } : Git.checkout) ->
-      {
-        commit = head;
-        review = Option.bind branch (Store.Reviews.live_on_branch tx);
-        worktree = Git.root repo;
-        session = Context.with_repo session repo;
-      })
-    checkouts
+  checkouts
+  |> List.map @@ fun ({ head; branch; repo } : Git.checkout) ->
+     {
+       commit = head;
+       review = Option.bind branch (Store.Reviews.live_on_branch tx);
+       worktree = Git.root repo;
+       session = Context.with_repo session repo;
+     }
 
 let has_changes session = Git.has_changes (Context.repo session)
 
@@ -195,11 +190,12 @@ let location_in ~(encoding : Position_encoding.t) lines commit
 let locate session commit query ~encoding ~path position =
   require_file session commit path;
   let lines = reading_lines session commit in
-  List.map
-    (location_in ~encoding lines commit)
-    ( ask_at ~encoding lines ~path position @@ fun position ->
-      Lookup.locate (Context.stdenv session) (Context.repo session) commit query
-        ~path position )
+  let found =
+    ask_at ~encoding lines ~path position @@ fun position ->
+    Lookup.locate (Context.stdenv session) (Context.repo session) commit query
+      ~path position
+  in
+  List.map (location_in ~encoding lines commit) found
 
 let hover session commit ~encoding ~path position =
   require_file session commit path;

@@ -17,16 +17,17 @@ let since session after ~limit =
     Context.read session (fun tx -> Store.Events.since tx after ~limit)
   in
   let reviews =
-    List.fold_left
-      (fun acc (r : Store.Events.row) ->
-        if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc then
-          acc
-        else (r.review, event_viewer session r.review) :: acc)
-      [] rows
+    rows
+    |> List.fold_left
+         (fun acc (r : Store.Events.row) ->
+           if List.exists (fun (rid, _) -> Review_id.equal rid r.review) acc
+           then acc
+           else (r.review, event_viewer session r.review) :: acc)
+         []
   in
   let logged (r : Store.Events.row) : logged_event =
     let _, view =
-      List.find (fun (rid, _) -> Review_id.equal rid r.review) reviews
+      reviews |> List.find (fun (rid, _) -> Review_id.equal rid r.review)
     in
     { seq = r.seq; event = view r }
   in
@@ -48,22 +49,24 @@ let deliver session rid filter emit =
     (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid)
   in
   let event = events_of session s in
-  List.fold_left
-    (fun emitted (r : Store.Events.row) ->
-      let events =
-        List.filter (Event_filter.passes filter) (Views.watch_events (event r))
-      in
-      List.iter emit events;
-      Context.write session (fun tx ->
-          Store.Cursors.advance tx rid viewer r.seq);
-      emitted + List.length events)
-    0 rows
+  rows
+  |> List.fold_left
+       (fun emitted (r : Store.Events.row) ->
+         let events =
+           event r |> Views.watch_events
+           |> List.filter (Event_filter.passes filter)
+         in
+         List.iter emit events;
+         Context.write session (fun tx ->
+             Store.Cursors.advance tx rid viewer r.seq);
+         emitted + List.length events)
+       0
 
 let pending session rid =
   let events = ref [] in
   ignore
-    (deliver session rid Event_filter.everything (fun e ->
-         events := e :: !events));
+    ( deliver session rid Event_filter.everything @@ fun e ->
+      events := e :: !events );
   List.rev !events
 
 type mode = Follow | Once

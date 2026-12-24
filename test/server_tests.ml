@@ -41,8 +41,8 @@ let with_server ?(serving = you) f =
     Session.with_open stdenv ~dir:(Path.of_string dir) ~actor:(Named who) g
   in
   ignore
-    (as_ agent (fun session ->
-         Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()));
+    ( as_ agent @@ fun session ->
+      Reviews.request session ~title:"Change a" ~body:"" ~base:"main" () );
   as_ serving @@ fun session ->
   Eio.Switch.run @@ fun sw ->
   let net = Eio.Stdenv.net stdenv in
@@ -59,25 +59,25 @@ let with_server ?(serving = you) f =
   let client = Cohttp_eio.Client.make ~https:None net in
   let base = Server.Listener.url socket in
   let request ?(headers = []) ?body meth path =
-    Eio.Switch.run (fun sw ->
-        let uri =
-          Uri.of_string
-            (Format.asprintf "%s%s" base
-               (String.sub path 1 (String.length path - 1)))
-        in
-        let response, body =
-          Cohttp_eio.Client.call client ~sw
-            ~headers:(Http.Header.of_list headers)
-            ?body:(Option.map Cohttp_eio.Body.of_string body)
-            meth uri
-        in
-        let h = Http.Response.headers response in
-        {
-          status = Http.Status.to_int (Http.Response.status response);
-          content_type = Http.Header.get h "content-type";
-          cache_control = Http.Header.get h "cache-control";
-          body = Eio.Buf_read.(parse_exn take_all) body ~max_size:max_int;
-        })
+    Eio.Switch.run @@ fun sw ->
+    let uri =
+      Uri.of_string
+        (Format.asprintf "%s%s" base
+           (String.sub path 1 (String.length path - 1)))
+    in
+    let response, body =
+      Cohttp_eio.Client.call client ~sw
+        ~headers:(Http.Header.of_list headers)
+        ?body:(Option.map Cohttp_eio.Body.of_string body)
+        meth uri
+    in
+    let h = Http.Response.headers response in
+    {
+      status = Http.Status.to_int (Http.Response.status response);
+      content_type = Http.Header.get h "content-type";
+      cache_control = Http.Header.get h "cache-control";
+      body = Eio.Buf_read.(parse_exn take_all) body ~max_size:max_int;
+    }
   in
   let call ?headers ?body meth path =
     let r = request ?headers ?body meth path in
@@ -85,12 +85,12 @@ let with_server ?(serving = you) f =
   in
   let fetch path = request `GET path in
   let raw text =
-    Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 5.0 (fun () ->
-        Eio.Switch.run @@ fun sw ->
-        let flow = Eio.Net.connect ~sw net (Eio.Net.listening_addr socket) in
-        Eio.Flow.copy_string text flow;
-        String.trim
-          (Eio.Buf_read.line (Eio.Buf_read.of_flow ~max_size:max_int flow)))
+    Eio.Time.with_timeout_exn (Eio.Stdenv.clock stdenv) 5.0 @@ fun () ->
+    Eio.Switch.run @@ fun sw ->
+    let flow = Eio.Net.connect ~sw net (Eio.Net.listening_addr socket) in
+    Eio.Flow.copy_string text flow;
+    String.trim
+      (Eio.Buf_read.line (Eio.Buf_read.of_flow ~max_size:max_int flow))
   in
   Fun.protect ~finally:(fun () -> Eio.Promise.resolve stopped ()) @@ fun () ->
   let host =

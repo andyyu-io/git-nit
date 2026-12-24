@@ -33,12 +33,12 @@ type 'a t = { json : 'a -> string; text : 'a Text.printer }
 (* What people wrote can hold control characters, which a terminal would obey:
    only new lines and tabs are kept. *)
 let printable =
-  String.map (function
-    | ('\n' | '\t') as c -> c
-    | '\000' .. '\031' | '\127' -> '?'
-    | c -> c)
+  String.map @@ function
+  | ('\n' | '\t') as c -> c
+  | '\000' .. '\031' | '\127' -> '?'
+  | c -> c
 
-let rendered pp x = printable (Format.asprintf "@[<v>%a@]" pp x)
+let rendered pp x = Format.asprintf "@[<v>%a@]" pp x |> printable
 
 exception Closed_pipe
 
@@ -47,14 +47,14 @@ let print_line sink s =
   with Eio.Io (Eio.Net.E (Connection_reset _), _) -> raise Closed_pipe
 
 let print (stdenv : Eio_unix.Stdenv.base) format { json; text } x =
-  print_line (Eio.Stdenv.stdout stdenv)
-    (match format with Json -> json x | Text -> rendered text x)
+  let printed = match format with Json -> json x | Text -> rendered text x in
+  print_line (Eio.Stdenv.stdout stdenv) printed
 
 let print_error (stdenv : Eio_unix.Stdenv.base) format e =
   match format with
   | Json ->
-      print_line (Eio.Stdenv.stdout stdenv)
-        (Yojson.Safe.to_string (Error.json e))
+      Error.json e |> Yojson.Safe.to_string
+      |> print_line (Eio.Stdenv.stdout stdenv)
   | Text -> print_line (Eio.Stdenv.stderr stdenv) (rendered Text.error e)
 
 let json_list write xs =
@@ -91,28 +91,27 @@ let serving =
 
 let index_approval =
   let json ({ command; approved } : Text.index_approval) =
-    Yojson.Safe.to_string
-      (`Assoc [ ("command", `String command); ("approved", `Bool approved) ])
+    `Assoc [ ("command", `String command); ("approved", `Bool approved) ]
+    |> Yojson.Safe.to_string
   in
   { json; text = Text.index_approval }
 
 let index_setup =
   let json ({ command; git_config } : Indexes.setup) =
-    Yojson.Safe.to_string
-      (`Assoc
-         [ ("command", `String command); ("git_config", `String git_config) ])
+    `Assoc [ ("command", `String command); ("git_config", `String git_config) ]
+    |> Yojson.Safe.to_string
   in
   { json; text = Text.index_setup }
 
 let indexed =
   let json ({ commit; files; occurrences } : Indexes.indexed) =
-    Yojson.Safe.to_string
-      (`Assoc
-         [
-           ("commit", `String (Oid.to_string commit));
-           ("files", `Int files);
-           ("occurrences", `Int occurrences);
-         ])
+    `Assoc
+      [
+        ("commit", `String (Oid.to_string commit));
+        ("files", `Int files);
+        ("occurrences", `Int occurrences);
+      ]
+    |> Yojson.Safe.to_string
   in
   { json; text = Text.indexed }
 

@@ -30,25 +30,25 @@ type step = {
 
 type last = Frozen | Mutable
 
-let checksum sql = Digest.BLAKE256.to_hex (Digest.BLAKE256.string sql)
+let checksum sql = Digest.BLAKE256.string sql |> Digest.BLAKE256.to_hex
 
 let applied log =
   let replay acc (e : entry) =
-    Result.bind acc (fun stack ->
-        let current = List.length stack in
-        match (e.direction, stack) with
-        | Up, _ when e.version = current + 1 -> Ok (e :: stack)
-        | Up, _ ->
-            Error
-              (Schema_problem.Applied_out_of_order
-                 { seq = e.seq; version = e.version; current })
-        | Down, _ :: rest when e.version = current -> Ok rest
-        | Down, _ ->
-            Error
-              (Schema_problem.Reverted_out_of_order
-                 { seq = e.seq; version = e.version; current }))
+    Result.bind acc @@ fun stack ->
+    let current = List.length stack in
+    match (e.direction, stack) with
+    | Up, _ when e.version = current + 1 -> Ok (e :: stack)
+    | Up, _ ->
+        Error
+          (Schema_problem.Applied_out_of_order
+             { seq = e.seq; version = e.version; current })
+    | Down, _ :: rest when e.version = current -> Ok rest
+    | Down, _ ->
+        Error
+          (Schema_problem.Reverted_out_of_order
+             { seq = e.seq; version = e.version; current })
   in
-  Result.map List.rev (List.fold_left replay (Ok []) log)
+  log |> List.fold_left replay (Ok []) |> Result.map List.rev
 
 let in_code migrations version = List.nth_opt migrations (version - 1)
 
@@ -93,9 +93,8 @@ let plan ~current ~target migrations =
     Error (Schema_problem.No_such_version { target; latest })
   else
     let between lo hi =
-      List.filter
-        (fun (m : migration) -> m.version > lo && m.version <= hi)
-        migrations
+      migrations
+      |> List.filter (fun (m : migration) -> m.version > lo && m.version <= hi)
     in
     Ok
       (List.map up_step (between current target)
@@ -107,17 +106,16 @@ let revert_edited stack migrations =
     when top.version = last.version
          && String.equal top.name last.name
          && not (String.equal top.checksum (checksum last.up)) ->
-      Option.map
-        (fun down ->
-          {
-            version = top.version;
-            name = top.name;
-            direction = Down;
-            sql = down;
-            checksum = checksum down;
-            down = None;
-          })
-        top.down
+      top.down
+      |> Option.map @@ fun down ->
+         {
+           version = top.version;
+           name = top.name;
+           direction = Down;
+           sql = down;
+           checksum = checksum down;
+           down = None;
+         }
   | _ :: _, _ :: _ | [], _ | _, [] -> None
 
 (* The log. The runner owns this table; migrations never touch it. *)
@@ -196,7 +194,7 @@ let apply tx (s : step) =
   Db.exec tx record_sql
     (s.version, s.name, s.direction, s.checksum, s.down, Ids.Time.now ())
 
-let drop_last xs = List.rev (List.tl (List.rev xs))
+let drop_last xs = xs |> List.rev |> List.tl |> List.rev
 
 let steps last ~target migrations stack =
   let kept, revert =
@@ -250,9 +248,9 @@ let migrate db last ~target migrations =
   Db.write db (fun tx ->
       Db.exec_script tx log_schema;
       pending tx last ~target migrations
-      |> Result.map (fun steps ->
-          List.iter (apply tx) steps;
-          steps))
+      |> Result.map @@ fun steps ->
+         List.iter (apply tx) steps;
+         steps)
   |> Result.map (log_migrated ~target)
 
 (* Takes the write lock only when there is something to change, so opening a

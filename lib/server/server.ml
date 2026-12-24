@@ -71,10 +71,10 @@ type _ request =
 type any_request = Any : _ request -> any_request
 
 let ( let* ) = Option.bind
-let num of_int s = Option.map of_int (int_of_string_opt s)
+let num of_int s = int_of_string_opt s |> Option.map of_int
 
 (* The path that the last segments of a URL spell. *)
-let path_of segments = Path.of_string (String.concat "/" segments)
+let path_of segments = String.concat "/" segments |> Path.of_string
 
 let route (meth : Http.Method.t) path =
   let review = num Review_id.of_int and thread = num Thread_no.of_int in
@@ -83,7 +83,7 @@ let route (meth : Http.Method.t) path =
     let* n = thread n in
     Some (f (r, n))
   in
-  let on_review r f = Option.map f (review r) in
+  let on_review r f = review r |> Option.map f in
   let on_entry r e f =
     let* r = review r in
     let* e = num Draft_entry_id.of_int e in
@@ -122,19 +122,20 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "events"; "latest" ] -> Some (Any Latest_event)
   | `GET, [ "api"; "commits" ] -> Some (Any Commits)
   | `GET, [ "api"; "commits"; c ] ->
-      Option.map (fun c -> Any (Show_commit c)) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (Show_commit c))
   | `GET, "api" :: "commits" :: c :: "files" :: (_ :: _ as segments) ->
-      Option.map (fun c -> Any (Show_file (c, path_of segments))) (Oid.of_hex c)
+      Oid.of_hex c
+      |> Option.map (fun c -> Any (Show_file (c, path_of segments)))
   | `GET, "api" :: "commits" :: c :: "names" :: (_ :: _ as segments) ->
-      Option.map (fun c -> Any (Names (c, path_of segments))) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (Names (c, path_of segments)))
   | `GET, [ "api"; "commits"; c; "index" ] ->
-      Option.map (fun c -> Any (Index_state c)) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (Index_state c))
   | `POST, [ "api"; "commits"; c; "index" ] ->
-      Option.map (fun c -> Any (View_index c)) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (View_index c))
   | `GET, [ "api"; "commits"; c; "index"; "log" ] ->
-      Option.map (fun c -> Any (Index_log c)) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (Index_log c))
   | `GET, [ "api"; "commits"; c; "hover" ] ->
-      Option.map (fun c -> Any (Hover c)) (Oid.of_hex c)
+      Oid.of_hex c |> Option.map (fun c -> Any (Hover c))
   | `GET, [ "api"; "commits"; c; q ] ->
       let* commit = Oid.of_hex c in
       let* query = Symbol_query.of_string q in
@@ -145,7 +146,7 @@ let route (meth : Http.Method.t) path =
   | `GET, [ "api"; "diff" ] -> Some (Any Diff)
   | `GET, [ "api"; "diff"; "order" ] -> Some (Any Diff_order)
   | `GET, [ "api"; "blobs"; b ] ->
-      Option.map (fun b -> Any (Blob b)) (Blob_id.of_hex b)
+      Blob_id.of_hex b |> Option.map (fun b -> Any (Blob b))
   | `GET, [ "api"; "keymap" ] -> Some (Any Keymap)
   | `GET, [ "api"; "themes" ] -> Some (Any Themes)
   | _ -> None
@@ -198,7 +199,7 @@ let query uri name of_string =
 let number of_int s = Option.bind (int_of_string_opt s) of_int
 let positive = number (fun n -> if n >= 1 then Some n else None)
 let from_zero = number (fun n -> if n >= 0 then Some n else None)
-let position s = Option.map Event_seq.of_int (from_zero s)
+let position s = from_zero s |> Option.map Event_seq.of_int
 
 let json_list write xs =
   let b = Buffer.create 4096 in
@@ -216,10 +217,10 @@ let sync_if_due t =
 let events t uri =
   sync_if_due t;
   let after =
-    Option.value (query uri "after" position) ~default:(Event_seq.of_int 0)
+    query uri "after" position |> Option.value ~default:(Event_seq.of_int 0)
   in
   let limit =
-    Option.value (query uri "limit" positive) ~default:default_limit
+    query uri "limit" positive |> Option.value ~default:default_limit
   in
   Events.since t.session after ~limit
 
@@ -265,9 +266,9 @@ let patch_review session rid body =
   | { state = Some ((`Open | `Approved) as state); body = _ } ->
       Error.fail (Review_state_not_settable state)
   | { state = Some `Closed; body } ->
-      Option.iter
-        (fun body -> ignore (Reviews.edit session rid ~body : review))
-        body;
+      body
+      |> Option.iter (fun body ->
+          ignore (Reviews.edit session rid ~body : review));
       Reviews.close session rid
   | { state = None; body = Some body } -> Reviews.edit session rid ~body
   | { state = None; body = None } ->
@@ -397,9 +398,9 @@ let require_origin t headers =
   match Http.Header.get headers "origin" with
   | None -> ()
   | Some origin
-    when List.exists
-           (fun host -> String.equal origin (Format.asprintf "http://%s" host))
-           t.hosts ->
+    when t.hosts
+         |> List.exists (fun host ->
+             String.equal origin (Format.asprintf "http://%s" host)) ->
       ()
   | Some origin -> Error.fail (Origin_not_allowed origin)
 
@@ -459,9 +460,9 @@ let handle t (request : Http.Request.t) body =
   let uri = Uri.of_string (Http.Request.resource request) in
   let meth = Http.Request.meth request in
   let path =
-    List.filter_map
-      (fun s -> if s = "" then None else Some (Uri.pct_decode s))
-      (String.split_on_char '/' (Uri.path uri))
+    Uri.path uri |> String.split_on_char '/'
+    |> List.filter_map @@ fun s ->
+       if s = "" then None else Some (Uri.pct_decode s)
   in
   match
     require_host t headers;
@@ -474,7 +475,7 @@ let handle t (request : Http.Request.t) body =
   | response -> response
   | exception Error.Error e ->
       log_refused request e;
-      Response.json (status e) (Yojson.Safe.to_string (Error.json e))
+      Error.json e |> Yojson.Safe.to_string |> Response.json (status e)
 
 (* A request that declares no length has no body (RFC 9112, 6.3); cohttp
    would read one until the connection closes. *)
@@ -511,8 +512,8 @@ let respond (r : Response.t) =
       Cohttp_eio.Server.respond_string ~headers ~status:r.status ~body ()
   | Streamed read ->
       fun writer ->
-        read (fun body ->
-            Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer)
+        read @@ fun body ->
+        Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer
 
 let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
@@ -530,7 +531,7 @@ let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
     }
   in
   let callback _conn request body =
-    respond (answer_logged t request (read_body request body))
+    read_body request body |> answer_logged t request |> respond
   in
   let on_error = log_broken_connection in
   match stop with

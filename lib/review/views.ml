@@ -63,22 +63,21 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
 
 let thread_changes comments states (b : Batch_no.t) : thread_change list =
   let comments =
-    List.filter
-      (fun (c : Store.Comments.row) -> Batch_no.equal c.batch b)
-      comments
+    comments
+    |> List.filter (fun (c : Store.Comments.row) -> Batch_no.equal c.batch b)
   in
   let states =
-    List.filter
-      (fun (s : Store.State_changes.row) -> Batch_no.equal s.batch b)
-      states
+    states
+    |> List.filter @@ fun (s : Store.State_changes.row) ->
+       Batch_no.equal s.batch b
   in
   let change thread : thread_change =
     {
       thread;
       comments =
-        List.filter
-          (fun (c : Store.Comments.row) -> Thread_no.equal c.thread thread)
-          comments
+        comments
+        |> List.filter (fun (c : Store.Comments.row) ->
+            Thread_no.equal c.thread thread)
         |> List.map comment;
       state =
         List.rev states
@@ -109,7 +108,7 @@ let latest_no patchsets =
   | [] -> invalid_arg "a review has at least one patchset"
 
 let count (state : thread_state) states =
-  List.length (List.filter (fun s -> s = state) states)
+  states |> List.filter (fun s -> s = state) |> List.length
 
 let summary (row : Store.Reviews.row) patchsets thread_states : review_summary =
   {
@@ -176,18 +175,19 @@ let event (review : Store.Reviews.row) patchsets threads batches
   match e.kind with
   | Patchset_published n ->
       let patchset =
-        List.find (fun (r : patchset) -> Patchset_no.equal r.n n) patchsets
+        patchsets |> List.find (fun (r : patchset) -> Patchset_no.equal r.n n)
       in
       `Patchset ({ review = rid; patchset } : patchset_event)
   | Batch_published n ->
-      let batch = List.find (fun (b : batch) -> Batch_no.equal b.n n) batches in
+      let batch =
+        batches |> List.find (fun (b : batch) -> Batch_no.equal b.n n)
+      in
       let threads =
-        List.filter
-          (fun (t : thread) ->
-            List.exists
-              (fun (c : thread_change) -> Thread_no.equal t.n c.thread)
-              batch.threads)
-          threads
+        threads
+        |> List.filter @@ fun (t : thread) ->
+           batch.threads
+           |> List.exists @@ fun (c : thread_change) ->
+              Thread_no.equal t.n c.thread
       in
       `Batch ({ review = rid; batch; threads } : batch_event)
   | Review_closed ->
@@ -207,7 +207,7 @@ let thread_events ({ review; batch; author; at } : batched)
     | `Addressed -> `Addressed moved
     | `Resolved -> `Resolved moved
   in
-  List.map commented comments @ Option.to_list (Option.map move state)
+  List.map commented comments @ (state |> Option.map move |> Option.to_list)
 
 let verdict_events ({ review; batch; author; at } : batched) :
     verdict -> watch_event list = function
@@ -223,7 +223,7 @@ let batch_events review (b : batch) : watch_event list =
     `Note { review; batch = b.n; author = b.author; at = b.submitted_at; body }
   in
   List.concat_map (thread_events batched) b.threads
-  @ Option.to_list (Option.map note b.body)
+  @ (b.body |> Option.map note |> Option.to_list)
   @ verdict_events batched b.verdict
 
 let watch_events : event -> watch_event list = function

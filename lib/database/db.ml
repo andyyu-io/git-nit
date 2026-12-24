@@ -173,9 +173,8 @@ let plan_sql (sql : Sql.any) =
   Caqti.Template.Query.lit (Format.asprintf "EXPLAIN QUERY PLAN %s" sql.text)
 
 let query_plan tx sql =
-  List.map
-    (fun (_, _, _, detail) -> detail)
-    (collect_unlogged tx (plan_sql sql) ())
+  collect_unlogged tx (plan_sql sql) ()
+  |> List.map (fun (_, _, _, detail) -> detail)
 
 let data_version tx = find_unlogged tx data_version_sql ()
 

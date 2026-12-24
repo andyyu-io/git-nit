@@ -60,15 +60,16 @@ let compare_with session base_name branches =
 
 let compare_all session heads =
   let branches =
-    List.map (fun (h : Git.branch_head) -> (h, reviewed session h.name)) heads
+    heads
+    |> List.map (fun (h : Git.branch_head) -> (h, reviewed session h.name))
   in
   branches
   |> List.map (fun (_, { base_name; _ }) -> base_name)
   |> List.sort_uniq String.compare
-  |> List.concat_map (fun base ->
-      branches
-      |> List.filter (fun (_, { base_name; _ }) -> String.equal base_name base)
-      |> compare_with session base)
+  |> List.concat_map @@ fun base ->
+     branches
+     |> List.filter (fun (_, { base_name; _ }) -> String.equal base_name base)
+     |> compare_with session base
 
 let list session =
   let heads = Git.branches (Context.repo session) in
@@ -95,12 +96,10 @@ let show session name : branch_detail =
   let { review; base_name } = reviewed session name in
   let base = Git.base_heads repo base_name in
   let commit, (distance, commits) =
+    Eio.Fiber.pair (fun () -> Repository.commit session head) @@ fun () ->
     Eio.Fiber.pair
-      (fun () -> Repository.commit session head)
-      (fun () ->
-        Eio.Fiber.pair
-          (fun () -> Option.map (fun base -> Git.distance repo base head) base)
-          (fun () -> Option.map (fun base -> Git.ahead repo base head) base))
+      (fun () -> Option.map (fun base -> Git.distance repo base head) base)
+      (fun () -> Option.map (fun base -> Git.ahead repo base head) base)
   in
   {
     name;

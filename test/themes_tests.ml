@@ -54,36 +54,36 @@ let check_message expected e =
 let an_unknown_theme_fails () =
   expect_error {|[nit "theme"]
 	dark = solarised
-|} (function
-    | Unknown_theme (Dark, Some "solarised") as e ->
-        check_message
-          "git config's `nit.theme.dark` is `solarised`, which isn't a theme; \
-           the themes are `github-light`, `github-dark`, `solarized-light`, \
-           `solarized-dark`"
-          e
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+|} @@ function
+  | Unknown_theme (Dark, Some "solarised") as e ->
+      check_message
+        "git config's `nit.theme.dark` is `solarised`, which isn't a theme; \
+         the themes are `github-light`, `github-dark`, `solarized-light`, \
+         `solarized-dark`"
+        e
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let a_setting_without_a_value_fails () =
   expect_error {|[nit "theme"]
 	light
-|} (function
-    | Unknown_theme (Light, None) as e ->
-        check_message
-          "git config's `nit.theme.light` has no value; the themes are \
-           `github-light`, `github-dark`, `solarized-light`, `solarized-dark`"
-          e
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+|} @@ function
+  | Unknown_theme (Light, None) as e ->
+      check_message
+        "git config's `nit.theme.light` has no value; the themes are \
+         `github-light`, `github-dark`, `solarized-light`, `solarized-dark`"
+        e
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let an_unknown_setting_fails () =
   expect_error {|[nit "theme"]
 	drak = solarized-dark
-|} (function
-    | Unknown_theme_setting "drak" as e ->
-        check_message
-          "git config sets `nit.theme.drak`, but the settings are \
-           `nit.theme.light`, `nit.theme.dark`"
-          e
-    | e -> Alcotest.failf "got %s" (Error.kind e))
+|} @@ function
+  | Unknown_theme_setting "drak" as e ->
+      check_message
+        "git config sets `nit.theme.drak`, but the settings are \
+         `nit.theme.light`, `nit.theme.dark`"
+        e
+  | e -> Alcotest.failf "got %s" (Error.kind e)
 
 let tests =
   [

@@ -52,8 +52,8 @@ let run output identity f =
 
 (* The same for an operation that takes a text, which [read] gets. *)
 let run_reading output identity read f =
-  run_printing output identity (fun stdenv print session ->
-      print (f session (read stdenv)))
+  run_printing output identity @@ fun stdenv print session ->
+  print (f session (read stdenv))
 
 let identity =
   let named =
@@ -140,7 +140,8 @@ let suggestion =
     & opt (some string) None
     & info [ "suggestion" ] ~docv:"TEXT" ~doc:"Replacement text for the lines.")
 
-let choice all to_string = Arg.enum (List.map (fun v -> (to_string v, v)) all)
+let choice all to_string =
+  all |> List.map (fun v -> (to_string v, v)) |> Arg.enum
 
 let state_filter all to_string =
   Arg.(
@@ -153,7 +154,7 @@ let parse_ordinal of_one_based s =
 
 let parse_lines s : Line_range.t option =
   let line = parse_ordinal Line.of_one_based in
-  match List.map line (String.split_on_char '-' s) with
+  match String.split_on_char '-' s |> List.map line with
   | [ Some n ] -> Some { first = n; last = n }
   | [ Some first; Some last ] -> Some { first; last }
   | _ -> None
@@ -229,8 +230,8 @@ let list_threads =
   cmd "list" "List a review's threads."
     Term.(
       const (fun who rid state ->
-          run Output.threads who (fun session ->
-              Reviews.threads session rid state))
+          run Output.threads who @@ fun session ->
+          Reviews.threads session rid state)
       $ identity $ review
       $ state_filter Thread_state.all Thread_state.to_string)
 
@@ -301,8 +302,8 @@ let edit =
   cmd "edit" "Replace the text of an entry in your draft."
     Term.(
       const (fun who rid e body ->
-          run_reading Output.draft_entry who body (fun session body ->
-              Drafts.edit session rid e ~body))
+          run_reading Output.draft_entry who body @@ fun session body ->
+          Drafts.edit session rid e ~body)
       $ identity $ review $ entry $ required_body)
 
 let discard =
@@ -404,18 +405,16 @@ let index_run =
     Term.(
       const (fun who ->
           run_printing Output.indexed who @@ fun stdenv print session ->
-          print
-            (Indexes.run session
-               (Indexes.require_command session)
-               ~log:(Eio.Stdenv.stderr stdenv)))
+          let command = Indexes.require_command session in
+          Indexes.run session command ~log:(Eio.Stdenv.stderr stdenv) |> print)
       $ identity)
 
 type place = { path : Path.t; position : code_position }
 
 let parse_place s =
-  match List.rev (String.split_on_char ':' s) with
+  match String.split_on_char ':' s |> List.rev with
   | character :: line :: (_ :: _ as path) -> (
-      let path = String.concat ":" (List.rev path) in
+      let path = List.rev path |> String.concat ":" in
       match
         ( path,
           parse_ordinal Line.of_one_based line,
@@ -432,10 +431,12 @@ let pp_place ppf { path; position = { line; character } } =
 
 let place =
   let parse s =
-    Option.to_result (parse_place s)
-      ~none:
-        (Format.asprintf
-           "%S is not a position in a file (PATH:LINE:COL, counting from 1)" s)
+    parse_place s
+    |> Option.to_result
+         ~none:
+           (Format.asprintf
+              "%S is not a position in a file (PATH:LINE:COL, counting from 1)"
+              s)
   in
   Arg.(
     required
@@ -474,9 +475,10 @@ let locate_doc : Symbol_query.t -> string = function
   | Implementation -> "Find what implements the name at a position."
 
 let locate query =
-  index_lookup Output.locations (Symbol_query.to_string query)
-    (locate_doc query) (fun session commit ->
-      Indexes.locate session commit query)
+  index_lookup Output.locations
+    (Symbol_query.to_string query)
+    (locate_doc query)
+  @@ fun session commit -> Indexes.locate session commit query
 
 let hover =
   index_lookup Output.hover "hover"
@@ -508,8 +510,8 @@ let index_commands =
 (* The command that opens a URL in the browser here. *)
 let browser_command proc =
   match
-    String.trim
-      (Eio.Process.parse_out proc Eio.Buf_read.take_all [ "uname"; "-s" ])
+    Eio.Process.parse_out proc Eio.Buf_read.take_all [ "uname"; "-s" ]
+    |> String.trim
   with
   | "Darwin" -> "open"
   | _ -> "xdg-open"
@@ -627,19 +629,19 @@ let version =
   logged "version"
     "Print the version git-nit was built from, as git describe prints it."
     Term.(
-      const (fun () ->
-          Eio_main.run @@ fun stdenv ->
-          exit_code stdenv Text @@ fun () ->
-          Output.print_line (Eio.Stdenv.stdout stdenv) version_text))
+      const @@ fun () ->
+      Eio_main.run @@ fun stdenv ->
+      exit_code stdenv Text @@ fun () ->
+      Output.print_line (Eio.Stdenv.stdout stdenv) version_text)
 
 let skill =
   logged "skill"
     "Print a skill, as a SKILL.md, that teaches an agent to use git-nit."
     Term.(
-      const (fun () ->
-          Eio_main.run @@ fun stdenv ->
-          exit_code stdenv Text @@ fun () ->
-          Output.print_line (Eio.Stdenv.stdout stdenv) (String.trim Skill.text)))
+      const @@ fun () ->
+      Eio_main.run @@ fun stdenv ->
+      exit_code stdenv Text @@ fun () ->
+      Output.print_line (Eio.Stdenv.stdout stdenv) (String.trim Skill.text))
 
 let () =
   exit

@@ -96,9 +96,8 @@ let a_missing_newline_is_marked () =
   with_repo @@ fun dir ->
   commit dir "no newline" (fun () -> write dir "b.txt" "bee\nsting");
   let d =
-    in_repo dir (fun session ->
-        Repository.diff session ~from:(oid dir "feature~1")
-          ~to_:(oid dir "feature"))
+    in_repo dir @@ fun session ->
+    Repository.diff session ~from:(oid dir "feature~1") ~to_:(oid dir "feature")
   in
   Alcotest.check strings "lines"
     [ "@@ -1 +1,2 @@"; " bee"; "+sting"; "\\ No newline at end of file" ]
@@ -108,9 +107,8 @@ let binary_files_have_no_lines () =
   with_repo @@ fun dir ->
   commit dir "binary" (fun () -> write dir "b.bin" "\000\001\002");
   let d =
-    in_repo dir (fun session ->
-        Repository.diff session ~from:(oid dir "feature~1")
-          ~to_:(oid dir "feature"))
+    in_repo dir @@ fun session ->
+    Repository.diff session ~from:(oid dir "feature~1") ~to_:(oid dir "feature")
   in
   Alcotest.check strings "changes" [ "binary" ] (changes (only_file d))
 
@@ -124,9 +122,8 @@ let hunks_name_their_function () =
   commit dir "c2" (fun () ->
       write dir "m.c" (Format.asprintf "int main() {\n%s  y;\n}\n" (body 10)));
   let d =
-    in_repo dir (fun session ->
-        Repository.diff session ~from:(oid dir "feature~1")
-          ~to_:(oid dir "feature"))
+    in_repo dir @@ fun session ->
+    Repository.diff session ~from:(oid dir "feature~1") ~to_:(oid dir "feature")
   in
   match changes (only_file d) with
   | header :: _ ->
@@ -138,9 +135,8 @@ let hunks_name_their_function () =
 let identical_commits_have_no_files () =
   with_repo @@ fun dir ->
   let d =
-    in_repo dir (fun session ->
-        Repository.diff session ~from:(oid dir "feature")
-          ~to_:(oid dir "feature"))
+    in_repo dir @@ fun session ->
+    Repository.diff session ~from:(oid dir "feature") ~to_:(oid dir "feature")
   in
   Alcotest.(check int) "files" 0 (List.length d.files)
 
@@ -148,9 +144,8 @@ let commits_oldest_first () =
   with_repo @@ fun dir ->
   commit dir "second\n\nwith a body\n" (fun () -> write dir "c.txt" "c\n");
   let cs =
-    in_repo dir (fun session ->
-        Repository.commits session ~from:(oid dir "main")
-          ~to_:(oid dir "feature"))
+    in_repo dir @@ fun session ->
+    Repository.commits session ~from:(oid dir "main") ~to_:(oid dir "feature")
   in
   Alcotest.check strings "subjects" [ "change"; "second" ]
     (List.map (fun (c : commit) -> c.subject) cs);

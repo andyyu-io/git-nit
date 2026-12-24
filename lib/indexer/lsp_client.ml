@@ -284,10 +284,9 @@ let locations : Lsp.Types.Locations.t option -> location list = function
   | Some (`Location found) ->
       List.map (fun (l : Lsp.Types.Location.t) -> location l.uri l.range) found
   | Some (`LocationLink found) ->
-      List.map
-        (fun (l : Lsp.Types.LocationLink.t) ->
-          location l.targetUri l.targetSelectionRange)
-        found
+      found
+      |> List.map @@ fun (l : Lsp.Types.LocationLink.t) ->
+         location l.targetUri l.targetSelectionRange
 
 let marked ({ value; language } : Lsp.Types.MarkedString.t) =
   match language with
@@ -299,24 +298,22 @@ let hover_text ({ contents; _ } : Lsp.Types.Hover.t) =
     match contents with
     | `MarkupContent { value; _ } -> value
     | `MarkedString text -> marked text
-    | `List texts -> String.concat "\n\n" (List.map marked texts)
+    | `List texts -> texts |> List.map marked |> String.concat "\n\n"
   in
   if String.trim text = "" then None else Some text
 
 let hover t ~path (at : Code_index.position) =
   let position = Lsp.Types.Position.create ~line:at.line ~character:at.byte in
-  Result.map
-    (fun answer -> Option.bind answer hover_text)
-    (request t
-       (TextDocumentHover
-          (Lsp.Types.HoverParams.create ~position ~textDocument:(document path)
-             ())))
+  request t
+    (TextDocumentHover
+       (Lsp.Types.HoverParams.create ~position ~textDocument:(document path) ()))
+  |> Result.map (fun answer -> Option.bind answer hover_text)
 
 let locate t wanted ~path (at : Code_index.position) =
   let position = Lsp.Types.Position.create ~line:at.line ~character:at.byte in
   let textDocument = document path in
-  Result.map locations
-    (match wanted with
+  let answer =
+    match wanted with
     | Definition ->
         request t
           (TextDocumentDefinition
@@ -325,4 +322,6 @@ let locate t wanted ~path (at : Code_index.position) =
         request t
           (TextDocumentDeclaration
              (Lsp.Types.TextDocumentPositionParams.create ~position
-                ~textDocument)))
+                ~textDocument))
+  in
+  Result.map locations answer
