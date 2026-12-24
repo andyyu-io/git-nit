@@ -22,7 +22,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
-  - `storage`: `Store` (the reviews' queries, one submodule per table), `Migrations` (their schema).
+  - `storage`: `Store` (the reviews' queries, one submodule per table, each in a file of its own), `Migrations` (their schema).
   - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Reading_order` (sorts files by which uses which), `Index_store` (the code indexes, in a database of their own). It uses `database` but not `storage`, so it knows nothing of reviews.
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
   - `server`: `Server` (the web API and UI) and its `Listener` (the socket, and what to do when its port is taken). `Static` (the UI's files) and `Response` are for the server alone.
