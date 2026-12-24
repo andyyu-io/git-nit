@@ -34,7 +34,13 @@ let ocaml =
       ];
   }
 
-type source = { path : Path.t; language : language; text : string }
+type source = {
+  path : Path.t;
+  language : language;
+  text : string;
+  lines : string array;
+}
+
 type project = { root : Path.t; sources : (Path.t, source) Hashtbl.t }
 
 let source project path =
@@ -55,7 +61,8 @@ let read_sources fs root languages paths =
       match language_of languages path with
       | Some language when Fs.exists fs absolute ->
           let text = Fs.read fs absolute in
-          Hashtbl.replace sources path { path; language; text }
+          let lines = String.split_on_char '\n' text |> Array.of_list in
+          Hashtbl.replace sources path { path; language; text; lines }
       | Some _ | None -> ());
   sources
 
@@ -170,7 +177,7 @@ let resolve_name client project seen path (token : Lsp_client.token) =
   in
   { at; length = token.length; definitions; documentation }
 
-let resolve_file client project { path; language; text } =
+let resolve_file client project { path; language; text; _ } =
   let elapsed = Logging.stopwatch () in
   let absolute = Path.join project.root path in
   Lsp_client.open_file client ~path:absolute ~language:language.id text;
@@ -234,11 +241,11 @@ let resolve proc ~clock project ~command ~jobs ~on_progress =
   }
 
 let text_at project (at : site) length =
-  let { text; _ } = source project at.path in
-  match List.nth_opt (String.split_on_char '\n' text) at.position.line with
-  | Some line when at.position.byte + length <= String.length line ->
-      Some (String.sub line at.position.byte length)
-  | Some _ | None -> None
+  let { lines; _ } = source project at.path in
+  let { line; byte } = at.position in
+  if line < Array.length lines && byte + length <= String.length lines.(line)
+  then Some (String.sub lines.(line) byte length)
+  else None
 
 let uses names =
   names

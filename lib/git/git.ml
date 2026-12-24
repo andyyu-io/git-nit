@@ -239,7 +239,8 @@ let file repo (oid : Oid.t) path =
 let file_lines repo oid path =
   file repo oid path
   |> Option.map @@ fun (file : file_version) ->
-     git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ] |> lines
+     git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ]
+     |> lines |> Array.of_list
 
 let exists repo spec =
   git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some

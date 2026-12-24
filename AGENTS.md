@@ -62,6 +62,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Always pass a trailing multi-line lambda with `@@` when it saves a level of indentation: `with_repo @@ fun dir ->`, not `with_repo (fun dir -> ...)`. The lambda takes in everything after it, so keep the parentheses where something follows the call, such as a `;`.
 - Put the data first and pipe it through each step with `|>`, in the order they happen, as a Rust iterator chain reads: `heads |> List.filter is_live |> List.map view`. `Option` and `Result` chain the same way, and so does a single call with a multi-line lambda, which can stay inline. A short call on one line, `List.map view heads`, can stay as it is.
 - Fold with `List.fold ~init`, not `List.fold_left`, so that the function comes last: `rows |> List.fold ~init:0 @@ fun total row -> ...`.
+- Use an array for what is indexed, sliced or asked its length, and a list for what is filtered, built step by step or matched on.
 - One level of abstraction per function. A function that dispatches on a variant keeps each case to a line or two and calls a helper named after the case.
 - The second time some logic is written, factor it out.
 - Avoid special cases: don't make one command or construct behave differently by checking its name. A special case hides a missing general mechanism; if there's no general rule, ask.

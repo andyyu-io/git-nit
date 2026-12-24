@@ -63,13 +63,12 @@ let require_submittable rid ~entries ~body (verdict : verdict) =
 let quote (range : Line_range.t) ~path lines =
   if Line.compare range.last range.first < 0 then
     Error.fail (Invalid_line_range range);
-  let len = List.length lines in
+  let len = Array.length lines in
   if Line.to_one_based range.last > len then
     Error.fail (Lines_out_of_range (path, range, len));
   let first = Line.to_index range.first and last = Line.to_index range.last in
-  lines
-  |> List.filteri (fun i _ -> i >= first && i <= last)
-  |> String.concat "\n"
+  Array.sub lines first (last - first + 1)
+  |> Array.to_list |> String.concat "\n"
 
 let same_role a b =
   match (a, b) with
