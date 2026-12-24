@@ -2,33 +2,22 @@ open Model
 open Storage
 open Types
 
-(* A branch's base and where the base branch points, if it exists. *)
-type base = { name : string; heads : Git.base_heads option }
+(* The live review on a branch and the name of the base it compares with. *)
+type reviewed = { review : Review_id.t option; base_name : string }
 
-(* The live review on a branch and the base it compares with. *)
-let review_and_base session name =
+let reviewed session name =
   let review =
     Store.read (Context.store session) (fun tx ->
         Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
         Store.Reviews.find tx rid)
   in
-  let base =
-    match review with
-    | Some (r : Store.Reviews.row) -> r.base
-    | None -> Repository.default_base
-  in
-  ( Option.map (fun (r : Store.Reviews.row) -> r.id) review,
-    { name = base; heads = Git.base_heads (Context.repo session) base } )
+  match review with
+  | Some (r : Store.Reviews.row) -> { review = Some r.id; base_name = r.base }
+  | None -> { review = None; base_name = Repository.default_base }
 
-let comparison session base (head : Oid.t) : branch_comparison option =
-  Option.map
-    (fun heads ->
-      {
-        base = base.name;
-        ahead = Git.count_ahead (Context.repo session) heads head;
-        behind = Git.count_behind (Context.repo session) heads head;
-      })
-    base.heads
+let comparison base ({ ahead; behind; head = _ } : Git.distance) :
+    branch_comparison =
+  { base; ahead; behind }
 
 let find_commit (commits : commit list) oid =
   match List.find_opt (fun (c : commit) -> Oid.equal c.oid oid) commits with
@@ -40,39 +29,85 @@ let newest_first (a : branch) (b : branch) =
   | 0 -> String.compare a.name b.name
   | n -> n
 
+let head_commits session (heads : Git.branch_head list) =
+  heads
+  |> List.map (fun (h : Git.branch_head) -> h.head)
+  |> List.sort_uniq Oid.compare
+  |> Git.commits_at (Context.repo session)
+
+type compared = {
+  branch : Git.branch_head;
+  review : Review_id.t option;
+  comparison : branch_comparison option;
+}
+
+(* The branches that compare with one base, compared with it. *)
+let compare_with session base_name branches =
+  let repo = Context.repo session in
+  let compared (branch, { review; base_name = _ }) comparison =
+    { branch; review; comparison }
+  in
+  match Git.base_heads repo base_name with
+  | None -> List.map (fun branch -> compared branch None) branches
+  | Some base ->
+      branches
+      |> List.map (fun ((h : Git.branch_head), _) -> h.head)
+      |> Git.distances repo base
+      |> List.map2
+           (fun branch distance ->
+             compared branch (Some (comparison base_name distance)))
+           branches
+
+let compare_all session heads =
+  let branches =
+    List.map (fun (h : Git.branch_head) -> (h, reviewed session h.name)) heads
+  in
+  branches
+  |> List.map (fun (_, { base_name; _ }) -> base_name)
+  |> List.sort_uniq String.compare
+  |> List.concat_map (fun base ->
+      branches
+      |> List.filter (fun (_, { base_name; _ }) -> String.equal base_name base)
+      |> compare_with session base)
+
 let list session =
   let heads = Git.branches (Context.repo session) in
-  let commits =
-    Git.commits_at (Context.repo session)
-      (List.sort_uniq Oid.compare
-         (List.map (fun (h : Git.branch_head) -> h.head) heads))
+  let commits, compared =
+    Eio.Fiber.pair
+      (fun () -> head_commits session heads)
+      (fun () -> compare_all session heads)
   in
-  List.sort newest_first
-    (List.map
-       (fun (h : Git.branch_head) : branch ->
-         let review, base = review_and_base session h.name in
-         {
-           name = h.name;
-           head = find_commit commits h.head;
-           compared = comparison session base h.head;
-           review;
-         })
-       heads)
+  compared
+  |> List.map (fun { branch; review; comparison } : branch ->
+      {
+        name = branch.name;
+        head = find_commit commits branch.head;
+        compared = comparison;
+        review;
+      })
+  |> List.sort newest_first
 
 let show session name : branch_detail =
+  let repo = Context.repo session in
   let head =
-    match Git.resolve_branch (Context.repo session) name with
+    match Git.resolve_branch repo name with
     | Some h -> h
     | None -> Error.fail (Branch_not_found name)
   in
-  let review, base = review_and_base session name in
+  let { review; base_name } = reviewed session name in
+  let base = Git.base_heads repo base_name in
+  let commit, (distance, commits) =
+    Eio.Fiber.pair
+      (fun () -> Repository.commit session head)
+      (fun () ->
+        Eio.Fiber.pair
+          (fun () -> Option.map (fun base -> Git.distance repo base head) base)
+          (fun () -> Option.map (fun base -> Git.ahead repo base head) base))
+  in
   {
     name;
-    head = Repository.commit session head;
-    compared = comparison session base head;
+    head = commit;
+    compared = Option.map (comparison base_name) distance;
     review;
-    commits =
-      Option.map
-        (fun heads -> Git.ahead (Context.repo session) heads head)
-        base.heads;
+    commits;
   }

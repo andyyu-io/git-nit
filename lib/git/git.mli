@@ -49,6 +49,9 @@ type base_heads = {
   upstream : Oid.t option;
       (** Its upstream, such as [origin/main], as last fetched; [None] when none
           is configured or its ref doesn't exist. *)
+  tip : Oid.t option;
+      (** Whichever of the two has every commit of the other; [None] when each
+          has commits the other lacks. *)
 }
 (** Where a base branch points. Either may have commits the other lacks: the
     local branch when it has unpushed commits, the upstream when the local
@@ -100,11 +103,19 @@ val ahead : repo -> base_heads -> Oid.t -> commit list
 (** The commits reachable from a commit that aren't on the base, oldest first.
 *)
 
-val count_ahead : repo -> base_heads -> Oid.t -> int
-(** How many commits {!ahead} lists. *)
+type distance = {
+  head : Oid.t;
+  ahead : int;  (** How many commits {!ahead} lists. *)
+  behind : int;
+      (** How many commits on the base aren't reachable from [head]. *)
+}
 
-val count_behind : repo -> base_heads -> Oid.t -> int
-(** How many commits on the base aren't reachable from a commit. *)
+val distance : repo -> base_heads -> Oid.t -> distance
+(** How far a commit is from the base. *)
+
+val distances : repo -> base_heads -> Oid.t list -> distance list
+(** {!distance} for each commit. For the heads of branches it takes one git
+    process for them all, if the base has a [tip]. *)
 
 val blob : repo -> Blob_id.t -> string option
 (** A blob's contents, or [None] if the repository has no such blob. *)

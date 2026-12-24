@@ -154,27 +154,43 @@ let resolve_ref repo ref =
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
 
-type base_heads = { local : Oid.t; upstream : Oid.t option }
+type base_heads = { local : Oid.t; upstream : Oid.t option; tip : Oid.t option }
 
-let upstream_ref repo branch =
-  match
-    first_line
-      (ok repo.proc repo.root
-         [ "for-each-ref"; "--format=%(upstream)"; branch_ref branch ])
-  with
-  | "" -> None
-  | ref -> Some ref
+(* The heads of a branch at [local] that is [track] its upstream, as git's
+   [%(upstream:trackshort)] prints it: nothing without an upstream. *)
+let tracked repo ~local ~upstream_ref ~track =
+  match track with
+  | "" -> { local; upstream = None; tip = Some local }
+  | "=" -> { local; upstream = Some local; tip = Some local }
+  | ">" -> { local; upstream = resolve_ref repo upstream_ref; tip = Some local }
+  | "<" ->
+      let upstream = resolve_ref repo upstream_ref in
+      { local; upstream; tip = upstream }
+  | "<>" -> { local; upstream = resolve_ref repo upstream_ref; tip = None }
+  | _ -> Format.kasprintf failwith "Git.base_heads: a branch tracks as %S" track
 
 let base_heads repo branch =
-  Option.map
-    (fun local ->
-      {
-        local;
-        upstream = Option.bind (upstream_ref repo branch) (resolve_ref repo);
-      })
-    (resolve_branch repo branch)
+  let listed =
+    ok repo.proc repo.root
+      [
+        "for-each-ref";
+        "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
+        branch_ref branch;
+      ]
+  in
+  List.find_map
+    (fun line ->
+      match String.split_on_char ' ' line with
+      | [ ref; local; upstream_ref; track ] ->
+          (* The pattern also lists the branches under [branch/]. *)
+          if String.equal ref (branch_ref branch) then
+            Some
+              (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
+          else None
+      | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line)
+    (lines listed)
 
-let base_revs { local; upstream } =
+let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
 
 let merge_base repo ~base (head : Oid.t) =
@@ -388,10 +404,51 @@ let count repo revs =
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
 
-let count_ahead repo heads head = count repo (ahead_revs heads head)
+type distance = { head : Oid.t; ahead : int; behind : int }
 
-let count_behind repo heads head =
-  count repo (base_revs heads @ [ "--not"; Oid.to_string head ])
+let distance repo heads head =
+  let ahead, behind =
+    Eio.Fiber.pair
+      (fun () -> count repo (ahead_revs heads head))
+      (fun () -> count repo (base_revs heads @ [ "--not"; Oid.to_string head ]))
+  in
+  { head; ahead; behind }
+
+let branch_distance line =
+  match String.split_on_char ' ' line with
+  | [ head; ahead; behind ] ->
+      {
+        head = Oid.of_string head;
+        ahead = int_of_string ahead;
+        behind = int_of_string behind;
+      }
+  | _ -> Format.kasprintf failwith "Git.distances: a line %S" line
+
+(* How far every branch is from one commit, from a single git process. *)
+let branch_distances repo tip =
+  List.map branch_distance
+    (lines
+       (ok repo.proc repo.root
+          [
+            "for-each-ref";
+            Format.asprintf "--format=%%(objectname) %%(ahead-behind:%a)" Oid.pp
+              tip;
+            heads_prefix;
+          ]))
+
+(* How many commits are compared at once, each by two git processes. *)
+let max_fibers = 4
+
+let distances repo heads commits =
+  let known =
+    match heads.tip with Some tip -> branch_distances repo tip | None -> []
+  in
+  Eio.Fiber.List.map ~max_fibers
+    (fun commit ->
+      match List.find_opt (fun d -> Oid.equal d.head commit) known with
+      | Some d -> d
+      | None -> distance repo heads commit)
+    commits
 
 (* Diffs: [--raw -z] names each file without quoting; the patch after it has
    one section per file, in the same order, from which each file's hunks are
