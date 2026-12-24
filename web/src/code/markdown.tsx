@@ -3,7 +3,7 @@ import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { codeLines, fenceLanguage } from "./fences";
 import { highlightCode } from "../highlight/highlight";
-import type { Piece } from "../code/pieces";
+import type { Piece } from "./pieces";
 import "./markdown.css";
 
 /** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
@@ -11,6 +11,21 @@ export function Markdown(props: { source: string }) {
   const prefix = `md${createUniqueId()}-`;
   const nodes = createMemo(() => render(props.source, prefix));
   return <div class="markdown">{nodes()}</div>;
+}
+
+/** A block of code as Markdown draws one, coloured when a grammar has its language's name. */
+export function CodeBlock(props: { text: string; language: string }) {
+  const code = createMemo(() => {
+    const element = document.createElement("code");
+    element.textContent = props.text;
+    highlightBlock(element, props.language);
+    return element;
+  });
+  return (
+    <div class="markdown">
+      <pre>{code()}</pre>
+    </div>
+  );
 }
 
 /** `prefix` keeps each one's footnote ids apart from the others' on the page. */
@@ -25,17 +40,18 @@ function render(source: string, prefix: string): Node[] {
     a.setAttribute("rel", "noopener noreferrer");
   }
   for (const img of t.content.querySelectorAll("img")) img.replaceWith(imageLink(img));
-  for (const code of t.content.querySelectorAll("pre > code")) highlightFence(code);
+  for (const code of t.content.querySelectorAll("pre > code")) {
+    const language = fenceLanguage(code.classList);
+    if (language !== undefined) highlightBlock(code, language);
+  }
   return Array.from(t.content.childNodes);
 }
 
-/** Colours a fenced block in its language when a grammar has its name. Its
+/** Colours a block in its language when a grammar has its name. Its
     text shows plain until the highlighter answers, and the colours change no
     text, so nothing moves. */
-function highlightFence(code: Element) {
-  const language = fenceLanguage(code.classList);
+function highlightBlock(code: Element, language: string) {
   const text = code.textContent;
-  if (language === undefined) return;
   void highlightCode(text, language).then((h) => {
     if (h) code.replaceChildren(...drawLines(codeLines(text, h)));
   });

@@ -5,7 +5,7 @@ import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
 import { inHunks, type ParsedFile } from "../code/diffs";
 import { ApiError } from "../lib/failure";
 import { ago, fullTime } from "../lib/format";
-import { Markdown } from "./markdown";
+import { Markdown } from "../code/markdown";
 import { me } from "../lib/me";
 import { AuthorAvatar, AuthorName, CollapseButton, Message, ThreadStatePill } from "../ui/ui";
 

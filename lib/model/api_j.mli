@@ -247,6 +247,20 @@ type themes = Api_t.themes = {
 *)
 type symbol_id = Api_t.symbol_id
 
+type signature = Api_t.signature = {
+  language: string (** As the indexer calls it, such as rust. *);
+  text: string
+}
+
+type symbol_docs = Api_t.symbol_docs = {
+  signature: signature option
+    (**
+      Absent when the indexer gives none, or writes it in the documentation,
+      as scip-typescript does.
+    *);
+  documentation: string option (** In Markdown. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Api_t.draft_entry_id
 
@@ -1420,6 +1434,46 @@ val read_symbol_id :
 val symbol_id_of_string :
   string -> symbol_id
   (** Deserialize JSON data of type {!type:symbol_id}. *)
+
+val write_signature :
+  Buffer.t -> signature -> unit
+  (** Output a JSON value of type {!type:signature}. *)
+
+val string_of_signature :
+  ?len:int -> signature -> string
+  (** Serialize a value of type {!type:signature}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_signature :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> signature
+  (** Input JSON data of type {!type:signature}. *)
+
+val signature_of_string :
+  string -> signature
+  (** Deserialize JSON data of type {!type:signature}. *)
+
+val write_symbol_docs :
+  Buffer.t -> symbol_docs -> unit
+  (** Output a JSON value of type {!type:symbol_docs}. *)
+
+val string_of_symbol_docs :
+  ?len:int -> symbol_docs -> string
+  (** Serialize a value of type {!type:symbol_docs}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_symbol_docs :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> symbol_docs
+  (** Input JSON data of type {!type:symbol_docs}. *)
+
+val symbol_docs_of_string :
+  string -> symbol_docs
+  (** Deserialize JSON data of type {!type:symbol_docs}. *)
 
 val write_draft_entry_id :
   Buffer.t -> draft_entry_id -> unit

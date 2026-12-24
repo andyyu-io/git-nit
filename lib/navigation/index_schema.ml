@@ -29,6 +29,13 @@ CREATE TABLE symbols (
 
 CREATE INDEX symbols_by_index ON symbols (code_index);
 
+CREATE TABLE symbol_docs (
+  symbol INTEGER PRIMARY KEY REFERENCES symbols (id) ON DELETE CASCADE,
+  signature_language TEXT,
+  signature TEXT,
+  documentation TEXT
+) STRICT;
+
 CREATE TABLE occurrences (
   document INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
   line INTEGER NOT NULL,
