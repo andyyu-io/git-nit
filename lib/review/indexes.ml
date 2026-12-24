@@ -147,16 +147,9 @@ let require_file cx commit path =
 
 (* What gives the lines of a commit's files, reading each once. *)
 let reading_lines cx commit =
-  let read = Hashtbl.create 16 in
-  fun path ->
-    match Hashtbl.find_opt read path with
-    | Some lines -> lines
-    | None -> (
-        match Git.file_lines (Context.repo cx) commit path with
-        | None -> Error.fail (File_not_found (path, commit))
-        | Some lines ->
-            Hashtbl.add read path lines;
-            lines)
+  Fun.memo (module Path) @@ fun path ->
+  Git.file_lines (Context.repo cx) commit path
+  |> Error.or_fail (File_not_found (path, commit))
 
 (* Asks an index, which counts in UTF-16, about a position counted in
    [encoding]: nothing is at one that isn't in the file. *)

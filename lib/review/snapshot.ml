@@ -32,20 +32,15 @@ let lines_at path (r : Line_range.t) : current_lines =
 let anchors cx patchsets =
   let repo = Context.repo cx in
   let latest = Patchset.latest patchsets in
-  let memo f =
-    let table = Hashtbl.create 8 in
-    fun key ->
-      match Hashtbl.find_opt table key with
-      | Some v -> v
-      | None ->
-          let v = f key in
-          Hashtbl.add table key v;
-          v
-  in
-  let renames = memo (fun (from, to_) -> Git.renames repo ~from ~to_) in
-  let hunks =
-    memo @@ fun (from, to_, from_path, to_path) ->
-    Git.diff_hunks repo ~from ~to_ ~from_path ~to_path
+  (* Each file's path and hunks between two commits, asking git once for the
+     commits' renames and once for the file's hunks. *)
+  let followed =
+    Fun.memo (module Oid) @@ fun from ->
+    Fun.memo (module Oid) @@ fun to_ ->
+    let renames = Git.renames repo ~from ~to_ in
+    Fun.memo (module Path) @@ fun path ->
+    let to_path = List.assoc_opt path renames |> Option.value ~default:path in
+    (to_path, Git.diff_hunks repo ~from ~to_ ~from_path:path ~to_path)
   in
   fun ~patchset ~side ~path lines ->
     let from = patchsets |> Patchset.find patchset |> side_oid side in
@@ -53,10 +48,8 @@ let anchors cx patchsets =
     if Oid.equal from to_ then `Current (lines_at path lines)
     else if not (Git.commit_exists repo from) then `Outdated
     else
-      let to_path =
-        renames (from, to_) |> List.assoc_opt path |> Option.value ~default:path
-      in
-      match Line_map.follow (hunks (from, to_, path, to_path)) lines with
+      let to_path, hunks = followed from to_ path in
+      match Line_map.follow hunks lines with
       | Unchanged r -> `Current (lines_at to_path r)
       | Modified r -> `Modified (lines_at to_path r)
       | Deleted -> `Outdated
