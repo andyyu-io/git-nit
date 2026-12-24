@@ -116,6 +116,33 @@ let unpushed_commits_are_on_the_base () =
   Alcotest.check string "feature" "feature main +1 -0"
     (summary (branch_named dir "feature"))
 
+let a_diverged_base_counts_both_sides () =
+  with_stale_main @@ fun dir ->
+  sh dir
+    "git checkout -q main && git commit -q --allow-empty -m unpushed && git \
+     checkout -q feature";
+  Alcotest.check string "feature" "feature main +1 -1"
+    (summary (branch_named dir "feature"));
+  Alcotest.check string "main" "main main +0 -1"
+    (summary (branch_named dir "main"));
+  let b = as_you dir (fun session -> Branches.show session "feature") in
+  Alcotest.check (Alcotest.option strings) "commits" (Some [ "change" ])
+    (Option.map subjects b.commits)
+
+let a_base_whose_upstream_is_gone_is_local () =
+  with_repo @@ fun dir ->
+  push_main dir;
+  sh dir "git update-ref -d refs/remotes/origin/main";
+  Alcotest.check string "feature" "feature main +1 -0"
+    (summary (branch_named dir "feature"))
+
+let a_branch_under_the_base_is_not_the_base () =
+  with_repo @@ fun dir ->
+  sh dir "git branch -m main main/old";
+  Alcotest.check strings "no comparison"
+    [ "feature -"; "main/old -" ]
+    (List.sort String.compare (List.map summary (as_you dir Branches.list)))
+
 let tests =
   [
     case "a commit by id" a_commit_by_id;
@@ -129,4 +156,9 @@ let tests =
       without_a_base_there_is_no_comparison;
     case "a stale base counts its upstream" a_stale_base_counts_its_upstream;
     case "unpushed commits are on the base" unpushed_commits_are_on_the_base;
+    case "a diverged base counts both sides" a_diverged_base_counts_both_sides;
+    case "a base whose upstream is gone is local"
+      a_base_whose_upstream_is_gone_is_local;
+    case "a branch under the base is not the base"
+      a_branch_under_the_base_is_not_the_base;
   ]
