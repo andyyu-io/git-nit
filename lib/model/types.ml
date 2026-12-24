@@ -168,10 +168,15 @@ module Index_command = struct
      files. *)
   let out_dir_variable = "SCIP_OUTDIR"
 
+  let replace_char c replacement s =
+    String.split_on_char c s |> String.concat replacement
+
   (* The git config variable that says whether a command is approved, [y] or
-     [n]. *)
+     [n]. Git refuses a line break in a variable's name, so one is written [\n],
+     and a backslash [\\] to tell them apart. *)
   let approved_setting (command : t) =
-    Format.asprintf "nit.index-command.%s.approved" command
+    command |> replace_char '\\' {|\\|} |> replace_char '\n' {|\n|}
+    |> Format.asprintf "nit.index-command.%s.approved"
 
   let pp ppf (command : t) = Format.pp_print_string ppf command
 end

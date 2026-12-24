@@ -363,7 +363,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
       command = nix develop -c make scip
   ```
 
-- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit index allow` or `git nit index deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`:
+- The command runs only once someone has allowed it, as direnv does with an `.envrc`: `git nit index allow` or `git nit index deny`. Until then `serve` warns and doesn't index. The user's call, over `serve` asking in the terminal. The answer is in the repository's own git config, which its worktrees share and a clone doesn't get, as one variable for each command, `y` or `n`. Git refuses a line break in a variable's name, so one in the command is written `\n` there, and a backslash `\\`:
 
   ```ini
   [nit "index-command.nix develop -c make scip"]
