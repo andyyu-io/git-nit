@@ -9,7 +9,6 @@ import { RowView } from "./diff-row-view";
 import type { FileColours } from "./line-view";
 import {
   rowHeight,
-  wrappedHeight,
   rowFile,
   oldSide,
   newSide,
@@ -150,11 +149,12 @@ export function DiffView(props: {
   };
   let list!: HTMLDivElement;
   const lineWidth = createLineWidth(mode);
-  const estimate = (row: Row): number => {
-    const width = lineWidth.columns();
-    return width === undefined ? rowHeight(row) : wrappedHeight(row, width);
-  };
-  const { virtualizer, margin } = createRowVirtualizer({ rows: () => view().rows, keyOf: rowKey, height: estimate, list: () => list });
+  const { virtualizer, margin } = createRowVirtualizer({
+    rows: () => view().rows,
+    keyOf: rowKey,
+    height: (row) => rowHeight(row, lineWidth.columns()),
+    list: () => list,
+  });
   /** Where a row starts, below the top of the diff, as laid out so far. */
   const rowTop = (row: number) => virtualizer.measurementsCache[row]!.start - margin();
   const track = () => setActive(order.places()[fileAt(headerRows().map(rowTop), window.scrollY - margin())] ?? 0);
@@ -253,17 +253,9 @@ export function DiffView(props: {
   };
   const reveal = async (t: Target) => {
     if (t.line) await unfold(t.file, t.line);
-    const { rows, fileRows } = view();
-    const first = fileRows[t.file]!;
-    let row = first;
-    for (let i = first; t.line && i < rows.length && rows[i]!.kind !== "end"; i++) {
-      if (isTarget(rows[i]!, t)) {
-        row = i;
-        break;
-      }
-    }
-    if (row === first) return virtualizer.scrollToIndex(row, { align: "start" });
-    bringIntoView(virtualizer, row);
+    const row = view().rows.findIndex((r) => isTarget(r, t));
+    if (row < 0) scrollToRow(view().fileRows[t.file]);
+    else bringIntoView(virtualizer, row);
   };
   createEffect(
     on(target, (t) => {
