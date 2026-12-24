@@ -21,6 +21,10 @@ val threads : Session.t -> Review_id.t -> Thread_state.t option -> thread list
 val thread : Session.t -> Review_id.t -> Thread_no.t -> thread
 (** One thread, as the actor sees it. *)
 
+val edit : Session.t -> Review_id.t -> body:string -> review
+(** Replace the description; the old text isn't kept. By the author, while the
+    review is open or approved. *)
+
 val close : Session.t -> Review_id.t -> review
 (** By the author or a reviewer, while the review is open or approved. *)
 

@@ -75,6 +75,16 @@ let threads session rid state =
   | None -> all
   | Some st -> List.filter (fun (t : thread) -> t.state = st) all
 
+let edit session rid ~body =
+  let review = Stored_review.synced session rid in
+  Rules.require_role As_author Edit_description ~review
+    (Context.actor session).name;
+  Rules.require_live review;
+  Context.act session (fun tx -> Store.Reviews.set_body tx rid body);
+  Log.info (fun m ->
+      m "edited the description" ~tags:(Context.done_to rid session));
+  Snapshot.review_view session rid
+
 let close session rid =
   let review = Stored_review.synced session rid in
   Rules.require_live review;

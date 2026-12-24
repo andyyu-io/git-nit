@@ -29,6 +29,7 @@ With an agent as author and you as reviewer; the other way round works the same.
 ## Model
 
 - **review**: branch, base branch, title, description, state (open, approved, closed). The closed state carries who closed it and when, so there is no separate field that could disagree with it (the user's call): in JSON a review's `state` is `"open"`, `"approved"` or `{"closed": {"by": ..., "at": ...}}`. The database keeps the state column and `closed_by`/`closed_at` beside it, and a row where they disagree fails to read as a broken invariant. Where only which state is meant (`?state=` on a list, `valid_transitions`, the patch's `{"state": "closed"}`), the API takes a `review_state_kind`, the state without what it carries. Reviews closed before closers were kept take theirs from their closed event, which was always written with the state.
+  Its author can replace the description until it is closed, with `review edit` or the patch's `{"body": ...}`. The earlier text isn't kept. The user's calls: only the author, not reviewers, though a person then can't edit the description of a review an agent requested; no button on the page; and no event, so an open page shows the new text only when it reads the review again, and `review watch` doesn't mention it.
 - **patchset**: a head commit of the branch and its base, numbered from 1 within the review. The word is Gerrit's; it was called a revision, which git uses for anything that names a commit (the user's call). A new patchset is recorded whenever git-nit sees the branch head has moved, so agents don't record patchsets by hand. The base is where the branch forked from the base branch or its upstream (`git merge-base <head> main origin/main`), the user's call: a local `main` is often out of date, and a branch cut from a newer `origin/main` would otherwise show other people's merged changes. Taking both rather than `origin/main` alone keeps unpushed commits on `main` out of the diff too, and works without a remote. git-nit doesn't fetch.
 - **thread**: the patchset it was started on, file, side of the diff (old or new), line range, quoted lines, state.
 - **comment**: thread, author, body, optional suggested change, and the batch it was submitted in.
@@ -147,7 +148,7 @@ GET    /api/authors                           Author[]                   // ever
 GET    /api/reviews?state=                    ReviewSummary[]
 POST   /api/reviews                           ReviewRequest -> Review    // request a review of a branch
 GET    /api/reviews/:id                       ReviewDetail
-PATCH  /api/reviews/:id                       ReviewPatch -> Review      // only {"state": "closed"}
+PATCH  /api/reviews/:id                       ReviewPatch -> Review      // {"state": "closed"}, {"body": ...} or both
 GET    /api/reviews/:id/threads?state=        Thread[]
 GET    /api/reviews/:id/threads/:n            Thread
 GET    /api/reviews/:id/draft                 Draft
@@ -215,6 +216,9 @@ val review_show : review_id -> review_detail
 val review_watch :
   ?once:bool -> ?filter:event_filter -> review_id -> watch_event Seq.t
 (** One JSON object per line, or as text. *)
+
+val review_edit : body:string -> review_id -> review
+(** Replaces the description. Author only. *)
 
 val review_close : review_id -> review
 (** Author or reviewer. *)

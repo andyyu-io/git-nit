@@ -33,6 +33,12 @@ git nit review request "Retry failed uploads" -m "Three tries, then gives up." -
 
 Add `--base BRANCH` if it wouldn't merge into `main`. Tell the user the `id` it prints. A branch has one open or approved review at a time, and later commits join it by themselves.
 
+To replace the description of a review you requested, such as when later commits make it out of date:
+
+```
+git nit review edit 1 -m "Three tries, a second apart, then gives up." --as claude --agent
+```
+
 ## Address comments
 
 1. Read the threads:
