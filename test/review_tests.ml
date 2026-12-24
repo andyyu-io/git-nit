@@ -97,6 +97,27 @@ let request_records_the_first_patchset () =
   Alcotest.check string "state" "open" (state_name d.state);
   Alcotest.check string "branch" "feature" d.branch
 
+let the_list_counts_threads_by_state () =
+  with_thread @@ fun dir rid tn ->
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 1 1)));
+      ignore (Drafts.comment session rid (new_thread (lines 3 3)));
+      ignore (Drafts.comment session rid (new_thread (lines 4 4))));
+  ignore (submit you dir rid);
+  as_ you dir (fun session ->
+      ignore
+        (Drafts.set_state session rid (Thread_no.of_int 2) `Resolved ~body:None));
+  ignore (submit you dir rid);
+  as_ agent dir (fun session ->
+      ignore (Drafts.set_state session rid tn `Addressed ~body:None));
+  ignore (submit agent dir rid);
+  let counts =
+    List.map
+      (fun (r : review_summary) -> (r.open_threads, r.addressed_threads))
+      (as_ you dir (fun session -> Reviews.list session None))
+  in
+  Alcotest.(check (list (pair int int))) "open and addressed" [ (2, 1) ] counts
+
 let a_batch_keeps_the_patchset_it_was_submitted_on () =
   with_repo @@ fun dir ->
   let rid = request dir in
@@ -1280,6 +1301,7 @@ let suites =
       [
         case "request records the first patchset"
           request_records_the_first_patchset;
+        case "the list counts threads by state" the_list_counts_threads_by_state;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
         case "a batch keeps the patchset it was submitted on"
           a_batch_keeps_the_patchset_it_was_submitted_on;
