@@ -649,11 +649,12 @@ type keymap = {
     : key_binding list;
 }
 
-(* A place in a file's text, as the language server protocol gives it. *)
+(* A place in a file's text. The language server protocol and SCIP count both
+   from 0. *)
 type code_position = {
-  line <doc text="From 0.">
+  line <doc text="From 1.">
     : int;
-  character <doc text="In UTF-16 code units from the line's start, from 0.">
+  character <doc text="In UTF-16 code units, the line's first being 1.">
     : int;
 }
 

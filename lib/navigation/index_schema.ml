@@ -36,6 +36,7 @@ CREATE TABLE symbol_docs (
   documentation TEXT
 ) STRICT;
 
+-- Lines and characters count from 1.
 CREATE TABLE occurrences (
   document INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
   line INTEGER NOT NULL,

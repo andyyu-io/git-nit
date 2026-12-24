@@ -457,8 +457,8 @@ type logged_event = Api_t.logged_event = {
 }
 
 type code_position = Api_t.code_position = {
-  line: int (** From 0. *);
-  character: int (** In UTF-16 code units from the line's start, from 0. *)
+  line: int (** From 1. *);
+  character: int (** In UTF-16 code units, the line's first being 1. *)
 }
 
 type code_range = Api_t.code_range = {

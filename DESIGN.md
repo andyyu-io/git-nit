@@ -329,11 +329,12 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 
 - A symbol with the same name in two `.scip` files is one symbol. A SCIP `local` symbol is only within its document. A path in two files, as when two `tsconfig.json` cover it, has two documents.
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
+- Lines and characters count from 1 in everything git-nit stores, prints or accepts, the user's call, as the lines of threads and links do. SCIP and the language server protocol count from 0, so the code that reads and writes those converts.
 - Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts, as `scip-python`'s doesn't, is taken to count in UTF-16, the user's call over refusing it. If that is wrong, only names after a character that isn't ASCII are misplaced.
 - An occurrence is a name on one line. SCIP allows one to span lines, but those are left out, the user's call: git-nit's own index has none, and finding what is at a position is then a lookup by line, rather than a read of everything before it in the file.
 - That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
 - No old index is deleted yet.
-- The page asks as an editor asks a language server, the user's idea: the questions, the positions and the answers are the protocol's (`textDocument/definition` and so on), over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
+- The page asks as an editor asks a language server, the user's idea: the questions and the answers are the protocol's (`textDocument/definition` and so on), but for counting from 1, over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.

@@ -68,10 +68,11 @@ let encoding (document : Scip_proto.document) : Position_encoding.t =
       Utf16
   | Utf32_code_unit_offset_from_line_start -> Utf32
 
+(* SCIP counts lines and characters from 0. *)
 let range (occurrence : Scip_proto.occurrence) : code_range option =
   let range line character end_line end_character : code_range option =
     let position line character : code_position =
-      { line = Int32.to_int line; character = Int32.to_int character }
+      { line = Int32.to_int line + 1; character = Int32.to_int character + 1 }
     in
     Some
       {
@@ -96,11 +97,11 @@ let in_utf16 encoding ~document lines ({ line; character } : code_position) :
     code_position =
   let lines = Lazy.force lines in
   let found =
-    if line < 0 || line >= Array.length lines then None
-    else Position_encoding.to_utf16 encoding lines.(line) character
+    if line < 1 || line > Array.length lines then None
+    else Position_encoding.to_utf16 encoding lines.(line - 1) (character - 1)
   in
   match found with
-  | Some character -> { line; character }
+  | Some before -> { line; character = before + 1 }
   | None -> raise (Invalid (Outside_document (document, line)))
 
 let occurrences ~load path (document : Scip_proto.document) =

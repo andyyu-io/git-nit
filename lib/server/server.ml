@@ -282,8 +282,8 @@ let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
 
 let position_in uri : code_position =
   {
-    line = required uri "line" from_zero;
-    character = required uri "character" from_zero;
+    line = required uri "line" positive;
+    character = required uri "character" positive;
   }
 
 let answer : type a. t -> Uri.t -> string -> a request -> a =

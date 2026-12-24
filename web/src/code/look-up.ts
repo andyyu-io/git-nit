@@ -1,6 +1,6 @@
 import * as client from "../lib/client";
 import * as links from "../lib/links";
-import { onlyDefinition, sections, type Asked, type Section, type Spot } from "./names";
+import { onlyDefinition, positionOf, sections, type Asked, type Section, type Spot } from "./names";
 import { Sources } from "./sources";
 
 /** The page a name is on, which entries are followed from. */
@@ -16,8 +16,8 @@ export type Answer = { kind: "found"; sections: Section[]; sources: Sources } | 
 
 const placeOf = ({ spot, character }: Asked) => ({ path: spot.path, line: spot.line, character });
 
-const locate = ({ spot, character }: Asked, query: client.SymbolQuery) =>
-  client.locate(spot.commit, query, spot.path, { line: spot.line - 1, character });
+const locate = (at: Asked, query: client.SymbolQuery) =>
+  client.locate(at.spot.commit, query, at.spot.path, positionOf(at));
 
 /** How long an answer waits for the first lines it shows, in ms, so that they don't come in after it is drawn. */
 const linesWithin = 150;
@@ -72,5 +72,5 @@ export function follow(page: CodePage, to: Spot): Went {
 /** Goes to a name's definition; undefined if it has none to go to, or several. */
 export async function goToDefinition(at: Asked, page: CodePage): Promise<Went | undefined> {
   const to = onlyDefinition(await locate(at, "definition"), placeOf(at));
-  return to && follow(page, { commit: at.spot.commit, path: to.path, line: to.range.start.line + 1 });
+  return to && follow(page, { commit: at.spot.commit, path: to.path, line: to.range.start.line });
 }

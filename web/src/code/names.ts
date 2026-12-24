@@ -10,8 +10,11 @@ export type Name = { start: number; end: number };
 /** A line of a file at a commit, by number from 1. */
 export type Spot = { commit: A.Oid; path: string; line: number };
 
-/** What is asked about: a character of a line, from 0. */
+/** What is asked about: a character of a line, by its offset in the text. */
 export type Asked = { spot: Spot; character: number };
+
+/** Where that is, as the server counts: from 1. */
+export const positionOf = ({ spot, character }: Asked): A.CodePosition => ({ line: spot.line, character: character + 1 });
 
 /** Which index a symbol's number is from: another one gives it to another symbol. */
 type IndexKey = { commit: A.Oid; indexedAt: A.Time };
@@ -29,9 +32,9 @@ export type Symbols = { index: IndexKey; symbols: readonly A.SymbolId[] };
 function lineParts(r: A.CodeRange): { line: number; name: Name }[] {
   const parts = [];
   for (let line = r.start.line; line <= r.end_.line; line++) {
-    const start = line === r.start.line ? r.start.character : 0;
-    const end = line === r.end_.line ? r.end_.character : Infinity;
-    if (start < end) parts.push({ line: line + 1, name: { start, end } });
+    const start = line === r.start.line ? r.start.character - 1 : 0;
+    const end = line === r.end_.line ? r.end_.character - 1 : Infinity;
+    if (start < end) parts.push({ line, name: { start, end } });
   }
   return parts;
 }
@@ -105,23 +108,23 @@ export type SectionKind = "definition" | "declaration" | "implementation" | "ref
 /** What one question found: how many places, and the lines they are on. */
 export type Section = { kind: SectionKind; count: number; files: FileEntries[] };
 
-/** A place in a file. */
+/** A place in a file: a line, from 1, and an offset in its text. */
 export type Place = { path: string; line: number; character: number };
 
 /** The part of a range on the line it starts on. */
 const startPart = ({ start, end_ }: A.CodeRange): Name => ({
-  start: start.character,
-  end: end_.line === start.line ? end_.character : Infinity,
+  start: start.character - 1,
+  end: end_.line === start.line ? end_.character - 1 : Infinity,
 });
 
 /** Whether a name that was found is the one at a place. */
 export const isAt = (l: A.Location, at: Place) =>
-  l.path === at.path && l.range.start.line + 1 === at.line && holds(startPart(l.range), at.character);
+  l.path === at.path && l.range.start.line === at.line && holds(startPart(l.range), at.character);
 
 function byLine(locations: readonly A.Location[]): Entry[] {
   const lines = new Map<number, Entry>();
   for (const { range } of locations) {
-    const line = range.start.line + 1;
+    const { line } = range.start;
     const entry = lines.get(line) ?? { line, names: [] };
     entry.names.push(startPart(range));
     lines.set(line, entry);

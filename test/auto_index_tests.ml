@@ -219,7 +219,7 @@ let the_server_answers_meanwhile () =
     "no index yet" 404
     (get
        (Format.asprintf
-          "%sapi/commits/%s/definition?path=a.txt&line=0&character=0" s.url
+          "%sapi/commits/%s/definition?path=a.txt&line=1&character=1" s.url
           (head dir)))
 
 (* The states of commits, as the web API gives them. *)

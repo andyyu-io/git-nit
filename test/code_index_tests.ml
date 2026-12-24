@@ -137,11 +137,11 @@ let it_stores_what_indexers_write () =
   Alcotest.(check int) "occurrences" 5 indexed.occurrences;
   strings "stored"
     [
-      "a.txt 0:0-3 definition shared#1";
-      "a.txt 1:0-3 declaration shared#1";
-      "a.txt 2:0-5 reference local 1#2";
-      "b.txt 0:1-2 reference local 1#3";
-      "b.txt 0:0-3 reference shared#1";
+      "a.txt 1:1-4 definition shared#1";
+      "a.txt 2:1-4 declaration shared#1";
+      "a.txt 3:1-6 reference local 1#2";
+      "b.txt 1:2-3 reference local 1#3";
+      "b.txt 1:1-4 reference shared#1";
     ]
     (stored dir)
 
@@ -157,7 +157,7 @@ let paths_are_from_the_repository () =
          ( "web.scip",
            scip_index root [ document "c.txt" [ occurrence "c" (0, 0, 1) ] ] );
        ]);
-  strings "stored" [ "a web/c.txt 0:0-1 reference c#1" ] (stored dir)
+  strings "stored" [ "a web/c.txt 1:1-2 reference c#1" ] (stored dir)
 
 let positions_are_in_utf16 () =
   with_repo @@ fun dir ->
@@ -168,7 +168,7 @@ let positions_are_in_utf16 () =
     ignore
       (index_documents dir
          [ document ~encoding "a.txt" [ occurrence "z" (0, start, start + 1) ] ]);
-    strings "stored" [ "a.txt 0:3-4 reference z#1" ] (stored dir)
+    strings "stored" [ "a.txt 1:4-5 reference z#1" ] (stored dir)
   in
   z Utf8_code_unit_offset_from_line_start 6;
   z Utf16_code_unit_offset_from_line_start 3;
@@ -185,7 +185,7 @@ let a_byte_that_isn't_utf8_counts_as_one () =
          document ~encoding:Utf8_code_unit_offset_from_line_start "a.txt"
            [ occurrence "z" (0, 5, 6) ];
        ]);
-  strings "stored" [ "a.txt 0:5-6 reference z#1" ] (stored dir)
+  strings "stored" [ "a.txt 1:6-7 reference z#1" ] (stored dir)
 
 let old_ranges_are_read () =
   with_repo @@ fun dir ->
@@ -198,7 +198,7 @@ let old_ranges_are_read () =
     (index_documents dir
        [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 1; 3 ] ] ]);
   strings "stored"
-    [ "a.txt 0:1-2 reference x#1"; "a.txt 1:0-3 reference x#1" ]
+    [ "a.txt 1:2-3 reference x#1"; "a.txt 2:1-4 reference x#1" ]
     (stored dir)
 
 let a_name_over_several_lines_is_left_out () =
@@ -216,7 +216,7 @@ let a_name_over_several_lines_is_left_out () =
       [ document "a.txt" [ spanning; occurrence "x" (1, 0, 1) ] ]
   in
   Alcotest.(check int) "occurrences" 1 indexed.occurrences;
-  strings "stored" [ "a.txt 1:0-1 reference x#1" ] (stored dir)
+  strings "stored" [ "a.txt 2:1-2 reference x#1" ] (stored dir)
 
 let relationships_are_stored () =
   with_repo @@ fun dir ->
@@ -259,12 +259,12 @@ let each_commit_has_its_latest_index () =
   in
   index_x 0;
   index_x 1;
-  strings "replaced" [ "a.txt 0:1-2 reference x#1" ] (stored dir);
+  strings "replaced" [ "a.txt 1:2-3 reference x#1" ] (stored dir);
   sh dir "git commit -q --allow-empty -m next";
   index_x 2;
-  strings "this commit" [ "a.txt 0:2-3 reference x#1" ] (stored dir);
+  strings "this commit" [ "a.txt 1:3-4 reference x#1" ] (stored dir);
   strings "the one before"
-    [ "a.txt 0:1-2 reference x#1" ]
+    [ "a.txt 1:2-3 reference x#1" ]
     (stored ~commit:"HEAD~1" dir)
 
 let locate ?(commit = "HEAD") dir query path (line, character) =
@@ -290,16 +290,16 @@ let it_reads_a_real_indexer () =
   Alcotest.(check bool)
     "a use after accents" true
     (List.exists
-       (String.starts_with ~prefix:"caller.ml 3:31-36 reference ")
+       (String.starts_with ~prefix:"caller.ml 4:32-37 reference ")
        (stored dir));
-  let greet query = locate dir query "caller.ml" (3, 33) in
-  strings "definition" [ "library.ml 0:4-9" ] (greet Definition);
-  strings "declaration" [ "library.mli 0:4-9" ] (greet Declaration);
+  let greet query = locate dir query "caller.ml" (4, 34) in
+  strings "definition" [ "library.ml 1:5-10" ] (greet Definition);
+  strings "declaration" [ "library.mli 1:5-10" ] (greet Declaration);
   strings "references"
-    [ "caller.ml 0:23-28"; "caller.ml 3:31-36" ]
+    [ "caller.ml 1:24-29"; "caller.ml 4:32-37" ]
     (greet References);
-  strings "definition from the declaration" [ "library.ml 0:4-9" ]
-    (locate dir Definition "library.mli" (0, 4))
+  strings "definition from the declaration" [ "library.ml 1:5-10" ]
+    (locate dir Definition "library.mli" (1, 5))
 
 let the_four_questions () =
   with_repo @@ fun dir ->
@@ -327,18 +327,18 @@ let the_four_questions () =
              occurrence "animal" (0, 1, 3);
            ];
        ]);
-  let on_animal query = locate dir query "b.txt" (0, 2) in
-  strings "definition" [ "a.txt 0:0-3" ] (on_animal Definition);
-  strings "declaration" [ "b.txt 0:0-1" ] (on_animal Declaration);
+  let on_animal query = locate dir query "b.txt" (1, 3) in
+  strings "definition" [ "a.txt 1:1-4" ] (on_animal Definition);
+  strings "declaration" [ "b.txt 1:1-2" ] (on_animal Declaration);
   strings "references, of the dog's too"
-    [ "a.txt 2:0-5"; "b.txt 0:1-3" ]
+    [ "a.txt 3:1-6"; "b.txt 1:2-4" ]
     (on_animal References);
-  strings "implementation" [ "a.txt 1:0-3" ] (on_animal Implementation);
+  strings "implementation" [ "a.txt 2:1-4" ] (on_animal Implementation);
   strings "references of the dog, of the animal's too"
-    [ "a.txt 2:0-5"; "b.txt 0:1-3" ]
-    (locate dir References "a.txt" (1, 0));
+    [ "a.txt 3:1-6"; "b.txt 1:2-4" ]
+    (locate dir References "a.txt" (2, 1));
   strings "nothing implements the dog" []
-    (locate dir Implementation "a.txt" (1, 0))
+    (locate dir Implementation "a.txt" (2, 1))
 
 let which_symbol_is_at_a_position () =
   with_repo @@ fun dir ->
@@ -356,11 +356,11 @@ let which_symbol_is_at_a_position () =
            ];
        ]);
   let definition at = locate dir Definition "a.txt" at in
-  strings "the outer" [ "a.txt 0:0-1" ] (definition (1, 1));
-  strings "both inner ones" [ "a.txt 0:1-2"; "a.txt 0:2-3" ] (definition (1, 2));
-  strings "after the inner ones" [ "a.txt 0:0-1" ] (definition (1, 4));
-  strings "after the outer" [] (definition (1, 9));
-  strings "a file that isn't indexed" [] (locate dir Definition "b.txt" (0, 0))
+  strings "the outer" [ "a.txt 1:1-2" ] (definition (2, 2));
+  strings "both inner ones" [ "a.txt 1:2-3"; "a.txt 1:3-4" ] (definition (2, 3));
+  strings "after the inner ones" [ "a.txt 1:1-2" ] (definition (2, 5));
+  strings "after the outer" [] (definition (2, 10));
+  strings "a file that isn't indexed" [] (locate dir Definition "b.txt" (1, 1))
 
 let a_definition_may_be_elsewhere () =
   with_repo @@ fun dir ->
@@ -385,12 +385,12 @@ let a_definition_may_be_elsewhere () =
            ];
        ]);
   let definition at = locate dir Definition "a.txt" at in
-  strings "only declared" [ "a.txt 0:0-1" ] (definition (1, 0));
-  strings "defined by another" [ "a.txt 0:2-3" ] (definition (1, 1));
-  strings "not in the repository" [] (definition (2, 0));
+  strings "only declared" [ "a.txt 1:1-2" ] (definition (2, 1));
+  strings "defined by another" [ "a.txt 1:3-4" ] (definition (2, 2));
+  strings "not in the repository" [] (definition (3, 1));
   strings "one declared, one defined"
-    [ "a.txt 0:0-1"; "a.txt 0:2-3" ]
-    (definition (3, 0))
+    [ "a.txt 1:1-2"; "a.txt 1:3-4" ]
+    (definition (4, 1))
 
 let what_a_symbol_is () =
   with_repo @@ fun dir ->
@@ -439,13 +439,13 @@ let what_a_symbol_is () =
     {|{"signature":{"language":"rust","text":"fn both()"},"documentation":"Does *both*.\n\nTwice."}|}
   in
   let local = {|{"documentation":"```ts\nvar x: string\n```"}|} in
-  strings "a definition" [ both ] (hover "a.txt" (0, 1));
-  strings "every symbol of a name" [ both; local ] (hover "a.txt" (1, 1));
-  strings "a symbol with neither" [] (hover "a.txt" (2, 1));
-  strings "a symbol that isn't described" [] (hover "a.txt" (3, 1));
-  strings "no symbol" [] (hover "a.txt" (0, 3));
-  strings "another file, as first described" [ both ] (hover "b.txt" (0, 1));
-  strings "another file's local" [] (hover "b.txt" (1, 1))
+  strings "a definition" [ both ] (hover "a.txt" (1, 2));
+  strings "every symbol of a name" [ both; local ] (hover "a.txt" (2, 2));
+  strings "a symbol with neither" [] (hover "a.txt" (3, 2));
+  strings "a symbol that isn't described" [] (hover "a.txt" (4, 2));
+  strings "no symbol" [] (hover "a.txt" (1, 4));
+  strings "another file, as first described" [ both ] (hover "b.txt" (1, 2));
+  strings "another file's local" [] (hover "b.txt" (2, 2))
 
 let file_names dir path =
   let head = Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]) in
@@ -471,7 +471,7 @@ let names_are_what_has_an_answer () =
        ]);
   let names path = (file_names dir path).names in
   strings "in order, each once"
-    [ "0:0-3"; "1:0-3"; "1:0-11"; "1:4-7" ]
+    [ "1:1-4"; "2:1-4"; "2:1-12"; "2:5-8" ]
     (List.map
        (fun ({ range = { start; end_ }; symbols = _ } : known_name) ->
          Format.asprintf "%d:%d-%d" start.line start.character end_.character)
@@ -533,9 +533,9 @@ let only_an_indexed_commit_answers () =
     (index_documents dir
        [ document "a.txt" [ occurrence ~role:Definition "x" (0, 0, 1) ] ]);
   sh dir "git commit -q --allow-empty -m next";
-  strings "indexed" [ "a.txt 0:0-1" ]
-    (locate ~commit:"HEAD~1" dir Definition "a.txt" (0, 0));
-  match locate dir Definition "a.txt" (0, 0) with
+  strings "indexed" [ "a.txt 1:1-2" ]
+    (locate ~commit:"HEAD~1" dir Definition "a.txt" (1, 1));
+  match locate dir Definition "a.txt" (1, 1) with
   | _ -> Alcotest.fail "expected commit_not_indexed"
   | exception Error.Error (Commit_not_indexed _) -> ()
 
@@ -631,7 +631,7 @@ let another_schema_is_replaced () =
       Db.close db);
   sh dir "git commit -q --allow-empty -m next";
   ignore (index_documents dir [ x ]);
-  strings "this commit" [ "a.txt 0:0-1 reference x#1" ] (stored dir);
+  strings "this commit" [ "a.txt 1:1-2 reference x#1" ] (stored dir);
   strings "the one before" [] (stored ~commit:"HEAD~1" dir)
 
 let a_failed_run_keeps_the_index () =
@@ -644,7 +644,7 @@ let a_failed_run_keeps_the_index () =
           ("one.scip", scip_index (Unix.realpath dir) [ document "b.txt" [] ]);
           ("two.scip", "not protobuf");
         ]);
-  strings "stored" [ "a.txt 0:0-1 reference x#1" ] (stored dir)
+  strings "stored" [ "a.txt 1:1-2 reference x#1" ] (stored dir)
 
 let the_command_must_be_allowed () =
   with_repo @@ fun dir ->
@@ -730,7 +730,7 @@ let answer_and_index session =
 let the_web_api_answers () =
   Server_tests.with_server @@ fun s ->
   let open Server_tests in
-  let at ?(query = "path=a.txt&line=0&character=1") question =
+  let at ?(query = "path=a.txt&line=1&character=2") question =
     Format.asprintf "/api/commits/%s/%s?%s" (rev s "feature") question query
   in
   let names path =
@@ -756,7 +756,7 @@ let the_web_api_answers () =
   in
   Alcotest.check string "names"
     (Format.asprintf
-       {|{"indexed_at":"%a","names":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":3}},"symbols":[%a]},{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":3}},"symbols":[%a]}]}|}
+       {|{"indexed_at":"%a","names":[{"range":{"start":{"line":1,"character":1},"end":{"line":1,"character":4}},"symbols":[%a]},{"range":{"start":{"line":2,"character":1},"end":{"line":2,"character":4}},"symbols":[%a]}]}|}
        Time.pp indexed_at Symbol_id.pp symbol Symbol_id.pp symbol)
     answer;
   Alcotest.check string "a file without names"
@@ -764,23 +764,25 @@ let the_web_api_answers () =
     (get s (names "b.txt"));
   let location line =
     Format.asprintf
-      {|[{"path":"a.txt","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":3}}}]|}
+      {|[{"path":"a.txt","range":{"start":{"line":%d,"character":1},"end":{"line":%d,"character":4}}}]|}
       line line
   in
-  Alcotest.check string "definition" (location 0) (get s (at "definition"));
-  Alcotest.check string "references" (location 1) (get s (at "references"));
+  Alcotest.check string "definition" (location 1) (get s (at "definition"));
+  Alcotest.check string "references" (location 2) (get s (at "references"));
   Alcotest.check string "declaration" "[]" (get s (at "declaration"));
   Alcotest.check string "implementation" "[]" (get s (at "implementation"));
   Alcotest.check string "hover"
     {|[{"signature":{"language":"text","text":"x : int"}}]|}
     (get s (at "hover"));
   fails 400 "missing_query"
-    (s.call `GET (at ~query:"path=a.txt&line=0" "hover"));
+    (s.call `GET (at ~query:"path=a.txt&line=1" "hover"));
   fails 404 "no_route" (s.call `GET (at "rename"));
   fails 400 "missing_query"
-    (s.call `GET (at ~query:"path=a.txt&line=0" "definition"));
+    (s.call `GET (at ~query:"path=a.txt&line=1" "definition"));
   fails 400 "invalid_query"
-    (s.call `GET (at ~query:"path=a.txt&line=-1&character=0" "definition"))
+    (s.call `GET (at ~query:"path=a.txt&line=0&character=1" "definition"));
+  fails 400 "invalid_query"
+    (s.call `GET (at ~query:"path=a.txt&line=1&character=0" "definition"))
 
 let reading_order ?(to_ = "HEAD") dir =
   let oid rev = Oid.of_string (git_out dir [ "rev-parse"; rev ]) in
