@@ -34,10 +34,10 @@ let claim_kind tx (actor : author) =
 let read t f = Store.read t.store f
 let write t f = Store.write t.store f
 
-let act session f =
-  write session @@ fun tx ->
-  claim_kind tx session.actor;
+let act t f =
+  write t @@ fun tx ->
+  claim_kind tx t.actor;
   f tx
 
-let done_to rid session =
-  Logs.Tag.(empty |> add Log.review rid |> add Log.actor session.actor.name)
+let done_to rid t =
+  Logs.Tag.(empty |> add Log.review rid |> add Log.actor t.actor.name)

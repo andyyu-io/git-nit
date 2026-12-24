@@ -24,13 +24,13 @@ let read_in tx rid =
     batches = Store.Batches.all tx rid;
   }
 
-let read session rid = Context.read session (fun tx -> read_in tx rid)
+let read cx rid = Context.read cx (fun tx -> read_in tx rid)
 
 let current path (r : Line_range.t) : anchor =
   `Current { path; line_start = r.first; line_end = r.last }
 
-let anchors session patchsets =
-  let repo = Context.repo session in
+let anchors cx patchsets =
+  let repo = Context.repo cx in
   let latest = Patchset.latest patchsets in
   let memo f =
     let table = Hashtbl.create 8 in
@@ -65,14 +65,13 @@ let thread_states (s : t) =
   |> List.map @@ fun (t : Store.Threads.row) ->
      s.states |> Store.State_changes.in_thread t.n |> Views.thread_state
 
-let thread_views session (s : t) =
+let thread_views cx (s : t) =
   let rid = s.review.id in
   let valid_transitions from =
-    Rules.valid_thread_transitions ~review:s.review
-      (Context.actor_name session)
+    Rules.valid_thread_transitions ~review:s.review (Context.actor_name cx)
       ~from
   in
-  let anchor = anchors session s.patchsets in
+  let anchor = anchors cx s.patchsets in
   s.threads
   |> List.map @@ fun (t : Store.Threads.row) ->
      let anchor =
@@ -88,7 +87,7 @@ let batch_views (s : t) =
   |> List.map @@ fun (b : Store.Batches.row) ->
      Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b
 
-let review_view session rid =
-  let row = Stored_review.find session rid in
-  let s = read session rid in
+let review_view cx rid =
+  let row = Stored_review.find cx rid in
+  let s = read cx rid in
   Views.review row s.patchsets (thread_states s)

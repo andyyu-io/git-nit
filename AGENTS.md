@@ -51,6 +51,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - Prefer typed errors to string errors: a variant that says what went wrong, keeping the source error rather than its message. Results callers branch on are variants; messages are for people. Each error's message is built in one place (`Error.message`), so the same mistake reads the same everywhere. Where a missing value is only an error, write `option |> Error.or_fail error`; write the match out where `Some` does more than return its value, or where `None` breaks an internal invariant.
 - In a message for people, put code in backticks: commands, flags, variables, paths, settings, branches, commits and literal values. Print a value with `Code.pp` or `Code.string`, not `%S`; the page draws what is in backticks as code.
 - Keep facts structured end to end, in the database, the JSON API and the events: typed fields and variants with stable codes, not prose that encodes them. Never parse display text to recover meaning.
+- In `lib/review`, name a `Context.t` `cx`: `Context.read cx`. `context.ml` itself calls it `t`, and callers outside the library, who know it only as a `Session.t`, call it `session`.
 - Name records rather than passing tuples of three or more; destructure tuples rather than using `fst`/`snd`.
 - An internal invariant violation fails loudly (`failwith`, `invalid_arg`, `assert`). Never fall back to a default silently.
 - Document a variant or field whose meaning isn't obvious from its name, in the type's definition (`(** ... *)`).

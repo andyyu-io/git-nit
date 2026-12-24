@@ -1,41 +1,40 @@
 open Model
 open Types
 
-let describe session : repository =
-  { common_dir = Git.common_dir (Context.repo session) }
+let describe cx : repository = { common_dir = Git.common_dir (Context.repo cx) }
 
-let require_commit session oid =
-  if not (Git.commit_exists (Context.repo session) oid) then
+let require_commit cx oid =
+  if not (Git.commit_exists (Context.repo cx) oid) then
     Error.fail (Commit_not_found oid)
 
-let head session = Git.head (Context.repo session)
+let head cx = Git.head (Context.repo cx)
 
-let commits session ~from ~to_ =
-  require_commit session from;
-  require_commit session to_;
-  Git.commits (Context.repo session) ~from ~to_
+let commits cx ~from ~to_ =
+  require_commit cx from;
+  require_commit cx to_;
+  Git.commits (Context.repo cx) ~from ~to_
 
-let diff session ~from ~to_ =
-  require_commit session from;
-  require_commit session to_;
-  Git.diff (Context.repo session) ~from ~to_
+let diff cx ~from ~to_ =
+  require_commit cx from;
+  require_commit cx to_;
+  Git.diff (Context.repo cx) ~from ~to_
 
-let blob session id =
-  Git.blob (Context.repo session) id |> Error.or_fail (Blob_not_found id)
+let blob cx id =
+  Git.blob (Context.repo cx) id |> Error.or_fail (Blob_not_found id)
 
-let commit session oid =
-  Git.commit (Context.repo session) oid |> Error.or_fail (Commit_not_found oid)
+let commit cx oid =
+  Git.commit (Context.repo cx) oid |> Error.or_fail (Commit_not_found oid)
 
-let file session oid path =
-  require_commit session oid;
-  Git.file (Context.repo session) oid path
+let file cx oid path =
+  require_commit cx oid;
+  Git.file (Context.repo cx) oid path
   |> Error.or_fail (File_not_found (path, oid))
 
 (* Branches *)
 
 let default_base = "main"
 
-let branch_at session commit =
-  Git.branches (Context.repo session)
+let branch_at cx commit =
+  Git.branches (Context.repo cx)
   |> List.find_map @@ fun ({ name; head } : Git.branch_head) ->
      if Oid.equal head commit then Some name else None
