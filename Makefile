@@ -2,7 +2,7 @@ OUT ?= .
 
 .PHONY: scip
 scip: web/node_modules
-	dune build
+	dune build --root .
 	./_build/default/bin/lsp2scip/lsp2scip.exe --output $(OUT)/ocaml.scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp
 	npx --yes @sourcegraph/scip-typescript@0.6.2 index --cwd web --output $(OUT)/web.scip
 
