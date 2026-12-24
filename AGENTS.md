@@ -83,4 +83,5 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Design decisions belong to the user: ask with options rather than picking one silently, and record the answer in DESIGN.md.
 - Report anything that doesn't feel clean (a flag threaded through many functions, a rule that needs a second pass, a type stretched to a second meaning) and what design change might remove it, rather than working around it quietly.
+- Make each change in a git worktree of its own, `.claude/worktrees/<branch>`, and keep it until the change is merged: `git nit serve` indexes a review's commit only where its branch is checked out. Pass `--root .` to dune there, or it builds the outer checkout.
 - Commit as you go, one change per commit. Don't sweep unrelated files into a commit.
