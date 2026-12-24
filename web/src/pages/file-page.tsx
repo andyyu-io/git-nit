@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, on, onMount, Show, Switch } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
-import { A as Link, useLocation, useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import * as client from "../lib/client";
@@ -8,7 +8,6 @@ import { splitLines } from "../code/diffs";
 import { createFlash } from "../lib/flash";
 import { readNames } from "../code/file-names";
 import { bringIntoView } from "../ui/bring-into-view";
-import { shortOid } from "../lib/format";
 import { highlights } from "../highlight/highlight";
 import * as links from "../lib/links";
 import { followIndex, isIndexed } from "../code/index-follower";
@@ -20,7 +19,7 @@ import { PeekView } from "../code/peek-view";
 import { pointing } from "../code/pointing";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { Text } from "../code/text";
-import { Message } from "../ui/ui";
+import { CommitLink, LoadError } from "../ui/ui";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -41,11 +40,7 @@ export function FilePage() {
   });
   return (
     <main class="page file-page">
-      <Show when={file.error}>
-        <p class="error">
-          <Message text={String(file.error)} />
-        </p>
-      </Show>
+      <LoadError error={file.error} />
       <Show when={!file.error && file()} keyed>
         {(f) => (
           <>
@@ -53,9 +48,7 @@ export function FilePage() {
               <code>{f.version.path}</code>
               <span class="muted">
                 at{" "}
-                <Link href={links.commit(params.oid!)} class="oid-link">
-                  <code class="oid">{shortOid(params.oid!)}</code>
-                </Link>
+                <CommitLink oid={params.oid!} />
               </span>
               <IndexMark state={index()?.state} commit={index()?.commit} />
             </header>

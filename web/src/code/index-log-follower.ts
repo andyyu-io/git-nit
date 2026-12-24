@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
+import { message } from "../lib/failure";
 
 /** How far reading a log has got. */
 export type Progress = { kind: "reading" } | { kind: "ended" } | { kind: "failed"; message: string };
@@ -30,7 +31,7 @@ export function followIndexLog(
       if (!mine.signal.aborted) setProgress({ kind: "ended" });
     } catch (e) {
       if (mine.signal.aborted) return;
-      setProgress({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+      setProgress({ kind: "failed", message: message(e) });
     }
   };
   createEffect(on(commit, () => void read()));

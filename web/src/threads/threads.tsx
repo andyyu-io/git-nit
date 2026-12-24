@@ -4,11 +4,10 @@ import { MarkdownEditor } from "./editor";
 import { currentLines } from "./anchors";
 import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
 import { canDraw, type ParsedFile } from "../code/diffs";
-import { ApiError } from "../lib/failure";
-import { ago, fullTime } from "../lib/format";
+import { useAction } from "../lib/action";
 import { Markdown } from "../code/markdown";
 import { me } from "../lib/me";
-import { AuthorAvatar, AuthorName, CollapseButton, Message, ThreadStatePill } from "../ui/ui";
+import { ActionError, Ago, AuthorAvatar, AuthorName, CollapseButton, ThreadStatePill } from "../ui/ui";
 
 export function Comments(props: { comments: A.Comment[] }) {
   return (
@@ -21,9 +20,7 @@ export function Comments(props: { comments: A.Comment[] }) {
               <b>
                 <AuthorName author={c.author} />
               </b>{" "}
-              <span class="muted" title={fullTime(c.created_at)}>
-                {ago(c.created_at)}
-              </span>
+              <Ago time={c.created_at} class="muted" />
             </div>
             <div class="body">
               <Markdown source={c.body} />
@@ -247,7 +244,7 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
                 onInput={setText}
                 submit={reply}
               />
-              <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
+              <ActionError error={action.error()} />
               <div class="reply-actions">
                 <span class="muted reply-hint">⌘/Ctrl+Enter to {reviewing(d()) ? "add to your review" : "reply"}.</span>
                 <Show when={!changing()}>
@@ -378,7 +375,7 @@ function PendingComment(props: {
             </div>
           </div>
         </Show>
-        <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
+        <ActionError error={action.error()} />
       </div>
       <Show when={text() === undefined}>
         <div class="comment-actions">
@@ -396,27 +393,6 @@ function PendingComment(props: {
       </Show>
     </div>
   );
-}
-
-export const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
-
-/** Runs an action from a button: one at a time, keeping its error to show. */
-export function useAction() {
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<string>();
-  const run = async (f: () => Promise<void>) => {
-    if (busy()) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await f();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
 }
 
 /** A thread you have drafted, as drawn in the diff. */
@@ -488,7 +464,7 @@ export function Composer(props: {
           onInput={(t) => props.setText(t)}
           submit={add}
         />
-        <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
+        <ActionError error={action.error()} />
         <div class="composer-actions">
           <span class="muted">Markdown. ⌘/Ctrl+Enter to {reviewing(props.drafting) ? "add" : "start a review"}.</span>
           <button class="button" onClick={() => props.cancel()}>

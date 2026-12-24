@@ -5,8 +5,8 @@ import * as client from "../lib/client";
 import { MarkdownEditor } from "../threads/editor";
 import * as links from "../lib/links";
 import { me } from "../lib/me";
-import { useAction } from "../threads/threads";
-import { AuthorAvatar, AuthorName, BranchLink, Message } from "../ui/ui";
+import { useAction } from "../lib/action";
+import { ActionError, AuthorAvatar, AuthorName, BranchLink } from "../ui/ui";
 
 /** Who a review is requested by: you, or an agent you request it for. */
 type Requester = { kind: "Me" } | { kind: "Agent"; name: string };
@@ -153,7 +153,7 @@ export function RequestReview(props: { branch: A.BranchDetail }) {
               </datalist>
             </Show>
           </fieldset>
-          <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
+          <ActionError error={action.error()} />
           <div class="composer-actions">
             <button class="button" onClick={() => navigate(links.branch(b().name), { replace: true })}>
               Cancel

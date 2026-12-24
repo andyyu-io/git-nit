@@ -2,9 +2,10 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-j
 import type * as A from "../api";
 import type { ParsedFile } from "../code/diffs";
 import { MarkdownEditor } from "../threads/editor";
+import { useAction } from "../lib/action";
 import { threadState } from "../lib/format";
-import { UndrawnThreadView, undrawnThreads, useAction, type Drafting } from "../threads/threads";
-import { Message } from "../ui/ui";
+import { UndrawnThreadView, undrawnThreads, type Drafting } from "../threads/threads";
+import { ActionError } from "../ui/ui";
 
 function verdictLabel(v: A.Verdict): string {
   switch (v.kind) {
@@ -106,7 +107,7 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
               <For each={conflicts()}>{(c) => <div>{conflictText(c)}</div>}</For>
             </div>
           </Show>
-          <Show when={action.error()}>{(e) => <div class="composer-error"><Message text={e()} /></div>}</Show>
+          <ActionError error={action.error()} />
           <div class="composer-actions">
             <span class="muted">
               {count() === 1 ? "1 pending entry" : `${count()} pending entries`}

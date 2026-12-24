@@ -6,7 +6,7 @@ import { CommentIcon } from "../ui/icons";
 import { lastEvent } from "../lib/live";
 import * as format from "../lib/format";
 import * as links from "../lib/links";
-import { AuthorName, BranchLink, Message, ReviewStateIcon } from "../ui/ui";
+import { AuthorName, BranchLink, LoadError, ReviewStateIcon } from "../ui/ui";
 
 const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
 
@@ -37,11 +37,7 @@ export function ReviewList() {
           Request review
         </Link>
       </header>
-      <Show when={reviews.error}>
-        <p class="error">
-          <Message text={String(reviews.error)} />
-        </p>
-      </Show>
+      <LoadError error={reviews.error} />
       <Show when={reviews.latest}>
         {(rs) => (
           <section class="box">
@@ -93,7 +89,7 @@ function ReviewRow(props: { review: A.ReviewSummary }) {
     <li>
       <ReviewStateIcon state={r().state} class={`state-icon state-${r().state.kind.toLowerCase()}`} />
       <div class="review-list-main">
-        <Link href={`/reviews/${r().id}`} class="review-title">
+        <Link href={links.review(r().id)} class="review-title">
           {r().title}
         </Link>
         <div class="meta">

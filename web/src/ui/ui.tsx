@@ -1,14 +1,56 @@
-import { createSignal, For, type JSX } from "solid-js";
+import { createSignal, For, Show, type JSX } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
-import { reviewState, threadState } from "../lib/format";
+import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
 
 /** A message for people, with what it has in backticks drawn as code. */
 export function Message(props: { text: string }) {
   return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
+}
+
+/** Why something couldn't be read, once it has failed. */
+export function LoadError(props: { error: unknown }) {
+  return (
+    <Show when={props.error}>
+      <p class="error">
+        <Message text={String(props.error)} />
+      </p>
+    </Show>
+  );
+}
+
+/** Why what a button did failed, beside the button. */
+export function ActionError(props: { error: string | undefined }) {
+  return (
+    <Show when={props.error}>
+      {(error) => (
+        <div class="composer-error">
+          <Message text={error()} />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/** How long ago a time was, with the time in full as its tooltip. */
+export function Ago(props: { time: A.Time; class?: string }) {
+  return (
+    <span class={props.class} title={fullTime(props.time)}>
+      {ago(props.time)}
+    </span>
+  );
+}
+
+/** A commit's short id, linking to its page. */
+export function CommitLink(props: { oid: A.Oid; title?: string }) {
+  return (
+    <Link href={links.commit(props.oid)} class="oid-link" title={props.title}>
+      <code class="oid">{shortOid(props.oid)}</code>
+    </Link>
+  );
 }
 
 /** Copies a text, and says so for a moment. */

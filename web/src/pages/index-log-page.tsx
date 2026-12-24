@@ -1,11 +1,9 @@
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
-import { A as Link, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { followIndex } from "../code/index-follower";
 import { followIndexLog, type Sink } from "../code/index-log-follower";
 import { IndexMark } from "../code/index-mark";
-import { shortOid } from "../lib/format";
-import * as links from "../lib/links";
-import { Message } from "../ui/ui";
+import { CommitLink, Message } from "../ui/ui";
 
 /** About the most characters of a log the page holds: the last ones. */
 const maxKept = 512 * 1024;
@@ -40,9 +38,7 @@ export function IndexLogPage() {
         <b>Index log</b>
         <span class="muted">
           of{" "}
-          <Link href={links.commit(params.oid!)} class="oid-link">
-            <code class="oid">{shortOid(params.oid!)}</code>
-          </Link>
+          <CommitLink oid={params.oid!} />
         </span>
         <IndexMark state={state()} />
       </header>

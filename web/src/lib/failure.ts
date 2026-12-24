@@ -21,6 +21,9 @@ export class NoAnswer extends Error {
   }
 }
 
+/** What a failure says to people. */
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 async function failure(response: Response): Promise<ApiError> {
   const e = (await response.json()) as { error: string; message: string };
   return new ApiError(response.status, e.error, e.message);
