@@ -1,4 +1,4 @@
-import { createSignal, For, Show, type JSX } from "solid-js";
+import { createSignal, For, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
@@ -32,6 +32,19 @@ export function ActionError(props: { error: string | undefined }) {
         </div>
       )}
     </Show>
+  );
+}
+
+/** One of the options of a radio group [name]: what it is, then in a few words what it does. */
+export function RadioOption(props: ParentProps<{ name: string; checked: boolean; choose: () => void; help: string }>) {
+  return (
+    <label class="verdict-option">
+      <input type="radio" name={props.name} checked={props.checked} onChange={() => props.choose()} />
+      <span>
+        {props.children}
+        <span class="muted">{props.help}</span>
+      </span>
+    </label>
   );
 }
 
