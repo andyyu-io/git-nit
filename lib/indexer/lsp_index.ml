@@ -49,15 +49,14 @@ let language_of languages path =
 
 let read_sources fs root languages paths =
   let sources = Hashtbl.create 64 in
-  List.iter
-    (fun path ->
+  paths
+  |> List.iter (fun path ->
       let absolute = Path.join root path in
       match language_of languages path with
       | Some language when Fs.exists fs absolute ->
           let text = Fs.read fs absolute in
           Hashtbl.replace sources path { path; language; text }
-      | Some _ | None -> ())
-    paths;
+      | Some _ | None -> ());
   sources
 
 let open_project fs repo languages =
@@ -110,31 +109,31 @@ let locations client project wanted (at : site) =
   | Error _ -> []
 
 let locate client project wanted at =
-  List.filter_map (site_in project) (locations client project wanted at)
+  locations client project wanted at |> List.filter_map (site_in project)
 
 (* The first name in a file for each thing it uses from another. *)
 let used_from_elsewhere names =
-  List.fold_left
-    (fun used (name : name) ->
-      List.fold_left
-        (fun used (definition : site) ->
-          if
-            Path.equal definition.path name.at.path
-            || Site_map.mem definition used
-          then used
-          else Site_map.add definition name.at used)
-        used name.definitions)
-    Site_map.empty names
+  names
+  |> List.fold_left
+       (fun used (name : name) ->
+         name.definitions
+         |> List.fold_left
+              (fun used (definition : site) ->
+                if
+                  Path.equal definition.path name.at.path
+                  || Site_map.mem definition used
+                then used
+                else Site_map.add definition name.at used)
+              used)
+       Site_map.empty
 
 let declarations client project names =
-  List.concat_map
-    (fun (definition, use) ->
-      List.filter_map
-        (fun at ->
+  used_from_elsewhere names |> Site_map.bindings
+  |> List.concat_map (fun (definition, use) ->
+      locate client project Declaration use
+      |> List.filter_map (fun at ->
           if compare_site at definition = 0 then None
-          else Some { at; definition })
-        (locate client project Declaration use))
-    (Site_map.bindings (used_from_elsewhere names))
+          else Some { at; definition }))
 
 (* A constructor or a field: ocamllsp says what one is where it is used, but not
    where it is defined. *)
@@ -150,12 +149,11 @@ let is_first_use seen at definitions =
 
 (* A definition or a declaration, which is located nowhere else. *)
 let is_defining project at found =
-  List.for_all
-    (fun location ->
+  found
+  |> List.for_all (fun location ->
       match site_in project location with
       | Some site -> compare_site site at = 0
       | None -> false)
-    found
 
 let hover client project (at : site) =
   match
@@ -182,9 +180,9 @@ let resolve_file client project { path; language; text } =
   let absolute = Path.join project.root path in
   Lsp_client.open_file client ~path:absolute ~language:language.id text;
   let names =
-    List.map
-      (resolve_name client project (Hashtbl.create 64) path)
-      (List.filter is_name (Lsp_client.tokens client ~path:absolute))
+    Lsp_client.tokens client ~path:absolute
+    |> List.filter is_name
+    |> List.map (resolve_name client project (Hashtbl.create 64) path)
   in
   let declarations = declarations client project names in
   Lsp_client.close_file client ~path:absolute;
@@ -225,13 +223,15 @@ let resolve proc ~clock project ~command ~jobs ~on_progress =
     let client = Lsp_client.start ~sw proc ~clock ~command ~root:project.root in
     resolve_queue client project queue ~on_file
   in
-  let files = List.concat (Eio.Fiber.List.map work (List.init jobs Fun.id)) in
+  let files = List.init jobs Fun.id |> Eio.Fiber.List.map work |> List.concat in
   {
     names =
-      List.concat_map (fun file -> file.names) files
+      files
+      |> List.concat_map (fun file -> file.names)
       |> List.sort (fun (a : name) (b : name) -> compare_site a.at b.at);
     declarations =
-      List.concat_map (fun file -> file.declarations) files
+      files
+      |> List.concat_map (fun file -> file.declarations)
       |> List.sort_uniq (fun a b ->
           match compare_site a.at b.at with
           | 0 -> compare_site a.definition b.definition
@@ -246,14 +246,12 @@ let text_at project (at : site) length =
   | Some _ | None -> None
 
 let uses names =
-  List.concat_map
-    (fun { at; length; definitions; documentation = _ } ->
-      List.filter_map
-        (fun definition ->
+  names
+  |> List.concat_map (fun { at; length; definitions; documentation = _ } ->
+      definitions
+      |> List.filter_map (fun definition ->
           if compare_site at definition = 0 then None
-          else Some { at; length; kind = Use; definition })
-        definitions)
-    names
+          else Some { at; length; kind = Use; definition }))
 
 (* A definition's name as the source has it: the server's token there, or else
    the text there if it's what a use calls it. *)
@@ -278,41 +276,45 @@ let documentation { names; declarations } =
     | Some _ | None -> found
   in
   let at_names =
-    List.fold_left
-      (fun found (name : name) -> add name.at name.documentation found)
-      Site_map.empty names
+    names
+    |> List.fold_left
+         (fun found (name : name) -> add name.at name.documentation found)
+         Site_map.empty
   in
   let declared =
-    List.fold_left
-      (fun found { at; definition } ->
-        add definition (Site_map.find_opt at at_names) found)
-      Site_map.empty declarations
+    declarations
+    |> List.fold_left
+         (fun found { at; definition } ->
+           add definition (Site_map.find_opt at at_names) found)
+         Site_map.empty
   in
   let declared_or_defined =
     Site_map.union (fun _ declared _ -> Some declared) declared at_names
   in
-  List.fold_left
-    (fun found (name : name) ->
-      List.fold_left
-        (fun found definition -> add definition name.documentation found)
-        found name.definitions)
-    declared_or_defined names
+  names
+  |> List.fold_left
+       (fun found (name : name) ->
+         name.definitions
+         |> List.fold_left
+              (fun found definition -> add definition name.documentation found)
+              found)
+       declared_or_defined
 
 let definitions project lengths documentation uses =
-  List.fold_left
-    (fun found (use : reference) ->
-      Site_map.update use.definition
-        (function
-          | Some (Some _ as name) -> Some name
-          | Some None | None -> Some (definition_name project lengths use))
-        found)
-    Site_map.empty uses
+  uses
+  |> List.fold_left
+       (fun found (use : reference) ->
+         found
+         |> Site_map.update use.definition (function
+           | Some (Some _ as name) -> Some name
+           | Some None | None -> Some (definition_name project lengths use)))
+       Site_map.empty
   |> Site_map.bindings
   |> List.map (fun (at, name) : definition ->
       { at; name; documentation = Site_map.find_opt at documentation })
 
 let declared lengths { at; definition } =
-  let length = Option.value (Site_map.find_opt at lengths) ~default:0 in
+  let length = Site_map.find_opt at lengths |> Option.value ~default:0 in
   { at; length; kind = Declaration; definition }
 
 let files project : file list =
@@ -353,18 +355,19 @@ let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   if uses = [] then
     Error.fail (Language_server_failed (List.hd command, No_definitions));
   let lengths =
-    List.fold_left
-      (fun lengths (name : name) -> Site_map.add name.at name.length lengths)
-      Site_map.empty names
+    names
+    |> List.fold_left
+         (fun lengths (name : name) -> Site_map.add name.at name.length lengths)
+         Site_map.empty
   in
   let index =
     {
       files = files project;
       definitions = definitions project lengths (documentation resolved) uses;
       references =
-        List.stable_sort
-          (fun (a : reference) (b : reference) -> compare_site a.at b.at)
-          (uses @ List.map (declared lengths) declarations);
+        uses @ List.map (declared lengths) declarations
+        |> List.stable_sort (fun (a : reference) (b : reference) ->
+            compare_site a.at b.at);
     }
   in
   log_indexed index (elapsed ());
