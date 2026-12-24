@@ -3,9 +3,7 @@ open Storage
 open Types
 
 let entry_view session rid =
-  let patchsets =
-    Store.read (Context.store session) (fun tx -> Store.Patchsets.all tx rid)
-  in
+  let patchsets = Context.read session (fun tx -> Store.Patchsets.all tx rid) in
   Views.draft_entry ~anchor:(Snapshot.anchors session patchsets)
 
 let draft_view session rid entries : draft =
@@ -18,9 +16,11 @@ let draft_view session rid entries : draft =
 
 let show session rid =
   ignore (Stored_review.synced session rid);
-  draft_view session rid
-    (Store.read (Context.store session) (fun tx ->
-         Store.Drafts.list tx rid ~author:(Context.actor session).name))
+  let entries =
+    Context.read session @@ fun tx ->
+    Store.Drafts.list tx rid ~author:(Context.actor_name session)
+  in
+  draft_view session rid entries
 
 let require_thread tx rid tn =
   if not (Store.Threads.exists tx rid tn) then
@@ -47,18 +47,18 @@ let log_drafted session rid (e : Store.Drafts.row) =
 (* Add an entry to the actor's draft, after [check] passes in the same
    transaction. *)
 let add_entry session rid ?(check = fun _ -> ()) action =
+  let author = Context.actor_name session in
   let review = Stored_review.synced session rid in
   Rules.require_live review;
   let latest = Stored_review.latest_patchset session rid in
   let drafted_at = Time.now () in
   let entry =
-    Context.act session (fun tx ->
-        check tx;
-        let id =
-          Store.Drafts.insert tx rid ~author:(Context.actor session).name
-            ~patchset:latest.n ~drafted_at action
-        in
-        find_entry tx rid ~author:(Context.actor session).name id)
+    Context.act session @@ fun tx ->
+    check tx;
+    let id =
+      Store.Drafts.insert tx rid ~author ~patchset:latest.n ~drafted_at action
+    in
+    find_entry tx rid ~author id
   in
   log_drafted session rid entry;
   entry_view session rid entry
@@ -92,26 +92,27 @@ let drafted_state tx rid tn ~author =
     (Store.Drafts.list tx rid ~author)
 
 let set_state session rid tn (to_ : Thread_state.t) ~body =
+  let author = Context.actor_name session in
   let review = Stored_review.find session rid in
   Rules.require_role
     (Rules.transition_role to_)
     (Rules.transition_action to_)
-    ~review (Context.actor session).name;
+    ~review author;
   add_entry session rid
     ~check:(fun tx ->
       require_thread tx rid tn;
-      let from = drafted_state tx rid tn ~author:(Context.actor session).name in
+      let from = drafted_state tx rid tn ~author in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
 
 let edit session rid id ~body =
   Rules.require_live (Stored_review.find session rid);
   let entry =
-    Context.act session (fun tx ->
-        let author = (Context.actor session).name in
-        if not (Store.Drafts.set_body tx rid ~author id body) then
-          Error.fail (Draft_entry_not_found (rid, id));
-        find_entry tx rid ~author id)
+    Context.act session @@ fun tx ->
+    let author = Context.actor_name session in
+    if not (Store.Drafts.set_body tx rid ~author id body) then
+      Error.fail (Draft_entry_not_found (rid, id));
+    find_entry tx rid ~author id
   in
   Log.info (fun m ->
       m "edited a draft entry"
@@ -121,11 +122,11 @@ let edit session rid id ~body =
 let discard session rid id =
   ignore (Stored_review.find session rid);
   let left =
-    Store.write (Context.store session) (fun tx ->
-        let author = (Context.actor session).name in
-        if not (Store.Drafts.delete tx rid ~author id) then
-          Error.fail (Draft_entry_not_found (rid, id));
-        Store.Drafts.list tx rid ~author)
+    Context.act session @@ fun tx ->
+    let author = Context.actor_name session in
+    if not (Store.Drafts.delete tx rid ~author id) then
+      Error.fail (Draft_entry_not_found (rid, id));
+    Store.Drafts.list tx rid ~author
   in
   Log.info (fun m ->
       m "discarded a draft entry"
@@ -208,40 +209,35 @@ let apply_entry a (e : Store.Drafts.row) =
   | `Set_state c -> apply_set_state a e c
 
 let submit session rid verdict ~body =
+  let actor = Context.actor session in
   let review = Stored_review.synced session rid in
   Rules.require_live review;
   Option.iter
-    (fun action ->
-      Rules.require_role As_reviewer action ~review (Context.actor session).name)
+    (fun action -> Rules.require_role As_reviewer action ~review actor.name)
     (Rules.verdict_action verdict);
   let latest = Stored_review.latest_patchset session rid in
   let submitted_at = Time.now () in
   let bn, entries, conflicts =
-    Context.act session (fun tx ->
-        let entries =
-          Store.Drafts.list tx rid ~author:(Context.actor session).name
-        in
-        Rules.require_submittable rid ~entries:(List.length entries) ~body
-          verdict;
-        let bn = Store.Batches.next_no tx rid in
-        Store.Batches.insert tx rid
-          {
-            n = bn;
-            author = Context.actor session;
-            verdict;
-            body;
-            patchset = latest.n;
-            submitted_at;
-          };
-        let a = { tx; rid; author = Context.actor session; bn; submitted_at } in
-        let conflicts = List.filter_map (apply_entry a) entries in
-        Store.Drafts.clear tx rid ~author:(Context.actor session).name;
-        Option.iter
-          (Store.Reviews.set_state tx rid)
-          (Rules.verdict_state verdict);
-        Store.Events.insert tx rid (Batch_published bn)
-          ~author:(Context.actor session).name ~occurred_at:submitted_at;
-        (bn, List.length entries, conflicts))
+    Context.act session @@ fun tx ->
+    let entries = Store.Drafts.list tx rid ~author:actor.name in
+    Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
+    let bn = Store.Batches.next_no tx rid in
+    Store.Batches.insert tx rid
+      {
+        n = bn;
+        author = actor;
+        verdict;
+        body;
+        patchset = latest.n;
+        submitted_at;
+      };
+    let a = { tx; rid; author = actor; bn; submitted_at } in
+    let conflicts = List.filter_map (apply_entry a) entries in
+    Store.Drafts.clear tx rid ~author:actor.name;
+    Option.iter (Store.Reviews.set_state tx rid) (Rules.verdict_state verdict);
+    Store.Events.insert tx rid (Batch_published bn) ~author:actor.name
+      ~occurred_at:submitted_at;
+    (bn, List.length entries, conflicts)
   in
   Log.info (fun m ->
       m "submitted a batch"

@@ -14,8 +14,7 @@ let since session after ~limit =
   if limit < 1 then
     Format.kasprintf invalid_arg "Events.since: limit %d is below 1" limit;
   let rows =
-    Store.read (Context.store session) (fun tx ->
-        Store.Events.since tx after ~limit)
+    Context.read session (fun tx -> Store.Events.since tx after ~limit)
   in
   let reviews =
     List.fold_left
@@ -35,21 +34,18 @@ let since session after ~limit =
   ({ events = List.map logged rows; as_of } : event_page)
 
 let latest session : event_page =
-  {
-    events = [];
-    as_of = Store.read (Context.store session) Store.Events.latest;
-  }
+  { events = []; as_of = Context.read session Store.Events.latest }
 
 (* The cursor moves past an event only once [emit] has returned for all that it
    did, so one that wasn't printed whole is read again. It moves past those the
    filter leaves out too. The number emitted. *)
 let deliver session rid filter emit =
   ignore (Stored_review.synced session rid);
-  let viewer = (Context.actor session).name in
+  let viewer = Context.actor_name session in
   let rows, s =
-    Store.read (Context.store session) (fun tx ->
-        let from = Store.Cursors.get tx rid viewer in
-        (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid))
+    Context.read session @@ fun tx ->
+    let from = Store.Cursors.get tx rid viewer in
+    (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid)
   in
   let event = events_of session s in
   List.fold_left
@@ -58,7 +54,7 @@ let deliver session rid filter emit =
         List.filter (Event_filter.passes filter) (Views.watch_events (event r))
       in
       List.iter emit events;
-      Store.write (Context.store session) (fun tx ->
+      Context.write session (fun tx ->
           Store.Cursors.advance tx rid viewer r.seq);
       emitted + List.length events)
     0 rows
@@ -89,7 +85,7 @@ let watch ?(filter = Event_filter.everything) session rid mode emit =
       tick mod polls_per_git_check = 0
       && Stored_review.sync session (Stored_review.find session rid)
     in
-    let version = Store.read (Context.store session) Store.data_version in
+    let version = Context.read session Store.data_version in
     if seen = Some version && not moved then begin
       Eio.Time.sleep (Context.clock session) poll_seconds;
       go seen (tick + 1)

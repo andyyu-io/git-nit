@@ -30,17 +30,19 @@ let request who dir =
   as_ who dir @@ fun session ->
   (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
+let comment session rid =
+  Drafts.comment session rid
+    {
+      path = Path.of_string "a.txt";
+      side = `New;
+      lines = lines 2 2;
+      body = "why?";
+      suggestion = None;
+    }
+
 let comment_and_submit who dir rid =
   as_ who dir @@ fun session ->
-  ignore
-    (Drafts.comment session rid
-       {
-         path = Path.of_string "a.txt";
-         side = `New;
-         lines = lines 2 2;
-         body = "why?";
-         suggestion = None;
-       });
+  ignore (comment session rid);
   ignore (Drafts.submit session rid `Comment ~body:None)
 
 let each_author_has_their_kind () =
@@ -83,6 +85,21 @@ let a_person_cannot_act_as_an_agent () =
   let agent = as_other_kind you in
   expect_mismatch @@ fun () ->
   as_ agent dir (fun session -> Drafts.submit session rid `Approve ~body:None)
+
+let discarding_checks_the_kind () =
+  with_repo @@ fun dir ->
+  let rid = request claude dir in
+  let drafted = as_ claude dir (fun session -> comment session rid) in
+  expect_mismatch (fun () ->
+      as_ (as_other_kind claude) dir (fun session ->
+          Drafts.discard session rid drafted.id));
+  as_ claude dir @@ fun session ->
+  Alcotest.(check (list int))
+    "still drafted"
+    [ Draft_entry_id.to_int drafted.id ]
+    (List.map
+       (fun (e : draft_entry) -> Draft_entry_id.to_int e.id)
+       (Drafts.show session rid).entries)
 
 let the_mismatch_names_both_kinds () =
   with_repo @@ fun dir ->
@@ -137,6 +154,7 @@ let tests =
     case "each author has their kind" each_author_has_their_kind;
     case "an agent can't act as a person" an_agent_cannot_act_as_a_person;
     case "a person can't act as an agent" a_person_cannot_act_as_an_agent;
+    case "discarding checks the kind" discarding_checks_the_kind;
     case "the mismatch names both kinds" the_mismatch_names_both_kinds;
     case "names from before kinds are people" names_from_before_kinds_are_people;
   ]

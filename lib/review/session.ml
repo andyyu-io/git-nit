@@ -15,7 +15,7 @@ let actor_of repo : Identity.t -> author = function
 
 let actor = Context.actor
 let acting_as = Context.with_actor
-let authors session = Store.read (Context.store session) Store.Authors.all
+let authors session = Context.read session Store.Authors.all
 
 let with_open (stdenv : Eio_unix.Stdenv.base) ~dir ~actor f =
   let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in

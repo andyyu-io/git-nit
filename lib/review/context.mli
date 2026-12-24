@@ -16,8 +16,8 @@ val make :
   t
 
 val repo : t -> Git.repo
-val store : t -> Store.t
 val actor : t -> author
+val actor_name : t -> Author.t
 val clock : t -> float Eio.Time.clock_ty Eio.Resource.t
 val stdenv : t -> Eio_unix.Stdenv.base
 
@@ -26,10 +26,22 @@ val with_repo : t -> Git.repo -> t
 
 val with_actor : t -> author -> t
 
+val read : t -> (Store.tx -> 'a) -> 'a
+(** Read the store in one transaction. *)
+
 val act : t -> (Store.tx -> 'a) -> 'a
-(** A write that records something the actor did. Records the kind they act as
-    the first time their name acts, and fails with {!Error.Author_kind_mismatch}
-    if it acted as the other kind before. *)
+(** Write anything the actor asked for, in one transaction. Records the kind
+    they act as the first time their name acts, and fails with
+    {!Error.Author_kind_mismatch} if it acted as the other kind before. *)
+
+val write : t -> (Store.tx -> 'a) -> 'a
+(** Write only what happens as a side effect of reading, where the actor asked
+    for no change: recording a patchset when the branch is found to have moved,
+    and moving the event cursor. Use {!act} for the rest.
+
+    It doesn't check the actor's kind. If it did, reading could fail with
+    {!Error.Author_kind_mismatch} depending on whether the branch had moved, and
+    could fix a new name's kind just because it looked at a review. *)
 
 val done_to : Review_id.t -> t -> Logs.Tag.set
 (** The fields of something the actor did to a review. *)
