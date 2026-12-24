@@ -2,16 +2,8 @@ import { createSignal } from "solid-js";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import { memo } from "../lib/memo";
-import {
-  contextBlob,
-  expand,
-  filePath,
-  splitLines,
-  stepTo,
-  type Expansion,
-  type ParsedFile,
-  type Step,
-} from "../code/diffs";
+import { contextBlob, filePath, splitLines, type ParsedFile } from "../code/diffs";
+import { expand, stepTo, type Expansion, type Step } from "../code/gaps";
 import type { LineRef } from "../lib/links";
 
 /** The gaps expanded in a file, by its path. */

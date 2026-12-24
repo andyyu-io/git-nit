@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
-import { filePath, statusLabel, type ParsedFile } from "../code/diffs";
+import { filePath, type ParsedFile } from "../code/diffs";
+import { statusLabel } from "../lib/format";
 import { anchor } from "../lib/links";
 import { CollapseButton, DiffStat } from "../ui/ui";
 import { useDiff } from "./diff-context";

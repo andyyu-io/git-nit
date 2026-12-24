@@ -1,4 +1,15 @@
-import { createEffect, createMemo, createResource, createSignal, For, Match, on, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  on,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type * as A from "../api";
@@ -13,7 +24,7 @@ import * as links from "../lib/links";
 import { followIndex, isIndexed } from "../code/index-follower";
 import { IndexMark } from "../code/index-mark";
 import type { CodePage } from "../code/look-up";
-import { peekHeight, withAfter } from "../code/names";
+import { peekHeight, withAfter } from "../code/peek-layout";
 import { createPeek } from "../code/peek";
 import { PeekView } from "../code/peek-view";
 import { pointing } from "../code/pointing";

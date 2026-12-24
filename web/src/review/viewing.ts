@@ -1,7 +1,8 @@
 import { createMemo, createResource } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
-import { fileBlobs, filePath, isViewed } from "../code/diffs";
+import { fileBlobs, isViewed } from "./viewed";
+import { filePath } from "../code/diffs";
 import { retry } from "../lib/retry";
 import type { Viewing } from "../diff/viewed-files";
 

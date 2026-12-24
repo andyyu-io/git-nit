@@ -2,7 +2,8 @@ import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor } 
 import type { LineName } from "../lib/links";
 import { listen } from "../lib/listen";
 import { follow, goToDefinition, lookUp, type Answer, type CodePage, type Went } from "./look-up";
-import { peekHeight, scrollToShow, type Asked, type Name, type Spot } from "./names";
+import { peekHeight, scrollToShow } from "./peek-layout";
+import type { Asked, Name, Spot } from "./names";
 import { mark, type Pointed } from "./pointing";
 
 /** A name asked about, and as it is written. */

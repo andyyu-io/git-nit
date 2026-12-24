@@ -88,3 +88,20 @@ export function verdict(v: A.Verdict): string {
       return "requested changes";
   }
 }
+
+export function statusLabel(s: A.FileStatus): string {
+  switch (s.kind) {
+    case "Added":
+      return "Added";
+    case "Deleted":
+      return "Deleted";
+    case "Modified":
+      return "Modified";
+    case "Renamed":
+      return "Renamed";
+    case "Copied":
+      return "Copied";
+    case "Type_changed":
+      return "Type changed";
+  }
+}
