@@ -43,12 +43,12 @@ let list cx state =
      Views.summary row s.patchsets (Snapshot.thread_states s)
 
 let show cx rid =
-  let row = Stored_review.refresh cx rid in
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let s = Snapshot.read cx rid in
   Views.detail
-    ~verdicts:(Rules.verdicts ~review:row (Context.actor_name cx))
-    ~valid_transitions:(Rules.valid_review_transitions row)
-    row s.patchsets
+    ~verdicts:(Rules.verdicts ~review:s.review (Context.actor_name cx))
+    ~valid_transitions:(Rules.valid_review_transitions s.review)
+    s.review s.patchsets
     (Snapshot.thread_views cx s)
     (Snapshot.batch_views s)
 
