@@ -402,6 +402,8 @@
 }
 
 .hunk-gutter {
+  display: flex;
+  flex-direction: column;
   flex: none;
   width: 104px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -413,11 +415,6 @@
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.hunk-gutter {
-  display: flex;
-  flex-direction: column;
 }
 
 .expand {

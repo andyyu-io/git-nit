@@ -7,7 +7,7 @@
   border-radius: 12px;
   background: var(--canvas);
   color: var(--fg);
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+  box-shadow: var(--popover-shadow);
 }
 
 .key-help:focus {

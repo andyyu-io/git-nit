@@ -3,7 +3,6 @@
 .hover-card {
   position: fixed;
   z-index: 20;
-  box-sizing: border-box;
   width: max-content;
   max-width: min(640px, calc(100vw - 16px));
   max-height: min(320px, 40vh);
@@ -12,7 +11,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--canvas);
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+  box-shadow: var(--popover-shadow);
   font-size: 13px;
 }
 

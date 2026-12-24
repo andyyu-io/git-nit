@@ -31,7 +31,6 @@
   position: sticky;
   left: 0;
   flex: none;
-  box-sizing: border-box;
   width: var(--preview-gutter);
   padding-right: 12px;
   background: inherit;

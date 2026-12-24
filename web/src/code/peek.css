@@ -17,7 +17,6 @@
 .peek {
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--border);
   border-block-color: var(--accent);

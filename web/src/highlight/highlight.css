@@ -2,7 +2,6 @@
    is drawn with hl-function and hl-function-builtin. The colours are in themes.css. */
 
 .hl-keyword,
-.hl-operator-keyword,
 .hl-conditional,
 .hl-repeat,
 .hl-include,
@@ -13,8 +12,7 @@
 
 .hl-string,
 .hl-character,
-.hl-text-uri,
-.hl-markup-link-url {
+.hl-text-uri {
   color: var(--syn-string);
 }
 

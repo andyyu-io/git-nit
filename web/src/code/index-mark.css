@@ -65,7 +65,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--canvas);
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2);
+  box-shadow: var(--popover-shadow);
   color: var(--fg);
   font-size: 12px;
   overflow-wrap: anywhere;
