@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show, type JSX, type Signal } from "solid-js";
 import type * as A from "../api";
 import { MarkdownEditor } from "./editor";
+import { currentLines } from "./anchors";
 import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
 import { inHunks, type ParsedFile } from "../code/diffs";
 import { ApiError } from "../lib/failure";
@@ -45,14 +46,27 @@ export function Comments(props: { comments: A.Comment[] }) {
 /** "Line 3" or "Lines 3–5". */
 export const linesLabel = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
 
-/** Where a thread's lines are in the latest patchset, unless it is outdated. */
-export function currentLines(t: { anchor: A.Anchor }): A.CurrentLines | undefined {
-  switch (t.anchor.kind) {
-    case "Current":
-      return t.anchor.value;
-    case "Outdated":
-      return undefined;
-  }
+/** Says that a thread's lines changed since it was started, if they did. */
+export function AnchorPill(props: { anchor: A.Anchor }) {
+  const changed = () => {
+    switch (props.anchor.kind) {
+      case "Current":
+        return undefined;
+      case "Modified":
+      case "Outdated":
+        return props.anchor.kind;
+    }
+  };
+  return <Show when={changed()}>{(kind) => <span class="pill pill-changed">{kind()}</span>}</Show>;
+}
+
+/** The lines a thread was started on, where the diff no longer shows them as they were. */
+function QuotedIfModified(props: { on: { anchor: A.Anchor; quoted: string; line_start: number } }) {
+  return (
+    <Show when={props.on.anchor.kind === "Modified"}>
+      <Quoted quoted={props.on.quoted} from={props.on.line_start} />
+    </Show>
+  );
 }
 
 export const ThreadCollapseButton = (props: { thread: A.Thread }) => (
@@ -69,9 +83,13 @@ export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
         <span class="muted">
           {linesLabel(currentLines(t())?.line_start ?? t().line_start, currentLines(t())?.line_end ?? t().line_end)}
         </span>
-        <ThreadStatePill state={t().state} />
+        <span class="thread-head-end">
+          <AnchorPill anchor={t().anchor} />
+          <ThreadStatePill state={t().state} />
+        </span>
       </div>
       <Show when={!isCollapsed(t())}>
+        <QuotedIfModified on={t()} />
         <Comments comments={t().comments} />
         <ThreadFooter thread={t()} drafting={props.drafting} />
       </Show>
@@ -411,8 +429,12 @@ export function PendingThreadView(props: { pending: PendingThread; drafting: Dra
         <span class="muted">
           {linesLabel(currentLines(s())?.line_start ?? s().line_start, currentLines(s())?.line_end ?? s().line_end)}
         </span>
-        <span class="pill pill-pending">Pending</span>
+        <span class="thread-head-end">
+          <AnchorPill anchor={s().anchor} />
+          <span class="pill pill-pending">Pending</span>
+        </span>
       </div>
+      <QuotedIfModified on={s()} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );
@@ -428,9 +450,7 @@ export function UndrawnThreadView(props: { pending: PendingThread; drafting: Dra
           {s().path}
           <span class="muted">:{s().line_start === s().line_end ? s().line_start : `${s().line_start}–${s().line_end}`}</span>
         </code>
-        <Show when={currentLines(s()) === undefined}>
-          <span class="pill pill-outdated">Outdated</span>
-        </Show>
+        <AnchorPill anchor={s().anchor} />
       </div>
       <Quoted quoted={s().quoted} from={s().line_start} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />

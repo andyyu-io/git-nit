@@ -45,6 +45,7 @@ let kinds = List.map kind
 
 let anchor_name : anchor -> string = function
   | `Current _ -> "current"
+  | `Modified _ -> "modified"
   | `Outdated -> "outdated"
 
 let int = Alcotest.int
@@ -620,10 +621,14 @@ let a_thread_survives_its_commits_being_pruned () =
   let t = List.hd (Reviews.threads session rid None) in
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
-let where : anchor -> string = function
-  | `Current l ->
-      Format.asprintf "%a:%a-%a" Path.pp l.path Line.pp l.line_start Line.pp
-        l.line_end
+let where : anchor -> string =
+  let lines ppf (l : current_lines) =
+    Format.fprintf ppf "%a:%a-%a" Path.pp l.path Line.pp l.line_start Line.pp
+      l.line_end
+  in
+  function
+  | `Current l -> Format.asprintf "%a" lines l
+  | `Modified l -> Format.asprintf "modified %a" lines l
   | `Outdated -> "outdated"
 
 let current_lines who dir rid =
@@ -641,14 +646,25 @@ four
   sh dir "git commit -q -am 'add a line above'";
   Alcotest.check string "moved" "a.txt:3-3" (current_lines you dir rid)
 
-let a_change_to_its_lines_outdates_a_thread () =
+let a_change_to_its_lines_modifies_a_thread () =
   with_thread @@ fun dir rid _ ->
-  write dir "a.txt" {|one
+  write dir "a.txt" {|zero
+one
 two changed again
 three
 four
 |};
-  sh dir "git commit -q -am 'change line 2'";
+  sh dir "git commit -q -am 'change line 2, add a line above'";
+  Alcotest.check string "modified" "modified a.txt:3-3"
+    (current_lines you dir rid)
+
+let deleting_its_lines_outdates_a_thread () =
+  with_thread @@ fun dir rid _ ->
+  write dir "a.txt" {|one
+three
+four
+|};
+  sh dir "git commit -q -am 'delete line 2'";
   Alcotest.check string "outdated" "outdated" (current_lines you dir rid)
 
 let a_change_elsewhere_in_the_file_keeps_a_thread () =
@@ -697,7 +713,7 @@ let drafted_then push =
 
 let a_drafted_thread_follows_its_lines () =
   Alcotest.check strings "each followed on its own"
-    [ "c.txt:3-3"; "outdated" ]
+    [ "c.txt:3-3"; "modified c.txt:5-5" ]
     ( drafted_then @@ fun dir ->
       sh dir "git mv a.txt c.txt";
       write dir "c.txt" {|zero
@@ -1029,7 +1045,7 @@ let the_review_loop () =
       Alcotest.(check (option int))
         "addressed in" (Some 2)
         (Option.map Patchset_no.to_int seen.addressed_in);
-      Alcotest.check string "anchor" "outdated" (anchor_name seen.anchor);
+      Alcotest.check string "anchor" "modified" (anchor_name seen.anchor);
       ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir (fun session ->
@@ -1409,8 +1425,10 @@ let suites =
         case "a thread survives its commits being pruned"
           a_thread_survives_its_commits_being_pruned;
         case "a thread follows its lines down" a_thread_follows_its_lines_down;
-        case "a change to its lines outdates a thread"
-          a_change_to_its_lines_outdates_a_thread;
+        case "a change to its lines modifies a thread"
+          a_change_to_its_lines_modifies_a_thread;
+        case "deleting its lines outdates a thread"
+          deleting_its_lines_outdates_a_thread;
         case "a change elsewhere in the file keeps a thread"
           a_change_elsewhere_in_the_file_keeps_a_thread;
         case "a thread follows its file through a rename"

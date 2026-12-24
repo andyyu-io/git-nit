@@ -6,7 +6,7 @@ import { diffRange, withParam, type Range } from "../lib/links";
 import { useReview, type Rebased } from "./review-page";
 import { fromBase } from "./patchsets";
 import { shortOid } from "../lib/format";
-import { currentLines } from "../threads/threads";
+import { isInDiff } from "../threads/anchors";
 import { Message } from "../ui/ui";
 
 /** Whether the files that came from a moved base alone are drawn. */
@@ -46,7 +46,7 @@ export function Files() {
     return { files, range, hidden: fs.length - authored.length };
   });
   /** Threads are drawn on the latest patchset's diff, where their lines are. */
-  const threads = () => (shownLatest() ? review().threads.filter((t) => currentLines(t) !== undefined) : []);
+  const threads = () => (shownLatest() ? review().threads.filter(isInDiff) : []);
   return (
     <>
       <Show when={diff().error}>

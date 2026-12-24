@@ -75,7 +75,7 @@
   color: var(--done);
 }
 
-.pill-outdated {
+.pill-changed {
   color: var(--muted);
 }
 

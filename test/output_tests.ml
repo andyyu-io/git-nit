@@ -86,7 +86,14 @@ two changed
 |};
   sh dir "git commit -q -am down";
   has "moved" (threads ()) "on patchset 1, now at a.txt:3";
-  write dir "a.txt" {|gone
+  write dir "a.txt" {|zero
+one
+two changed again
+|};
+  sh dir "git commit -q -am again";
+  has "modified" (threads ()) "on patchset 1, modified, now at a.txt:3";
+  write dir "a.txt" {|zero
+one
 |};
   sh dir "git commit -q -am gone";
   has "outdated" (threads ()) "on patchset 1, outdated"

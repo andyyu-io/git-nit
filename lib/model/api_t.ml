@@ -216,10 +216,18 @@ type anchor = [
         this is where they are there, moved by lines added or removed above
         them and by a rename of their file.
       *)
+  | `Modified of current_lines
+      (**
+        A change since the thread's patchset edited some of its lines,
+        removed some or added lines between them; this is where the lines in
+        their place are, on its side. Where a change rewrote more than the
+        thread's lines, it is a guess.
+      *)
   | `Outdated
       (**
-        A change since the thread's patchset touched its lines, or that
-        patchset's commit is no longer in the repository.
+        The thread's lines were deleted since its patchset with nothing in
+        their place, or that patchset's commit is no longer in the
+        repository.
       *)
 ]
 
@@ -278,7 +286,10 @@ type thread = {
       When it was published: when the batch that started it was submitted.
     *);
   anchor: anchor
-    (** Whether the quoted lines still match the latest patchset. *);
+    (**
+      Where the quoted lines are in the latest patchset, and whether they
+      changed.
+    *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
   valid_transitions: thread_state list
     (**

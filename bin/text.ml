@@ -119,14 +119,18 @@ let place ~path ~(side : side) ppf range =
     (match side with `New -> "" | `Old -> " (old side)")
 
 (* Where the lines at [path] and [range] are now, if they moved or changed. *)
-let anchor ~path ~(range : Line_range.t) ppf : anchor -> unit = function
+let anchor ~path ~(range : Line_range.t) ppf : anchor -> unit =
+  let lines (now : current_lines) : Line_range.t =
+    { first = now.line_start; last = now.line_end }
+  in
+  let now_at ppf (now : current_lines) =
+    Format.fprintf ppf ", now at %a:%a" Path.pp now.path line_range (lines now)
+  in
+  function
   | `Outdated -> Format.pp_print_string ppf ", outdated"
+  | `Modified now -> Format.fprintf ppf ", modified%a" now_at now
   | `Current now ->
-      let current : Line_range.t =
-        { first = now.line_start; last = now.line_end }
-      in
-      if not (Path.equal now.path path && current = range) then
-        Format.fprintf ppf ", now at %a:%a" Path.pp now.path line_range current
+      if not (Path.equal now.path path && lines now = range) then now_at ppf now
 
 let quote ppf text =
   String.split_on_char '\n' text
