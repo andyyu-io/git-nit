@@ -3,13 +3,12 @@ import { A as Link, useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { CommitList } from "../review/commits";
-import { ago, fullTime, shortOid } from "../lib/format";
 import { BranchIcon } from "../ui/icons";
 import { lastEvent } from "../lib/live";
 import * as links from "../lib/links";
 import { RequestReview } from "./request";
 import { requestable } from "./requestable";
-import { BranchLink, Message } from "../ui/ui";
+import { Ago, BranchLink, CommitLink, LoadError } from "../ui/ui";
 
 /** Reloads when anything happens in the repository, as a review's branch moving does. */
 const changed = () => ({ seq: lastEvent()?.seq });
@@ -19,11 +18,7 @@ export function BranchesPage() {
   return (
     <main class="page">
       <h1 class="page-title">Branches</h1>
-      <Show when={branches.error}>
-        <p class="error">
-          <Message text={String(branches.error)} />
-        </p>
-      </Show>
+      <LoadError error={branches.error} />
       <Show when={!branches.error && branches.latest}>
         {(bs) => (
           <ul class="box branch-list">
@@ -45,7 +40,7 @@ function BranchRow(props: { branch: A.Branch }) {
           <Link href={links.commit(b().head.oid)} class="branch-commit">
             {b().head.subject}
           </Link>{" "}
-          · {b().head.author} committed <span title={fullTime(b().head.authored_at)}>{ago(b().head.authored_at)}</span>
+          · {b().head.author} committed <Ago time={b().head.authored_at} />
         </div>
       </div>
       <Show when={b().compared}>{(c) => <AheadBehind compared={c()} />}</Show>
@@ -90,11 +85,7 @@ export function BranchPage() {
   );
   return (
     <main class="page">
-      <Show when={branch.error}>
-        <p class="error">
-          <Message text={String(branch.error)} />
-        </p>
-      </Show>
+      <LoadError error={branch.error} />
       <Show when={!branch.error && branch.latest}>{(b) => <BranchDetail branch={b()} />}</Show>
     </main>
   );
@@ -121,9 +112,7 @@ function BranchDetail(props: { branch: A.BranchDetail }) {
             )}
           </Show>
           {" · head "}
-          <Link href={links.commit(b().head.oid)} class="oid-link">
-            <code class="oid">{shortOid(b().head.oid)}</code>
-          </Link>
+          <CommitLink oid={b().head.oid} />
           <Show when={b().review}>
             {(id) => (
               <>

@@ -7,7 +7,7 @@ import { useReview, type Rebased } from "./review-page";
 import { fromBase } from "./patchsets";
 import { shortOid } from "../lib/format";
 import { isInDiff } from "../threads/anchors";
-import { Message } from "../ui/ui";
+import { LoadError } from "../ui/ui";
 
 /** Whether the files that came from a moved base alone are drawn. */
 type BaseFiles = "hidden" | "shown";
@@ -49,11 +49,7 @@ export function Files() {
   const threads = () => (shownLatest() ? review().threads.filter(isInDiff) : []);
   return (
     <>
-      <Show when={diff().error}>
-        <p class="error">
-          <Message text={String(diff().error)} />
-        </p>
-      </Show>
+      <LoadError error={diff().error} />
       <Show when={rebased()}>{(r) => <BaseNotice rebased={r()} fromBase={drawn()?.hidden} />}</Show>
       <Show when={drawn()}>{(d) => (
           <DiffView

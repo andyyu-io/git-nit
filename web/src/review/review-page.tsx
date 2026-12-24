@@ -33,11 +33,23 @@ import {
   touched,
   type Compared,
 } from "./patchsets";
+import { useAction } from "../lib/action";
 import { retry } from "../lib/retry";
-import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadFooter, useAction, type Drafting } from "../threads/threads";
+import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadFooter, type Drafting } from "../threads/threads";
 import { SubmitReview } from "./submit";
 import { timeline, type Item } from "./timeline";
-import { AuthorAvatar, AuthorName, BranchLink, DiffStat, Message, ReviewStateBadge, ThreadStatePill } from "../ui/ui";
+import {
+  ActionError,
+  Ago,
+  AuthorAvatar,
+  AuthorName,
+  BranchLink,
+  CommitLink,
+  DiffStat,
+  LoadError,
+  ReviewStateBadge,
+  ThreadStatePill,
+} from "../ui/ui";
 import type { Viewing } from "../diff/viewed-files";
 
 /** A diff and its files as read for display. */
@@ -89,11 +101,7 @@ export function ReviewPage(props: ParentProps) {
   const [review, { refetch }] = createResource(changed, ({ id }) => client.review(id));
   return (
     <main class="page">
-      <Show when={review.error}>
-        <p class="error">
-          <Message text={String(review.error)} />
-        </p>
-      </Show>
+      <LoadError error={review.error} />
       <Show when={review.latest}>
         {(r) => (
           <Loaded review={r} refresh={() => void refetch()}>
@@ -425,7 +433,7 @@ function CloseReview(props: { review: A.ReviewId }) {
     });
   return (
     <div class="review-close">
-      <Show when={action.error()}>{(e) => <span class="composer-error"><Message text={e()} /></span>}</Show>
+      <ActionError error={action.error()} />
       <button class="button" disabled={action.busy()} onClick={close}>
         <ClosedIcon class="state-icon state-closed" /> Close review
       </button>
@@ -499,13 +507,9 @@ function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
       </span>
       <span>
         <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
-        <Link href={links.commit(v.head)} class="oid-link">
-          <code class="oid">{shortOid(v.head)}</code>
-        </Link>
+        <CommitLink oid={v.head} />
         <span class="muted"> on </span>
-        <Link href={links.commit(v.base)} class="oid-link">
-          <code class="oid">{shortOid(v.base)}</code>
-        </Link>
+        <CommitLink oid={v.base} />
         <span class="muted" title={fullTime(v.seen_at)}>
           {" "}
           · {ago(v.seen_at)}
@@ -617,9 +621,7 @@ function Sidebar(props: { review: A.ReviewDetail }) {
                   <span class={v.n === r().latest_patchset ? "patchset-no patchset-latest" : "patchset-no"}>{v.n}</span>
                   <code class="oid">{shortOid(v.head)}</code>
                 </Link>
-                <span class="muted" title={fullTime(v.seen_at)}>
-                  {ago(v.seen_at)}
-                </span>
+                <Ago time={v.seen_at} class="muted" />
               </li>
             )}
           </For>

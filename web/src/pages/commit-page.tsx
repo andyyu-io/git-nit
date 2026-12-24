@@ -1,12 +1,11 @@
 import { createMemo, createResource, For, Show } from "solid-js";
-import { A as Link, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { parse } from "../code/diffs";
 import { DiffView } from "../diff/diff-view";
-import { ago, fullTime, shortOid } from "../lib/format";
 import * as links from "../lib/links";
-import { Avatar, Message } from "../ui/ui";
+import { Ago, Avatar, CommitLink, LoadError } from "../ui/ui";
 
 /** A commit of the repository: its message, author, parents and changes. */
 export function CommitPage() {
@@ -14,11 +13,7 @@ export function CommitPage() {
   const [commit] = createResource(() => params.oid, client.commit);
   return (
     <main class="page">
-      <Show when={commit.error}>
-        <p class="error">
-          <Message text={String(commit.error)} />
-        </p>
-      </Show>
+      <LoadError error={commit.error} />
       <Show when={!commit.error && commit.latest}>{(c) => <Loaded commit={c()} />}</Show>
     </main>
   );
@@ -44,16 +39,14 @@ function Loaded(props: { commit: A.Commit }) {
         <div class="box-foot commit-header-meta">
           <span class="meta">
             <Avatar name={c().author} size={20} /> <b>{c().author}</b> committed{" "}
-            <span title={fullTime(c().authored_at)}>{ago(c().authored_at)}</span>
+            <Ago time={c().authored_at} />
           </span>
           <span class="commit-ids">
             <Show when={c().parents.length > 0} fallback={<span class="muted">No parents</span>}>
               <span class="muted">{c().parents.length === 1 ? "1 parent" : `${c().parents.length} parents`}</span>
               <For each={c().parents}>
                 {(p) => (
-                  <Link href={links.commit(p)} class="oid-link">
-                    <code class="oid">{shortOid(p)}</code>
-                  </Link>
+                  <CommitLink oid={p} />
                 )}
               </For>
             </Show>
@@ -63,11 +56,7 @@ function Loaded(props: { commit: A.Commit }) {
         </div>
       </header>
       <Show when={range()} fallback={<p class="muted">A root commit: there is nothing to compare it with.</p>}>
-        <Show when={diff.error}>
-          <p class="error">
-            <Message text={String(diff.error)} />
-          </p>
-        </Show>
+        <LoadError error={diff.error} />
         <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} threads={[]} />}</Show>
       </Show>
     </>
