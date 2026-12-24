@@ -231,9 +231,16 @@ index_allow(): { command: string, approved: true }
 index_deny(): { command: string, approved: false }
 index_run(): { commit: Oid, files: number, occurrences: number }   // runs it and stores the commit's index
 index_setup(): { command: string, git_config: string }   // suggests one, and what sets it
+
+// the name at a position in the commit checked out, from its index
+index_definition(at: Position): Location[]
+index_declaration(at: Position): Location[]
+index_references(at: Position): Location[]
+index_implementation(at: Position): Location[]
+index_hover(at: Position): SymbolDocs[]
 ```
 
-On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`.
+On the command line these are `git nit <resource> <verb> <positional args> [--flag value]`, with bodies as `-m`, e.g. `git nit thread start 3 src/io.rs 40-45 -m "..."`. `Lines` is `42` or `40-45`, and `Position` is `PATH:LINE:COL`, with the path from the repository's root.
 
 ### `review watch`
 
@@ -335,6 +342,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
 - No old index is deleted yet.
 - The page asks as an editor asks a language server, the user's idea: the questions and the answers are the protocol's (`textDocument/definition` and so on), but for counting from 1, over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
+- The command line asks the same questions of the commit checked out, `git nit index definition src/io.rs:40:9`, and prints the same JSON, so that an agent can check callers and types without searching the text. It reads the database directly, so `git nit serve` needn't be running. The user's calls: a command for each question, and a position rather than a symbol's name.
 - The symbol asked about is the innermost at the position. A name can be of several, such as a type and a value, and the answer covers them all.
 - `definition` falls back to where the symbol is declared, if the index has no definition. In OCaml it goes to the `.ml` and `declaration` to the `.mli`. `references` are uses only, and include those of symbols SCIP says are referenced together, such as a method and the interface's method it implements.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.

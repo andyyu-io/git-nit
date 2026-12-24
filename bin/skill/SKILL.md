@@ -96,7 +96,16 @@ Address them as above, then watch again, until the review is approved or closed.
    git diff BASE HEAD
    ```
 
-2. Comment on lines, numbered as in the file at `head`. For deleted lines, add `--side old` and number them as at `base`:
+2. Check callers and types in the code index, if there is one, rather than by searching the text. Give the position of a name, as `PATH:LINE:COL` from 1, in the commit checked out, so check out `head` first:
+
+   ```
+   git nit index references src/upload.ts:40:9 --as claude --agent
+   git nit index hover src/upload.ts:40:9 --as claude --agent
+   ```
+
+   `definition`, `declaration` and `implementation` work the same way. `[]` means that the index knows nothing at that position. If it fails with `commit_not_indexed`, search the text instead.
+
+3. Comment on lines, numbered as in the file at `head`. For deleted lines, add `--side old` and number them as at `base`:
 
    ```
    git nit thread start 1 src/upload.ts 40-45 -m "This never gives up." --as claude --agent
@@ -104,7 +113,7 @@ Address them as above, then watch again, until the review is approved or closed.
 
    `--suggestion TEXT` proposes replacement text for the lines.
 
-3. Check your draft, then publish it. Use `--verdict request_changes` or `--verdict approve` only if you were asked for a verdict:
+4. Check your draft, then publish it. Use `--verdict request_changes` or `--verdict approve` only if you were asked for a verdict:
 
    ```
    git nit draft show 1 --as claude --agent

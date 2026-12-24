@@ -285,4 +285,20 @@ let indexed ppf ({ commit; files; occurrences } : Indexes.indexed) =
   Format.fprintf ppf "Indexed %a: %a, %a" Oid.pp_short commit (count "file")
     files (count "occurrence") occurrences
 
+let location ppf ({ path; range = { start; end_ = _ } } : location) =
+  Format.fprintf ppf "%a:%d:%d" Path.pp path start.line start.character
+
+let locations ppf = function
+  | [] -> Format.pp_print_string ppf "Nothing found."
+  | locations -> list location ppf locations
+
+let symbol_docs ppf ({ signature; documentation } : symbol_docs) =
+  let signature = Option.map (fun (s : signature) -> s.text) signature in
+  list ~pp_sep:blank_line lines ppf
+    (Option.to_list signature @ Option.to_list documentation)
+
+let hover ppf = function
+  | [] -> Format.pp_print_string ppf "Nothing found."
+  | docs -> list ~pp_sep:blank_line symbol_docs ppf docs
+
 let error ppf e = Format.fprintf ppf "git-nit: %s" (Error.message e)

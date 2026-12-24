@@ -221,12 +221,16 @@ end
 module Symbol_query = struct
   type t = Definition | Declaration | References | Implementation
 
-  let of_string = function
-    | "definition" -> Some Definition
-    | "declaration" -> Some Declaration
-    | "references" -> Some References
-    | "implementation" -> Some Implementation
-    | _ -> None
+  let all = [ Definition; Declaration; References; Implementation ]
+
+  let to_string = function
+    | Definition -> "definition"
+    | Declaration -> "declaration"
+    | References -> "references"
+    | Implementation -> "implementation"
+
+  let of_string s =
+    List.find_opt (fun query -> String.equal (to_string query) s) all
 end
 
 module Named_key = struct
