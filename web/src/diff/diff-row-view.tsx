@@ -16,10 +16,10 @@ import {
   lineNo,
   statusLabel,
   type Expand,
-  type GapIndex,
   type Line,
   type ParsedFile,
   type SplitItem,
+  type Step,
 } from "../code/diffs";
 import type { Highlights } from "../highlight/highlight";
 import { ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, PlusIcon } from "../ui/icons";
@@ -179,7 +179,7 @@ function AddComment(props: { file: number; side: A.Side; line: number }) {
 /** The highlights of a file's two sides, where its language has a grammar. */
 export type FileColours = { old?: Highlights; new_?: Highlights };
 
-type ExpandGap = (file: number, gap: GapIndex, how: Expand) => void;
+type ExpandGap = (file: number, step: Step) => void;
 
 export function RowView(props: {
   row: Row;
@@ -206,7 +206,7 @@ export function RowView(props: {
       <Match when={props.row.kind === "hunk" && props.row}>
         {(r) => (
           <div class="line hunk">
-            <ExpandButtons expand={r().expand} onExpand={(how) => props.expand(r().file, r().gap, how)} />
+            <ExpandButtons row={r()} expand={props.expand} />
             <span class="text">{r().header}</span>
           </div>
         )}
@@ -214,7 +214,7 @@ export function RowView(props: {
       <Match when={props.row.kind === "tail" && props.row}>
         {(r) => (
           <div class="line hunk">
-            <ExpandButtons expand={r().expand} onExpand={(how) => props.expand(r().file, r().gap, how)} />
+            <ExpandButtons row={r()} expand={props.expand} />
             <span class="text" />
           </div>
         )}
@@ -298,12 +298,13 @@ function ExpandIcon(props: { how: Expand }) {
   }
 }
 
-function ExpandButtons(props: { expand: Expand[]; onExpand: (how: Expand) => void }) {
+function ExpandButtons(props: { row: Extract<Row, { kind: "hunk" | "tail" }>; expand: ExpandGap }) {
+  const press = (how: Expand) => props.expand(props.row.file, { gap: props.row.gap, hidden: props.row.hidden, how });
   return (
     <span class="hunk-gutter">
-      <For each={props.expand}>
+      <For each={props.row.expand}>
         {(how) => (
-          <button class="expand" title={expandTitle(how)} onClick={() => props.onExpand(how)}>
+          <button class="expand" title={expandTitle(how)} onClick={() => press(how)}>
             <ExpandIcon how={how} />
           </button>
         )}

@@ -256,53 +256,58 @@ export function gaps(hunks: Hunk[], lines: readonly string[] | undefined): Gap[]
   return out;
 }
 
-/** How much of a gap is shown: lines from its top, below the hunk above it,
-    and from its bottom, above the hunk below it. */
-export type Shown = { top: number; bottom: number };
+/** Lines [from, to) of a gap, counted from its first. */
+export type Part = { from: number; to: number };
 
-/** The gaps of a file that are partly or wholly shown. */
-export type Expansion = ReadonlyMap<GapIndex, Shown>;
+/** The parts of a file's gaps that are expanded. They can overlap. */
+export type Expansion = ReadonlyMap<GapIndex, readonly Part[]>;
 
-/** Down shows more of a gap's top, up more of its bottom, all the rest of it. */
+/** Down shows more from the top of a hidden part, up more from its bottom, all the rest of it. */
 export type Expand = "up" | "down" | "all";
+
+/** One step of expanding a file: which hidden part of which gap, and how. */
+export type Step = { gap: GapIndex; hidden: Part; how: Expand };
 
 /** How many lines one step of expanding shows, as on GitHub. */
 export const expandStep = 20;
 
-const shownOf = (e: Expansion, i: GapIndex): Shown => e.get(i) ?? { top: 0, bottom: 0 };
-
-const hidden = (g: Gap, s: Shown) => g.size - s.top - s.bottom;
-
-export function expand(e: Expansion, i: GapIndex, g: Gap, how: Expand): Expansion {
-  const s = shownOf(e, i);
-  const step = Math.min(expandStep, hidden(g, s));
-  const next = ((): Shown => {
-    switch (how) {
-      case "down":
-        return { top: s.top + step, bottom: s.bottom };
-      case "up":
-        return { top: s.top, bottom: s.bottom + step };
-      case "all":
-        return { top: g.size - s.bottom, bottom: s.bottom };
-    }
-  })();
-  return new Map(e).set(i, next);
+/** The lines a step shows. */
+function shownBy({ hidden, how }: Step): Part {
+  switch (how) {
+    case "down":
+      return { from: hidden.from, to: Math.min(hidden.from + expandStep, hidden.to) };
+    case "up":
+      return { from: Math.max(hidden.to - expandStep, hidden.from), to: hidden.to };
+    case "all":
+      return hidden;
+  }
 }
 
-/** The ways a gap can be expanded: none once it's all shown; one step that
-    shows the rest when that's no more than a step; otherwise up from the
-    hunk below it and down from the hunk above it, where there are those. */
-export function expansions(g: Gap, s: Shown, i: GapIndex, hunks: number): Expand[] {
-  const n = hidden(g, s);
-  if (n <= 0) return [];
-  if (n <= expandStep) return ["all"];
-  if (i === 0) return ["up"];
-  if (i === hunks) return ["down"];
-  return ["down", "up"];
-}
+export const expand = (e: Expansion, step: Step): Expansion =>
+  new Map(e).set(step.gap, [...(e.get(step.gap) ?? []), shownBy(step)]);
 
-/** One step of expanding a file: which gap, and how. */
-export type Step = { gap: GapIndex; how: Expand };
+/** The parts of a gap still hidden, in order, when some are shown. */
+const hiddenParts = (g: Gap, shown: readonly Part[]): Part[] =>
+  shown.reduce(
+    (parts, s) =>
+      parts
+        .flatMap((p) => [
+          { from: p.from, to: Math.min(p.to, s.from) },
+          { from: Math.max(p.from, s.to), to: p.to },
+        ])
+        .filter((p) => p.from < p.to),
+    [{ from: 0, to: g.size }].filter((p) => p.from < p.to),
+  );
+
+/** The ways a hidden part of a gap can be expanded: one step that shows it all
+    when that's no more than a step; otherwise down from the lines above it and
+    up from those below it, where there are those. */
+function expansions(g: Gap, { from, to }: Part, i: GapIndex, hunks: number): Expand[] {
+  if (to - from <= expandStep) return ["all"];
+  const above = from > 0 || i > 0;
+  const below = to < g.size || i < hunks;
+  return [...(above ? (["down"] as const) : []), ...(below ? (["up"] as const) : [])];
+}
 
 /** The step that shows a line the diff leaves out, if one is enough. Before the
     new side's lines are known, the gap below the last hunk may have any. */
@@ -312,18 +317,18 @@ export function stepTo(p: ParsedFile, lines: readonly string[] | undefined, e: E
   if (!lines && last) {
     known.push({ old: last.old.start + last.old.count, new_: last.new_.start + last.new_.count, size: Infinity });
   }
-  const from = (g: Gap) => (side.kind === "Old" ? g.old : g.new_);
-  const gap = known.findIndex((g) => from(g) <= line && line < from(g) + g.size);
+  const start = (g: Gap) => (side.kind === "Old" ? g.old : g.new_);
+  const gap = known.findIndex((g) => start(g) <= line && line < start(g) + g.size);
   const g = known[gap];
   if (!g) return undefined;
-  const s = shownOf(e, gap);
-  const above = line - from(g) - s.top;
-  const below = g.size - s.bottom - 1 - (line - from(g));
-  const reach = { down: above, up: below, all: Math.min(above, below) };
-  const how = expansions(g, s, gap, p.hunks.length)
-    .filter((h) => reach[h] >= 0 && reach[h] < expandStep)
+  const at = line - start(g);
+  const hidden = hiddenParts(g, e.get(gap) ?? []).find((h) => h.from <= at && at < h.to);
+  if (!hidden) return undefined;
+  const reach = { down: at - hidden.from, up: hidden.to - 1 - at, all: 0 };
+  const how = expansions(g, hidden, gap, p.hunks.length)
+    .filter((h) => reach[h] < expandStep)
     .sort((a, b) => reach[a] - reach[b])[0];
-  return how && { gap, how };
+  return how && { gap, hidden, how };
 }
 
 /** Lines drawn even where they are in a gap, first to last, as an unresolved thread is on them. */
@@ -332,49 +337,19 @@ export type Kept = { side: A.Side; first: number; last: number };
 /** How many lines are drawn around those kept, as git has around a change. */
 const keptContext = 3;
 
-/** Lines [from, to) of a gap, counted from its first. */
-type Part = { from: number; to: number };
-
-/** The parts of a gap still hidden, in order. */
-function hiddenParts(g: Gap, s: Shown, kept: readonly Kept[]): Part[] {
-  return kept.reduce(
-    (parts, { side, first, last }) => {
-      const start = side.kind === "Old" ? g.old : g.new_;
-      const from = first - start - keptContext;
-      const to = last - start + 1 + keptContext;
-      if (last < start || first >= start + g.size) return parts;
-      return parts
-        .flatMap((p) => [
-          { from: p.from, to: Math.min(p.to, from) },
-          { from: Math.max(p.from, to), to: p.to },
-        ])
-        .filter((p) => p.from < p.to);
-    },
-    [{ from: s.top, to: g.size - s.bottom }].filter((p) => p.from < p.to),
-  );
+/** The part of a gap that kept lines show, which may run past its ends; none for lines in another. */
+function keptPart(g: Gap, { side, first, last }: Kept): Part[] {
+  const start = side.kind === "Old" ? g.old : g.new_;
+  if (last < start || first >= start + g.size) return [];
+  return [{ from: first - start - keptContext, to: last - start + 1 + keptContext }];
 }
-
-/** Which of a gap's controls go with one of its hidden parts: down with the
-    first, as it shows more below the hunk above, and up with the last. */
-const partExpand = (expand: Expand[], part: number, parts: number): Expand[] =>
-  expand.filter((how) => {
-    switch (how) {
-      case "down":
-        return part === 0;
-      case "up":
-        return part === parts - 1;
-      case "all":
-        return true;
-    }
-  });
 
 /** A row of a file's diff: a hunk's header, which carries the controls for
     the lines hidden above it; the controls for other hidden lines, below the
-    last hunk or above lines kept in a gap, by which part of the gap they are;
-    or a line. */
+    last hunk or above lines shown within a gap; or a line. */
 export type Item =
-  | { kind: "hunk"; header: string; gap: GapIndex; expand: Expand[] }
-  | { kind: "tail"; gap: GapIndex; part: number; expand: Expand[] }
+  | { kind: "hunk"; header: string; gap: GapIndex; hidden: Part; expand: Expand[] }
+  | { kind: "tail"; gap: GapIndex; hidden: Part; expand: Expand[] }
   | { kind: "line"; line: Line };
 
 function gapLines(g: Gap, from: number, to: number, lines: readonly string[] | undefined): Item[] {
@@ -400,18 +375,16 @@ export function items(
 ): Item[] {
   const out: Item[] = [];
   gaps(hunks, lines).forEach((g, i) => {
-    const s = shownOf(e, i);
-    const expand = expansions(g, s, i, hunks.length);
     const h = hunks[i];
-    if (h && g.size === 0) out.push({ kind: "hunk", header: h.header, gap: i, expand });
-    const parts = hiddenParts(g, s, lines ? kept : []);
+    if (h && g.size === 0) out.push({ kind: "hunk", header: h.header, gap: i, hidden: { from: 0, to: 0 }, expand: [] });
+    const shown = [...(e.get(i) ?? []), ...(lines ? kept.flatMap((k) => keptPart(g, k)) : [])];
     let shownFrom = 0;
-    parts.forEach(({ from, to }, part) => {
-      out.push(...gapLines(g, shownFrom, from, lines));
-      const how = partExpand(expand, part, parts.length);
-      if (h && part === parts.length - 1) out.push({ kind: "hunk", header: h.header, gap: i, expand: how });
-      else out.push({ kind: "tail", gap: i, part, expand: how });
-      shownFrom = to;
+    hiddenParts(g, shown).forEach((hidden, part, parts) => {
+      out.push(...gapLines(g, shownFrom, hidden.from, lines));
+      const controls = { gap: i, hidden, expand: expansions(g, hidden, i, hunks.length) };
+      if (h && part === parts.length - 1) out.push({ kind: "hunk", header: h.header, ...controls });
+      else out.push({ kind: "tail", ...controls });
+      shownFrom = hidden.to;
     });
     out.push(...gapLines(g, shownFrom, g.size, lines));
     for (const line of h?.lines ?? []) out.push({ kind: "line", line });

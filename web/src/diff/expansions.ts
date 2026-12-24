@@ -5,19 +5,16 @@ import {
   contextBlob,
   expand,
   filePath,
-  gaps,
   splitLines,
   stepTo,
-  type Expand,
   type Expansion,
-  type GapIndex,
   type ParsedFile,
   type Step,
 } from "../code/diffs";
 import type { LineRef } from "../lib/links";
 
 /** The gaps expanded in a file, by its path. */
-export type SavedExpansion = { path: string; gaps: Expansion };
+export type SavedExpansion = { path: string; expansion: Expansion };
 
 const noExpansion: Expansion = new Map();
 
@@ -50,13 +47,10 @@ export function createExpansions(files: () => ParsedFile[]) {
     }
     return l;
   };
-  const expandGap = async (index: number, gap: GapIndex, how: Expand) => {
+  const expandGap = async (index: number, step: Step) => {
     const p = files()[index]!;
-    const ls = await linesOf(p);
-    if (!ls) return;
-    const g = gaps(p.hunks, ls)[gap];
-    if (!g) throw new Error(`${filePath(p.file)} has no gap ${gap}`);
-    setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, gap, g, how)));
+    if (!(await linesOf(p))) return;
+    setExpanded((m) => new Map(m).set(p, expand(m.get(p) ?? noExpansion, step)));
   };
   const hiddenStep = (index: number, { side, line }: LineRef): Step | undefined => {
     const p = files()[index]!;
@@ -80,13 +74,13 @@ export function createExpansions(files: () => ParsedFile[]) {
     show: async (index: number, line: LineRef) => {
       await linesOf(files()[index]!);
       const step = hiddenStep(index, line);
-      if (step) await expandGap(index, step.gap, step.how);
+      if (step) await expandGap(index, step);
     },
     /** What is expanded, to expand again with `restore`. */
     saved: (): SavedExpansion[] =>
       files().flatMap((p) => {
-        const gaps = expanded().get(p);
-        return gaps ? [{ path: filePath(p.file), gaps }] : [];
+        const expansion = expanded().get(p);
+        return expansion ? [{ path: filePath(p.file), expansion }] : [];
       }),
     restore: (saved: readonly SavedExpansion[]) => {
       const fs = files();
@@ -95,9 +89,9 @@ export function createExpansions(files: () => ParsedFile[]) {
         for (const p of fs) next.delete(p);
         return next;
       });
-      for (const { path, gaps } of saved) {
+      for (const { path, expansion } of saved) {
         const p = fs.find((p) => filePath(p.file) === path);
-        if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, gaps)));
+        if (p) void linesOf(p).then((ls) => ls && setExpanded((m) => new Map(m).set(p, expansion)));
       }
     },
   };

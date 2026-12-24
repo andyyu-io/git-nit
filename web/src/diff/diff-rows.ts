@@ -14,6 +14,7 @@ import {
   type Kept,
   type Line,
   type ParsedFile,
+  type Part,
   type SplitItem,
 } from "../code/diffs.ts";
 import type { LineRef } from "../lib/links";
@@ -26,8 +27,8 @@ import { columns, wrappedRows } from "../code/wrap.ts";
     every other row has a fixed height. */
 export type Row =
   | { kind: "file"; parsed: ParsedFile; index: number; collapsed: boolean }
-  | { kind: "hunk"; header: string; file: number; gap: GapIndex; expand: Expand[] }
-  | { kind: "tail"; file: number; gap: GapIndex; part: number; expand: Expand[] }
+  | { kind: "hunk"; header: string; file: number; gap: GapIndex; hidden: Part; expand: Expand[] }
+  | { kind: "tail"; file: number; gap: GapIndex; hidden: Part; expand: Expand[] }
   | { kind: "line"; line: Line; file: number; path: string }
   | { kind: "pair"; pair: Extract<SplitItem, { kind: "pair" }>; file: number; path: string }
   | { kind: "thread"; thread: A.Thread; file: number }
@@ -45,9 +46,8 @@ export function rowHeight(row: Row): number {
     case "file":
       return 42;
     case "hunk":
-      return row.expand.length > 1 ? 40 : 28;
     case "tail":
-      return 28;
+      return row.expand.length > 1 ? 40 : 28;
     case "line":
     case "pair":
       return lineHeight;
@@ -427,7 +427,7 @@ export function rowKey(row: Row, index: number): string | number {
     case "hunk":
       return `hunk ${row.file} ${row.gap}`;
     case "tail":
-      return `tail ${row.file} ${row.gap} ${row.part}`;
+      return `tail ${row.file} ${row.gap} ${row.hidden.from}`;
     case "note":
     case "end":
       return index;
