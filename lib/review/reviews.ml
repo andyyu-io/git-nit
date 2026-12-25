@@ -2,7 +2,7 @@ open Model
 open Storage
 open Types
 
-let request cx ?head ~title ~body ~base () =
+let request cx ?head ~title ~body ~base ?pull_request () =
   let repo = Context.repo cx in
   let author = Context.actor_name cx in
   let branch =
@@ -20,6 +20,7 @@ let request cx ?head ~title ~body ~base () =
         Error.fail (Open_review_exists (branch, existing)));
     let rid =
       Store.Reviews.insert tx ~title ~body ~author ~branch ~base ~created_at:now
+        ~pull_request
     in
     let first : patchset =
       { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }

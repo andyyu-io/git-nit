@@ -22,6 +22,7 @@ let () =
         ("auto index", Auto_index_tests.tests);
         ("diffs", Diff_tests.tests);
         ("commits and branches", Repository_tests.tests);
+        ("pull requests", Pull_request_tests.tests);
         ("migrator", Migrator_tests.tests);
         ("patchset migration", Patchset_migration_tests.tests);
         ("query plans", Plan_tests.tests);

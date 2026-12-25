@@ -1,0 +1,5 @@
+(library
+ (name forge)
+ (flags
+  (:standard -open Stdx))
+ (libraries eio eio.unix fs model stdx yojson))

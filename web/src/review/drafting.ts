@@ -4,7 +4,7 @@ import * as client from "../lib/client";
 import type { Drafting } from "../threads/draft";
 
 /** What you have drafted on a review and not yet submitted, and how to change
-    it; absent once the review is closed. [refresh] reads the review again. */
+    it; absent once the review is closed, and for a pull request. [refresh] reads the review again. */
 export function createDrafting(review: () => A.ReviewDetail, refresh: () => void): () => Drafting | undefined {
   /** Read again on a new patchset, which moves the lines of drafted threads. */
   const drafted = createMemo(() => ({ id: review().id, latest: review().latest_patchset }), undefined, {
@@ -13,7 +13,8 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
   const [draft, { mutate: setDraft }] = createResource(drafted, ({ id }) => client.draft(id));
   const setEntries = (change: (entries: A.DraftEntry[]) => A.DraftEntry[]) =>
     setDraft((d) => d && { ...d, entries: change(d.entries) });
-  const canWrite = (state: A.ReviewState) => {
+  const canWrite = ({ state, pull_request }: A.ReviewDetail) => {
+    if (pull_request) return false;
     switch (state.kind) {
       case "Closed":
         return false;
@@ -23,8 +24,8 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
     }
   };
   return createMemo(() => {
-    const { id, state } = review();
-    if (!canWrite(state)) return undefined;
+    const { id } = review();
+    if (!canWrite(review())) return undefined;
     return {
       review: id,
       entries: draft.latest?.entries ?? [],

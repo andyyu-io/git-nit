@@ -11,6 +11,9 @@ val role_of : review:Store.Reviews.row -> Author.t -> role
 val require_role :
   role -> Error.action -> review:Store.Reviews.row -> Author.t -> unit
 
+val require_local : Store.Reviews.row -> unit
+(** Fails for a review of a pull request, which nothing can be published on. *)
+
 val require_live : Store.Reviews.row -> unit
 
 type transition =

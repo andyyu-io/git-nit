@@ -14,6 +14,7 @@
   database
   eio_main
   fs
+  forge
   git
   indexer
   logging

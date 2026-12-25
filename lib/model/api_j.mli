@@ -318,6 +318,14 @@ type closure = Api_t.closure = {
 
 type review_state = Api_t.review_state
 
+type forge_kind = Api_t.forge_kind
+
+type pull_request = Api_t.pull_request = {
+  forge: forge_kind (** Where it is. *);
+  url: string (** Its page there. *);
+  number: int (** Its number in its repository. *)
+}
+
 type review_summary = Api_t.review_summary = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -329,7 +337,12 @@ type review_summary = Api_t.review_summary = {
   latest_patchset: patchset_no
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
-  addressed_threads: int (** Threads waiting for a reviewer. *)
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *)
 }
 
 type review_state_kind = Api_t.review_state_kind
@@ -372,6 +385,11 @@ type review_detail = Api_t.review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -400,6 +418,11 @@ type review = Api_t.review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -1671,6 +1694,46 @@ val read_review_state :
 val review_state_of_string :
   string -> review_state
   (** Deserialize JSON data of type {!type:review_state}. *)
+
+val write_forge_kind :
+  Buffer.t -> forge_kind -> unit
+  (** Output a JSON value of type {!type:forge_kind}. *)
+
+val string_of_forge_kind :
+  ?len:int -> forge_kind -> string
+  (** Serialize a value of type {!type:forge_kind}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_forge_kind :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> forge_kind
+  (** Input JSON data of type {!type:forge_kind}. *)
+
+val forge_kind_of_string :
+  string -> forge_kind
+  (** Deserialize JSON data of type {!type:forge_kind}. *)
+
+val write_pull_request :
+  Buffer.t -> pull_request -> unit
+  (** Output a JSON value of type {!type:pull_request}. *)
+
+val string_of_pull_request :
+  ?len:int -> pull_request -> string
+  (** Serialize a value of type {!type:pull_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_pull_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> pull_request
+  (** Input JSON data of type {!type:pull_request}. *)
+
+val pull_request_of_string :
+  string -> pull_request
+  (** Deserialize JSON data of type {!type:pull_request}. *)
 
 val write_review_summary :
   Buffer.t -> review_summary -> unit

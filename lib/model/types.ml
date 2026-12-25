@@ -78,6 +78,13 @@ module Author_kind = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
+module Forge_kind = struct
+  type t = forge_kind
+
+  let to_string = enum_name (fun x -> Api_j.string_of_forge_kind x)
+  let of_string = enum_of_name (fun s -> Api_j.forge_kind_of_string s)
+end
+
 (* Something the web UI does from the keyboard. *)
 module Key_action = struct
   type t = key_action

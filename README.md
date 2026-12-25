@@ -23,6 +23,19 @@ dune install
 
 With `git-nit` on your `PATH`, it runs as `git nit` in any repository. There is nothing to set up: reviews are kept in the repository's `.git`, and all its worktrees share them.
 
+## Review a pull request
+
+With [`gh`](https://cli.github.com) installed and logged in:
+
+```
+git nit pr 123
+git nit serve
+```
+
+The first checks the pull request out in a worktree of its own, `<repo>-worktrees/pr-123` beside your checkout, and opens a review of it. Run it again to fetch new commits. You can read the diff and follow names in it, but not comment yet. Only GitHub works so far.
+
+If the project has an [index command](#click-through-the-code), `serve` runs it there, which can run the pull request's code.
+
 ## Review an agent's work
 
 The agent names itself in its environment, once:

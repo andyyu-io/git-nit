@@ -44,7 +44,10 @@ let summary ppf (r : review_summary) =
       Format.fprintf ppf "%a@,%s into %s, by %a, patchset %a@,%a, %d addressed"
         review_state r.state r.branch r.base author r.author Patchset_no.pp
         r.latest_patchset (count "open thread") r.open_threads
-        r.addressed_threads)
+        r.addressed_threads;
+      Option.iter
+        (fun (p : pull_request) -> Format.fprintf ppf "@,%s" p.url)
+        r.pull_request)
     ppf ()
 
 let reviews ppf = function
@@ -62,6 +65,7 @@ let summary_of_review
        latest_patchset;
        open_threads;
        addressed_threads;
+       pull_request;
        body = _;
        patchsets = _;
      } :
@@ -76,6 +80,7 @@ let summary_of_review
     latest_patchset;
     open_threads;
     addressed_threads;
+    pull_request;
   }
 
 let patchset ppf ({ n; base; head; seen_at } : patchset) =
@@ -172,6 +177,7 @@ let review_of_detail
        latest_patchset;
        open_threads;
        addressed_threads;
+       pull_request;
        body;
        patchsets;
        batches = _;
@@ -190,6 +196,7 @@ let review_of_detail
     latest_patchset;
     open_threads;
     addressed_threads;
+    pull_request;
     body;
     patchsets;
   }

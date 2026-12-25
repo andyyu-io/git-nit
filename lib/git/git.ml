@@ -20,35 +20,15 @@ type repo = { proc : proc; root : Path.t; common_dir : Path.t }
 let root r = r.root
 let common_dir r = r.common_dir
 
-type output = { code : int option; out : string; err : string }
-
-let read_all source =
-  Eio.Buf_read.parse_exn ~max_size:max_int Eio.Buf_read.take_all source
-
 let run proc dir args =
   let elapsed = Logging.stopwatch () in
-  Eio.Switch.run @@ fun sw ->
-  let out_r, out_w = Eio_unix.pipe sw in
-  let err_r, err_w = Eio_unix.pipe sw in
-  let child =
-    Eio.Process.spawn ~sw proc ~stdout:out_w ~stderr:err_w
-      ("git" :: "-C" :: Path.to_string dir :: args)
-  in
-  Eio.Flow.close out_w;
-  Eio.Flow.close err_w;
-  let open Concurrently in
-  let+ out = fun () -> read_all out_r and+ err = fun () -> read_all err_r in
-  let code =
-    match Eio.Process.await child with
-    | `Exited n -> Some n
-    | `Signaled _ -> None
-  in
+  let o = Command.run proc ("git" :: "-C" :: Path.to_string dir :: args) in
   Log.debug (fun m ->
       m "ran git"
-        [ args_field args; code_field code; Logging.duration (elapsed ()) ]);
-  { code; out; err }
+        [ args_field args; code_field o.code; Logging.duration (elapsed ()) ]);
+  o
 
-let failed args (o : output) = Error.fail (Git_failed (args, o.err))
+let failed args (o : Command.output) = Error.fail (Git_failed (args, o.err))
 
 let ok proc dir args =
   let o = run proc dir args in
@@ -138,6 +118,7 @@ let resolve_ref repo ref =
   |> Option.map (fun out -> String.trim out |> Oid.of_string)
 
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
+let remote_ref branch = Format.asprintf "refs/remotes/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
 
 type base_heads = { local : Oid.t; upstream : Oid.t option; tip : Oid.t option }
@@ -161,13 +142,14 @@ let base_heads repo branch =
       "for-each-ref";
       "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
       branch_ref branch;
+      remote_ref branch;
     ]
   |> String.lines
   |> List.find_map @@ fun line ->
      match String.split_on_char ' ' line with
      | [ ref; local; upstream_ref; track ] ->
          (* The pattern also lists the branches under [branch/]. *)
-         if String.equal ref (branch_ref branch) then
+         if List.mem ref [ branch_ref branch; remote_ref branch ] then
            Some (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
          else None
      | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line
@@ -347,6 +329,57 @@ let checkouts repo =
   git repo [ "worktree"; "list"; "--porcelain"; "-z" ]
   |> worktree_records
   |> List.filter_map (checkout repo)
+
+type remote = { name : string; url : string }
+
+let remotes repo =
+  config_section repo "remote"
+  |> List.filter_map @@ fun ({ name; value } : config_entry) ->
+     match (Filename.check_suffix name ".url", value) with
+     | true, Some url -> Some { name = Filename.chop_suffix name ".url"; url }
+     | true, None | false, _ -> None
+
+let is_ancestor repo oid ~of_ =
+  git_opt repo
+    [ "merge-base"; "--is-ancestor"; Oid.to_string oid; Oid.to_string of_ ]
+  |> Option.is_some
+
+let pull_request_ref n = Format.asprintf "refs/git-nit/pull/%d" n
+let checked_out_pull_request repo n = resolve_ref repo (pull_request_ref n)
+
+let fetch_with_base repo ~remote ~base ref =
+  let base_refspec =
+    Format.asprintf "+%s:%s" (branch_ref base)
+      (remote_ref (Format.asprintf "%s/%s" remote base))
+  in
+  ignore
+    (git repo [ "fetch"; "--quiet"; "--no-tags"; remote; ref; base_refspec ]);
+  (* The first ref fetched. *)
+  resolve_ref repo "FETCH_HEAD" |> Option.get
+
+let check_out_pull_request repo n ~branch ~worktree head =
+  let checked_out =
+    checkouts repo
+    |> List.find_opt @@ fun (c : checkout) ->
+       Option.equal String.equal c.branch (Some branch)
+  in
+  (match checked_out with
+  | Some c ->
+      ignore (git c.repo [ "reset"; "--quiet"; "--hard"; Oid.to_string head ])
+  | None ->
+      ignore (git repo [ "update-ref"; branch_ref branch; Oid.to_string head ]);
+      (* Forced, as git still has the branch in a worktree that was deleted. *)
+      ignore
+        (git repo
+           [
+             "worktree";
+             "add";
+             "--quiet";
+             "--force";
+             Path.to_string worktree;
+             branch;
+           ]));
+  ignore (git repo [ "update-ref"; pull_request_ref n; Oid.to_string head ])
 
 let count repo revs =
   let out = git repo ("rev-list" :: "--count" :: revs) in

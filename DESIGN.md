@@ -36,6 +36,17 @@ With an agent as author and you as reviewer; the other way round works the same.
 
 Thread states: `open` → `addressed` (by the author, naming the patchset) → `resolved` (by you), or back to `open` if you reopen it. Only a reviewer resolves or reopens.
 
+## Pull requests
+
+`git nit pr 123` opens a review of a pull request, for reading other people's with git-nit's diff and navigation. It asks the forge for the pull request, fetches its head and base, checks it out as branch `pr/123` in a worktree of its own and opens a review of that branch by the pull request's author. From there it's a review like any other, so `serve` indexes it. The user's call: it checks the code out and builds it, with no question asked beyond the index command's own approval.
+
+- Run again, it brings the open review up to date: title, description and head. `serve` doesn't fetch.
+- It fails rather than lose uncommitted changes or commits made in that worktree. `refs/git-nit/pull/123` keeps the head last checked out, which tells such a commit from one a force push dropped.
+- The worktree is `<repo>-worktrees/pr-123`, beside the main checkout. Inside `.git` it would be out of the way, but indexing git-nit's own #171 there lost many OCaml definitions that the same commit has elsewhere; why isn't known. Nothing removes it yet.
+- The base is the remote's branch, such as `origin/main`, so a local `main` needn't exist or be up to date.
+- Nothing can be published on one yet: drafting and submitting fail with `pull_request_read_only`, and the page offers neither. So nobody writes a comment that never reaches the pull request. Closing the review closes only git-nit's.
+- Designed for GitLab as well as GitHub, the user's call. What differs is behind `Forge.Provider.S`: the ref of a pull request's head, and how to ask for one. The rest knows a `forge_kind`, a URL and a number, and a repository as a path, since GitLab's groups nest. GitHub is the only provider so far, so nothing yet chooses one by the remote. It goes through `gh`, which holds the credentials.
+
 ## Web UI
 
 `git nit serve` starts a server on localhost and opens the browser at it, unless given `--no-open`. One server shows every review in the repo.
@@ -222,6 +233,10 @@ val review_edit : body:string -> review_id -> review
 
 val review_close : review_id -> review
 (** Author or reviewer. *)
+
+val pr : int -> review
+(** Opens a review of the pull request with this number, or brings its open one
+    up to date. *)
 
 val thread_list : ?state:thread_state -> review_id -> thread list
 val thread_show : review_id -> thread_no -> thread

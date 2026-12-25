@@ -9,10 +9,12 @@ val request :
   title:string ->
   body:string ->
   base:string ->
+  ?pull_request:pull_request ->
   unit ->
   review
 (** Open a review of [head], by default the branch checked out in the
-    repository's working tree. *)
+    repository's working tree. [pull_request] is the one the branch was fetched
+    from, if any. *)
 
 val list : Session.t -> Review_state_kind.t option -> review_summary list
 val show : Session.t -> Review_id.t -> review_detail

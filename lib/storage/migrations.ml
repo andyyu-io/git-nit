@@ -228,4 +228,20 @@ ALTER TABLE patchsets RENAME TO revisions;
 CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 |};
     };
+    {
+      version = 6;
+      name = "pull requests";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN pull_request_forge TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_url TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_number INTEGER;
+|};
+      down =
+        {|
+ALTER TABLE reviews DROP COLUMN pull_request_number;
+ALTER TABLE reviews DROP COLUMN pull_request_url;
+ALTER TABLE reviews DROP COLUMN pull_request_forge;
+|};
+    };
   ]

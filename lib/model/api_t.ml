@@ -395,6 +395,14 @@ type review_state = [
       *)
 ]
 
+type forge_kind = [ `Github (** GitHub. *) ]
+
+type pull_request = {
+  forge: forge_kind (** Where it is. *);
+  url: string (** Its page there. *);
+  number: int (** Its number in its repository. *)
+}
+
 type review_summary = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -406,7 +414,12 @@ type review_summary = {
   latest_patchset: patchset_no
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
-  addressed_threads: int (** Threads waiting for a reviewer. *)
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *)
 }
 
 type review_state_kind = [
@@ -453,6 +466,11 @@ type review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -481,6 +499,11 @@ type review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  pull_request: pull_request option
+    (**
+      The pull request it is a review of, if it isn't of a local branch.
+      Nothing can be published on one yet.
+    *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }

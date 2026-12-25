@@ -126,6 +126,22 @@ type review_state = [
       of closure
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
+(* A site that hosts repositories and their pull requests. *)
+type forge_kind = [
+  | Github <json name="github"> <doc text="GitHub.">
+]
+
+(* A pull request on a forge, or what the forge calls one, such as GitLab's
+   merge requests. *)
+type pull_request = {
+  forge <doc text="Where it is.">
+    : forge_kind;
+  url <doc text="Its page there.">
+    : string;
+  number <doc text="Its number in its repository.">
+    : int;
+}
+
 type review_summary = {
   id <doc text="The review's id.">
     : review_id;
@@ -145,6 +161,8 @@ type review_summary = {
     : int;
   addressed_threads <doc text="Threads waiting for a reviewer.">
     : int;
+  ?pull_request <doc text="The pull request it is a review of, if it isn't of a local branch. Nothing can be published on one yet.">
+    : pull_request option;
 }
 
 type review = {

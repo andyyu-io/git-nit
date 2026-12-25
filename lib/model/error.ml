@@ -61,6 +61,18 @@ type t =
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
+  | Forge_command_failed of string list * string
+      (** The command of a forge, such as [gh], and what it printed to stderr.
+      *)
+  | No_remote_for_pull_request of string  (** The pull request's URL. *)
+  | Pull_request_branch_has_commits of string
+      (** The local branch for a pull request, with commits of someone's own
+          that updating it would lose. *)
+  | Pull_request_worktree_has_changes of Path.t
+      (** The worktree for a pull request, with uncommitted changes that
+          updating it would lose. *)
+  | Pull_request_read_only of Review_id.t
+      (** Publishing to a pull request, which isn't sent to its forge yet. *)
   | Schema_mismatch of Schema_problem.t list
   | No_author  (** No name given, and no [user.name] in git config. *)
   | Agent_needs_name
@@ -331,6 +343,31 @@ let describe = function
         "%a failed: %s" Code.string
         (String.concat " " ("git" :: args))
         (String.trim err)
+  | Forge_command_failed (command, err) ->
+      describe_as "forge_command_failed"
+        [ texts "command" command; text "stderr" err ]
+        "%a failed: %s" Code.string
+        (String.concat " " command)
+        (String.trim err)
+  | No_remote_for_pull_request url ->
+      describe_as "no_remote_for_pull_request"
+        [ text "url" url ]
+        "no git remote is the repository of %s" url
+  | Pull_request_branch_has_commits b ->
+      describe_as "pull_request_branch_has_commits"
+        [ text "branch" b ]
+        "branch %a has commits the pull request doesn't, which updating it \
+         would lose; move them to another branch"
+        Code.string b
+  | Pull_request_worktree_has_changes p ->
+      describe_as "pull_request_worktree_has_changes"
+        [ path "worktree" p ]
+        "%a has uncommitted changes, which updating it would lose" Code.path p
+  | Pull_request_read_only r ->
+      describe_as "pull_request_read_only"
+        [ review r ]
+        "review %a is of a pull request, which git-nit can't publish to yet"
+        Review_id.pp r
   | Schema_mismatch problems ->
       describe_as "schema_mismatch"
         [ ("problems", `List (List.map Schema_problem.json problems)) ]

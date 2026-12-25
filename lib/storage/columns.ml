@@ -26,6 +26,8 @@ let thread_state =
 let author_kind =
   Ty.named "author kind" Author_kind.of_string Author_kind.to_string
 
+let forge_kind = Ty.named "forge" Forge_kind.of_string Forge_kind.to_string
+
 (* An author as read: their name, and their kind from [authors], which a
    query joins on the name. Every name that acts has a row there, so a
    missing kind is a broken invariant. *)

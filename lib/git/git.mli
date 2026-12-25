@@ -58,7 +58,9 @@ type base_heads = {
     branch is out of date. A commit on either is on the base. *)
 
 val base_heads : repo -> string -> base_heads option
-(** Where a local branch and its upstream point, if the branch exists. *)
+(** Where a local branch and its upstream point, if the branch exists. Without a
+    local branch of that name, where the remote-tracking branch does, such as
+    [origin/main], which has no upstream. *)
 
 val merge_base : repo -> base:string -> Oid.t -> Oid.t
 (** Where a commit forked from the branch [base] or its upstream. *)
@@ -98,6 +100,28 @@ type checkout = {
 val checkouts : repo -> checkout list
 (** What the repository's worktrees have checked out, without worktrees whose
     directory is gone. *)
+
+type remote = { name : string; url : string }
+
+val remotes : repo -> remote list
+
+val is_ancestor : repo -> Oid.t -> of_:Oid.t -> bool
+(** Whether a commit is [of_] or reachable from it. *)
+
+(** {1 Pull requests} *)
+
+val fetch_with_base : repo -> remote:string -> base:string -> string -> Oid.t
+(** Fetch a ref, whose commit it returns, and update the remote-tracking branch
+    of [base]. *)
+
+val checked_out_pull_request : repo -> int -> Oid.t option
+(** The head {!check_out_pull_request} last checked out for a pull request. *)
+
+val check_out_pull_request :
+  repo -> int -> branch:string -> worktree:Path.t -> Oid.t -> unit
+(** Point [branch] at a pull request's head, in the worktree that has it checked
+    out or, without one, in a new one at [worktree]. Discards what the branch
+    and its worktree had. *)
 
 val ahead : repo -> base_heads -> Oid.t -> commit list
 (** The commits reachable from a commit that aren't on the base, oldest first.

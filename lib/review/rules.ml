@@ -18,6 +18,11 @@ let require_live (review : Store.Reviews.row) =
   | `Closed _ -> Error.fail (Review_closed review.id)
   | `Open | `Approved -> ()
 
+let require_local (review : Store.Reviews.row) =
+  match review.pull_request with
+  | Some _ -> Error.fail (Pull_request_read_only review.id)
+  | None -> ()
+
 let allowed_from : thread_state -> thread_state list = function
   | `Addressed -> [ `Open ]
   | `Resolved -> [ `Open; `Addressed ]
@@ -76,9 +81,9 @@ let same_role a b =
   | As_author, As_reviewer | As_reviewer, As_author -> false
 
 let verdicts ~(review : Store.Reviews.row) actor =
-  match review.state with
-  | `Closed _ -> []
-  | `Open | `Approved -> (
+  match (review.state, review.pull_request) with
+  | `Closed _, _ | _, Some _ -> []
+  | (`Open | `Approved), None -> (
       let role = role_of ~review actor in
       Verdict.all
       |> List.filter @@ fun v ->

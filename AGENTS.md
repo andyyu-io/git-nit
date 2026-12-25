@@ -16,11 +16,12 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
+  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`, `Command`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
   - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command).
+  - `forge`: `Forge` (the sites that host pull requests). `Provider.S` is what git-nit needs of one, and `Github` is one, through `gh`. What is particular to a forge stays in its module. It uses only `fs`, `model` and `stdx`.
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table, each in a file of its own), `Migrations` (their schema).
   - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Reading_order` (sorts files by which uses which), `Index_store` (the code indexes, in a database of their own). It uses `database` but not `storage`, so it knows nothing of reviews.

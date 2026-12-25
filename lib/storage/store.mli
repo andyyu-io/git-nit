@@ -56,6 +56,7 @@ module Reviews : sig
     base : string;
     state : Review_state.t;
     created_at : Time.t;
+    pull_request : pull_request option;
   }
 
   val insert :
@@ -66,6 +67,7 @@ module Reviews : sig
     branch:string ->
     base:string ->
     created_at:Time.t ->
+    pull_request:pull_request option ->
     Review_id.t
 
   val find : tx -> Review_id.t -> row option
@@ -76,6 +78,9 @@ module Reviews : sig
 
   val set_state : tx -> Review_id.t -> Review_state.live -> unit
   val set_body : tx -> Review_id.t -> string -> unit
+
+  val set_details :
+    tx -> Review_id.t -> title:string -> body:string -> base:string -> unit
 
   val close : tx -> Review_id.t -> closure -> unit
   (** Set the review closed, by whom and when. *)

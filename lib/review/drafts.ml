@@ -41,6 +41,7 @@ let add_entry cx rid ?(check = fun _ -> ()) action =
   let author = Context.actor_name cx in
   let review = Stored_review.refresh cx rid in
   Rules.require_live review;
+  Rules.require_local review;
   let latest = Stored_review.latest_patchset cx rid in
   let drafted_at = Time.now () in
   let entry =
@@ -198,6 +199,7 @@ let submit cx rid verdict ~body =
   let actor = Context.actor cx in
   let review = Stored_review.refresh cx rid in
   Rules.require_live review;
+  Rules.require_local review;
   Rules.verdict_action verdict
   |> Option.iter (fun action ->
       Rules.require_role As_reviewer action ~review actor.name);

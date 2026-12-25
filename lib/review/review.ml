@@ -9,6 +9,7 @@ module Events = Events
 module Indexes = Indexes
 module Keys = Keys
 module Line_map = Line_map
+module Pull_requests = Pull_requests
 module Repository = Repository
 module Reviews = Reviews
 module Session = Session

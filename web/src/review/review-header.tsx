@@ -28,8 +28,19 @@ export function Header() {
       <div class="review-meta">
         <ReviewStateBadge state={r().state} />
         <span>
-          <b><AuthorName author={r().author} /></b> wants to merge into <BranchLink name={r().base} /> from <BranchLink name={r().branch} />
+          <b><AuthorName author={r().author} /></b> wants to merge into{" "}
+          <Show when={r().pull_request} fallback={<BranchLink name={r().base} />}>
+            <code class="branch">{r().base}</code>
+          </Show>{" "}
+          from <BranchLink name={r().branch} />
         </span>
+        <Show when={r().pull_request}>
+          {(p) => (
+            <a href={p().url} target="_blank" rel="noreferrer">
+              Pull request #{p().number_}
+            </a>
+          )}
+        </Show>
       </div>
       <nav class="tabs">
         <Link href={base()} end activeClass="active">

@@ -206,6 +206,17 @@ let request =
             ~base ())
       $ identity $ title $ optional_body $ base $ head)
 
+let pr =
+  cmd "pr"
+    "Fetch a GitHub pull request, check it out in a worktree of its own and \
+     open a review of it, or bring its review up to date. Needs $(b,gh), \
+     logged in."
+    Term.(
+      const (fun who n ->
+          run Output.review who (fun session ->
+              Pull_requests.open_ session `Github n))
+      $ identity $ pos_int 0 "NUMBER")
+
 let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
@@ -656,6 +667,7 @@ let () =
             thread_commands;
             draft_commands;
             index_commands;
+            pr;
             serve;
             skill;
             version;

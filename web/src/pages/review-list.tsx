@@ -93,7 +93,11 @@ function ReviewRow(props: { review: A.ReviewSummary }) {
           {r().title}
         </Link>
         <div class="meta">
-          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · patchset{" "}
+          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into{" "}
+          <Show when={r().pull_request} fallback={<BranchLink name={r().base} />}>
+            <code class="branch">{r().base}</code>
+          </Show>{" "}
+          · patchset{" "}
           {r().latest_patchset}
         </div>
       </div>

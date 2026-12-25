@@ -100,6 +100,15 @@ export type ReviewState =
 | { kind: 'Approved' /* JSON: "approved" */ }
 | { kind: 'Closed' /* JSON: "closed" */; value: Closure }
 
+export type ForgeKind =
+| { kind: 'Github' /* JSON: "github" */ }
+
+export type PullRequest = {
+  forge: ForgeKind;
+  url: string;
+  number_: number /*int*/;
+}
+
 export type ReviewSummary = {
   id: ReviewId;
   title: string;
@@ -110,6 +119,7 @@ export type ReviewSummary = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  pull_request?: PullRequest;
 }
 
 export type Review = {
@@ -122,6 +132,7 @@ export type Review = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
 }
@@ -232,6 +243,7 @@ export type ReviewDetail = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
   batches: Batch[];
@@ -973,6 +985,39 @@ export function readReviewState(x: any, context: any = x): ReviewState {
   }
 }
 
+export function writeForgeKind(x: ForgeKind, context: any = x): any {
+  switch (x.kind) {
+    case 'Github':
+      return 'github'
+  }
+}
+
+export function readForgeKind(x: any, context: any = x): ForgeKind {
+  switch (x) {
+    case 'github':
+      return { kind: 'Github' }
+    default:
+      _atd_bad_json('ForgeKind', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writePullRequest(x: PullRequest, context: any = x): any {
+  return {
+    'forge': _atd_write_required_field('PullRequest', 'forge', writeForgeKind, x.forge, x),
+    'url': _atd_write_required_field('PullRequest', 'url', _atd_write_string, x.url, x),
+    'number': _atd_write_required_field('PullRequest', 'number', _atd_write_int, x.number_, x),
+  };
+}
+
+export function readPullRequest(x: any, context: any = x): PullRequest {
+  return {
+    forge: _atd_read_required_field('PullRequest', 'forge', readForgeKind, x['forge'], x),
+    url: _atd_read_required_field('PullRequest', 'url', _atd_read_string, x['url'], x),
+    number_: _atd_read_required_field('PullRequest', 'number', _atd_read_int, x['number'], x),
+  };
+}
+
 export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
   return {
     'id': _atd_write_required_field('ReviewSummary', 'id', writeReviewId, x.id, x),
@@ -984,6 +1029,7 @@ export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
     'latest_patchset': _atd_write_required_field('ReviewSummary', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('ReviewSummary', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewSummary', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
   };
 }
 
@@ -998,6 +1044,7 @@ export function readReviewSummary(x: any, context: any = x): ReviewSummary {
     latest_patchset: _atd_read_required_field('ReviewSummary', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('ReviewSummary', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewSummary', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
   };
 }
 
@@ -1012,6 +1059,7 @@ export function writeReview(x: Review, context: any = x): any {
     'latest_patchset': _atd_write_required_field('Review', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('Review', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('Review', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
   };
@@ -1028,6 +1076,7 @@ export function readReview(x: any, context: any = x): Review {
     latest_patchset: _atd_read_required_field('Review', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('Review', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('Review', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
   };
@@ -1296,6 +1345,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'latest_patchset': _atd_write_required_field('ReviewDetail', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('ReviewDetail', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('ReviewDetail', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
@@ -1316,6 +1366,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     latest_patchset: _atd_read_required_field('ReviewDetail', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('ReviewDetail', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('ReviewDetail', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
