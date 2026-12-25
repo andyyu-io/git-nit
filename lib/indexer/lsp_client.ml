@@ -133,6 +133,35 @@ let demand t asked =
   | Ok answer -> answer
   | Error refusal -> failed t.program (Refused refusal.message)
 
+(* Every type in the protocol: a server may leave out the tokens whose type isn't
+   here. *)
+let token_types =
+  [
+    "namespace";
+    "type";
+    "class";
+    "enum";
+    "interface";
+    "struct";
+    "typeParameter";
+    "parameter";
+    "variable";
+    "property";
+    "enumMember";
+    "event";
+    "function";
+    "method";
+    "macro";
+    "keyword";
+    "modifier";
+    "comment";
+    "string";
+    "number";
+    "regexp";
+    "operator";
+    "decorator";
+  ]
+
 let capabilities =
   let open Lsp.Types in
   ClientCapabilities.create
@@ -147,7 +176,7 @@ let capabilities =
               ~requests:
                 (SemanticTokensClientCapabilities.create_requests
                    ~full:(`Bool true) ())
-              ~tokenModifiers:[] ~tokenTypes:[] ())
+              ~tokenModifiers:[] ~tokenTypes:token_types ())
          ())
     ()
 
@@ -162,7 +191,7 @@ let initialize t ~root =
     demand t
       (Initialize
          (InitializeParams.create ~capabilities ~processId:(Unix.getpid ())
-            ~workspaceFolders:(Some [ folder ]) ()))
+            ~rootUri:(uri root) ~workspaceFolders:(Some [ folder ]) ()))
   in
   (match server.positionEncoding with
   | Some UTF8 -> ()
