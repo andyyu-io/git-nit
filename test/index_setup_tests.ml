@@ -107,7 +107,7 @@ let tests =
     suggests "Go" [ "go.mod" ] "scip-go --output $SCIP_OUTDIR/go.scip";
     suggests "OCaml, from the root"
       [ "a/dune-project"; "b/dune-project" ]
-      "lsp2scip --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
+      "lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
        --language mli=ocaml.interface -- ocamllsp";
     suggests "C and C++ with CMake"
       [ "CMakeLists.txt"; "src/CMakeLists.txt"; "src/a.cpp" ]

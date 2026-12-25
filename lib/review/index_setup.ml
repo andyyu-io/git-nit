@@ -204,7 +204,7 @@ let indexer paths language ~project ~output =
         (word project) output
   | Ocaml ->
       Format.asprintf
-        "lsp2scip --output %s --language ml=ocaml --language \
+        "lsp2scip --jobs 8 --output %s --language ml=ocaml --language \
          mli=ocaml.interface -- ocamllsp"
         output
   | C_and_cpp c_build_system -> scip_clang c_build_system ~output

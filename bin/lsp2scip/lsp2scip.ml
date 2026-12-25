@@ -91,7 +91,7 @@ let jobs =
   in
   Arg.(
     value
-    & opt (conv' ~docv:"N" (parse, Format.pp_print_int)) 4
+    & opt (conv' ~docv:"N" (parse, Format.pp_print_int)) 1
     & info [ "jobs" ] ~docv:"N" ~doc:"How many servers to run at once.")
 
 let command =
@@ -115,7 +115,7 @@ let () =
                     that, as ocamllsp does.";
                  `S Manpage.s_examples;
                  `Pre
-                   "lsp2scip --language ml=ocaml --language \
+                   "lsp2scip --jobs 8 --language ml=ocaml --language \
                     mli=ocaml.interface -- ocamllsp";
                ])
           Term.(
