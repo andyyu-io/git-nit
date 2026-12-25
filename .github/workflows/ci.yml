@@ -47,7 +47,10 @@ jobs:
       - run: dune build
       - name: Format
         run: dune build @fmt
-      - run: dune test
+      # The tests index small projects with ocamllsp, which the dev shell leaves to the user
+      - name: Test
+        shell: nix shell --inputs-from . nixpkgs#ocaml-ng.ocamlPackages_5_5.ocaml-lsp -c nix develop -c bash -euo pipefail {0}
+        run: dune test
 
       - name: Cache the dev shell
         if: github.event_name == 'push'
