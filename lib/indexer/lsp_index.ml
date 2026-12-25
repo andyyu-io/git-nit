@@ -213,8 +213,18 @@ let count_files project on_progress =
     incr indexed;
     on_progress { indexed = !indexed; total }
 
+(* The largest first, so that no server is left with one at the end while the
+   others have nothing to do. *)
+let largest_first sources =
+  Hashtbl.to_seq_values sources
+  |> List.of_seq
+  |> List.sort (fun a b ->
+      match Int.compare (String.length b.text) (String.length a.text) with
+      | 0 -> Path.compare a.path b.path
+      | order -> order)
+
 let resolve proc ~clock project ~command ~jobs ~on_progress =
-  let queue = Queue.of_seq (Hashtbl.to_seq_values project.sources) in
+  let queue = largest_first project.sources |> List.to_seq |> Queue.of_seq in
   let on_file = count_files project on_progress in
   let work _ =
     Eio.Switch.run @@ fun sw ->
