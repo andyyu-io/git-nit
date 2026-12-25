@@ -4,7 +4,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 ## Build and test
 
-- Use the nix dev shell: `nix develop` (or direnv, `.envrc` has `use flake`). Every tool comes from the flake, not the user's profile.
+- Use the nix dev shell: `nix develop` (or direnv, `.envrc` has `use flake`). Every tool comes from the flake, not the user's profile, except `ocamllsp`: `dune test` and `make scip` run the one on your `PATH`, which must be built with the flake's OCaml version.
 - `dune build`, `dune test`, and `dune fmt` (ocamlformat, version pinned in `.ocamlformat`). Run all three before committing.
 - CI (`.github/workflows/ci.yml`) runs, on each pull request and push to main, `nix flake check`, `npm ci`, `dune build`, `dune build @fmt` (which fails where `dune fmt` would change something) and `dune test`, in the dev shell.
 - An OCaml test that takes over 5 s fails, once it finishes. Make each with `Fixtures.case`, which checks.
