@@ -352,7 +352,8 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 Click a name in a diff or on a file's page to see where it is defined and used. This uses indexes built locally, not guesses at names with tree-sitter.
 
 - For OCaml, `Lsp_index` asks the project's own `ocamllsp` for a file's names (semantic tokens) and each one's definition. Reading `.cmt` files is faster, but their format changes with each compiler version, and git-nit has to work with projects on any of them.
-- It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
+- It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --jobs 8 --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
+- `lsp2scip` runs one server unless `--jobs` says otherwise, the user's call: eight of a server like `rust-analyzer` would take too much memory. `ocamllsp` answers on about one core, so the command for OCaml asks for 8.
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
 - The project has to be built first.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
