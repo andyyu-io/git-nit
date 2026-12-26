@@ -5,6 +5,7 @@ import type * as A from "../api";
 import {
   contentRows,
   fileAt,
+  hasUnresolved,
   isTarget,
   isTargetHalf,
   layout,
@@ -189,6 +190,14 @@ test("an unresolved thread in a gap is drawn with the lines around it, and a res
     assert.ok(rows("Addressed").some((r) => r.kind === "thread"));
     assert.ok(!rows("Resolved").some((r) => r.kind === "thread"));
   }
+});
+
+test("a file has an unresolved thread while one is open or addressed", () => {
+  assert.equal(hasUnresolved([]), false);
+  assert.equal(hasUnresolved([thread("Resolved", 1)]), false);
+  assert.equal(hasUnresolved([thread("Resolved", 1), thread("Open", 2)]), true);
+  assert.equal(hasUnresolved([thread("Addressed", 1)]), true);
+  assert.equal(hasUnresolved([box(newSide, 1)]), false);
 });
 
 test("a line is as high as the rows it wraps to, and a pair as its longer side", () => {

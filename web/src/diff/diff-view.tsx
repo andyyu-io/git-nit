@@ -15,6 +15,7 @@ import {
   layout,
   sameTarget,
   isTarget,
+  hasUnresolved,
   keptBy,
   measured,
   rowKey,
@@ -230,7 +231,10 @@ export function DiffView(props: {
       peek.restore(folds.peek);
     },
   });
-  collapsed.start(() => (index) => props.files[index]!.file.generated);
+  collapsed.start(() => (index) => {
+    const p = props.files[index]!;
+    return p.file.generated && !hasUnresolved(notesOn(p, index));
+  });
   collapsed.start(() => viewed.ticks()?.viewed);
   const spotOf = (index: number, side: A.Side, line: number) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf = (index: number, side: A.Side, line: number) =>
