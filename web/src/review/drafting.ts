@@ -1,7 +1,13 @@
 import { createMemo, createResource } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
+import { keepItems } from "../lib/keep-items";
 import type { Drafting } from "../threads/draft";
+
+const keepDraft = (before: A.Draft | undefined, after: A.Draft): A.Draft => ({
+  ...after,
+  entries: keepItems(before?.entries ?? [], after.entries, (e) => e.id),
+});
 
 /** What you have drafted on a review and not yet submitted, and how to change
     it; absent where you may not publish, such as once the review is closed. [refresh] reads the review again. */
@@ -10,7 +16,9 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
   const drafted = createMemo(() => ({ id: review().id, latest: review().latest_patchset }), undefined, {
     equals: (a, b) => a?.id === b?.id && a?.latest === b?.latest,
   });
-  const [draft, { mutate: setDraft, refetch }] = createResource(drafted, ({ id }) => client.draft(id));
+  const [draft, { mutate: setDraft, refetch }] = createResource(drafted, async ({ id }, { value }: { value?: A.Draft }) =>
+    keepDraft(value, await client.draft(id)),
+  );
   const setEntries = (change: (entries: A.DraftEntry[]) => A.DraftEntry[]) =>
     setDraft((d) => d && { ...d, entries: change(d.entries) });
   const canWrite = ({ state, verdicts }: A.ReviewDetail) => {
@@ -49,7 +57,8 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
         setEntries((entries) => entries.map((e) => (e.id === entry ? edited : e)));
       },
       discard: async (entry) => {
-        setDraft(await client.discardDraftEntry(id, entry));
+        const left = await client.discardDraftEntry(id, entry);
+        setDraft((d) => keepDraft(d, left));
       },
       submit: async (request) => {
         let submitted: A.Submitted;

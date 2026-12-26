@@ -6,6 +6,7 @@ import { eventReview, lastEvent, setViewing } from "../lib/live";
 import { LoadError } from "../ui/ui";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
+import { keepReview } from "./keep-review";
 
 export function ReviewPage(props: ParentProps) {
   const params = useParams();
@@ -16,7 +17,9 @@ export function ReviewPage(props: ParentProps) {
     const e = lastEvent();
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };
   };
-  const [review, { refetch }] = createResource(changed, ({ id }) => client.review(id));
+  const [review, { refetch }] = createResource(changed, async ({ id }, { value }: { value?: A.ReviewDetail }) =>
+    keepReview(value, await client.review(id)),
+  );
   return (
     <main class="page">
       <LoadError error={review.error} />

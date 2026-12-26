@@ -3,13 +3,17 @@ import type * as A from "../api";
 import { MarkdownEditor } from "./editor";
 import { useAction } from "../lib/action";
 import { transition } from "../lib/format";
-import { keptSignals } from "../lib/kept-signals";
+import { kept, keptSignals } from "../lib/kept-signals";
 import { ActionError } from "../ui/ui";
 import { type Write, reviewing, type Drafting, entryThread, written } from "./draft";
 import { PendingEntry } from "./pending";
 
 /** The text of each thread's reply box, by review and thread. */
 const replyTexts = keptSignals("");
+
+/** What each thread's footer is sending, and why it failed, by review and
+    thread, as a change to the thread can draw the footer anew meanwhile. */
+const replyActions = kept(useAction);
 
 /** Under a thread: your drafted replies and changes to it, and a box to write
     more. What you write is published at once unless you have started a review,
@@ -21,8 +25,9 @@ export function ThreadFooter(props: { thread: A.Thread; drafting?: Drafting }) {
 function Footer(props: { thread: A.Thread; drafting: Drafting }) {
   const mine = () => props.drafting.entries.filter((e) => entryThread(e) === props.thread.n);
   const changing = () => mine().some((e) => e.action.kind === "Set_state");
-  const [text, setText] = replyTexts(`${props.drafting.review} ${props.thread.n}`);
-  const action = useAction();
+  const key = `${props.drafting.review} ${props.thread.n}`;
+  const [text, setText] = replyTexts(key);
+  const action = replyActions(key);
   const body = () => written(text());
   const send = (write: Write, request: A.DraftRequest) =>
     void action.run(async () => {

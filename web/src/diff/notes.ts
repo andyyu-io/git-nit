@@ -5,14 +5,15 @@ import { currentLines } from "../threads/anchors";
 import { pendingThreads, type Drafting } from "../threads/draft";
 import type { Note, Row } from "./diff-rows";
 
-/** A note, and the object it is of: while that is the same object, the note looks the same. */
+/** A note, and the object it is of: while that is the same object, the note is too. */
 type Noted = { of: object; note: Note };
 
 type ComposerRow = Extract<Row, { kind: "composer" }>;
 
 /** What each file of a diff draws under its lines: threads, drafted threads
     and the comment box. A file's notes are the same array until one of them
-    changes, so that its rows aren't made again. */
+    changes, so that its rows aren't made again, and then the others are the
+    same notes, so that what is typed in them stays. */
 export function createNotes(
   threads: () => readonly A.Thread[],
   drafting: () => Drafting | undefined,
@@ -22,7 +23,7 @@ export function createNotes(
     const d = drafting();
     return d ? pendingThreads(d) : [];
   });
-  const kept = new WeakMap<ParsedFile, { index: number; of: readonly object[]; notes: Note[] }>();
+  const kept = new WeakMap<ParsedFile, { index: number; noted: readonly Noted[]; notes: Note[] }>();
   /** A note under the lines something is on now, if they are in the file. */
   const under = (p: ParsedFile, on: { side: A.Side; anchor: A.Anchor }, of: object, row: Row): Noted[] => {
     const lines = currentLines(on);
@@ -36,19 +37,15 @@ export function createNotes(
   return (p, index) => {
     const found = [
       ...threads().flatMap((thread) => under(p, thread, thread, { kind: "thread", thread, file: index })),
-      ...drafted().flatMap((pending) => under(p, pending.start, pending, { kind: "pending", pending, file: index })),
+      ...drafted().flatMap((pending) => under(p, pending.start, pending.entry, { kind: "pending", pending, file: index })),
       ...composerIn(index),
     ];
     const had = kept.get(p);
-    if (
-      had &&
-      had.index === index &&
-      had.of.length === found.length &&
-      had.of.every((of, i) => of === found[i]!.of)
-    )
-      return had.notes;
-    const notes = found.map((n) => n.note);
-    kept.set(p, { index, of: found.map((n) => n.of), notes });
+    const before = had?.index === index ? had : undefined;
+    const noted = found.map((n) => before?.noted.find(({ of }) => of === n.of) ?? n);
+    if (before?.noted.length === noted.length && noted.every((n, i) => n === before.noted[i])) return before.notes;
+    const notes = noted.map((n) => n.note);
+    kept.set(p, { index, noted, notes });
     return notes;
   };
 }

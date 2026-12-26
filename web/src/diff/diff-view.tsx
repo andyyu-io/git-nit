@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onMount, Show } from "solid-js";
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import { bringIntoView } from "../ui/bring-into-view";
@@ -40,6 +40,7 @@ import type { CodePage } from "../code/look-up";
 import { withAfter } from "../code/peek-layout";
 import type { Spot } from "../code/names";
 import { createPeek, type SavedPeek } from "../code/peek";
+import { Keyed } from "../ui/keyed";
 import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { createNotes } from "./notes";
@@ -58,6 +59,11 @@ function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): S
       return { commit: range.to, path: file.new_!.path, line };
   }
 }
+
+/** Whether a row takes over the elements of another with its key: a thread does,
+    as someone may be writing a reply in it. */
+const sameElements = (a: Row | undefined, b: Row | undefined) =>
+  a === b || (a?.kind === "thread" && b?.kind === "thread" && a.thread.review === b.thread.review);
 
 /** What of a diff is folded and unfolded, by path, and the peek open in it. */
 type Folds = { collapsed: string[]; expanded: SavedExpansion[]; peek?: SavedPeek };
@@ -328,21 +334,28 @@ export function DiffView(props: {
               </div>
             </Show>
             <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
-              <For each={virtualizer.getVirtualItems()}>
-                {(item) => (
-                  <Show when={view().rows[item.index]} keyed>
-                    {(row) => (
-                      <div
-                        class={measured(row) ? "row row-measured" : "row"}
-                        data-index={item.index}
-                        ref={(el) => measured(row) && virtualizer.measureElement(el)}
-                        style={{
-                          transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                          height: measured(row) ? undefined : `${item.size}px`,
-                        }}
-                      >
+              <Keyed each={virtualizer.getVirtualItems()} by={(item) => item.key as string | number}>
+                {(item) => {
+                  /** Until the virtualizer has laid out a change, its places are those of the rows before it. */
+                  const row = createMemo<Row>((last) => {
+                    const { index, key } = item();
+                    const r = view().rows[index];
+                    return r && rowKey(r, index) === key ? r : last;
+                  }, view().rows[item().index]!);
+                  const drawn = createMemo(row, undefined, { equals: sameElements });
+                  return (
+                    <div
+                      class={measured(row()) ? "row row-measured" : "row"}
+                      data-index={item().index}
+                      ref={(el) => measured(row()) && virtualizer.measureElement(el)}
+                      style={{
+                        transform: `translateY(${item().start - virtualizer.options.scrollMargin}px)`,
+                        height: measured(row()) ? undefined : `${item().size}px`,
+                      }}
+                    >
+                      <Show when={drawn()} keyed>
                         <RowView
-                          row={row}
+                          row={row()}
                           toggle={collapsed.toggle}
                           expand={expansions.expand}
                           colours={colours.of}
@@ -350,11 +363,11 @@ export function DiffView(props: {
                           flashed={flashed()}
                           mode={mode()}
                         />
-                      </div>
-                    )}
-                  </Show>
-                )}
-              </For>
+                      </Show>
+                    </div>
+                  );
+                }}
+              </Keyed>
             </div>
           </div>
         </div>

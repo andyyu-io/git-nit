@@ -6,6 +6,18 @@ export type Item =
   | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] }
   | { kind: "closed"; at: A.Time; closed: A.Closure };
 
+/** What tells an item from the others of its review's timeline. */
+export function itemKey(item: Item): string {
+  switch (item.kind) {
+    case "patchset":
+      return `patchset ${item.patchset.n}`;
+    case "batch":
+      return `batch ${item.batch.n}`;
+    case "closed":
+      return "closed";
+  }
+}
+
 /** The review's closing, if it is closed. */
 function closing(s: A.ReviewState): Item[] {
   switch (s.kind) {
