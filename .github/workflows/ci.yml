@@ -1,12 +1,13 @@
 name: CI
 
-# Every pull request and push to main: the same commands as before a commit (AGENTS.md),
-# each in the dev shell. On main, the dev shell is pushed to the Nix cache, so the next
-# run substitutes what nixpkgs' cache doesn't have, such as atdts.
+# Every pull request, merge queue entry and push to main: the same commands as before a
+# commit (AGENTS.md), each in the dev shell. On main, the dev shell is pushed to the Nix
+# cache, so the next run substitutes what nixpkgs' cache doesn't have, such as atdts.
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 # A newer push to a pull request cancels its older run
 concurrency:
