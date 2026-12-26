@@ -4,7 +4,7 @@ import { listen } from "../lib/listen";
 import type { Commenting } from "./diff-context";
 import type { Span } from "./diff-rows";
 import { lineNo, pathOn, type ParsedFile } from "../code/diffs";
-import type { Drafting } from "../threads/draft";
+import { written, type Drafting } from "../threads/draft";
 
 /** Lines being picked by dragging from a line's comment button: where the
     drag started and the line it is over now. */
@@ -53,12 +53,14 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
         submit: async (span, write) => {
           const path = pathOn(files()[span.file]!.file, span.side);
           if (path === undefined) throw new Error("the file has no lines on that side");
-          await write({
-            kind: "Start_thread",
-            value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
-          });
-          setComposing(undefined);
-          setComposerText("");
+          await write(
+            {
+              kind: "Start_thread",
+              value: { path, side: span.side, line_start: span.first, line_end: span.last, body: composerText() },
+            },
+            () => setComposerText(""),
+          );
+          if (composing() === span && written(composerText()) === undefined) setComposing(undefined);
         },
         drafting,
       }

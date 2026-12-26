@@ -30,10 +30,7 @@ function Footer(props: { thread: A.Thread; drafting: Drafting }) {
   const action = replyActions(key);
   const body = () => written(text());
   const send = (write: Write, request: A.DraftRequest) =>
-    void action.run(async () => {
-      await write(request);
-      setText("");
-    });
+    void action.run(() => write(request, () => setText("")));
   const replyWith = (write: Write) => {
     const b = body();
     if (b !== undefined) send(write, { kind: "Reply", value: { thread: props.thread.n, body: b } });

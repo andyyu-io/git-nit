@@ -1,6 +1,7 @@
 import { createMemo, createResource } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
+import { NoAnswer } from "../lib/failure";
 import { keepItems } from "../lib/keep-items";
 import type { Drafting } from "../threads/draft";
 
@@ -16,9 +17,20 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
   const drafted = createMemo(() => ({ id: review().id, latest: review().latest_patchset }), undefined, {
     equals: (a, b) => a?.id === b?.id && a?.latest === b?.latest,
   });
-  const [draft, { mutate: setDraft, refetch }] = createResource(drafted, async ({ id }, { value }: { value?: A.Draft }) =>
+  const [draft, { mutate: setDraft }] = createResource(drafted, async ({ id }, { value }: { value?: A.Draft }) =>
     keepDraft(value, await client.draft(id)),
   );
+  const reread = async () => {
+    const read = await client.draft(review().id);
+    setDraft((d) => keepDraft(d, read));
+  };
+  /** Reads the draft and the review again after a submit failed, unless there
+      is no server to ask: on a pull request, some of it may have been published. */
+  const readAgain = (failure: unknown) => {
+    if (failure instanceof NoAnswer) return;
+    reread().catch((e) => console.warn("reading the draft again failed", e));
+    refresh();
+  };
   const setEntries = (change: (entries: A.DraftEntry[]) => A.DraftEntry[]) =>
     setDraft((d) => d && { ...d, entries: change(d.entries) });
   const canWrite = ({ state, verdicts }: A.ReviewDetail) => {
@@ -37,17 +49,19 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
     return {
       review: id,
       entries: draft.latest?.entries ?? [],
-      add: async (request) => {
+      add: async (request, stored) => {
         const entry = await client.addDraftEntry(id, request);
+        stored();
         setEntries((entries) => [...entries, entry]);
       },
-      publish: async (request) => {
+      publish: async (request, stored) => {
         const entry = await client.addDraftEntry(id, request);
+        stored();
         try {
           await client.submit(id, { verdict: { kind: "Comment" } });
         } catch (e) {
           setEntries((entries) => [...entries, entry]);
-          void refetch();
+          readAgain(e);
           throw e;
         }
         refresh();
@@ -65,9 +79,7 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
         try {
           submitted = await client.submit(id, request);
         } catch (e) {
-          // On a pull request, some of it may have been published.
-          void refetch();
-          refresh();
+          readAgain(e);
           throw e;
         }
         setEntries(() => []);

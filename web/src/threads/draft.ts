@@ -5,8 +5,10 @@ import { canDraw, type ParsedFile } from "../code/diffs.ts";
 /** A thread in your draft, not yet submitted. */
 export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
 
-/** Writes an entry on a review. */
-export type Write = (request: A.DraftRequest) => Promise<void>;
+/** Writes an entry on a review. [stored] is called once the entry is in your
+    draft, after which writing it again would make a second one, even if
+    publishing it then fails. */
+export type Write = (request: A.DraftRequest, stored: () => void) => Promise<void>;
 
 /** Whether you have started a review: what you write next joins it. */
 export const reviewing = (d: Drafting) => d.entries.length > 0;
