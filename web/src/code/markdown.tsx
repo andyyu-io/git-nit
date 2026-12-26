@@ -1,12 +1,11 @@
 import { createMemo, createUniqueId } from "solid-js";
-import { micromark } from "micromark";
-import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { drawCode } from "./draw-code";
 import { fenceLanguage } from "./fences";
 import { highlightCode } from "../highlight/highlight";
+import { toHtml } from "./to-html";
 import "./markdown.css";
 
-/** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
+/** Markdown with GitHub's extensions. Raw HTML in the source isn't rendered: see `toHtml`. */
 export function Markdown(props: { source: string }) {
   const prefix = `md${createUniqueId()}-`;
   const nodes = createMemo(() => render(props.source, prefix));
@@ -31,7 +30,7 @@ export function CodeBlock(props: { text: string; language: string }) {
 /** `prefix` keeps each one's footnote ids apart from the others' on the page. */
 function render(source: string, prefix: string): Node[] {
   const t = document.createElement("template");
-  t.innerHTML = micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml({ clobberPrefix: prefix })] });
+  t.innerHTML = toHtml(source, prefix);
   for (const a of t.content.querySelectorAll("a[href]")) {
     const href = a.getAttribute("href");
     if (href === "") a.removeAttribute("href");
@@ -60,7 +59,7 @@ function highlightBlock(code: Element, language: string) {
 /** An image as a link to it, so that reading a review fetches nothing from elsewhere. */
 function imageLink(img: HTMLImageElement): Node {
   const src = img.getAttribute("src");
-  if (src === null) throw new Error("micromark wrote an img without a src");
+  if (src === null) throw new Error("toHtml wrote an img without a src");
   if (src === "") return document.createTextNode(img.alt);
   const a = document.createElement("a");
   a.href = src;
