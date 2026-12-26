@@ -14,6 +14,7 @@ import {
   oldSide,
   rowHeight,
   rowKey,
+  unresolved,
   type Context,
   type DiffMode,
   type Note,
@@ -198,6 +199,31 @@ test("a file has an unresolved thread while one is open or addressed", () => {
   assert.equal(hasUnresolved([thread("Resolved", 1), thread("Open", 2)]), true);
   assert.equal(hasUnresolved([thread("Addressed", 1)]), true);
   assert.equal(hasUnresolved([box(newSide, 1)]), false);
+});
+
+const drafted: Note = {
+  side: newSide,
+  line_end: 3,
+  row: {
+    kind: "pending",
+    file: 0,
+    pending: {
+      entry: { id: 1, patchset: 1, drafted_at: "2026-01-01T00:00:00Z", action: { kind: "Start_thread", value: draftedStart() } },
+      start: draftedStart(),
+    },
+  },
+};
+
+function draftedStart(): A.ThreadStart {
+  const at = { path: "far.ts", line_start: 3, line_end: 3 };
+  return { ...at, side: newSide, quoted: "", body: "why?", anchor: { kind: "Current", value: at } };
+}
+
+test("a drafted thread is among a file's unresolved ones, and a resolved thread and the comment box aren't", () => {
+  const open = thread("Open", 2);
+  const notes = [thread("Resolved", 1), open, drafted, box(newSide, 4)];
+  assert.deepEqual(unresolved(notes), [open, drafted]);
+  assert.equal(hasUnresolved([drafted]), false);
 });
 
 test("a line is as high as the rows it wraps to, and a pair as its longer side", () => {

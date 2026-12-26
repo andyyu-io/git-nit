@@ -32,6 +32,8 @@ type DiffContext = {
   commenting: () => Commenting | undefined;
   /** Absent where the diff doesn't offer ticking files viewed. */
   viewing: () => FileViewing | undefined;
+  /** How many of a file's threads aren't resolved, drafted ones included. */
+  threadsLeft: (file: number) => number;
   /** The commit, path and line that a line on one side of a file is. */
   spotOf: (file: number, side: A.Side, line: number) => Spot;
   /** Its name on the page. */

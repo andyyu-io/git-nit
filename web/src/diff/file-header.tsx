@@ -7,7 +7,9 @@ import { useDiff } from "./diff-context";
 
 export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boolean; toggle: () => void }) {
   const f = () => props.parsed.file;
-  const { viewing } = useDiff();
+  const { viewing, threadsLeft } = useDiff();
+  /** The threads that collapsing the file hides. */
+  const hidden = () => (props.collapsed ? threadsLeft(props.index) : 0);
   const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
   return (
     <div class={props.collapsed ? "file-header file-header-collapsed" : "file-header"}>
@@ -23,6 +25,9 @@ export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed
       </code>
       <Show when={f().generated}>
         <span class="muted">Generated</span>
+      </Show>
+      <Show when={hidden() > 0}>
+        <span class="file-threads">{hidden() === 1 ? "1 unresolved thread" : `${hidden()} unresolved threads`}</span>
       </Show>
       <span class="file-header-end">
         <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />

@@ -16,9 +16,9 @@ import {
   sameTarget,
   isTarget,
   hasUnresolved,
-  keptBy,
   measured,
   rowKey,
+  unresolved,
   type Row,
   type DiffMode,
   type Target,
@@ -195,7 +195,7 @@ export function DiffView(props: {
   /** A thread in a gap is drawn once the gap's lines are fetched, so its file can't wait to be scrolled to. */
   createEffect(() => {
     props.files.forEach((p, index) => {
-      if (notesOn(p, index).some((n) => keptBy(n.row).length > 0)) expansions.load(index);
+      if (unresolved(notesOn(p, index)).length > 0) expansions.load(index);
     });
   });
   const viewed = createViewedFiles(
@@ -311,8 +311,9 @@ export function DiffView(props: {
     Previous_hunk: () => scrollToRow(before(hunkRows(), rowTops(), position())),
     Toggle_file: () => atCurrent(collapsed.toggle),
   });
+  const threadsLeft = (index: number) => unresolved(notesOn(props.files[index]!, index)).length;
   return (
-    <DiffContext.Provider value={{ commenting, viewing: viewed.ticks, spotOf, nameOf, peek }}>
+    <DiffContext.Provider value={{ commenting, viewing: viewed.ticks, threadsLeft, spotOf, nameOf, peek }}>
       <div class="files">
         <FileTree files={props.files} order={order} active={active()} />
         <div class="diff-column">

@@ -180,10 +180,13 @@ export function keptBy(row: Row): Kept[] {
   }
 }
 
+/** The threads among a file's notes that aren't resolved, drafted ones included. */
+export const unresolved = (notes: readonly Note[]): Note[] => notes.filter((n) => keptBy(n.row).length > 0);
+
 /** Whether a file has an unresolved thread. Drafted ones don't count, as your
     draft may be read only after the diff is shown. */
 export const hasUnresolved = (notes: readonly Note[]): boolean =>
-  notes.some((n) => n.row.kind === "thread" && keptBy(n.row).length > 0);
+  unresolved(notes).some((n) => n.row.kind === "thread");
 
 /** What's known of a file beyond its diff: its new side's lines, once
     fetched, which of its gaps are expanded, and what is drawn under its lines. */
