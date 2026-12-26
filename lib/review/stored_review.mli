@@ -12,6 +12,10 @@ val require : Context.t -> Review_id.t -> unit
 (** Fails as {!find} does if there is no such review. It doesn't look at the
     review's branch: {!refresh} does. *)
 
+val fork :
+  Context.t -> base:string -> pull_request:pull_request option -> Oid.t -> Oid.t
+(** Where a commit of a review forked from its base. *)
+
 val record_if_moved : Context.t -> Store.Reviews.row -> bool
 (** Record a new patchset if the review's branch has moved; whether it did. *)
 

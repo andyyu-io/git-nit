@@ -39,37 +39,160 @@ let worktree repo n =
   in
   Path.of_string (Format.asprintf "%a-worktrees/pr-%d" Path.pp main n)
 
-let update cx rid (pr : Forge.Provider.details) ~base =
-  let review = Stored_review.find cx rid in
-  if Option.is_none review.pull_request then
-    Error.fail (Open_review_exists (review.branch, rid));
-  Context.act cx (fun tx ->
-      Store.Reviews.set_details tx rid ~title:pr.title ~body:pr.body ~base);
-  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
-  Log.info (fun m -> m "updated a pull request" (Context.done_to rid cx []));
-  Snapshot.review_view cx rid
+let branch n = Format.asprintf "pr/%d" n
 
-let check_out cx (pr : Forge.Provider.details) =
+(* Point the pull request's branch and worktree at its head. *)
+let bring_head cx (pr : Forge.Provider.details) ~remote =
   let repo = Context.repo cx in
   let n = pr.pull_request.number in
-  let branch = Format.asprintf "pr/%d" n in
-  let remote = (remote repo pr).name in
+  let branch = branch n in
   let (module Provider) = Forge.provider pr.pull_request.forge in
+  let base : Git.pull_request_base =
+    match pr.merged_onto with
+    | Some oid -> Merged_onto oid
+    | None -> Branch pr.base
+  in
   let head =
-    Git.fetch_with_base repo ~remote ~base:pr.base (Provider.head_ref n)
+    Git.fetch_pull_request repo n ~remote ~base (Provider.head_ref n)
   in
   require_no_commits repo ~branch ~head n;
   require_no_changes repo ~branch;
-  Git.check_out_pull_request repo n ~branch ~worktree:(worktree repo n) head;
-  let base = Format.asprintf "%s/%s" remote pr.base in
-  let cx = Context.with_actor cx pr.author in
-  match Context.read cx (fun tx -> Store.Reviews.live_on_branch tx branch) with
-  | Some rid -> update cx rid pr ~base
-  | None ->
-      Reviews.request cx ~head:branch ~title:pr.title ~body:pr.body ~base
-        ~pull_request:pr.pull_request ()
+  Git.check_out_pull_request repo n ~branch ~worktree:(worktree repo n) head
 
-let open_ cx forge n =
+(* Fetch the commits things were published on. One the remote no longer has
+   leaves its threads outdated. *)
+let fetch_commits cx (contents : Forge.Provider.contents) ~remote =
+  let repo = Context.repo cx in
+  contents.threads
+  |> List.map (fun (t : Forge.Provider.thread) -> t.commit)
+  |> List.sort_uniq Oid.compare
+  |> List.filter (fun oid -> not (Git.commit_exists repo oid))
+  |> Git.fetch_commits repo ~remote
+  |> List.iter @@ fun oid ->
+     Log.info (fun m -> m "a commit is gone from the remote" [ Log.head oid ])
+
+let base (pr : Forge.Provider.details) ~remote =
+  Format.asprintf "%s/%s" remote pr.base
+
+let is_open (contents : Forge.Provider.contents) =
+  match contents.state with `Closed _ -> false | `Open | `Approved -> true
+
+(* The state a review takes from its pull request. One opened for a pull
+   request that was closed already stays open, to be read. *)
+let store_state tx rid ~was_open (contents : Forge.Provider.contents) =
+  match contents.state with
+  | (`Open | `Approved) as state -> Store.Reviews.set_state tx rid state
+  | `Closed _ when not was_open -> ()
+  | `Closed closure ->
+      if Option.is_none (Store.Authors.kind tx closure.by.name) then
+        Store.Authors.insert tx closure.by;
+      Store.Reviews.close tx rid closure;
+      Store.Events.insert tx rid Review_closed ~author:closure.by.name
+        ~occurred_at:closure.at
+
+(* Whether a forge said anything else the last time it was asked. *)
+let is_news tx rid (module Provider : Forge.Provider.S) json =
+  Store.Mirrors.find tx rid ~format:Provider.format
+  |> Option.equal String.equal (Some (Yojson.Safe.to_string json))
+  |> not
+
+let store cx rid json (contents : Forge.Provider.contents) ~remote =
+  let pr = contents.details in
+  let forge = pr.pull_request.forge in
+  let (module Provider) = Forge.provider forge in
+  let now = Time.now () in
+  let changed =
+    Context.act (Context.with_actor cx pr.author) @@ fun tx ->
+    let changed = is_news tx rid (module Provider) json in
+    if changed then begin
+      let was_open =
+        Mirror.last_read tx rid forge |> Option.fold ~none:false ~some:is_open
+      in
+      Store.Reviews.set_details tx rid ~title:pr.title ~body:pr.body
+        ~base:(base pr ~remote);
+      Store.Mirrors.set tx rid ~format:Provider.format
+        (Yojson.Safe.to_string json)
+        ~synced_at:now;
+      Store.Events.insert tx rid Mirror_synced ~author:pr.author.name
+        ~occurred_at:now;
+      store_state tx rid ~was_open contents
+    end;
+    changed
+  in
+  if changed then
+    Log.info (fun m ->
+        m "read changes from the forge" (Context.done_to rid cx []))
+
+let fetch cx forge n =
   let (module Provider) = Forge.provider forge in
   let proc = Eio.Stdenv.process_mgr (Context.stdenv cx) in
-  Provider.pull_request proc ~dir:(Git.root (Context.repo cx)) n |> check_out cx
+  Provider.fetch proc ~dir:(Git.root (Context.repo cx)) n
+
+let contents forge json =
+  let (module Provider) = Forge.provider forge in
+  Provider.contents json
+
+let review_of cx (pr : Forge.Provider.details) ~remote =
+  let branch = branch pr.pull_request.number in
+  match Context.read cx (fun tx -> Store.Reviews.live_on_branch tx branch) with
+  | Some rid ->
+      let review = Stored_review.refresh cx rid in
+      if Option.is_none review.pull_request then
+        Error.fail (Open_review_exists (branch, rid));
+      rid
+  | None ->
+      let opened =
+        Reviews.request
+          (Context.with_actor cx pr.author)
+          ~head:branch ~title:pr.title ~body:pr.body ~base:(base pr ~remote)
+          ~pull_request:pr.pull_request ()
+      in
+      opened.id
+
+let check_out cx forge json =
+  let contents = contents forge json in
+  let pr = contents.details in
+  let remote = (remote (Context.repo cx) pr).name in
+  bring_head cx pr ~remote;
+  fetch_commits cx contents ~remote;
+  let rid = review_of cx pr ~remote in
+  store cx rid json contents ~remote;
+  Snapshot.review_view cx rid
+
+let open_ cx forge n = fetch cx forge n |> check_out cx forge
+
+let update cx rid forge json =
+  let contents = contents forge json in
+  let pr = contents.details in
+  let repo = Context.repo cx in
+  let remote = (remote repo pr).name in
+  let is_behind =
+    not
+      (Option.equal Oid.equal
+         (Git.checked_out_pull_request repo pr.pull_request.number)
+         (Some pr.head))
+  in
+  if Context.read cx (fun tx -> is_news tx rid (Forge.provider forge) json) then
+    fetch_commits cx contents ~remote;
+  let head =
+    match if is_behind then bring_head cx pr ~remote with
+    | () -> Ok ()
+    | exception Error.Error e -> Error e
+  in
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
+  store cx rid json contents ~remote;
+  match head with Ok () -> () | Error e -> Error.fail e
+
+let sync cx rid =
+  match Stored_review.find cx rid with
+  | { pull_request = Some { forge; number; _ }; _ } ->
+      fetch cx forge number |> update cx rid forge
+  | { pull_request = None; _ } ->
+      invalid_arg "Pull_requests.sync: not a review of a pull request"
+
+let live cx =
+  Context.read cx (fun tx -> Store.Reviews.list tx None)
+  |> List.filter_map @@ fun (review : Store.Reviews.row) ->
+     match (review.state, review.pull_request) with
+     | (`Open | `Approved), Some _ -> Some review.id
+     | `Closed _, _ | _, None -> None

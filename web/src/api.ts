@@ -148,7 +148,8 @@ export type Comment = {
 export type Thread = {
   review: ReviewId;
   n: ThreadNo;
-  patchset: PatchsetNo;
+  patchset?: PatchsetNo;
+  commit: Oid;
   path: Path;
   side: Side;
   line_start: Line;
@@ -223,7 +224,8 @@ export type Batch = {
   author: Author;
   verdict: Verdict;
   body?: string;
-  patchset: PatchsetNo;
+  dismissed: boolean;
+  patchset?: PatchsetNo;
   threads: ThreadChange[];
   submitted_at: Time;
 }
@@ -263,6 +265,10 @@ export type BatchEvent = {
   threads: Thread[];
 }
 
+export type SyncedEvent = {
+  review: ReviewId;
+}
+
 export type ClosedEvent = {
   review: ReviewId;
   closed: Closure;
@@ -272,6 +278,7 @@ export type Event =
 | { kind: 'Patchset' /* JSON: "patchset" */; value: PatchsetEvent }
 | { kind: 'Batch' /* JSON: "batch" */; value: BatchEvent }
 | { kind: 'Closed' /* JSON: "closed" */; value: ClosedEvent }
+| { kind: 'Synced' /* JSON: "synced" */; value: SyncedEvent }
 
 export type Batched = {
   review: ReviewId;
@@ -1106,7 +1113,8 @@ export function writeThread(x: Thread, context: any = x): any {
   return {
     'review': _atd_write_required_field('Thread', 'review', writeReviewId, x.review, x),
     'n': _atd_write_required_field('Thread', 'n', writeThreadNo, x.n, x),
-    'patchset': _atd_write_required_field('Thread', 'patchset', writePatchsetNo, x.patchset, x),
+    'patchset': _atd_write_optional_field(writePatchsetNo, x.patchset, x),
+    'commit': _atd_write_required_field('Thread', 'commit', writeOid, x.commit, x),
     'path': _atd_write_required_field('Thread', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
     'line_start': _atd_write_required_field('Thread', 'line_start', writeLine, x.line_start, x),
@@ -1126,7 +1134,8 @@ export function readThread(x: any, context: any = x): Thread {
   return {
     review: _atd_read_required_field('Thread', 'review', readReviewId, x['review'], x),
     n: _atd_read_required_field('Thread', 'n', readThreadNo, x['n'], x),
-    patchset: _atd_read_required_field('Thread', 'patchset', readPatchsetNo, x['patchset'], x),
+    patchset: _atd_read_optional_field(readPatchsetNo, x['patchset'], x),
+    commit: _atd_read_required_field('Thread', 'commit', readOid, x['commit'], x),
     path: _atd_read_required_field('Thread', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
     line_start: _atd_read_required_field('Thread', 'line_start', readLine, x['line_start'], x),
@@ -1302,7 +1311,8 @@ export function writeBatch(x: Batch, context: any = x): any {
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
     'body': _atd_write_optional_field(_atd_write_string, x.body, x),
-    'patchset': _atd_write_required_field('Batch', 'patchset', writePatchsetNo, x.patchset, x),
+    'dismissed': _atd_write_required_field('Batch', 'dismissed', _atd_write_bool, x.dismissed, x),
+    'patchset': _atd_write_optional_field(writePatchsetNo, x.patchset, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
     'submitted_at': _atd_write_required_field('Batch', 'submitted_at', writeTime, x.submitted_at, x),
   };
@@ -1314,7 +1324,8 @@ export function readBatch(x: any, context: any = x): Batch {
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
     body: _atd_read_optional_field(_atd_read_string, x['body'], x),
-    patchset: _atd_read_required_field('Batch', 'patchset', readPatchsetNo, x['patchset'], x),
+    dismissed: _atd_read_required_field('Batch', 'dismissed', _atd_read_bool, x['dismissed'], x),
+    patchset: _atd_read_optional_field(readPatchsetNo, x['patchset'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
     submitted_at: _atd_read_required_field('Batch', 'submitted_at', readTime, x['submitted_at'], x),
   };
@@ -1406,6 +1417,18 @@ export function readBatchEvent(x: any, context: any = x): BatchEvent {
   };
 }
 
+export function writeSyncedEvent(x: SyncedEvent, context: any = x): any {
+  return {
+    'review': _atd_write_required_field('SyncedEvent', 'review', writeReviewId, x.review, x),
+  };
+}
+
+export function readSyncedEvent(x: any, context: any = x): SyncedEvent {
+  return {
+    review: _atd_read_required_field('SyncedEvent', 'review', readReviewId, x['review'], x),
+  };
+}
+
 export function writeClosedEvent(x: ClosedEvent, context: any = x): any {
   return {
     'review': _atd_write_required_field('ClosedEvent', 'review', writeReviewId, x.review, x),
@@ -1428,6 +1451,8 @@ export function writeEvent(x: Event, context: any = x): any {
       return { 'kind': 'batch', ...writeBatchEvent(x.value, x) }
     case 'Closed':
       return { 'kind': 'closed', ...writeClosedEvent(x.value, x) }
+    case 'Synced':
+      return { 'kind': 'synced', ...writeSyncedEvent(x.value, x) }
   }
 }
 
@@ -1440,6 +1465,8 @@ export function readEvent(x: any, context: any = x): Event {
       return { kind: 'Batch', value: readBatchEvent(x, x) }
     case 'closed':
       return { kind: 'Closed', value: readClosedEvent(x, x) }
+    case 'synced':
+      return { kind: 'Synced', value: readSyncedEvent(x, x) }
     default:
       _atd_bad_json('Event', x, context)
       throw new Error('impossible')

@@ -560,7 +560,9 @@ let serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
       announce stdenv ~print ~no_open (Server.Listener.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Auto_index.run auto_index stdenv ~poll_seconds);
-  Server.run session ~clock ~auto_index ~keymap ~themes socket
+  let auto_sync = Auto_sync.create session in
+  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_sync.run auto_sync);
+  Server.run session ~clock ~auto_index ~auto_sync ~keymap ~themes socket
 
 let serve =
   let port =

@@ -54,8 +54,8 @@ let with_server ?(serving = you) f =
   Eio.Fiber.fork ~sw (fun () ->
       Server.run session ~clock:(Eio.Stdenv.clock stdenv)
         ~auto_index:(Auto_index.create session)
-        ~keymap:(Settings.keymap session) ~themes:(Settings.themes session)
-        ~stop socket);
+        ~auto_sync:(Auto_sync.create session) ~keymap:(Settings.keymap session)
+        ~themes:(Settings.themes session) ~stop socket);
   let client = Cohttp_eio.Client.make ~https:None net in
   let base = Server.Listener.url socket in
   let request ?(headers = []) ?body meth path =
@@ -120,7 +120,8 @@ let kinds (page : event_page) =
       match e.event with
       | `Patchset _ -> "patchset"
       | `Batch _ -> "batch"
-      | `Closed _ -> "closed")
+      | `Closed _ -> "closed"
+      | `Synced _ -> "synced")
     page.events
 
 let strings = Alcotest.(list string)

@@ -12,9 +12,15 @@ let find cx rid =
 let require cx rid = ignore (find cx rid : Store.Reviews.row)
 let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 
+let fork cx ~base ~(pull_request : pull_request option) head =
+  let repo = Context.repo cx in
+  match pull_request with
+  | Some { number; _ } -> Git.pull_request_merge_base repo number head
+  | None -> Git.merge_base repo ~base head
+
 (* Record [head] as the review's next patchset, unless another process has. *)
 let record_patchset cx (review : Store.Reviews.row) head =
-  let base = Git.merge_base (Context.repo cx) ~base:review.base head in
+  let base = fork cx ~base:review.base ~pull_request:review.pull_request head in
   let seen_at = Time.now () in
   let recorded =
     Context.write cx @@ fun tx ->

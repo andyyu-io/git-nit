@@ -157,11 +157,16 @@ let base_heads repo branch =
 let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
 
-let merge_base repo ~base (head : Oid.t) =
-  let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
-  git_opt repo ("merge-base" :: Oid.to_string head :: base_revs heads)
+let common_ancestor repo ~base (head : Oid.t) revs =
+  git_opt repo ("merge-base" :: Oid.to_string head :: revs)
   |> Error.or_fail (No_merge_base (base, head))
   |> String.trim |> Oid.of_string
+
+let merge_base repo ~base head =
+  base_heads repo base
+  |> Error.or_fail (Branch_not_found base)
+  |> base_revs
+  |> common_ancestor repo ~base head
 
 let head repo =
   git repo [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
@@ -347,15 +352,50 @@ let is_ancestor repo oid ~of_ =
 let pull_request_ref n = Format.asprintf "refs/git-nit/pull/%d" n
 let checked_out_pull_request repo n = resolve_ref repo (pull_request_ref n)
 
-let fetch_with_base repo ~remote ~base ref =
-  let base_refspec =
-    Format.asprintf "+%s:%s" (branch_ref base)
-      (remote_ref (Format.asprintf "%s/%s" remote base))
+(* Under a directory of its own: git can't have both [pull/7] and
+   [pull/7/base]. *)
+let pull_request_base_ref n = Format.asprintf "refs/git-nit/pull-base/%d" n
+
+type pull_request_base = Branch of string | Merged_onto of Oid.t
+
+let fetch_pull_request repo n ~remote ~base ref =
+  let fetch base =
+    ignore (git repo [ "fetch"; "--quiet"; "--no-tags"; remote; ref; base ]);
+    (* The first ref fetched. *)
+    resolve_ref repo "FETCH_HEAD" |> Option.get
   in
-  ignore
-    (git repo [ "fetch"; "--quiet"; "--no-tags"; remote; ref; base_refspec ]);
-  (* The first ref fetched. *)
-  resolve_ref repo "FETCH_HEAD" |> Option.get
+  let head, tip =
+    match base with
+    | Branch branch ->
+        let tracking = remote_ref (Format.asprintf "%s/%s" remote branch) in
+        let head =
+          fetch (Format.asprintf "+%s:%s" (branch_ref branch) tracking)
+        in
+        (head, resolve_ref repo tracking |> Option.get)
+    | Merged_onto oid -> (fetch (Oid.to_string oid), oid)
+  in
+  ignore (git repo [ "update-ref"; pull_request_base_ref n; Oid.to_string tip ]);
+  head
+
+let pull_request_merge_base repo n head =
+  let base = pull_request_base_ref n in
+  common_ancestor repo ~base head [ base ]
+
+let fetch_commits repo ~remote oids =
+  let fetched oids =
+    let o =
+      run repo.proc repo.root
+        ("fetch" :: "--quiet" :: "--no-tags" :: remote
+        :: List.map Oid.to_string oids)
+    in
+    o.code = Some 0
+  in
+  match oids with
+  | [] -> []
+  | _ :: _ when fetched oids -> []
+  | _ :: _ ->
+      (* One the remote doesn't have fails them all. *)
+      oids |> List.filter (fun oid -> not (fetched [ oid ]))
 
 let check_out_pull_request repo n ~branch ~worktree head =
   let checked_out =

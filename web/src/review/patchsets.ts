@@ -89,7 +89,7 @@ export function label(r: A.ReviewDetail, c: Compared): string {
     moving it isn't a review. */
 export function lastReviewed(r: A.ReviewDetail, viewer: A.Author): A.Patchset | undefined {
   const last = findLast(reviews(r), (v) => v.batch.author.name === viewer.name)?.batch;
-  return last && last.patchset !== r.latest_patchset ? patchset(r, last.patchset) : undefined;
+  return last?.patchset !== undefined && last.patchset !== r.latest_patchset ? patchset(r, last.patchset) : undefined;
 }
 
 /** An entry of the Files tab's patchset picker: what it shows, and the range,

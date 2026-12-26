@@ -110,9 +110,24 @@ val is_ancestor : repo -> Oid.t -> of_:Oid.t -> bool
 
 (** {1 Pull requests} *)
 
-val fetch_with_base : repo -> remote:string -> base:string -> string -> Oid.t
-(** Fetch a ref, whose commit it returns, and update the remote-tracking branch
-    of [base]. *)
+type pull_request_base =
+  | Branch of string
+  | Merged_onto of Oid.t
+      (** Where the branch was before the pull request was merged. Its head can
+          be on the branch since, and then has nothing that the branch lacks. *)
+
+val fetch_pull_request :
+  repo -> int -> remote:string -> base:pull_request_base -> string -> Oid.t
+(** Fetch a pull request's head by its ref, whose commit it returns, and its
+    base, which it keeps for {!pull_request_merge_base}. For a [Branch] it
+    updates the remote-tracking branch too. *)
+
+val pull_request_merge_base : repo -> int -> Oid.t -> Oid.t
+(** Where a commit of a pull request forked from the base that
+    {!fetch_pull_request} last fetched for it. *)
+
+val fetch_commits : repo -> remote:string -> Oid.t list -> Oid.t list
+(** Fetch commits by their ids; those the remote didn't give. *)
 
 val checked_out_pull_request : repo -> int -> Oid.t option
 (** The head {!check_out_pull_request} last checked out for a pull request. *)

@@ -28,6 +28,7 @@ const batch = (n: number, author: A.Author, patchset: number): A.Batch => ({
   author,
   verdict: { kind: "Comment" },
   body: "note",
+  dismissed: false,
   patchset,
   threads: [],
   submitted_at: "2026-01-02T00:00:00.000000Z",

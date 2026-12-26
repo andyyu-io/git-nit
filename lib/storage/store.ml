@@ -31,3 +31,4 @@ module Drafts = Drafts
 module Events = Events
 module Cursors = Cursors
 module Viewed_files = Viewed_files
+module Mirrors = Mirrors

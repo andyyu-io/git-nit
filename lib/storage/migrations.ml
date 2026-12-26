@@ -244,4 +244,19 @@ ALTER TABLE reviews DROP COLUMN pull_request_url;
 ALTER TABLE reviews DROP COLUMN pull_request_forge;
 |};
     };
+    {
+      version = 7;
+      name = "mirrors";
+      up =
+        {|
+CREATE TABLE mirrors (
+  review INTEGER PRIMARY KEY REFERENCES reviews (id),
+  format TEXT NOT NULL,
+  contents TEXT NOT NULL,
+  synced_at TEXT NOT NULL) STRICT;
+|};
+      down = {|
+DROP TABLE mirrors;
+|};
+    };
   ]

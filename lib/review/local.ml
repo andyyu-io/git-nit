@@ -2,12 +2,44 @@ open Model
 open Storage
 open Types
 
-let read tx rid : Published.contents =
+let thread states (t : Store.Threads.row) : Published.thread =
+  let latest =
+    states |> Store.State_changes.in_thread t.n |> Views.latest_change
+  in
   {
-    threads = Store.Threads.all tx rid;
-    comments = Store.Comments.all tx rid;
-    states = Store.State_changes.all tx rid;
-    batches = Store.Batches.all tx rid;
+    n = t.n;
+    made_on = Patchset t.patchset;
+    path = t.path;
+    side = t.side;
+    lines = { first = t.first; last = t.last };
+    quoted = t.quoted;
+    created_by = t.created_by;
+    created_at = t.created_at;
+    state = (match latest with Some change -> change.state | None -> `Open);
+    addressed_in =
+      (match latest with
+      | Some { state = `Addressed; patchset; _ } -> Some patchset
+      | Some { state = `Open | `Resolved; _ } | None -> None);
+  }
+
+let batch (b : Store.Batches.row) : Published.batch =
+  {
+    n = b.n;
+    author = b.author;
+    verdict = b.verdict;
+    dismissed = false;
+    body = b.body;
+    made_on = Some (Patchset b.patchset);
+    submitted_at = b.submitted_at;
+  }
+
+let read tx (review : Store.Reviews.row) : Published.contents =
+  let states = Store.State_changes.all tx review.id in
+  {
+    threads = Store.Threads.all tx review.id |> List.map (thread states);
+    comments = Store.Comments.all tx review.id;
+    states;
+    batches = Store.Batches.all tx review.id |> List.map batch;
   }
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)

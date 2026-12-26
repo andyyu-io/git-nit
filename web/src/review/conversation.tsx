@@ -150,8 +150,17 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       class={`card-${b.verdict.kind.toLowerCase()}`}
       head={
         <>
-          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
-          <PatchsetLink n={b.patchset} />
+          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>
+            {b.dismissed ? "left a review that was dismissed" : verdict(b.verdict)}
+          </span>
+          <Show when={b.patchset}>
+            {(n) => (
+              <>
+                {" "}
+                on <PatchsetLink n={n()} />
+              </>
+            )}
+          </Show>
         </>
       }
       at={b.submitted_at}
@@ -171,9 +180,12 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
 function ThreadView(props: { thread: A.Thread }) {
   const { review, drafting } = useReview();
   const t = props.thread;
+  /** A thread from a forge can be on a commit that is no patchset, which has only its own page. */
   const href = () =>
-    links.files(review().id, ownRange(patchset(review(), t.patchset))) +
-    links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
+    t.patchset === undefined
+      ? links.commit(t.commit)
+      : links.files(review().id, ownRange(patchset(review(), t.patchset))) +
+        links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
     <div class="thread" classList={{ "thread-collapsed": isCollapsed(t) }}>
       <div class="thread-head">

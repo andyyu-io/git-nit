@@ -135,7 +135,9 @@ let a_batch_keeps_the_patchset_it_was_submitted_on () =
   let d = Reviews.show session rid in
   Alcotest.(check (list int))
     "batch patchsets" [ 1; 2 ]
-    (List.map (fun (b : batch) -> Patchset_no.to_int b.patchset) d.batches)
+    (List.map
+       (fun (b : batch) -> Patchset_no.to_int (Option.get b.patchset))
+       d.batches)
 
 let bases dir rid =
   as_ you dir @@ fun session ->
@@ -606,7 +608,7 @@ let a_drafted_thread_keeps_its_patchset () =
   ignore (submit you dir rid);
   as_ you dir @@ fun session ->
   let t = List.hd (Reviews.threads session rid None) in
-  Alcotest.check int "patchset" 1 (Patchset_no.to_int t.patchset);
+  Alcotest.check int "patchset" 1 (Patchset_no.to_int (Option.get t.patchset));
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
 let a_thread_survives_its_commits_being_pruned () =

@@ -13,30 +13,36 @@ let comment (c : Store.Comments.row) : comment =
 
 let latest_change states : Store.State_changes.row option = List.last_opt states
 
-let thread_state states : thread_state =
-  match latest_change states with Some s -> s.state | None -> `Open
+(* The patchset something was published on, and its head. A commit may be the
+   head of a patchset here too. *)
+let version patchsets : Published.made_on -> Patchset_no.t option * Oid.t =
+  function
+  | Patchset n -> (Some n, (Patchset.find n patchsets).head)
+  | Commit oid ->
+      let patchset =
+        patchsets |> List.find_opt (fun (p : patchset) -> Oid.equal p.head oid)
+      in
+      (Option.map (fun (p : patchset) -> p.n) patchset, oid)
 
-let thread ~review ~anchor ~valid_transitions comments states
-    (t : Store.Threads.row) : thread =
-  let state = thread_state states in
+let thread ~review ~patchsets ~anchor ~valid_transitions comments
+    (t : Published.thread) : thread =
+  let patchset, commit = version patchsets t.made_on in
   {
     review;
     n = t.n;
-    patchset = t.patchset;
+    patchset;
+    commit;
     path = t.path;
     side = t.side;
-    line_start = t.first;
-    line_end = t.last;
+    line_start = t.lines.first;
+    line_end = t.lines.last;
     quoted = t.quoted;
     created_by = t.created_by;
     created_at = t.created_at;
     anchor;
-    state;
-    valid_transitions = valid_transitions state;
-    addressed_in =
-      (match latest_change states with
-      | Some ({ state = `Addressed; _ } as s) -> Some s.patchset
-      | Some { state = `Open | `Resolved; _ } | None -> None);
+    state = t.state;
+    valid_transitions = valid_transitions t.state;
+    addressed_in = t.addressed_in;
     comments = List.map comment comments;
   }
 
@@ -54,7 +60,8 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
             body = t.body;
             suggestion = t.suggestion;
             anchor =
-              anchor ~patchset:e.patchset ~side:t.side ~path:t.path t.lines;
+              anchor ~made_on:(Published.Patchset e.patchset) ~side:t.side
+                ~path:t.path t.lines;
           }
     | (`Reply _ | `Set_state _) as action -> action
   in
@@ -79,13 +86,15 @@ let thread_changes comments states (b : Batch_no.t) : thread_change list =
   |> List.sort_uniq Thread_no.compare
   |> List.map change
 
-let batch ~threads (b : Store.Batches.row) : batch =
+let batch ~patchsets ~threads (b : Published.batch) : batch =
   {
     n = b.n;
     author = b.author;
     verdict = b.verdict;
     body = b.body;
-    patchset = b.patchset;
+    dismissed = b.dismissed;
+    patchset =
+      Option.bind b.made_on (fun made_on -> fst (version patchsets made_on));
     threads;
     submitted_at = b.submitted_at;
   }
@@ -176,6 +185,7 @@ let event (review : Store.Reviews.row) patchsets threads batches
       `Batch ({ review = rid; batch; threads } : batch_event)
   | Review_closed ->
       `Closed ({ review = rid; closed = closure review } : closed_event)
+  | Mirror_synced -> `Synced { review = rid }
 
 let new_comment (c : comment) : new_comment =
   { id = c.id; body = c.body; suggestion = c.suggestion }
@@ -215,3 +225,4 @@ let watch_events : event -> watch_event list = function
   | `Batch { review; batch; threads = _ } -> batch_events review batch
   | `Closed { review; closed = { by; at } } ->
       [ `Closed { review; author = by; at } ]
+  | `Synced _ -> []

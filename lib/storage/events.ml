@@ -7,6 +7,7 @@ type kind =
   | Patchset_published of Patchset_no.t
   | Batch_published of Batch_no.t
   | Review_closed
+  | Mirror_synced
 
 type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
@@ -14,11 +15,13 @@ let encode = function
   | Patchset_published n -> Ok ("patchset", Some n, None)
   | Batch_published n -> Ok ("batch", None, Some n)
   | Review_closed -> Ok ("closed", None, None)
+  | Mirror_synced -> Ok ("synced", None, None)
 
 let decode = function
   | "patchset", Some n, None -> Ok (Patchset_published n)
   | "batch", None, Some n -> Ok (Batch_published n)
   | "closed", None, None -> Ok Review_closed
+  | "synced", None, None -> Ok Mirror_synced
   | name, _, _ -> Error (Format.asprintf "a malformed %s event" name)
 
 let kind =

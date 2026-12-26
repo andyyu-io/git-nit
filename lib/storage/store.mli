@@ -243,6 +243,7 @@ module Events : sig
     | Patchset_published of Patchset_no.t
     | Batch_published of Batch_no.t
     | Review_closed
+    | Mirror_synced
 
   type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
@@ -286,4 +287,14 @@ module Viewed_files : sig
 
   val all : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Oldest first. *)
+end
+
+module Mirrors : sig
+  val find : tx -> Review_id.t -> format:string -> string option
+  (** What the forge of a review's pull request last said of it, if that is in
+      this format. *)
+
+  val set :
+    tx -> Review_id.t -> format:string -> string -> synced_at:Time.t -> unit
+  (** Replaces what was there. *)
 end

@@ -210,8 +210,13 @@ type thread_change = Api_t.thread_change = {
 type thread = Api_t.thread = {
   review: review_id (** The review it is on. *);
   n: thread_no (** The thread's number in its review. *);
-  patchset: patchset_no
-    (** The patchset it was started on; its lines refer to that patchset. *);
+  patchset: patchset_no option
+    (**
+      The patchset it was started on; absent if it was started on a forge, on
+      a commit that is no patchset here.
+    *);
+  commit: oid
+    (** The head it was started on; its lines refer to the diff of that. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: line (** The first line. *);
@@ -244,6 +249,11 @@ type theme = Api_t.theme
 type themes = Api_t.themes = {
   light: theme (** Used while the system is set to light: nit.theme.light. *);
   dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
+}
+
+type synced_event = Api_t.synced_event = {
+  review: review_id
+    (** The review whose pull request changed on its forge. *)
 }
 
 (**
@@ -286,7 +296,16 @@ type batch = Api_t.batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
-  patchset: patchset_no (** The latest patchset when it was submitted. *);
+  dismissed: bool
+    (**
+      Whether its verdict was dismissed on the forge, which no longer says
+      what it was.
+    *);
+  patchset: patchset_no option
+    (**
+      The latest patchset when it was submitted; absent if it was submitted
+      on a forge, on a commit that is no patchset here or on none.
+    *);
   threads: thread_change list
     (**
       What it did to each thread it has comments or state changes on, by
@@ -1474,6 +1493,26 @@ val read_themes :
 val themes_of_string :
   string -> themes
   (** Deserialize JSON data of type {!type:themes}. *)
+
+val write_synced_event :
+  Buffer.t -> synced_event -> unit
+  (** Output a JSON value of type {!type:synced_event}. *)
+
+val string_of_synced_event :
+  ?len:int -> synced_event -> string
+  (** Serialize a value of type {!type:synced_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_synced_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> synced_event
+  (** Input JSON data of type {!type:synced_event}. *)
+
+val synced_event_of_string :
+  string -> synced_event
+  (** Deserialize JSON data of type {!type:synced_event}. *)
 
 val write_symbol_id :
   Buffer.t -> symbol_id -> unit

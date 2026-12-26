@@ -13,18 +13,90 @@ let as_ name dir f =
     ~actor:(Named { name = Author.of_string name; kind = `Person })
     f
 
-let details ?(title = "Add sea") ?(base = "main") () =
-  Forge.Github.details_of_json
-    (`Assoc
-       [
-         ("number", `Int 7);
-         ("url", `String "https://github.com/acme/widgets/pull/7");
-         ("title", `String title);
-         ("body", `String "Because.");
-         ( "author",
-           `Assoc [ ("login", `String "octocat"); ("is_bot", `Bool false) ] );
-         ("baseRefName", `String base);
-       ])
+(* What GitHub says of pull request 7, whose head is [head]. *)
+
+let person login : Yojson.Safe.t =
+  `Assoc [ ("login", `String login); ("__typename", `String "User") ]
+
+let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
+    ?(base_oid = String.make 40 'b') ?(threads = []) ?(reviews = [])
+    ?(comments = []) head : Yojson.Safe.t =
+  let closing : Yojson.Safe.t =
+    match state with
+    | "OPEN" -> `List []
+    | _ ->
+        `List
+          [
+            `Assoc
+              [
+                ("actor", person "hubot");
+                ("createdAt", `String "2026-01-05T00:00:00Z");
+              ];
+          ]
+  in
+  `Assoc
+    [
+      ("number", `Int 7);
+      ("url", `String "https://github.com/acme/widgets/pull/7");
+      ("title", `String title);
+      ("body", `String "Because.");
+      ("state", `String state);
+      ("author", person "octocat");
+      ("baseRefName", `String base);
+      ("baseRefOid", `String base_oid);
+      ("headRefOid", `String head);
+      ("reviewDecision", `Null);
+      ("timelineItems", `Assoc [ ("nodes", closing) ]);
+      ("reviewThreads", `List threads);
+      ("reviews", `List reviews);
+      ("comments", `List comments);
+    ]
+
+let review ?(state = "COMMENTED") ?(author = "carol") ?(body = "") ?commit id at
+    : Yojson.Safe.t =
+  `Assoc
+    [
+      ("id", `String id);
+      ("author", person author);
+      ("body", `String body);
+      ("state", `String state);
+      ("submittedAt", `String at);
+      ( "commit",
+        match commit with
+        | Some oid -> `Assoc [ ("oid", `String oid) ]
+        | None -> `Null );
+    ]
+
+let comment ?(review_state = "COMMENTED") ?review ?(body = "why?") ~hunk ~commit
+    id at : Yojson.Safe.t =
+  `Assoc
+    [
+      ("fullDatabaseId", `String (string_of_int id));
+      ("author", person "carol");
+      ("body", `String body);
+      ("createdAt", `String at);
+      ("diffHunk", `String hunk);
+      ("originalCommit", `Assoc [ ("oid", `String commit) ]);
+      ( "pullRequestReview",
+        match review with
+        | Some id ->
+            `Assoc [ ("id", `String id); ("state", `String review_state) ]
+        | None -> `Null );
+    ]
+
+let thread ?(side = "RIGHT") ?(is_resolved = false) ?line ~path comments :
+    Yojson.Safe.t =
+  `Assoc
+    [
+      ("id", `String "T1");
+      ("isResolved", `Bool is_resolved);
+      ("path", `String path);
+      ("diffSide", `String side);
+      ("originalLine", match line with Some n -> `Int n | None -> `Null);
+      ("originalStartLine", `Null);
+      ("subjectType", `String "LINE");
+      ("comments", `List comments);
+    ]
 
 (* A repository whose [origin] has pull request 7, which adds sea.txt to a
    commit of [main] that the repository hasn't fetched. [upstream] is a clone to
@@ -44,9 +116,14 @@ let with_pull_request f =
      add . && git commit -q -m sea && git push -q origin HEAD:refs/pull/7/head";
   f dir upstream
 
-let check_out ?title ?base dir =
-  as_ "you" dir @@ fun session ->
-  Pull_requests.check_out session (details ?title ?base ())
+let head dir = git_out dir [ "rev-parse"; "HEAD" ]
+
+let check_out_json dir json =
+  as_ "you" dir @@ fun session -> Pull_requests.check_out session `Github json
+
+(* Check pull request 7 out as GitHub has it when its head is [upstream]'s. *)
+let check_out ?title ?base dir upstream =
+  check_out_json dir (github ?title ?base (head upstream))
 
 let push_commit upstream =
   sh upstream
@@ -54,9 +131,8 @@ let push_commit upstream =
      HEAD:refs/pull/7/head"
 
 let worktree dir = Format.asprintf "%s-worktrees/pr-7" dir
-let head dir = git_out dir [ "rev-parse"; "HEAD" ]
 
-let patchset_head (r : review) =
+let patchset_head (r : Types.review) =
   Oid.to_string (Patchset.latest r.patchsets).head
 
 let error_kind f =
@@ -67,7 +143,7 @@ let error_kind f =
 let opens_a_review_in_its_own_worktree () =
   with_pull_request @@ fun dir upstream ->
   let before = head dir in
-  let r = check_out dir in
+  let r = check_out dir upstream in
   Alcotest.check string "author" "octocat" (Author.to_string r.author.name);
   Alcotest.check string "title" "Add sea" r.title;
   Alcotest.check string "branch" "pr/7" r.branch;
@@ -84,41 +160,41 @@ let opens_a_review_in_its_own_worktree () =
 
 let updates_the_same_review () =
   with_pull_request @@ fun dir upstream ->
-  let first = check_out dir in
+  let first = check_out dir upstream in
   push_commit upstream;
-  let second = check_out ~title:"Add more sea" dir in
+  let second = check_out ~title:"Add more sea" dir upstream in
   Alcotest.check int "same review"
     (Review_id.to_int first.id)
     (Review_id.to_int second.id);
   Alcotest.check string "title" "Add more sea" second.title;
   Alcotest.check int "patchsets" 2 (List.length second.patchsets);
   Alcotest.check string "worktree" (head upstream) (head (worktree dir));
-  let third = check_out dir in
+  let third = check_out dir upstream in
   Alcotest.check int "nothing new" 2 (List.length third.patchsets)
 
 let follows_a_force_push () =
   with_pull_request @@ fun dir upstream ->
-  ignore (check_out dir);
+  ignore (check_out dir upstream);
   sh upstream "git commit -q --amend -m rewritten";
   push_commit upstream;
-  let r = check_out dir in
+  let r = check_out dir upstream in
   Alcotest.check string "head" (head upstream) (patchset_head r)
 
 let comes_back_after_its_worktree_is_deleted () =
   with_pull_request @@ fun dir upstream ->
-  ignore (check_out dir);
+  ignore (check_out dir upstream);
   sh dir "rm -rf \"$PWD-worktrees/pr-7\"";
   push_commit upstream;
-  ignore (check_out dir);
+  ignore (check_out dir upstream);
   Alcotest.check string "worktree" (head upstream) (head (worktree dir))
 
 let keeps_changes_made_in_its_worktree () =
   with_pull_request @@ fun dir upstream ->
-  ignore (check_out dir);
+  ignore (check_out dir upstream);
   write (worktree dir) "sea.txt" "mine";
   push_commit upstream;
   Alcotest.check string "error" "pull_request_worktree_has_changes"
-    (error_kind (fun () -> check_out dir));
+    (error_kind (fun () -> check_out dir upstream));
   Alcotest.check string "kept" "mine"
     (In_channel.with_open_text
        (Filename.concat (worktree dir) "sea.txt")
@@ -126,28 +202,28 @@ let keeps_changes_made_in_its_worktree () =
 
 let keeps_commits_made_on_its_branch () =
   with_pull_request @@ fun dir upstream ->
-  ignore (check_out dir);
+  ignore (check_out dir upstream);
   sh (worktree dir) "echo mine > mine.txt && git add . && git commit -q -m mine";
   let mine = head (worktree dir) in
   push_commit upstream;
   Alcotest.check string "error" "pull_request_branch_has_commits"
-    (error_kind (fun () -> check_out dir));
+    (error_kind (fun () -> check_out dir upstream));
   Alcotest.check string "kept" mine (head (worktree dir))
 
 let needs_its_repositorys_remote () =
   with_repo @@ fun dir ->
   Alcotest.check string "error" "no_remote_for_pull_request"
-    (error_kind (fun () -> check_out dir))
+    (error_kind (fun () -> check_out dir dir))
 
 let takes_a_base_with_no_local_branch () =
   with_pull_request @@ fun dir upstream ->
   sh upstream "git push -q origin main:release/1";
-  let r = check_out ~base:"release/1" dir in
+  let r = check_out ~base:"release/1" dir upstream in
   Alcotest.check string "base" "origin/release/1" r.base
 
 let nothing_can_be_published () =
-  with_pull_request @@ fun dir _ ->
-  let r = check_out dir in
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
   as_ "you" dir @@ fun session ->
   let read_only name f =
     Alcotest.check string name "pull_request_read_only" (error_kind f)
@@ -166,6 +242,282 @@ let nothing_can_be_published () =
       ignore (Drafts.submit session r.id `Approve ~body:None));
   Alcotest.check int "verdicts" 0
     (List.length (Reviews.show session r.id).verdicts)
+
+(* What is published there *)
+
+let show dir (r : Types.review) =
+  as_ "you" dir @@ fun session -> Reviews.show session r.id
+
+let sea_hunk = "@@ -0,0 +1 @@\n+sea"
+
+let shows_a_thread () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:
+        [
+          review "R1" "2026-01-02T00:00:00Z" ~commit ~body:"Some thoughts";
+          review "R2" "2026-01-03T00:00:00Z" ~commit;
+        ]
+      ~threads:
+        [
+          thread ~path:"sea.txt" ~line:1 ~is_resolved:true
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1" ~hunk:sea_hunk
+                ~commit;
+              comment 12 "2026-01-03T00:00:00Z" ~review:"R2" ~hunk:sea_hunk
+                ~commit ~body:"see";
+            ];
+        ]
+    |> check_out_json dir |> show dir
+  in
+  let t = List.hd r.threads in
+  Alcotest.check string "quoted" "sea" t.quoted;
+  Alcotest.check string "state" "resolved" (Thread_state.to_string t.state);
+  Alcotest.(check (option int))
+    "patchset" (Some 1)
+    (Option.map Patchset_no.to_int t.patchset);
+  Alcotest.check strings "comments" [ "why?"; "see" ]
+    (List.map (fun (c : comment) -> c.body) t.comments);
+  Alcotest.(check (list int))
+    "each batch's comments" [ 1; 1 ]
+    (r.batches
+    |> List.map @@ fun (b : batch) ->
+       b.threads
+       |> List.concat_map (fun (c : thread_change) -> c.comments)
+       |> List.length)
+
+let anchor_line (t : Types.thread) =
+  match t.anchor with
+  | `Current l -> Format.asprintf "current %a" Line.pp l.line_start
+  | `Modified l -> Format.asprintf "modified %a" Line.pp l.line_start
+  | `Outdated -> "outdated"
+
+let with_thread_on ?side ~path ~line ~hunk commit head =
+  github head
+    ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit ]
+    ~threads:
+      [
+        thread ?side ~path ~line
+          [ comment 11 "2026-01-02T00:00:00Z" ~review:"R1" ~hunk ~commit ];
+      ]
+
+(* The thread is on a commit that was force-pushed away before the pull request
+   was checked out here. *)
+let follows_a_thread_from_an_unseen_commit () =
+  with_pull_request @@ fun dir upstream ->
+  let old = head upstream in
+  sh upstream
+    "printf 'first\\nsea\\n' > sea.txt && git commit -q -a --amend -m again && \
+     git push -q -f origin HEAD:refs/pull/7/head";
+  let r =
+    with_thread_on ~path:"sea.txt" ~line:1 ~hunk:sea_hunk old (head upstream)
+    |> check_out_json dir |> show dir
+  in
+  let t = List.hd r.threads in
+  Alcotest.check string "anchor" "current 2" (anchor_line t);
+  Alcotest.check string "commit" old (Oid.to_string t.commit);
+  Alcotest.(check bool) "no patchset" true (Option.is_none t.patchset)
+
+let follows_a_thread_on_the_old_side () =
+  with_pull_request @@ fun dir upstream ->
+  sh upstream
+    "printf 'one\\nthree\\n' > a.txt && git commit -q -am less && git push -q \
+     origin HEAD:refs/pull/7/head";
+  let commit = head upstream in
+  let r =
+    with_thread_on ~side:"LEFT" ~path:"a.txt" ~line:2
+      ~hunk:"@@ -1,3 +1,2 @@\n one\n-two" commit commit
+    |> check_out_json dir |> show dir
+  in
+  let t = List.hd r.threads in
+  Alcotest.check string "quoted" "two" t.quoted;
+  Alcotest.check string "anchor" "current 2" (anchor_line t)
+
+let a_thread_on_a_lost_commit_is_outdated () =
+  with_pull_request @@ fun dir upstream ->
+  let lost = String.make 40 'a' in
+  let r =
+    with_thread_on ~path:"sea.txt" ~line:1 ~hunk:sea_hunk lost (head upstream)
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.check string "anchor" "outdated" (anchor_line (List.hd r.threads))
+
+let leaves_out_what_is_pending () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~state:"PENDING" ~commit ]
+      ~threads:
+        [
+          thread ~path:"sea.txt" ~line:1
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1"
+                ~review_state:"PENDING" ~hunk:sea_hunk ~commit;
+            ];
+        ]
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.check int "threads" 0 (List.length r.threads);
+  Alcotest.check int "batches" 0 (List.length r.batches)
+
+let shows_comments_that_are_on_no_lines () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit ]
+      ~comments:
+        [ comment 21 "2026-01-04T00:00:00Z" ~hunk:"" ~commit ~body:"Nice." ]
+      ~threads:
+        [
+          thread ~path:"sea.txt"
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1" ~hunk:"" ~commit
+                ~body:"Rename it?";
+            ];
+        ]
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.check int "threads" 0 (List.length r.threads);
+  Alcotest.check strings "notes"
+    [ "On `sea.txt`:\n\nRename it?"; "Nice." ]
+    (List.filter_map (fun (b : batch) -> b.body) r.batches)
+
+let review_state (r : review_detail) =
+  Review_state_kind.to_string (Review_state.kind r.state)
+
+let takes_its_state_from_the_verdicts () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let state_after reviews =
+    github commit ~reviews |> check_out_json dir |> show dir |> review_state
+  in
+  let approval = review "R1" "2026-01-02T00:00:00Z" ~state:"APPROVED" ~commit in
+  Alcotest.check string "approved" "approved" (state_after [ approval ]);
+  Alcotest.check string "someone else asks for changes" "open"
+    (state_after
+       [
+         approval;
+         review "R2" "2026-01-03T00:00:00Z" ~author:"dan"
+           ~state:"CHANGES_REQUESTED" ~commit;
+       ]);
+  let dismissed =
+    [ review "R1" "2026-01-02T00:00:00Z" ~state:"DISMISSED" ~commit ]
+  in
+  Alcotest.check string "dismissed" "open" (state_after dismissed);
+  let r = github commit ~reviews:dismissed |> check_out_json dir |> show dir in
+  Alcotest.(check bool) "says so" true (List.hd r.batches).dismissed
+
+let update dir (r : Types.review) json =
+  as_ "you" dir @@ fun session -> Pull_requests.update session r.id `Github json
+
+let closes_when_the_pull_request_does () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  update dir r (github (head upstream) ~state:"MERGED");
+  match (show dir r).state with
+  | `Closed { by; at = _ } ->
+      Alcotest.check string "by" "hubot" (Author.to_string by.name)
+  | `Open | `Approved -> Alcotest.fail "expected it closed"
+
+(* Merge pull request 7 with a merge commit, so that its head is on [main] too;
+   where [main] was before. *)
+let merge upstream =
+  let before = git_out upstream [ "rev-parse"; "main" ] in
+  sh upstream
+    "git checkout -q main && git merge -q --no-ff -m merge theirs && git push \
+     -q origin main && git checkout -q theirs";
+  before
+
+let changed_files dir (r : review_detail) =
+  let p = Patchset.latest r.patchsets in
+  git_out dir
+    [ "diff"; "--name-only"; Oid.to_string p.base; Oid.to_string p.head ]
+
+let one_merged_already_stays_open_to_read () =
+  with_pull_request @@ fun dir upstream ->
+  let base_oid = merge upstream in
+  let r =
+    github (head upstream) ~state:"MERGED" ~base_oid
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.check string "state" "open" (review_state r);
+  Alcotest.check string "changed" "sea.txt" (changed_files dir r)
+
+let commits_pushed_just_before_a_merge_keep_their_diff () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  push_commit upstream;
+  let base_oid = merge upstream in
+  update dir r (github (head upstream) ~state:"MERGED" ~base_oid);
+  let r = show dir r in
+  Alcotest.check int "patchsets" 2 (List.length r.patchsets);
+  Alcotest.check string "state" "closed" (review_state r);
+  Alcotest.check string "changed" "sea.txt" (changed_files dir r)
+
+(* As after an upgrade that asks the forge for more. *)
+let a_copy_in_another_format_is_read_again () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let json =
+    with_thread_on ~path:"sea.txt" ~line:1 ~hunk:sea_hunk commit commit
+  in
+  let r = check_out_json dir json in
+  sh dir
+    {|sqlite3 .git/git-nit.db "UPDATE mirrors SET format = 'old', contents = '{}'"|};
+  Alcotest.check int "not read" 0 (List.length (show dir r).threads);
+  update dir r json;
+  Alcotest.check int "read again" 1 (List.length (show dir r).threads)
+
+let events dir =
+  as_ "you" dir @@ fun session ->
+  (Events.since session (Event_seq.of_int 0) ~limit:100).events |> List.length
+
+let an_update_with_nothing_new_is_no_event () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  let before = events dir in
+  update dir r (github (head upstream));
+  Alcotest.check int "nothing new" before (events dir);
+  update dir r (github (head upstream) ~title:"Another");
+  Alcotest.check int "a new title" (before + 1) (events dir)
+
+let an_update_brings_new_commits () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  push_commit upstream;
+  update dir r (github (head upstream));
+  Alcotest.check int "patchsets" 2 (List.length (show dir r).patchsets);
+  Alcotest.check string "worktree" (head upstream) (head (worktree dir))
+
+let an_update_reads_threads_despite_local_changes () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  let commit = head upstream in
+  write (worktree dir) "sea.txt" "mine";
+  push_commit upstream;
+  Alcotest.check string "error" "pull_request_worktree_has_changes"
+    (error_kind (fun () ->
+         update dir r
+           (with_thread_on ~path:"sea.txt" ~line:1 ~hunk:sea_hunk commit
+              (head upstream))));
+  let r = show dir r in
+  Alcotest.check int "threads" 1 (List.length r.threads);
+  Alcotest.check int "patchsets" 1 (List.length r.patchsets)
+
+let syncs_more_often_while_viewed () =
+  let due ?viewed ?synced () = Auto_sync.is_due ~now:100. ~viewed ~synced in
+  let check name expected actual = Alcotest.(check bool) name expected actual in
+  check "never synced" true (due ());
+  check "synced 20 s ago" false (due ~synced:80. ());
+  check "synced 20 s ago, viewed" true (due ~synced:80. ~viewed:99. ());
+  check "synced 10 s ago, viewed" false (due ~synced:90. ~viewed:99. ());
+  check "synced 20 s ago, viewed long ago" false
+    (due ~synced:80. ~viewed:50. ());
+  check "synced a minute ago" true (due ~synced:40. ())
 
 let matches_remotes_to_repositories () =
   let at path =
@@ -199,5 +551,28 @@ let tests =
     case "needs its repository's remote" needs_its_repositorys_remote;
     case "takes a base with no local branch" takes_a_base_with_no_local_branch;
     case "nothing can be published" nothing_can_be_published;
+    case "shows a thread" shows_a_thread;
+    case "follows a thread from an unseen commit"
+      follows_a_thread_from_an_unseen_commit;
+    case "follows a thread on the old side" follows_a_thread_on_the_old_side;
+    case "a thread on a lost commit is outdated"
+      a_thread_on_a_lost_commit_is_outdated;
+    case "leaves out what is pending" leaves_out_what_is_pending;
+    case "shows comments that are on no lines"
+      shows_comments_that_are_on_no_lines;
+    case "takes its state from the verdicts" takes_its_state_from_the_verdicts;
+    case "closes when the pull request does" closes_when_the_pull_request_does;
+    case "one merged already stays open to read"
+      one_merged_already_stays_open_to_read;
+    case "commits pushed just before a merge keep their diff"
+      commits_pushed_just_before_a_merge_keep_their_diff;
+    case "a copy in another format is read again"
+      a_copy_in_another_format_is_read_again;
+    case "an update with nothing new is no event"
+      an_update_with_nothing_new_is_no_event;
+    case "an update brings new commits" an_update_brings_new_commits;
+    case "an update reads threads despite local changes"
+      an_update_reads_threads_despite_local_changes;
+    case "syncs more often while viewed" syncs_more_often_while_viewed;
     case "matches remotes to repositories" matches_remotes_to_repositories;
   ]

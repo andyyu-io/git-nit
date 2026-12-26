@@ -40,21 +40,26 @@ Thread states: `open` → `addressed` (by the author, naming the patchset) → `
 
 `git nit pr 123` opens a review of a pull request, for reading other people's with git-nit's diff and navigation. It asks the forge for the pull request, fetches its head and base, checks it out as branch `pr/123` in a worktree of its own and opens a review of that branch by the pull request's author. From there it's a review like any other, so `serve` indexes it. The user's call: it checks the code out and builds it, with no question asked beyond the index command's own approval.
 
-- Run again, it brings the open review up to date: title, description and head. `serve` doesn't fetch.
+- Run again, it brings the open review up to date, and `serve` keeps it so (below).
 - It fails rather than lose uncommitted changes or commits made in that worktree. `refs/git-nit/pull/123` keeps the head last checked out, which tells such a commit from one a force push dropped.
 - The worktree is `<repo>-worktrees/pr-123`, beside the main checkout. Inside `.git` it would be out of the way, but indexing git-nit's own #171 there lost many OCaml definitions that the same commit has elsewhere; why isn't known. Nothing removes it yet.
-- The base is the remote's branch, such as `origin/main`, so a local `main` needn't exist or be up to date.
+- The base is the remote's branch, such as `origin/main`, so a local `main` needn't exist or be up to date. `refs/git-nit/pull-base/123` keeps where it was, which for a merged pull request is where the forge says it was before the merge: a head that is on `main` already has no diff with it.
+- A pull request that was merged or closed already can be opened to read, so its review is open. One that is closed later closes its review.
 - Nothing can be published on one yet: drafting and submitting fail with `pull_request_read_only`, and the page offers neither. So nobody writes a comment that never reaches the pull request. Closing the review closes only git-nit's.
 - Designed for GitLab as well as GitHub, the user's call. What differs is behind `Forge.Provider.S`: the ref of a pull request's head, and how to ask for one. The rest knows a `forge_kind`, a URL and a number, and a repository as a path, since GitLab's groups nest. GitHub is the only provider so far, so nothing yet chooses one by the remote. It goes through `gh`, which holds the credentials.
 
 ### Publishing to a forge
 
-Where a review's published contents are kept is behind `Published.S` in `lib/review`: reading them, and publishing a draft. `Local` keeps them in the database. `Mirror` is for pull requests; it has nothing yet. The rest of this section is agreed and not built.
+Where a review's published contents are kept is behind `Published.S` in `lib/review`: reading them, and publishing a draft. `Local` keeps them in the database. `Mirror` reads a copy of what the forge has. Reading from GitHub is built; the points on publishing, and on choosing a forge, are agreed and not built.
 
 - Not a second `Store`: its interface is SQLite's transactions, which an API can't give. Drafts, viewed files, patchsets and code indexes stay in the database for both.
 - The forge owns what is published. `Mirror` keeps a copy in the database, replaced whole at each sync, so edits and deletions there need nothing of their own, and the page never waits for the forge.
+- The copy is the forge's own JSON, which its provider parses when it's read, so there's no storage format of ours to keep in step. It's kept with a digest of the queries that asked for it. After an upgrade that asks for more, the old copy isn't read, and the threads are gone from the page until the next sync.
+- Each review there becomes a batch, and so does each comment on the pull request as a whole. A comment on a file as a whole becomes one too, naming the file, since a thread here is on lines. Threads and batches are numbered by time, so deleting one there renumbers those after it: before publishing, a draft's replies need the forge's ids instead.
+- What is pending there is left out, as only its author can see it. A dismissed review says so in place of its verdict, which GitHub no longer gives.
+- A thread there is on a commit, which may be no patchset here: one from before the review was opened, or between two syncs. The commit is fetched by its id and the lines followed from it as from a patchset. The page links to the commit instead. If the remote no longer has it, the thread is outdated.
 - Only a person can publish to a pull request, the user's call: it would appear as written by them.
-- `serve` polls: every 15 s for a pull request whose page is open, every minute for others with an open review, and at once after publishing. New commits come with it, unless its worktree has changes. GitHub's GraphQL has no subscriptions. `gh event listen`, a preview, reports neither resolved threads nor edited comments and doesn't replay what it missed, so it could only prompt an earlier sync.
+- `serve` polls: every 15 s for a pull request whose page is open, every minute for others with an open review, and at once after publishing. New commits come with it, unless its worktree has changes or commits of its own; threads still do, with a warning in the log. A page says which review it shows as it polls for events. GitHub's GraphQL has no subscriptions. `gh event listen`, a preview, reports neither resolved threads nor edited comments and doesn't replay what it missed, so it could only prompt an earlier sync.
 - Publishing makes a draft on the forge that only its author sees, then publishes it in one call: a pending review on GitHub, draft notes on GitLab. Its ids are stored first, so that a retry can't post twice. What takes a call of its own, such as resolving on GitHub or approving on GitLab, stays in the draft if it fails.
 - A draft the person already has on the forge stops publishing, rather than be published with ours.
 - Threads there are open or resolved, never addressed.

@@ -109,10 +109,14 @@ let batch_threads ppf (changes : thread_change list) =
         (list ~pp_sep:comma Thread_no.pp)
         threads
 
+let on_patchset ppf =
+  Option.iter (Format.fprintf ppf " on patchset %a" Patchset_no.pp)
+
 let batch ppf (b : batch) =
-  Format.fprintf ppf "Batch %a, %a: %a %a on patchset %a%a" Batch_no.pp b.n
-    Time.pp_minute b.submitted_at author b.author verdict b.verdict
-    Patchset_no.pp b.patchset batch_threads b.threads;
+  Format.fprintf ppf "Batch %a, %a: %a %a%s%a%a" Batch_no.pp b.n Time.pp_minute
+    b.submitted_at author b.author verdict b.verdict
+    (if b.dismissed then " (dismissed)" else "")
+    on_patchset b.patchset batch_threads b.threads;
   below_if_any lines ppf (Option.bind b.body written)
 
 let line_range ppf ({ first; last } : Line_range.t) =
@@ -153,10 +157,10 @@ let addressed_in ppf =
 
 let thread ppf (t : thread) =
   let range : Line_range.t = { first = t.line_start; last = t.line_end } in
-  Format.fprintf ppf "Thread %a, %a%a: %a on patchset %a%a" Thread_no.pp t.n
-    Thread_state.pp t.state addressed_in t.addressed_in
+  Format.fprintf ppf "Thread %a, %a%a: %a%a%a" Thread_no.pp t.n Thread_state.pp
+    t.state addressed_in t.addressed_in
     (place ~path:t.path ~side:t.side)
-    range Patchset_no.pp t.patchset
+    range on_patchset t.patchset
     (anchor ~path:t.path ~range)
     t.anchor;
   below quote ppf t.quoted;

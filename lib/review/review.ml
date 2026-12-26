@@ -2,6 +2,7 @@
    the operations alone. *)
 
 module Auto_index = Auto_index
+module Auto_sync = Auto_sync
 module Branches = Branches
 module Drafts = Drafts
 module Event_filter = Event_filter

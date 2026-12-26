@@ -4,7 +4,8 @@ open Types
 
 let entry_view cx rid =
   let patchsets = Context.read cx (fun tx -> Store.Patchsets.all tx rid) in
-  Views.draft_entry ~anchor:(Snapshot.anchors cx patchsets)
+  let review = Stored_review.find cx rid in
+  Views.draft_entry ~anchor:(Snapshot.anchors cx review patchsets)
 
 let draft_view cx rid entries : draft =
   let view = entry_view cx rid in
@@ -20,11 +21,11 @@ let show cx rid =
 
 let published_in tx (review : Store.Reviews.row) =
   let (module Source) = Sources.of_review review in
-  Source.read tx review.id
+  Source.read tx review
 
-let require_thread published rid tn =
-  if not (Published.has_thread published tn) then
-    Error.fail (Thread_not_found (rid, tn))
+let find_thread tx (review : Store.Reviews.row) tn =
+  Published.find_thread (published_in tx review) tn
+  |> Error.or_fail (Thread_not_found (review.id, tn))
 
 let find_entry tx rid ~author id =
   Store.Drafts.find tx rid ~author id
@@ -72,16 +73,16 @@ let comment cx rid (nt : New_thread.t) =
 
 let reply cx rid tn ~body ~suggestion =
   add_entry cx rid
-    ~check:(fun tx review -> require_thread (published_in tx review) rid tn)
+    ~check:(fun tx review ->
+      ignore (find_thread tx review tn : Published.thread))
     (`Reply { thread = tn; body; suggestion })
 
 (* The state a thread will be in once the actor's draft is applied. *)
-let drafted_state tx published rid tn ~author =
+let drafted_state tx rid (thread : Published.thread) ~author =
   Store.Drafts.list tx rid ~author
-  |> List.fold ~init:(Published.thread_state published tn)
-     @@ fun state (e : Store.Drafts.row) ->
+  |> List.fold ~init:thread.state @@ fun state (e : Store.Drafts.row) ->
      match e.action with
-     | `Set_state c when Thread_no.equal c.thread tn -> c.state
+     | `Set_state c when Thread_no.equal c.thread thread.n -> c.state
      | `Set_state _ | `Start_thread _ | `Reply _ -> state
 
 let set_state cx rid tn (to_ : Thread_state.t) ~body =
@@ -93,9 +94,7 @@ let set_state cx rid tn (to_ : Thread_state.t) ~body =
     ~review author;
   add_entry cx rid
     ~check:(fun tx review ->
-      let published = published_in tx review in
-      require_thread published rid tn;
-      let from = drafted_state tx published rid tn ~author in
+      let from = drafted_state tx rid (find_thread tx review tn) ~author in
       Rules.require_transition tn ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
 

@@ -11,7 +11,7 @@ let request cx ?head ~title ~body ~base ?pull_request () =
   let head =
     Git.resolve_branch repo branch |> Error.or_fail (Branch_not_found branch)
   in
-  let fork = Git.merge_base repo ~base head in
+  let fork = Stored_review.fork cx ~base ~pull_request head in
   let now = Time.now () in
   let rid =
     Context.act cx @@ fun tx ->

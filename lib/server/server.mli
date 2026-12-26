@@ -11,6 +11,7 @@ val run :
   Session.t ->
   clock:_ Eio.Time.clock ->
   auto_index:Auto_index.t ->
+  auto_sync:Auto_sync.t ->
   keymap:Types.keymap ->
   themes:Types.themes ->
   ?stop:unit Eio.Promise.t ->

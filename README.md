@@ -32,7 +32,7 @@ git nit pr 123
 git nit serve
 ```
 
-The first checks the pull request out in a worktree of its own, `<repo>-worktrees/pr-123` beside your checkout, and opens a review of it. Run it again to fetch new commits. You can read the diff and follow names in it, but not comment yet. Only GitHub works so far.
+The first checks the pull request out in a worktree of its own, `<repo>-worktrees/pr-123` beside your checkout, and opens a review of it. While `serve` runs, new commits and comments on GitHub show up by themselves. You can read them and follow names in the diff, but not comment yet. Only GitHub works so far.
 
 If the project has an [index command](#click-through-the-code), `serve` runs it there, which can run the pull request's code.
 

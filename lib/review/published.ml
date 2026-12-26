@@ -4,20 +4,46 @@ open Model
 open Storage
 open Types
 
+(* The version of the code that something was published on. *)
+type made_on =
+  | Patchset of Patchset_no.t
+  | Commit of Oid.t  (** The head on the forge then. *)
+
+type thread = {
+  n : Thread_no.t;
+  made_on : made_on;
+  path : Path.t;
+  side : Side.t;
+  lines : Line_range.t;
+  quoted : string;
+  created_by : author;
+  created_at : Time.t;
+  state : Thread_state.t;
+  addressed_in : Patchset_no.t option;
+}
+
+type batch = {
+  n : Batch_no.t;
+  author : author;
+  verdict : Verdict.t;
+  dismissed : bool;
+  body : string option;
+  made_on : made_on option;
+  submitted_at : Time.t;
+}
+
 type contents = {
-  threads : Store.Threads.row list;
+  threads : thread list;
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
-  batches : Store.Batches.row list;
+      (** Those made in a batch, where that is known. *)
+  batches : batch list;
 }
 (** Each oldest first. *)
 
-let has_thread contents tn =
+let find_thread contents tn =
   contents.threads
-  |> List.exists @@ fun (t : Store.Threads.row) -> Thread_no.equal t.n tn
-
-let thread_state contents tn =
-  contents.states |> Store.State_changes.in_thread tn |> Views.thread_state
+  |> List.find_opt @@ fun (t : thread) -> Thread_no.equal t.n tn
 
 type outcome = {
   batch : Batch_no.t;
@@ -26,7 +52,7 @@ type outcome = {
 }
 
 module type S = sig
-  val read : Store.tx -> Review_id.t -> contents
+  val read : Store.tx -> Store.Reviews.row -> contents
 
   val publish :
     Context.t ->

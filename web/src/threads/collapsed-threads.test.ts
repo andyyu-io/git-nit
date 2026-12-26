@@ -9,6 +9,7 @@ const thread = (n: number, state: A.ThreadState["kind"], review = 1): A.Thread =
   review,
   n,
   patchset: 1,
+  commit: "h1",
   path: "a.ts",
   side: { kind: "New" },
   line_start: 1,

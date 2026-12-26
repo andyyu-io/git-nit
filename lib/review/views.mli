@@ -6,21 +6,22 @@ open Types
 
 val thread :
   review:Review_id.t ->
+  patchsets:patchset list ->
   anchor:anchor ->
   valid_transitions:(thread_state -> thread_state list) ->
   Store.Comments.row list ->
-  Store.State_changes.row list ->
-  Store.Threads.row ->
+  Published.thread ->
   thread
-(** A thread from its own comments and state changes; [valid_transitions] gives
-    the states the viewer may move it to from the state it is in. *)
+(** A thread with its own comments; [valid_transitions] gives the states the
+    viewer may move it to from the state it is in. *)
 
-val thread_state : Store.State_changes.row list -> thread_state
-(** The state of a thread from its own state changes, oldest first. *)
+val latest_change :
+  Store.State_changes.row list -> Store.State_changes.row option
+(** Of a thread's own state changes, oldest first. *)
 
 val draft_entry :
   anchor:
-    (patchset:Patchset_no.t ->
+    (made_on:Published.made_on ->
     side:Side.t ->
     path:Path.t ->
     Line_range.t ->
@@ -29,7 +30,11 @@ val draft_entry :
   draft_entry
 (** An entry of a draft; [anchor] gives where lines of a patchset are now. *)
 
-val batch : threads:thread_change list -> Store.Batches.row -> batch
+val batch :
+  patchsets:patchset list ->
+  threads:thread_change list ->
+  Published.batch ->
+  batch
 
 val thread_changes :
   Store.Comments.row list ->

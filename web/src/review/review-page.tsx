@@ -1,8 +1,8 @@
-import { createResource, Show, type ParentProps } from "solid-js";
+import { createEffect, createResource, onCleanup, Show, type ParentProps } from "solid-js";
 import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
-import { eventReview, lastEvent } from "../lib/live";
+import { eventReview, lastEvent, setViewing } from "../lib/live";
 import { LoadError } from "../ui/ui";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
@@ -10,6 +10,8 @@ import { Header } from "./review-header";
 export function ReviewPage(props: ParentProps) {
   const params = useParams();
   const id = () => Number(params.id);
+  createEffect(() => setViewing(id()));
+  onCleanup(() => setViewing(undefined));
   const changed = () => {
     const e = lastEvent();
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };

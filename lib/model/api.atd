@@ -191,8 +191,10 @@ type thread = {
     : review_id;
   n <doc text="The thread's number in its review.">
     : thread_no;
-  patchset <doc text="The patchset it was started on; its lines refer to that patchset.">
-    : patchset_no;
+  ?patchset <doc text="The patchset it was started on; absent if it was started on a forge, on a commit that is no patchset here.">
+    : patchset_no option;
+  commit <doc text="The head it was started on; its lines refer to the diff of that.">
+    : oid;
   path <doc text="The file, relative to the repository root.">
     : path;
   side <doc text="Which side of the diff the lines are on.">
@@ -301,8 +303,10 @@ type batch = {
     : verdict;
   ?body <doc text="A note on the review as a whole.">
     : string option;
-  patchset <doc text="The latest patchset when it was submitted.">
-    : patchset_no;
+  dismissed <doc text="Whether its verdict was dismissed on the forge, which no longer says what it was.">
+    : bool;
+  ?patchset <doc text="The latest patchset when it was submitted; absent if it was submitted on a forge, on a commit that is no patchset here or on none.">
+    : patchset_no option;
   threads <doc text="What it did to each thread it has comments or state changes on, by number.">
     : thread_change list;
   submitted_at <doc text="When it was submitted.">
@@ -342,6 +346,11 @@ type batch_event = {
     : thread list;
 }
 
+type synced_event = {
+  review <doc text="The review whose pull request changed on its forge.">
+    : review_id;
+}
+
 type closed_event = {
   review <doc text="The review that was closed.">
     : review_id;
@@ -354,6 +363,7 @@ type event = [
   | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
+  | Synced <json name="synced"> <doc text="Something was published, edited or deleted on the forge."> of synced_event
 ] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
 (* What every [watch] event that comes from a batch says of it. *)

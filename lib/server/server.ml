@@ -6,6 +6,7 @@ module Listener = Listener
 type t = {
   session : Session.t;
   auto_index : Auto_index.t;
+  auto_sync : Auto_sync.t;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
   keymap : keymap;  (** Read from git config when the server started. *)
@@ -97,6 +98,8 @@ let sync_if_due t =
 
 let events t uri =
   sync_if_due t;
+  query uri "viewing" (num Review_id.of_int)
+  |> Option.iter (Auto_sync.view t.auto_sync);
   let after =
     query uri "after" position |> Option.value ~default:(Event_seq.of_int 0)
   in
@@ -411,12 +414,13 @@ let respond (r : Response.t) =
         read @@ fun body ->
         Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer
 
-let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
+let run session ~clock ~auto_index ~auto_sync ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
   let t =
     {
       session;
       auto_index;
+      auto_sync;
       clock :> float Eio.Time.clock_ty Eio.Resource.t;
       hosts =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];

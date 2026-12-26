@@ -113,12 +113,9 @@ export const themes = () => call("GET", "/api/themes", A.readThemes);
 export const latestEvent = () =>
   call("GET", "/api/events/latest", A.readEventPage);
 
-export const events = (after: A.EventSeq, limit?: number) =>
-  call(
-    "GET",
-    `/api/events?after=${after}${limit === undefined ? "" : `&limit=${limit}`}`,
-    A.readEventPage,
-  );
+/** Events after a position, saying which review's page is open, if one is. */
+export const events = (after: A.EventSeq, viewing?: A.ReviewId) =>
+  call("GET", `/api/events?after=${after}${viewing === undefined ? "" : `&viewing=${viewing}`}`, A.readEventPage);
 
 export const patchReview = (id: A.ReviewId, patch: A.ReviewPatch) =>
   call("PATCH", `/api/reviews/${id}`, A.readReview, A.writeReviewPatch(patch));
