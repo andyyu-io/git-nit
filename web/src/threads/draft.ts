@@ -21,7 +21,8 @@ export type Drafting = {
   /** Adds an entry to the draft. */
   add: Write;
   /** Adds an entry and submits the draft at once: for when it is empty. If
-      submitting fails, the entry stays in the draft. */
+      submitting fails, or the forge of a pull request doesn't make the change,
+      the entry stays in the draft. */
   publish: Write;
   /** Replaces an entry's text. */
   edit: (entry: A.DraftEntryId, body: string) => Promise<void>;

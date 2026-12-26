@@ -4,10 +4,11 @@ import type { ParsedFile } from "../code/diffs";
 import { MarkdownEditor } from "../threads/editor";
 import { useAction } from "../lib/action";
 import { listen } from "../lib/listen";
-import { threadState } from "../lib/format";
+import { forge } from "../lib/format";
 import { UndrawnThreadView } from "../threads/pending";
 import { undrawnThreads, type Drafting } from "../threads/draft";
-import { ActionError, RadioOption } from "../ui/ui";
+import { ActionError, Message, RadioOption } from "../ui/ui";
+import { unapplied } from "./unapplied";
 
 function verdictLabel(v: A.Verdict): string {
   switch (v.kind) {
@@ -31,23 +32,33 @@ function verdictHelp(v: A.Verdict): string {
   }
 }
 
-/** A change that couldn't be applied at submit, as the panel reports it. */
-function conflictText(c: A.ConflictingChange): string {
-  return `Thread ${c.thread}: ${c.conflicted_with.name} moved it to ${threadState(c.found).toLowerCase()}, so it wasn't made ${threadState(c.wanted).toLowerCase()}. Its comment was posted.`;
-}
+/** What submitting does with drafted threads whose lines the latest diff doesn't have. */
+const undrawnNote = (pullRequest: A.PullRequest | undefined): string =>
+  pullRequest
+    ? `Discard these comments before you submit: ${forge(pullRequest.forge)} takes no comment on lines its diff doesn't have.`
+    : "These comments will be submitted too, but their lines aren't in the latest diff.";
 
 /** The "Submit review" button and its panel: a note, a verdict, and your draft
     published as one batch. The panel lists the drafted threads that the latest
-    patchset's diff, of `files`, doesn't draw. */
-export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | undefined; verdicts: A.Verdict[] }) {
+    patchset's diff, of `files`, doesn't draw. It stays open while it submits,
+    and after that if something was left undone. */
+export function SubmitReview(props: {
+  drafting: Drafting;
+  files: ParsedFile[] | undefined;
+  verdicts: A.Verdict[];
+  pullRequest: A.PullRequest | undefined;
+}) {
   const [open, setOpen] = createSignal(false);
   const [body, setBody] = createSignal("");
   const [verdict, setVerdict] = createSignal<A.Verdict>({ kind: "Comment" });
-  const [conflicts, setConflicts] = createSignal<A.ConflictingChange[]>([]);
+  const [undone, setUndone] = createSignal<string[]>([]);
   const action = useAction();
   let root!: HTMLDivElement;
+  const toggle = () => {
+    if (!action.busy()) setOpen(!open());
+  };
   const outside = (e: MouseEvent) => {
-    if (open() && !root.contains(e.target as Node)) setOpen(false);
+    if (open() && !root.contains(e.target as Node)) toggle();
   };
   listen(document, "mousedown", outside);
   const count = () => props.drafting.entries.length;
@@ -58,12 +69,12 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
       const submitted = await props.drafting.submit({ verdict: verdict(), body: text === "" ? undefined : text });
       setBody("");
       setVerdict({ kind: "Comment" });
-      setConflicts(submitted.conflicts);
-      if (submitted.conflicts.length === 0) setOpen(false);
+      setUndone(unapplied(submitted));
+      if (undone().length === 0) setOpen(false);
     });
   return (
     <div class="submit-review" ref={root}>
-      <button class="button button-primary" onClick={() => setOpen(!open())}>
+      <button class="button button-primary" onClick={toggle}>
         Submit review
         <Show when={count() > 0}>
           <span class="submit-count">{count()}</span>
@@ -93,13 +104,19 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
           </For>
           <Show when={undrawn().length > 0}>
             <div class="submit-undrawn">
-              <div class="muted">These comments will be submitted too, but their lines aren't in the latest diff.</div>
+              <div class="muted">{undrawnNote(props.pullRequest)}</div>
               <For each={undrawn()}>{(t) => <UndrawnThreadView pending={t} drafting={props.drafting} />}</For>
             </div>
           </Show>
-          <Show when={conflicts().length > 0}>
-            <div class="submit-conflicts">
-              <For each={conflicts()}>{(c) => <div>{conflictText(c)}</div>}</For>
+          <Show when={undone().length > 0}>
+            <div class="submit-undone">
+              <For each={undone()}>
+                {(text) => (
+                  <div>
+                    <Message text={text} />
+                  </div>
+                )}
+              </For>
             </div>
           </Show>
           <ActionError error={action.error()} />

@@ -67,7 +67,7 @@
   font-size: 12px;
 }
 
-.submit-conflicts {
+.submit-undone {
   padding: 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--addressed) 12%, transparent);

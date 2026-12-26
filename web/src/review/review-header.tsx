@@ -54,7 +54,14 @@ export function Header() {
         </Link>
         <span class="tabs-end">
           <Show when={totals()}>{(t) => <DiffStat additions={t().a} deletions={t().d} />}</Show>
-          <Show when={drafting()}>{(d) => <SubmitReview drafting={d()} files={files()} verdicts={r().verdicts} />}</Show>
+          <Show when={drafting()}>{(d) => (
+              <SubmitReview
+                drafting={d()}
+                files={files()}
+                verdicts={r().verdicts}
+                pullRequest={r().pull_request}
+              />
+            )}</Show>
         </span>
       </nav>
     </header>

@@ -55,6 +55,13 @@ export function reviewState(s: A.ReviewStateKind): string {
   }
 }
 
+export function forge(f: A.ForgeKind): string {
+  switch (f.kind) {
+    case "Github":
+      return "GitHub";
+  }
+}
+
 export function threadState(s: A.ThreadState): string {
   switch (s.kind) {
     case "Open":
