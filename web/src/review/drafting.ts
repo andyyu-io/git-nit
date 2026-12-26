@@ -85,9 +85,9 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
           readAgain(e);
           throw e;
         }
+        await reread();
         refresh();
         if (submitted.failures.length === 0) return;
-        await reread();
         throw new Error(submitted.failures.map(failureText).join(" "));
       },
       edit: async (entry, body) => {

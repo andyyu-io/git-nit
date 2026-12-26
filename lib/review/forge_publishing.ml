@@ -215,15 +215,19 @@ let sent_entries entries =
      Sent_draft.text e.action
      |> Option.map @@ fun text : Store.Forge_drafts.entry -> { id = e.id; text }
 
+(* Whatever goes wrong here, it isn't the submit. *)
 let sync_quietly t =
+  let warn reason =
+    Log.warn (fun m ->
+        m
+          (Format.asprintf "couldn't read back what was published: %s" reason)
+          (Context.done_to t.review.id t.cx []))
+  in
   match Pull_requests.sync_published t.cx t.review.id with
   | () -> ()
-  | exception Error.Error e ->
-      Log.warn (fun m ->
-          m
-            (Format.asprintf "couldn't read back what was published: %s"
-               (Error.message e))
-            (Context.done_to t.review.id t.cx []))
+  | exception (Eio.Cancel.Cancelled _ as e) -> raise e
+  | exception Error.Error e -> warn (Error.message e)
+  | exception e -> warn (Printexc.to_string e)
 
 let finish_published t draft =
   Context.write t.cx (fun tx ->
@@ -272,6 +276,20 @@ let publish_written t ~head request entries { verdict; body } =
   | () -> finish_published t draft
   | exception (Error.Error _ as failure) -> recover t draft failure
 
+(* What was published with it is cleared by now, so text left was written since,
+   and stays with it. *)
+let clear_change tx rid ~author id =
+  match Store.Drafts.find tx rid ~author id with
+  | Some { action = `Set_state { body = None; _ }; _ } ->
+      ignore (Store.Drafts.delete tx rid ~author id : bool)
+  | Some
+      {
+        action = `Set_state { body = Some _; _ } | `Start_thread _ | `Reply _;
+        _;
+      }
+  | None ->
+      ()
+
 let apply_change t { entry; wanted; thread; resolution } =
   match
     ask t @@ fun (module Provider) proc ~dir ->
@@ -279,8 +297,7 @@ let apply_change t { entry; wanted; thread; resolution } =
   with
   | () ->
       Context.write t.cx (fun tx ->
-          ignore
-            (Store.Drafts.delete tx t.review.id ~author:(actor t) entry : bool));
+          clear_change tx t.review.id ~author:(actor t) entry);
       None
   | exception Error.Error e ->
       Some

@@ -401,6 +401,8 @@ let fetch_commits repo ~remote oids =
   | [] -> []
   | _ :: _ when fetched oids -> []
   | _ :: _ ->
+      (* Fails if the remote can't be reached, which says nothing of them. *)
+      ignore (git repo [ "ls-remote"; remote; "HEAD" ]);
       (* One the remote doesn't have fails them all. *)
       oids |> List.filter (fun oid -> not (fetched [ oid ]))
 

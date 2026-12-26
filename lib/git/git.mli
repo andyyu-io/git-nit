@@ -128,7 +128,8 @@ val pull_request_merge_base : repo -> int -> Oid.t -> Oid.t
     {!fetch_pull_request} last fetched for it. *)
 
 val fetch_commits : repo -> remote:string -> Oid.t list -> Oid.t list
-(** Fetch commits by their ids; those the remote didn't give. *)
+(** Fetch commits by their ids; those the remote doesn't have. Fails if it can't
+    be reached. *)
 
 val checked_out_pull_request : repo -> int -> Oid.t option
 (** The head {!check_out_pull_request} last checked out for a pull request. *)

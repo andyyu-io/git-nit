@@ -568,6 +568,24 @@ let follows_a_change_of_base () =
   Alcotest.check int "patchsets" 2 (List.length r.patchsets);
   Alcotest.check string "changed" "merged.txt\nsea.txt" (changed_files dir r)
 
+(* While git can't reach [origin], though GitHub answers. *)
+let unreachable dir f =
+  sh dir "mv .git/acme .git/away";
+  Fun.protect ~finally:(fun () -> sh dir "mv .git/away .git/acme") f
+
+let follows_a_change_of_base_once_it_can_be_fetched () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  sh upstream "git push -q origin main~1:refs/heads/older";
+  let retargeted = github (head upstream) ~base:"older" in
+  Alcotest.check string "error" "git_failed"
+    (error_kind (fun () -> unreachable dir @@ fun () -> update dir r retargeted));
+  Alcotest.check string "not yet" "origin/main" (show dir r).base;
+  update dir r retargeted;
+  let r = show dir r in
+  Alcotest.check string "base" "origin/older" r.base;
+  Alcotest.check int "patchsets" 2 (List.length r.patchsets)
+
 let opens_a_closed_one_whose_base_is_gone () =
   with_pull_request @@ fun dir upstream ->
   let base_oid = git_out upstream [ "rev-parse"; "main" ] in
@@ -812,6 +830,46 @@ let names_a_drafted_entry_whose_lines_are_gone () =
          as_ "you" dir @@ fun session ->
          Drafts.submit session r.id `Comment ~body:None))
 
+let reads_a_threads_commit_once_it_can_be_fetched () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  let commit = head upstream in
+  sh upstream "git commit -q --amend -m between";
+  let between = head upstream in
+  sh upstream "git push -q origin HEAD:refs/heads/between";
+  let json =
+    github commit
+      ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit:between ]
+      ~threads:
+        [
+          thread ~path:"sea.txt" ~line:1
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1" ~hunk:sea_hunk
+                ~commit:between;
+            ];
+        ]
+  in
+  Alcotest.check string "error" "git_failed"
+    (error_kind (fun () -> unreachable dir @@ fun () -> update dir r json));
+  update dir r json;
+  match (List.hd (show dir r).threads).anchor with
+  | `Current _ -> ()
+  | `Modified _ | `Outdated -> Alcotest.fail "expected it current"
+
+(* One read before the state of its pull request was kept beside it. *)
+let a_merged_one_stays_open_after_an_upgrade () =
+  with_pull_request @@ fun dir upstream ->
+  let merged =
+    github (head upstream) ~state:"MERGED"
+      ~base_oid:(git_out upstream [ "rev-parse"; "main" ])
+  in
+  let r = check_out_json dir merged in
+  Patchset_migration_tests.(
+    with_db (Path.of_string (Filename.concat dir ".git/git-nit.db"))
+    @@ fun db -> migrate db 7);
+  update dir r merged;
+  Alcotest.check string "state" "open" (review_state (show dir r))
+
 let says_what_gh_said () =
   with_repo @@ fun dir ->
   (* Without a remote, [gh] fails before it needs a login or a network. *)
@@ -935,6 +993,12 @@ let tests =
     case "updates beside another branch in its worktree"
       updates_beside_another_branch_in_its_worktree;
     case "follows a change of base" follows_a_change_of_base;
+    case "follows a change of base once it can be fetched"
+      follows_a_change_of_base_once_it_can_be_fetched;
+    case "reads a thread's commit once it can be fetched"
+      reads_a_threads_commit_once_it_can_be_fetched;
+    case "a merged one stays open after an upgrade"
+      a_merged_one_stays_open_after_an_upgrade;
     case "opens a closed one whose base is gone"
       opens_a_closed_one_whose_base_is_gone;
     case "places a thread across sides on its last line"

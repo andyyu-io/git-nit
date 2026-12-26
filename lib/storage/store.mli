@@ -85,7 +85,7 @@ module Reviews : sig
     title:string ->
     body:string ->
     base:string ->
-    pull_request_state ->
+    pull_request ->
     unit
   (** What a pull request says of itself, on its review. *)
 

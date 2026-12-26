@@ -105,5 +105,6 @@ test("HTML in an image's description stays in its attribute", () => {
 test("many unended tags are read in good time", () => {
   const started = Date.now();
   for (const part of ["<p ", "<p '", '<p "', "<!--", "<p a='", "<"]) toHtml(`<div>${part.repeat(20_000)}`, "");
+  toHtml(`<div>\n<${"a".repeat(60_000)}`, "");
   assert.ok(Date.now() - started < 2000);
 });

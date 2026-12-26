@@ -21,7 +21,7 @@ const block = new Set(
 );
 
 /** A comment, which ends with the HTML if nothing else ends it, or a tag: its name and its attributes. */
-const markup = /<!--(?:-?>|[^]*?(?:-->|$))|<\/?([a-z][a-z\d-]*)((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;
+const markup = /<!--(?:-?>|[^]*?(?:-->|$))|<\/?([a-z][a-z\d-]*)(?![a-z\d-])((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;
 
 const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+)))?/g;
 

@@ -267,7 +267,15 @@ DROP TABLE mirrors;
 ALTER TABLE reviews ADD COLUMN pull_request_state TEXT;
 ALTER TABLE reviews ADD COLUMN pull_request_created_at TEXT;
 UPDATE reviews
-SET pull_request_state = 'open', pull_request_created_at = created_at
+SET
+  pull_request_state = coalesce(
+    (
+      SELECT lower(json_extract(contents, '$.state'))
+      FROM mirrors
+      WHERE mirrors.review = reviews.id
+    ),
+    'open'),
+  pull_request_created_at = created_at
 WHERE pull_request_forge IS NOT NULL;
 CREATE TABLE mirrored_threads (
   review INTEGER NOT NULL REFERENCES reviews (id),

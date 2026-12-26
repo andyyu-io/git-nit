@@ -66,9 +66,10 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
       }
     );
   });
+  const canStart = createMemo(() => canDraft() !== undefined);
   /** The comment box's row, the same one until the box moves. */
   const box = createMemo(() => {
-    const c = composing();
+    const c = canStart() ? composing() : undefined;
     return c && { kind: "composer" as const, span: c, file: c.file };
   });
   return { commenting, box };

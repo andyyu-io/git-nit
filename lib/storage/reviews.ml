@@ -236,15 +236,20 @@ let set_body db rid body = Db.exec db set_body_sql (body, rid)
 
 let set_pull_request_sql =
   Db.Sql.v
-    Ty.(t5 string string string pull_request_state review_id -->. unit)
+    Ty.(t6 string string string pull_request_state time review_id -->. unit)
     {|
       UPDATE reviews
-      SET title = ?, body = ?, base = ?, pull_request_state = ?
+      SET
+        title = ?,
+        body = ?,
+        base = ?,
+        pull_request_state = ?,
+        pull_request_created_at = ?
       WHERE id = ?
     |}
 
-let set_pull_request db rid ~title ~body ~base state =
-  Db.exec db set_pull_request_sql (title, body, base, state, rid)
+let set_pull_request db rid ~title ~body ~base (p : pull_request) =
+  Db.exec db set_pull_request_sql (title, body, base, p.state, p.created_at, rid)
 
 let close_sql =
   Db.Sql.v
