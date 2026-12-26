@@ -1,13 +1,13 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { filePath, type ParsedFile } from "../code/diffs";
-import { toggled } from "../lib/sets";
+import { filePath, type ParsedFile } from "../code/diffs.ts";
+import { toggled } from "../lib/sets.ts";
 
 /** Which of a diff's files are collapsed. A file is named by its place in the
     diff, but kept by the file itself, as another diff may have another file there. */
 export function createCollapsedFiles(files: () => ParsedFile[]) {
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<ParsedFile>>(new Set());
-  /** The diffs whose collapsed files were restored. */
-  const restored = new WeakSet<ParsedFile[]>();
+  /** The files that were restored, collapsed or not. */
+  const restored = new WeakSet<ParsedFile>();
   const all = () => files().every((p) => collapsed().has(p));
   return {
     /** The collapsed files' places in the diff. */
@@ -27,22 +27,22 @@ export function createCollapsedFiles(files: () => ParsedFile[]) {
         .map((p) => filePath(p.file)),
     restore: (paths: readonly string[]) => {
       const fs = files();
-      restored.add(fs);
+      for (const p of fs) restored.add(p);
       setCollapsed(new Set(fs.filter((p) => paths.includes(filePath(p.file)))));
     },
-    /** Collapses the files that start so, besides those collapsed already, once
-        for each diff shown and not after a `restore`, so what restores must be
+    /** Collapses the files that start so, besides those collapsed already, as
+        each is first shown and not after a `restore`, so what restores must be
         set up before this. Each call is a reason of its own to start collapsed,
         which can be known later than another. */
     start: (startsShut: () => ((index: number) => boolean) | undefined) => {
-      const started = new WeakSet<ParsedFile[]>();
+      const started = new WeakSet<ParsedFile>();
       createEffect(() => {
         const shut = startsShut();
         const fs = files();
-        if (!shut || started.has(fs) || restored.has(fs)) return;
-        started.add(fs);
-        const starting = fs.filter((_, i) => shut(i));
-        setCollapsed((c) => new Set([...c, ...starting]));
+        if (!shut) return;
+        const starting = fs.filter((p, i) => !started.has(p) && !restored.has(p) && shut(i));
+        for (const p of fs) started.add(p);
+        if (starting.length > 0) setCollapsed((c) => new Set([...c, ...starting]));
       });
     },
   };

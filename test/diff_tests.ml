@@ -203,8 +203,9 @@ let a_renamed_file_has_the_attributes_of_each_path () =
   with_repo @@ fun dir ->
   commit dir "rename" (fun () ->
       write dir ".gitattributes"
-        "b.txt linguist-generated linguist-language=Old\n\
-         c.txt linguist-language=New\n";
+        {|b.txt linguist-generated linguist-language=Old
+c.txt linguist-language=New
+|};
       sh dir "git mv b.txt c.txt");
   let renamed =
     (diff_of dir).files
