@@ -32,3 +32,5 @@ module Events = Events
 module Cursors = Cursors
 module Viewed_files = Viewed_files
 module Mirrors = Mirrors
+module Mirrored_threads = Mirrored_threads
+module Forge_drafts = Forge_drafts

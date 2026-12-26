@@ -9,6 +9,11 @@ type made_on =
   | Patchset of Patchset_no.t
   | Commit of Oid.t  (** The head on the forge then. *)
 
+(* What the viewer may do. *)
+type 'a allowed =
+  | By_role  (** What {!Rules} gives their role. *)
+  | Only of 'a list  (** What the forge said. *)
+
 type thread = {
   n : Thread_no.t;
   made_on : made_on;
@@ -20,6 +25,7 @@ type thread = {
   created_at : Time.t;
   state : Thread_state.t;
   addressed_in : Patchset_no.t option;
+  moves : Thread_state.t allowed;  (** The states it may be moved to. *)
 }
 
 type batch = {
@@ -38,6 +44,7 @@ type contents = {
   states : Store.State_changes.row list;
       (** Those made in a batch, where that is known. *)
   batches : batch list;
+  verdicts : Verdict.t allowed;
 }
 (** Each oldest first. *)
 
@@ -46,21 +53,11 @@ let find_thread contents tn =
   |> List.find_opt @@ fun (t : thread) -> Thread_no.equal t.n tn
 
 type outcome = {
-  batch : Batch_no.t;
+  batch : Batch_no.t option;  (** If it became one that we have. *)
   entries : int;  (** How many the draft had. *)
   conflicts : conflicting_change list;
 }
 
 module type S = sig
   val read : Store.tx -> Store.Reviews.row -> contents
-
-  val publish :
-    Context.t ->
-    Store.Reviews.row ->
-    Verdict.t ->
-    body:string option ->
-    patchset:Patchset_no.t ->
-    outcome
-  (** Publish the actor's draft as one batch on the patchset, and empty it. The
-      caller has checked that the actor may give the verdict. *)
 end

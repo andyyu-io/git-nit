@@ -20,7 +20,7 @@ let person login : Yojson.Safe.t =
 
 let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
     ?(base_oid = String.make 40 'b') ?(threads = []) ?(reviews = [])
-    ?(comments = []) head : Yojson.Safe.t =
+    ?(comments = []) ?(is_ours = false) head : Yojson.Safe.t =
   let closing : Yojson.Safe.t =
     match state with
     | "OPEN" -> `List []
@@ -41,6 +41,7 @@ let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
       ("title", `String title);
       ("body", `String "Because.");
       ("state", `String state);
+      ("viewerDidAuthor", `Bool is_ours);
       ("author", person "octocat");
       ("baseRefName", `String base);
       ("baseRefOid", `String base_oid);
@@ -84,12 +85,14 @@ let comment ?(review_state = "COMMENTED") ?review ?(body = "why?") ~hunk ~commit
         | None -> `Null );
     ]
 
-let thread ?(side = "RIGHT") ?(is_resolved = false) ?line ~path comments :
-    Yojson.Safe.t =
+let thread ?(id = "T1") ?(can_change = true) ?(side = "RIGHT")
+    ?(is_resolved = false) ?line ~path comments : Yojson.Safe.t =
   `Assoc
     [
-      ("id", `String "T1");
+      ("id", `String id);
       ("isResolved", `Bool is_resolved);
+      ("viewerCanResolve", `Bool can_change);
+      ("viewerCanUnresolve", `Bool can_change);
       ("path", `String path);
       ("diffSide", `String side);
       ("originalLine", match line with Some n -> `Int n | None -> `Null);
@@ -220,28 +223,6 @@ let takes_a_base_with_no_local_branch () =
   sh upstream "git push -q origin main:release/1";
   let r = check_out ~base:"release/1" dir upstream in
   Alcotest.check string "base" "origin/release/1" r.base
-
-let nothing_can_be_published () =
-  with_pull_request @@ fun dir upstream ->
-  let r = check_out dir upstream in
-  as_ "you" dir @@ fun session ->
-  let read_only name f =
-    Alcotest.check string name "pull_request_read_only" (error_kind f)
-  in
-  read_only "comment" (fun () ->
-      ignore
-        (Drafts.comment session r.id
-           {
-             path = Path.of_string "sea.txt";
-             side = `New;
-             lines = lines 1 1;
-             body = "why?";
-             suggestion = None;
-           }));
-  read_only "submit" (fun () ->
-      ignore (Drafts.submit session r.id `Approve ~body:None));
-  Alcotest.check int "verdicts" 0
-    (List.length (Reviews.show session r.id).verdicts)
 
 (* What is published there *)
 
@@ -508,6 +489,152 @@ let an_update_reads_threads_despite_local_changes () =
   Alcotest.check int "threads" 1 (List.length r.threads);
   Alcotest.check int "patchsets" 1 (List.length r.patchsets)
 
+(* Writing. What reaches GitHub is tested in e2e/. *)
+
+let new_thread ?(path = "sea.txt") ?(side = `New) first last : New_thread.t =
+  {
+    path = Path.of_string path;
+    side;
+    lines = lines first last;
+    body = "why?";
+    suggestion = None;
+  }
+
+let only_a_person_can_write () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  Eio_main.run @@ fun stdenv ->
+  Session.with_open stdenv ~dir:(Path.of_string dir)
+    ~actor:(Named { name = Author.of_string "bot"; kind = `Agent })
+  @@ fun session ->
+  let refused name f =
+    Alcotest.check string name "pull_request_person_only" (error_kind f)
+  in
+  refused "comment" (fun () ->
+      ignore (Drafts.comment session r.id (new_thread 1 1)));
+  refused "submit" (fun () ->
+      ignore (Drafts.submit session r.id `Comment ~body:(Some "hi")));
+  Alcotest.check int "verdicts" 0
+    (List.length (Reviews.show session r.id).verdicts)
+
+let verdicts dir r = List.map Verdict.to_string (show dir r).verdicts
+
+let nobody_approves_their_own () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  Alcotest.check strings "someone else's"
+    [ "comment"; "approve"; "request_changes" ]
+    (verdicts dir r);
+  update dir r (github (head upstream) ~is_ours:true);
+  Alcotest.check strings "ours" [ "comment" ] (verdicts dir r);
+  as_ "you" dir @@ fun session ->
+  Alcotest.check string "error" "reviewer_only"
+    (error_kind (fun () -> Drafts.submit session r.id `Approve ~body:None))
+
+(* Pull request 7 also changes the second line of a file of ten. *)
+let comments_only_on_what_the_diff_shows () =
+  with_pull_request @@ fun dir upstream ->
+  sh upstream
+    "git checkout -q main && seq 10 > ten.txt && git add . && git commit -q -m \
+     ten && git push -q origin main && git checkout -q theirs && git merge -q \
+     main && sed -i.bak s/^2$/two/ ten.txt && git commit -q -m two ten.txt && \
+     git push -q origin HEAD:refs/pull/7/head";
+  let r = check_out dir upstream in
+  as_ "you" dir @@ fun session ->
+  let comment t = ignore (Drafts.comment session r.id t) in
+  comment (new_thread ~path:"ten.txt" 1 5);
+  comment (new_thread ~path:"ten.txt" ~side:`Old 2 2);
+  let refused name t =
+    Alcotest.check string name "lines_not_in_diff"
+      (error_kind (fun () -> comment t))
+  in
+  refused "past the context" (new_thread ~path:"ten.txt" 6 6);
+  refused "partly past it" (new_thread ~path:"ten.txt" 5 6);
+  refused "a file that isn't changed" (new_thread ~path:"b.txt" 1 1)
+
+let two_threads ?(first = true) ?can_change commit =
+  let on id at =
+    thread ~id ?can_change ~path:"sea.txt" ~line:1
+      [ comment 11 at ~review:"R1" ~hunk:sea_hunk ~commit ~body:id ]
+  in
+  github commit
+    ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit ]
+    ~threads:
+      ((if first then [ on "T1" "2026-01-02T00:00:00Z" ] else [])
+      @ [ on "T2" "2026-01-03T00:00:00Z" ])
+
+let a_thread_keeps_its_number () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r = check_out_json dir (two_threads commit) in
+  update dir r (two_threads ~first:false commit);
+  Alcotest.(check (list (pair int string)))
+    "after the first is deleted"
+    [ (2, "T2") ]
+    ((show dir r).threads
+    |> List.map @@ fun (t : Types.thread) ->
+       (Thread_no.to_int t.n, (List.hd t.comments).body))
+
+let moves_threads_as_github_allows () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r = check_out_json dir (two_threads commit) in
+  let resolve (state : Thread_state.t) =
+    as_ "you" dir @@ fun session ->
+    ignore (Drafts.set_state session r.id (Thread_no.of_int 1) state ~body:None)
+  in
+  resolve `Resolved;
+  Alcotest.check string "never addressed" "invalid_thread_transition"
+    (error_kind (fun () -> resolve `Addressed));
+  update dir r (two_threads ~can_change:false commit);
+  Alcotest.check string "not allowed there" "invalid_thread_transition"
+    (error_kind (fun () -> resolve `Resolved));
+  Alcotest.check int "nor offered" 0
+    (List.length (List.hd (show dir r).threads).valid_transitions)
+
+(* A submit was cut off, and what it drafted on GitHub turns out published. *)
+let clears_a_draft_that_was_published () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r = check_out_json dir (two_threads commit) in
+  as_ "you" dir (fun session ->
+      ignore (Drafts.comment session r.id (new_thread 1 1));
+      ignore
+        (Drafts.set_state session r.id (Thread_no.of_int 1) `Resolved
+           ~body:(Some "Done.")));
+  sh dir
+    {|sqlite3 .git/git-nit.db "INSERT INTO forge_drafts VALUES (1, 'you', 'R9', '2999-01-01T00:00:00Z')"|};
+  let published =
+    github commit
+      ~reviews:
+        [
+          review "R1" "2026-01-02T00:00:00Z" ~commit;
+          review "R9" "2026-01-04T00:00:00Z" ~commit;
+        ]
+  in
+  update dir r published;
+  as_ "you" dir @@ fun session ->
+  match (Drafts.show session r.id).entries with
+  | [ { action = `Set_state { state = `Resolved; body = None; _ }; _ } ] -> ()
+  | entries ->
+      Alcotest.failf "expected the state change alone, got %d entries"
+        (List.length entries)
+
+let follows_a_renamed_file_on_the_old_side () =
+  with_pull_request @@ fun dir upstream ->
+  sh upstream
+    "git mv a.txt z.txt && git commit -q -m rename && git push -q origin \
+     HEAD:refs/pull/7/head";
+  let commit = head upstream in
+  let r =
+    with_thread_on ~side:"LEFT" ~path:"z.txt" ~line:2
+      ~hunk:"@@ -1,3 +1,3 @@\n one\n two" commit commit
+    |> check_out_json dir |> show dir
+  in
+  match (List.hd r.threads).anchor with
+  | `Current l -> Alcotest.check string "path" "a.txt" (Path.to_string l.path)
+  | `Modified _ | `Outdated -> Alcotest.fail "expected it current"
+
 let syncs_more_often_while_viewed () =
   let due ?viewed ?synced () = Auto_sync.is_due ~now:100. ~viewed ~synced in
   let check name expected actual = Alcotest.(check bool) name expected actual in
@@ -550,7 +677,6 @@ let tests =
     case "keeps commits made on its branch" keeps_commits_made_on_its_branch;
     case "needs its repository's remote" needs_its_repositorys_remote;
     case "takes a base with no local branch" takes_a_base_with_no_local_branch;
-    case "nothing can be published" nothing_can_be_published;
     case "shows a thread" shows_a_thread;
     case "follows a thread from an unseen commit"
       follows_a_thread_from_an_unseen_commit;
@@ -573,6 +699,15 @@ let tests =
     case "an update brings new commits" an_update_brings_new_commits;
     case "an update reads threads despite local changes"
       an_update_reads_threads_despite_local_changes;
+    case "only a person can write" only_a_person_can_write;
+    case "nobody approves their own" nobody_approves_their_own;
+    case "comments only on what the diff shows"
+      comments_only_on_what_the_diff_shows;
+    case "a thread keeps its number" a_thread_keeps_its_number;
+    case "moves threads as GitHub allows" moves_threads_as_github_allows;
+    case "clears a draft that was published" clears_a_draft_that_was_published;
+    case "follows a renamed file on the old side"
+      follows_a_renamed_file_on_the_old_side;
     case "syncs more often while viewed" syncs_more_often_while_viewed;
     case "matches remotes to repositories" matches_remotes_to_repositories;
   ]

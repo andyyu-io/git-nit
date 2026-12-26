@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Published.batch list;
+  verdicts : Verdict.t Published.allowed;
 }
 
 let read_in tx rid =
@@ -19,7 +20,7 @@ let read_in tx rid =
     Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid)
   in
   let (module Source) = Sources.of_review review in
-  let { threads; comments; states; batches } : Published.contents =
+  let { threads; comments; states; batches; verdicts } : Published.contents =
     Source.read tx review
   in
   {
@@ -29,6 +30,7 @@ let read_in tx rid =
     comments;
     states;
     batches;
+    verdicts;
   }
 
 let read cx rid = Context.read cx (fun tx -> read_in tx rid)
@@ -64,12 +66,26 @@ let anchors cx (review : Store.Reviews.row) patchsets =
     | Commit head, `New -> existing head
     | Commit head, `Old -> existing head |> Option.map fork
   in
+  (* A forge names a file as the head does, on either side. *)
+  let old_paths =
+    Fun.memo (module Oid) @@ fun head ->
+    Git.renames repo ~from:(fork head) ~to_:head
+    |> List.map (fun (old_path, new_path) -> (new_path, old_path))
+  in
+  let path_on (side : Side.t) (made_on : Published.made_on) path =
+    match (made_on, side) with
+    | Commit head, `Old ->
+        old_paths head |> List.assoc_opt path |> Option.value ~default:path
+    | Commit _, `New | Patchset _, (`Old | `New) -> path
+  in
   fun ~made_on ~side ~path lines ->
     let to_ = side_oid side latest in
     match commented_on side made_on with
     | None -> `Outdated
-    | Some from when Oid.equal from to_ -> `Current (lines_at path lines)
+    | Some from when Oid.equal from to_ ->
+        `Current (lines_at (path_on side made_on path) lines)
     | Some from -> (
+        let path = path_on side made_on path in
         let to_path, hunks = followed from to_ path in
         match Line_map.follow hunks lines with
         | Unchanged r -> `Current (lines_at to_path r)
@@ -79,19 +95,27 @@ let anchors cx (review : Store.Reviews.row) patchsets =
 let thread_states (s : t) =
   s.threads |> List.map (fun (t : Published.thread) -> t.state)
 
+let allowed cx (review : Store.Reviews.row) allowed ~by_role =
+  match ((allowed : _ Published.allowed), review.state) with
+  | By_role, _ -> by_role ~review (Context.actor_name cx)
+  | Only _, `Closed _ -> []
+  | Only given, (`Open | `Approved) ->
+      if Rules.may_write review (Context.actor cx) then given else []
+
+let verdicts cx (s : t) = allowed cx s.review s.verdicts ~by_role:Rules.verdicts
+
 let thread_views cx (s : t) =
   let rid = s.review.id in
-  let valid_transitions from =
-    Rules.valid_thread_transitions ~review:s.review (Context.actor_name cx)
-      ~from
+  let valid_transitions (t : Published.thread) from =
+    allowed cx s.review t.moves ~by_role:(Rules.valid_thread_transitions ~from)
   in
   let anchor = anchors cx s.review s.patchsets in
   s.threads
   |> List.map @@ fun (t : Published.thread) ->
      let anchor = anchor ~made_on:t.made_on ~side:t.side ~path:t.path t.lines in
      let comments = s.comments |> Store.Comments.in_thread t.n in
-     Views.thread ~review:rid ~patchsets:s.patchsets ~anchor ~valid_transitions
-       comments t
+     Views.thread ~review:rid ~patchsets:s.patchsets ~anchor
+       ~valid_transitions:(valid_transitions t) comments t
 
 let batch_views (s : t) =
   s.batches

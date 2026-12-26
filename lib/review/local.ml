@@ -20,6 +20,7 @@ let thread states (t : Store.Threads.row) : Published.thread =
       (match latest with
       | Some { state = `Addressed; patchset; _ } -> Some patchset
       | Some { state = `Open | `Resolved; _ } | None -> None);
+    moves = By_role;
   }
 
 let batch (b : Store.Batches.row) : Published.batch =
@@ -40,6 +41,7 @@ let read tx (review : Store.Reviews.row) : Published.contents =
     comments = Store.Comments.all tx review.id;
     states;
     batches = Store.Batches.all tx review.id |> List.map batch;
+    verdicts = By_role;
   }
 
 (* Applying a submitted draft entry: each writes into batch [bn]. *)
@@ -135,4 +137,5 @@ let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
   Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
   Store.Events.insert tx rid (Batch_published bn) ~author:author.name
     ~occurred_at:submitted_at;
-  ({ batch = bn; entries = List.length entries; conflicts } : Published.outcome)
+  ({ batch = Some bn; entries = List.length entries; conflicts }
+    : Published.outcome)

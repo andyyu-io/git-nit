@@ -259,4 +259,27 @@ CREATE TABLE mirrors (
 DROP TABLE mirrors;
 |};
     };
+    {
+      version = 8;
+      name = "publishing to forges";
+      up =
+        {|
+CREATE TABLE mirrored_threads (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  forge_id TEXT NOT NULL,
+  PRIMARY KEY (review, n),
+  UNIQUE (review, forge_id)) STRICT, WITHOUT ROWID;
+CREATE TABLE forge_drafts (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  author TEXT NOT NULL,
+  forge_id TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  PRIMARY KEY (review, author)) STRICT, WITHOUT ROWID;
+|};
+      down = {|
+DROP TABLE forge_drafts;
+DROP TABLE mirrored_threads;
+|};
+    };
   ]

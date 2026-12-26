@@ -96,6 +96,19 @@ let is_news tx rid (module Provider : Forge.Provider.S) json =
   |> Option.equal String.equal (Some (Yojson.Safe.to_string json))
   |> not
 
+let clear_published tx rid (d : Store.Forge_drafts.row) =
+  Store.Drafts.clear_written tx rid ~author:d.author ~until:d.started_at;
+  Store.Forge_drafts.delete tx rid ~author:d.author
+
+(* Clear what was drafted here of each draft that turns out published. *)
+let settle_drafts tx rid (contents : Forge.Provider.contents) =
+  Store.Forge_drafts.all tx rid
+  |> List.filter (fun (d : Store.Forge_drafts.row) ->
+      contents.reviews
+      |> List.exists @@ fun (r : Forge.Provider.review) ->
+         String.equal r.id d.forge_id)
+  |> List.iter (clear_published tx rid)
+
 let store cx rid json (contents : Forge.Provider.contents) ~remote =
   let pr = contents.details in
   let forge = pr.pull_request.forge in
@@ -104,6 +117,7 @@ let store cx rid json (contents : Forge.Provider.contents) ~remote =
   let changed =
     Context.act (Context.with_actor cx pr.author) @@ fun tx ->
     let changed = is_news tx rid (module Provider) json in
+    settle_drafts tx rid contents;
     if changed then begin
       let was_open =
         Mirror.last_read tx rid forge |> Option.fold ~none:false ~some:is_open
@@ -113,6 +127,9 @@ let store cx rid json (contents : Forge.Provider.contents) ~remote =
       Store.Mirrors.set tx rid ~format:Provider.format
         (Yojson.Safe.to_string json)
         ~synced_at:now;
+      contents.threads
+      |> List.map (fun (t : Forge.Provider.thread) -> t.id)
+      |> Store.Mirrored_threads.number tx rid;
       Store.Events.insert tx rid Mirror_synced ~author:pr.author.name
         ~occurred_at:now;
       store_state tx rid ~was_open contents
@@ -161,7 +178,9 @@ let check_out cx forge json =
 
 let open_ cx forge n = fetch cx forge n |> check_out cx forge
 
-let update cx rid forge json =
+(* Bring a review up to date; what kept its worktree from the new head, if
+   anything did. *)
+let try_update cx rid forge json =
   let contents = contents forge json in
   let pr = contents.details in
   let repo = Context.repo cx in
@@ -181,14 +200,33 @@ let update cx rid forge json =
   in
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   store cx rid json contents ~remote;
-  match head with Ok () -> () | Error e -> Error.fail e
+  head
 
-let sync cx rid =
+let update cx rid forge json =
+  match try_update cx rid forge json with
+  | Ok () -> ()
+  | Error e -> Error.fail e
+
+let ask cx rid =
   match Stored_review.find cx rid with
   | { pull_request = Some { forge; number; _ }; _ } ->
-      fetch cx forge number |> update cx rid forge
+      (forge, fetch cx forge number)
   | { pull_request = None; _ } ->
-      invalid_arg "Pull_requests.sync: not a review of a pull request"
+      invalid_arg "Pull_requests.ask: not a review of a pull request"
+
+let sync cx rid =
+  let forge, json = ask cx rid in
+  update cx rid forge json
+
+let sync_published cx rid =
+  let forge, json = ask cx rid in
+  match try_update cx rid forge json with
+  | Ok () -> ()
+  | Error e ->
+      Log.info (fun m ->
+          m
+            (Format.asprintf "left the worktree as it was: %s" (Error.message e))
+            (Context.done_to rid cx []))
 
 let live cx =
   Context.read cx (fun tx -> Store.Reviews.list tx None)

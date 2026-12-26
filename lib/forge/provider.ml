@@ -26,12 +26,15 @@ type comment = {
 }
 
 type thread = {
+  id : string;
   commit : Oid.t;  (** The head it was started on. *)
   path : Path.t;
   side : Side.t;
   lines : Line_range.t;
   quoted : string;
   is_resolved : bool;
+  can_change : bool;
+      (** Whether the person asking may resolve it, or reopen it if it is. *)
   first : comment;
   replies : comment list;  (** Oldest first. *)
 }
@@ -54,7 +57,23 @@ type contents = {
       (** With one of its own for each comment that the forge gives no review,
           such as one on the pull request as a whole. Oldest first. *)
   threads : thread list;  (** Oldest first. *)
+  verdicts : Verdict.t list;  (** Those the person asking may give. *)
 }
+
+type new_thread = {
+  path : Path.t;  (** Its name at the head, on either side. *)
+  side : Side.t;
+  lines : Line_range.t;
+  body : string;
+}
+
+type own_draft = { id : string; url : string }
+
+(** The lines of a changed file that a thread can be on. *)
+type commentable =
+  | Shown of { context : int }
+      (** Those a diff with this many lines of context shows. *)
+  | Any
 
 module type S = sig
   val head_ref : int -> string
@@ -72,14 +91,39 @@ module type S = sig
 
   val contents : Yojson.Safe.t -> contents
   (** What {!fetch} gave, without anything only the person asking can see. *)
+
+  val commentable : commentable
+
+  (** Publishing, as the person the forge's command is logged in as. A draft on
+      the forge is seen only by them until it's published, all at once. They can
+      have one on each pull request. *)
+
+  val own_draft : proc -> dir:Path.t -> int -> own_draft option
+
+  val start_draft :
+    proc -> dir:Path.t -> int -> head:Oid.t -> new_thread list -> string
+  (** Draft threads on the diff of a head; the draft's id. If it fails there is
+      no draft. *)
+
+  val draft_reply :
+    proc -> dir:Path.t -> draft:string -> thread:string -> string -> unit
+
+  val discard_draft : proc -> dir:Path.t -> string -> unit
+  (** Fails if it has been published. *)
+
+  val publish_draft :
+    proc -> dir:Path.t -> string -> Verdict.t -> body:string option -> unit
+  (** It becomes the {!review} of the same id. *)
+
+  val set_resolved : proc -> dir:Path.t -> thread:string -> bool -> unit
 end
 
 (* What a forge's own command prints when run in [dir]: it holds the
    credentials, and has no flag for the directory to run in. [shown] is the
    command as a failure names it, if it is too long to read. *)
-let run_in ?shown (proc : proc) ~dir command =
+let run_in ?shown ?stdin (proc : proc) ~dir command =
   let o =
-    Command.run proc
+    Command.run ?stdin proc
       ("sh" :: "-c" :: {|cd "$0" && exec "$@"|} :: Path.to_string dir :: command)
   in
   match o.code with

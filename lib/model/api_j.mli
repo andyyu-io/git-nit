@@ -315,7 +315,11 @@ type batch = Api_t.batch = {
 }
 
 type submitted = Api_t.submitted = {
-  batch: batch (** The batch the draft became. *);
+  batch: batch option
+    (**
+      The batch the draft became; absent on a pull request if it only changed
+      the state of threads, or hasn't been read back from the forge yet.
+    *);
   conflicts: conflicting_change list
     (**
       State changes that could not be applied; empty when everything applied.

@@ -445,7 +445,7 @@ let a_body_alone_can_be_submitted () =
   let rid = request dir in
   as_ you dir @@ fun session ->
   let s = Drafts.submit session rid `Comment ~body:(Some "looks reasonable") in
-  Alcotest.check int "threads" 0 (List.length s.batch.threads)
+  Alcotest.check int "threads" 0 (List.length (Option.get s.batch).threads)
 
 let discarding_an_entry () =
   with_repo @@ fun dir ->
@@ -1121,7 +1121,8 @@ let a_change_already_made_counts_as_applied () =
   let s = submit carol dir rid in
   Alcotest.check strings "no conflicts" [] (conflicts s);
   Alcotest.check string "state" "resolved" (state_of you dir rid tn);
-  Alcotest.check int "the batch is still recorded" 3 (Batch_no.to_int s.batch.n)
+  Alcotest.check int "the batch is still recorded" 3
+    (Batch_no.to_int (Option.get s.batch).n)
 
 let a_change_still_valid_after_another_applies () =
   with_thread @@ fun dir rid tn ->

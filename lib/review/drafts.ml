@@ -46,7 +46,7 @@ let add_entry cx rid ?(check = fun _ _ -> ()) action =
   let author = Context.actor_name cx in
   let review = Stored_review.refresh cx rid in
   Rules.require_live review;
-  Rules.require_local review;
+  Rules.require_may_write review (Context.actor cx);
   let latest = Stored_review.latest_patchset cx rid in
   let drafted_at = Time.now () in
   let entry =
@@ -67,8 +67,13 @@ let quoted_lines cx rid (nt : New_thread.t) =
   | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
 
 let comment cx rid (nt : New_thread.t) =
-  Stored_review.require cx rid;
+  let review = Stored_review.find cx rid in
   let quoted = quoted_lines cx rid nt in
+  review.pull_request
+  |> Option.iter (fun (p : pull_request) ->
+      Forge_publishing.require_commentable cx p.forge
+        (Stored_review.latest_patchset cx rid)
+        nt);
   add_entry cx rid (`Start_thread { thread = nt; quoted })
 
 let reply cx rid tn ~body ~suggestion =
@@ -85,17 +90,27 @@ let drafted_state tx rid (thread : Published.thread) ~author =
      | `Set_state c when Thread_no.equal c.thread thread.n -> c.state
      | `Set_state _ | `Start_thread _ | `Reply _ -> state
 
+(* Whether the actor may move a thread that their draft leaves in [from]. *)
+let require_move cx (review : Store.Reviews.row) (thread : Published.thread)
+    ~from ~to_ =
+  match thread.moves with
+  | By_role ->
+      Rules.require_role
+        (Rules.transition_role to_)
+        (Rules.transition_action to_)
+        ~review (Context.actor_name cx);
+      Rules.require_transition thread.n ~from ~to_
+  | Only given ->
+      if not (List.mem to_ (thread.state :: given)) then
+        Error.fail (Invalid_thread_transition (thread.n, from, to_))
+
 let set_state cx rid tn (to_ : Thread_state.t) ~body =
   let author = Context.actor_name cx in
-  let review = Stored_review.find cx rid in
-  Rules.require_role
-    (Rules.transition_role to_)
-    (Rules.transition_action to_)
-    ~review author;
   add_entry cx rid
     ~check:(fun tx review ->
-      let from = drafted_state tx rid (find_thread tx review tn) ~author in
-      Rules.require_transition tn ~from ~to_)
+      let thread = find_thread tx review tn in
+      let from = drafted_state tx rid thread ~author in
+      require_move cx review thread ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })
 
 let edit cx rid id ~body =
@@ -124,27 +139,37 @@ let discard cx rid id =
       m "discarded a draft entry" (Context.done_to rid cx [ Log.entry id ]));
   draft_view cx rid left
 
+let require_verdict cx (review : Store.Reviews.row) verdict =
+  let allowed = Snapshot.read cx review.id |> Snapshot.verdicts cx in
+  Rules.verdict_action verdict
+  |> Option.iter @@ fun action ->
+     if not (List.mem verdict allowed) then Error.fail (Reviewer_only action)
+
 let submit cx rid verdict ~body =
   let review = Stored_review.refresh cx rid in
   Rules.require_live review;
-  Rules.verdict_action verdict
-  |> Option.iter (fun action ->
-      Rules.require_role As_reviewer action ~review (Context.actor_name cx));
-  let (module Source) = Sources.of_review review in
+  Rules.require_may_write review (Context.actor cx);
+  require_verdict cx review verdict;
   let { batch; entries; conflicts } : Published.outcome =
-    Source.publish cx review verdict ~body
-      ~patchset:(Stored_review.latest_patchset cx rid).n
+    match review.pull_request with
+    | Some pull_request ->
+        Forge_publishing.publish cx review pull_request verdict ~body
+    | None ->
+        Local.publish cx review verdict ~body
+          ~patchset:(Stored_review.latest_patchset cx rid).n
   in
   Log.info (fun m ->
       m "submitted a batch"
         (Context.done_to rid cx
-           [
-             Log.batch batch;
-             Log.verdict verdict;
-             Log.entries entries;
-             Log.conflicts (List.length conflicts);
-           ]));
+           ((batch |> Option.map Log.batch |> Option.to_list)
+           @ [
+               Log.verdict verdict;
+               Log.entries entries;
+               Log.conflicts (List.length conflicts);
+             ])));
   let batch =
-    Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find batch
+    batch
+    |> Option.map @@ fun n ->
+       Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find n
   in
   ({ batch; conflicts } : submitted)

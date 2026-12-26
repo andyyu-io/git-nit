@@ -6,4 +6,5 @@ type output = {
   err : string;
 }
 
-val run : _ Eio.Process.mgr -> string list -> output
+val run : ?stdin:string -> _ Eio.Process.mgr -> string list -> output
+(** [stdin] is what it reads; without it, ours. *)

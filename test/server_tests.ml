@@ -144,7 +144,8 @@ let drafting_and_submitting () =
   let submitted =
     Api_j.submitted_of_string (post s "/api/reviews/1/batches" "{}")
   in
-  Alcotest.check int "batch 1" 1 (Batch_no.to_int submitted.batch.n);
+  Alcotest.check int "batch 1" 1
+    (Batch_no.to_int (Option.get submitted.batch).n);
   let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
   Alcotest.check int "one thread" 1 (List.length detail.threads)
 

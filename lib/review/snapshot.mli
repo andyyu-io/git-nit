@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Published.batch list;
+  verdicts : Verdict.t Published.allowed;
 }
 
 val read_in : Store.tx -> Review_id.t -> t
@@ -39,6 +40,9 @@ val anchors :
 val thread_states : t -> thread_state list
 (** The state of each thread, without the git diffs {!thread_views} follows
     their lines through. *)
+
+val verdicts : Context.t -> t -> verdict list
+(** Those the actor may submit a batch with; none if they may not submit. *)
 
 val thread_views : Context.t -> t -> thread list
 val batch_views : t -> batch list

@@ -259,3 +259,30 @@ let clear_sql =
     |}
 
 let clear db rid ~author = Db.exec db clear_sql (rid, author)
+
+let delete_written_sql =
+  Db.Sql.v
+    Ty.(t3 review_id author_name time -->. unit)
+    {|
+      DELETE FROM draft_entries
+      WHERE review = ?
+        AND author = ?
+        AND drafted_at <= ?
+        AND kind <> 'set_state'
+    |}
+
+let clear_state_text_sql =
+  Db.Sql.v
+    Ty.(t3 review_id author_name time -->. unit)
+    {|
+      UPDATE draft_entries
+      SET body = NULL
+      WHERE review = ?
+        AND author = ?
+        AND drafted_at <= ?
+        AND kind = 'set_state'
+    |}
+
+let clear_written db rid ~author ~until =
+  Db.exec db delete_written_sql (rid, author, until);
+  Db.exec db clear_state_text_sql (rid, author, until)

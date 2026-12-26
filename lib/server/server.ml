@@ -41,19 +41,20 @@ let status : Error.t -> Http.Status.t = function
   | Review_not_found _ | Thread_not_found _ | Draft_entry_not_found _
   | No_route _ ->
       `Not_found
-  | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
-    ->
+  | Author_only _ | Reviewer_only _ | Pull_request_person_only _
+  | Host_not_allowed _ | Origin_not_allowed _ ->
       `Forbidden
   | Commit_not_found _ | Commit_not_indexed _ | No_index_log _
   | File_not_found _ | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
-  | Nothing_to_submit _ | Pull_request_read_only _
-  | Pull_request_branch_has_commits _ | Pull_request_worktree_has_changes _ ->
+  | Nothing_to_submit _ | Forge_draft_exists _ | Published_already _
+  | Drafted_lines_gone _ | Pull_request_branch_has_commits _
+  | Pull_request_worktree_has_changes _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_patchset _
-  | Review_state_not_settable _ ->
+  | Lines_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Forge_command_failed _ | No_remote_for_pull_request _

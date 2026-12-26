@@ -34,6 +34,7 @@ let pull_request_query =
             title
             body
             state
+            viewerDidAuthor
             author { login __typename }
             baseRefName
             baseRefOid
@@ -52,6 +53,8 @@ let pull_request_query =
               nodes {
                 id
                 isResolved
+                viewerCanResolve
+                viewerCanUnresolve
                 path
                 diffSide
                 originalLine
@@ -324,14 +327,22 @@ let thread json : Provider.thread option =
           let count =
             Line.to_one_based lines.last - Line.to_one_based lines.first + 1
           in
+          let is_resolved = json |> member "isResolved" |> to_bool in
           Some
             {
+              id = text "id" json;
               commit = oid commit;
               path = text "path" json |> Path.of_string;
               side;
               lines;
               quoted = quoted_from (text "diffHunk" first) ~side ~count;
-              is_resolved = json |> member "isResolved" |> to_bool;
+              is_resolved;
+              can_change =
+                json
+                |> member
+                     (if is_resolved then "viewerCanUnresolve"
+                      else "viewerCanResolve")
+                |> to_bool;
               first = comment first;
               replies = List.map comment replies;
             })
@@ -444,9 +455,154 @@ let contents json : Provider.contents =
   {
     details = details json;
     state = state json reviews;
+    verdicts =
+      (if json |> member "viewerDidAuthor" |> to_bool then [ `Comment ]
+       else Verdict.all);
     reviews =
       reviews @ notes |> by_time (fun (r : Provider.review) -> r.submitted_at);
     threads =
       list "reviewThreads" |> List.filter_map thread
       |> by_time (fun (t : Provider.thread) -> t.first.created_at);
   }
+
+(* Publishing *)
+
+let commentable : Provider.commentable = Shown { context = 3 }
+
+let mutate proc ~dir query input =
+  let command = [ "gh"; "api"; "graphql" ] in
+  let request =
+    `Assoc
+      [
+        ("query", `String query);
+        ("variables", `Assoc [ ("input", `Assoc input) ]);
+      ]
+  in
+  Provider.run_in proc ~dir ~shown:command
+    ~stdin:(Yojson.Safe.to_string request)
+    (command @ [ "--input"; "-" ])
+  |> Yojson.Safe.from_string |> member "data"
+
+(* GitHub shows a pending review only to its author. *)
+let own_draft_query =
+  {|
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          id
+          reviews(first: 1, states: [PENDING]) { nodes { id url } }
+        }
+      }
+    }
+  |}
+
+let ask_own_draft proc ~dir n =
+  graphql proc ~dir own_draft_query
+    [
+      "-F";
+      "owner={owner}";
+      "-F";
+      "name={repo}";
+      "-F";
+      Format.asprintf "number=%d" n;
+    ]
+  |> member "repository" |> member "pullRequest"
+
+let own_draft proc ~dir n : Provider.own_draft option =
+  ask_own_draft proc ~dir n |> member "reviews" |> nodes
+  |> (fun drafts -> List.nth_opt drafts 0)
+  |> Option.map @@ fun json : Provider.own_draft ->
+     { id = text "id" json; url = text "url" json }
+
+let new_thread (t : Provider.new_thread) =
+  let side = match t.side with `Old -> "LEFT" | `New -> "RIGHT" in
+  let line n = `Int (Line.to_one_based n) in
+  let start =
+    if Line.equal t.lines.first t.lines.last then []
+    else [ ("startLine", line t.lines.first); ("startSide", `String side) ]
+  in
+  `Assoc
+    ([
+       ("path", `String (Path.to_string t.path));
+       ("side", `String side);
+       ("line", line t.lines.last);
+       ("body", `String t.body);
+     ]
+    @ start)
+
+let start_draft proc ~dir n ~head threads =
+  let pull_request = ask_own_draft proc ~dir n |> text "id" in
+  mutate proc ~dir
+    {|
+      mutation($input: AddPullRequestReviewInput!) {
+        addPullRequestReview(input: $input) { pullRequestReview { id } }
+      }
+    |}
+    [
+      ("pullRequestId", `String pull_request);
+      ("commitOID", `String (Oid.to_string head));
+      ("threads", `List (List.map new_thread threads));
+    ]
+  |> member "addPullRequestReview"
+  |> member "pullRequestReview" |> text "id"
+
+let draft_reply proc ~dir ~draft ~thread body =
+  ignore
+    (mutate proc ~dir
+       {|
+         mutation($input: AddPullRequestReviewThreadReplyInput!) {
+           addPullRequestReviewThreadReply(input: $input) { comment { id } }
+         }
+       |}
+       [
+         ("pullRequestReviewId", `String draft);
+         ("pullRequestReviewThreadId", `String thread);
+         ("body", `String body);
+       ])
+
+let discard_draft proc ~dir draft =
+  ignore
+    (mutate proc ~dir
+       {|
+         mutation($input: DeletePullRequestReviewInput!) {
+           deletePullRequestReview(input: $input) { pullRequestReview { id } }
+         }
+       |}
+       [ ("pullRequestReviewId", `String draft) ])
+
+let event : Verdict.t -> string = function
+  | `Comment -> "COMMENT"
+  | `Approve -> "APPROVE"
+  | `Request_changes -> "REQUEST_CHANGES"
+
+let publish_draft proc ~dir draft verdict ~body =
+  let body =
+    body |> Option.map (fun body -> ("body", `String body)) |> Option.to_list
+  in
+  ignore
+    (mutate proc ~dir
+       {|
+         mutation($input: SubmitPullRequestReviewInput!) {
+           submitPullRequestReview(input: $input) { pullRequestReview { id } }
+         }
+       |}
+       (("pullRequestReviewId", `String draft)
+       :: ("event", `String (event verdict))
+       :: body))
+
+let set_resolved proc ~dir ~thread is_resolved =
+  let query =
+    if is_resolved then
+      {|
+        mutation($input: ResolveReviewThreadInput!) {
+          resolveReviewThread(input: $input) { thread { id } }
+        }
+      |}
+    else
+      {|
+        mutation($input: UnresolveReviewThreadInput!) {
+          unresolveReviewThread(input: $input) { thread { id } }
+        }
+      |}
+  in
+  ignore (mutate proc ~dir query [ ("threadId", `String thread) ])

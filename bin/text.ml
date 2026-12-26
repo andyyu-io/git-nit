@@ -252,7 +252,9 @@ let conflict ppf (c : conflicting_change) =
     Thread_state.pp c.found
 
 let submitted ppf (s : submitted) =
-  batch ppf s.batch;
+  (match s.batch with
+  | Some b -> batch ppf b
+  | None -> Format.pp_print_string ppf "Submitted.");
   sections conflict ppf s.conflicts
 
 let watch_event ppf : watch_event -> unit =

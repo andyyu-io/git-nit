@@ -46,8 +46,7 @@ let list cx state =
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let s = Snapshot.read cx rid in
-  Views.detail
-    ~verdicts:(Rules.verdicts ~review:s.review (Context.actor_name cx))
+  Views.detail ~verdicts:(Snapshot.verdicts cx s)
     ~valid_transitions:(Rules.valid_review_transitions s.review)
     s.review s.patchsets
     (Snapshot.thread_views cx s)

@@ -1,0 +1,11 @@
+(executable
+ (name e2e)
+ (flags
+  (:standard -open Stdx))
+ (libraries alcotest eio_main fs model review stdx unix yojson))
+
+(rule
+ (alias e2e)
+ (deps (universe))
+ (action
+  (run ./e2e.exe)))

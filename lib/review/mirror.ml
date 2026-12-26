@@ -33,6 +33,12 @@ let thread (n, (t : Forge.Provider.thread)) : Published.thread =
     created_at = t.first.created_at;
     state = (if t.is_resolved then `Resolved else `Open);
     addressed_in = None;
+    moves =
+      Only
+        (match (t.can_change, t.is_resolved) with
+        | false, (true | false) -> []
+        | true, true -> [ `Open ]
+        | true, false -> [ `Resolved ]);
   }
 
 let batch_of batches (c : Forge.Provider.comment) =
@@ -57,14 +63,27 @@ let comments batches (n, (t : Forge.Provider.thread)) =
        created_at = c.created_at;
      }
 
-let contents (c : Forge.Provider.contents) : Published.contents =
+let number (numbers : Store.Mirrored_threads.row list) id =
+  match
+    List.find_opt
+      (fun (r : Store.Mirrored_threads.row) -> String.equal r.forge_id id)
+      numbers
+  with
+  | Some r -> r.n
+  | None -> Format.kasprintf failwith "the forge's thread %s has no number" id
+
+let contents numbers (c : Forge.Provider.contents) : Published.contents =
   let batches = numbered Batch_no.of_int c.reviews in
-  let threads = numbered Thread_no.of_int c.threads in
+  let threads =
+    c.threads
+    |> List.map (fun (t : Forge.Provider.thread) -> (number numbers t.id, t))
+  in
   {
     threads = List.map thread threads;
     comments = List.concat_map (comments batches) threads;
     states = [];
     batches = List.map batch batches;
+    verdicts = Only c.verdicts;
   }
 
 let last_read tx rid forge =
@@ -73,13 +92,25 @@ let last_read tx rid forge =
   |> Option.map @@ fun json -> Yojson.Safe.from_string json |> Provider.contents
 
 let nothing : Published.contents =
-  { threads = []; comments = []; states = []; batches = [] }
+  { threads = []; comments = []; states = []; batches = []; verdicts = Only [] }
 
 let read tx (review : Store.Reviews.row) =
   match review.pull_request with
   | Some { forge; _ } ->
-      last_read tx review.id forge |> Option.fold ~none:nothing ~some:contents
+      last_read tx review.id forge
+      |> Option.fold ~none:nothing
+           ~some:(contents (Store.Mirrored_threads.all tx review.id))
   | None -> invalid_arg "Mirror.read: not a review of a pull request"
 
-let publish _ (review : Store.Reviews.row) _ ~body:_ ~patchset:_ =
-  Error.fail (Pull_request_read_only review.id)
+let batch_no tx (review : Store.Reviews.row) id =
+  Option.bind review.pull_request @@ fun { forge; _ } ->
+  Option.bind (last_read tx review.id forge) @@ fun contents ->
+  contents.reviews |> numbered Batch_no.of_int
+  |> List.find_map @@ fun (n, (r : Forge.Provider.review)) ->
+     if String.equal r.id id then Some n else None
+
+let forge_thread tx rid tn =
+  Store.Mirrored_threads.all tx rid
+  |> List.find_map (fun (r : Store.Mirrored_threads.row) ->
+      if Thread_no.equal r.n tn then Some r.forge_id else None)
+  |> Option.get

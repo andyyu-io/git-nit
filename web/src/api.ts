@@ -231,7 +231,7 @@ export type Batch = {
 }
 
 export type Submitted = {
-  batch: Batch;
+  batch?: Batch;
   conflicts: ConflictingChange[];
 }
 
@@ -1333,14 +1333,14 @@ export function readBatch(x: any, context: any = x): Batch {
 
 export function writeSubmitted(x: Submitted, context: any = x): any {
   return {
-    'batch': _atd_write_required_field('Submitted', 'batch', writeBatch, x.batch, x),
+    'batch': _atd_write_optional_field(writeBatch, x.batch, x),
     'conflicts': _atd_write_required_field('Submitted', 'conflicts', _atd_write_array(writeConflictingChange), x.conflicts, x),
   };
 }
 
 export function readSubmitted(x: any, context: any = x): Submitted {
   return {
-    batch: _atd_read_required_field('Submitted', 'batch', readBatch, x['batch'], x),
+    batch: _atd_read_optional_field(readBatch, x['batch'], x),
     conflicts: _atd_read_required_field('Submitted', 'conflicts', _atd_read_array(readConflictingChange), x['conflicts'], x),
   };
 }
