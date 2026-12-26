@@ -252,6 +252,11 @@
   font-weight: 600;
 }
 
+.file-threads {
+  flex: none;
+  font-weight: 600;
+}
+
 .file-header-end {
   margin-left: auto;
   padding-left: 12px;
