@@ -51,6 +51,7 @@ test("a line can be drawn in a hunk or a gap of its file, by its path on its sid
     old: version("a.ml"),
     new_: version("b.ml"),
     changes: { kind: "Text", value: "@@ -10,3 +10,4 @@\n ten\n+added\n eleven\n twelve\n" },
+    generated: false,
   };
   const files = parse({ from_: "0", to_: "1", files: [file] });
   assert.equal(canDraw(files, "b.ml", new_, 13), true);
@@ -69,6 +70,7 @@ test("a renamed file has its old path on the old side", () => {
     old: version("a.ml"),
     new_: version("b.ml"),
     changes: { kind: "Binary" },
+    generated: false,
   };
   assert.equal(pathOn(f, old_), "a.ml");
   assert.equal(pathOn(f, new_), "b.ml");

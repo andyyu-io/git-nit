@@ -230,6 +230,7 @@ export function DiffView(props: {
       peek.restore(folds.peek);
     },
   });
+  collapsed.start(() => (index) => props.files[index]!.file.generated);
   collapsed.start(() => viewed.ticks()?.viewed);
   const spotOf = (index: number, side: A.Side, line: number) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf = (index: number, side: A.Side, line: number) =>

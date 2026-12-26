@@ -29,7 +29,7 @@ const textChange = (before: string, after: string): A.FileDiff["changes"] => {
 };
 
 function parsed(path: string, changes: A.FileDiff["changes"], status: A.FileStatus = { kind: "Modified" }): ParsedFile {
-  const file: A.FileDiff = { status, old: version(path), new_: version(path), changes };
+  const file: A.FileDiff = { status, old: version(path), new_: version(path), changes, generated: false };
   return parse({ from_: "0", to_: "1", files: [file] })[0]!;
 }
 

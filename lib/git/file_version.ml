@@ -11,4 +11,5 @@ let mode_of_string = function
 
 let parse ~mode ~blob path =
   mode_of_string mode
-  |> Option.map @@ fun mode -> { path; blob = Blob_id.of_string blob; mode }
+  |> Option.map @@ fun mode ->
+     { path; blob = Blob_id.of_string blob; mode; language = None }

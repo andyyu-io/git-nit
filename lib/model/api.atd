@@ -471,6 +471,8 @@ type file_version = {
   path <doc text="The file, relative to the repository root."> : path;
   blob <doc text="Its contents, to fetch from /api/blobs."> : blob_id;
   mode <doc text="What kind of file it is."> : file_mode;
+  ?language <doc text="The language .gitattributes gives it with linguist-language, as written there, such as C++; absent when it gives none.">
+    : string option;
 }
 
 type file_changes = [
@@ -484,6 +486,8 @@ type file_diff = {
   ?new_ <json name="new"> <doc text="The file after; absent when it was deleted."> : file_version option;
   ?similarity <doc text="For a rename or copy, how alike the two files are, as a percentage."> : int option;
   changes <doc text="What changed in the contents."> : file_changes;
+  ~generated <ocaml default="false"> <doc text="Whether .gitattributes marks the file, by its new path or that of a deleted one, with linguist-generated; absent when it doesn't.">
+    : bool;
 }
 
 (* The changes from one commit to another, as git diff shows them, with

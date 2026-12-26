@@ -716,7 +716,12 @@ type file_mode = [
 type file_version = {
   path: path (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
-  mode: file_mode (** What kind of file it is. *)
+  mode: file_mode (** What kind of file it is. *);
+  language: string option
+    (**
+      The language .gitattributes gives it with linguist-language, as written
+      there, such as C++; absent when it gives none.
+    *)
 }
 
 type file_status = [
@@ -756,7 +761,12 @@ type file_diff = {
     (**
       For a rename or copy, how alike the two files are, as a percentage.
     *);
-  changes: file_changes (** What changed in the contents. *)
+  changes: file_changes (** What changed in the contents. *);
+  generated: bool
+    (**
+      Whether .gitattributes marks the file, by its new path or that of a
+      deleted one, with linguist-generated; absent when it doesn't.
+    *)
 }
 
 type event_page = {

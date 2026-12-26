@@ -381,6 +381,7 @@ export type FileVersion = {
   path: Path;
   blob: BlobId;
   mode: FileMode;
+  language?: string;
 }
 
 export type FileChanges =
@@ -393,6 +394,7 @@ export type FileDiff = {
   new_?: FileVersion;
   similarity?: number /*int*/;
   changes: FileChanges;
+  generated: boolean;
 }
 
 export type Diff = {
@@ -1750,6 +1752,7 @@ export function writeFileVersion(x: FileVersion, context: any = x): any {
     'path': _atd_write_required_field('FileVersion', 'path', writePath, x.path, x),
     'blob': _atd_write_required_field('FileVersion', 'blob', writeBlobId, x.blob, x),
     'mode': _atd_write_required_field('FileVersion', 'mode', writeFileMode, x.mode, x),
+    'language': _atd_write_optional_field(_atd_write_string, x.language, x),
   };
 }
 
@@ -1758,6 +1761,7 @@ export function readFileVersion(x: any, context: any = x): FileVersion {
     path: _atd_read_required_field('FileVersion', 'path', readPath, x['path'], x),
     blob: _atd_read_required_field('FileVersion', 'blob', readBlobId, x['blob'], x),
     mode: _atd_read_required_field('FileVersion', 'mode', readFileMode, x['mode'], x),
+    language: _atd_read_optional_field(_atd_read_string, x['language'], x),
   };
 }
 
@@ -1799,6 +1803,7 @@ export function writeFileDiff(x: FileDiff, context: any = x): any {
     'new': _atd_write_optional_field(writeFileVersion, x.new_, x),
     'similarity': _atd_write_optional_field(_atd_write_int, x.similarity, x),
     'changes': _atd_write_required_field('FileDiff', 'changes', writeFileChanges, x.changes, x),
+    'generated': _atd_write_field_with_default(_atd_write_bool, false, x.generated, x),
   };
 }
 
@@ -1809,6 +1814,7 @@ export function readFileDiff(x: any, context: any = x): FileDiff {
     new_: _atd_read_optional_field(readFileVersion, x['new'], x),
     similarity: _atd_read_optional_field(_atd_read_int, x['similarity'], x),
     changes: _atd_read_required_field('FileDiff', 'changes', readFileChanges, x['changes'], x),
+    generated: _atd_read_field_with_default(_atd_read_bool, false, x['generated'], x),
   };
 }
 

@@ -38,7 +38,7 @@ test("a line is one step away when a step from a hunk shows it", () => {
   const [parsed] = parse({
     from_: "0",
     to_: "1",
-    files: [{ status: { kind: "Modified" }, changes: { kind: "Text", value: "" } }],
+    files: [{ status: { kind: "Modified" }, changes: { kind: "Text", value: "" }, generated: false }],
   });
   const file = { ...parsed!, hunks: twoHunks };
   const to = (line: number, lines: readonly string[] | undefined = after, e = none, side: A.Side = { kind: "New" }) => {

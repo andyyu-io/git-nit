@@ -51,3 +51,22 @@ test("a terraform test file goes by its name, before its .hcl extension", () => 
   assert.equal(pathed("image.pkr.hcl"), "hcl");
   assert.equal(pathed("web.nomad"), "hcl");
 });
+
+const given = (path: string, attribute: string) => {
+  const p = byPath(path, attribute);
+  return p.kind === "grammar" ? p.grammar.name : p.kind;
+};
+
+test("the language .gitattributes gives counts only for a file we don't recognise", () => {
+  assert.equal(given("a.unheard", "C++"), "cpp");
+  assert.equal(given("a.clm", "C++"), "clam");
+  assert.equal(given("Dockerfile", "C++"), "dockerfile");
+  assert.equal(given("a.unheard", "Brainfuck"), "none");
+});
+
+test("for a file without an extension, that language comes after its #! line", () => {
+  const p = byPath("bin/run", "Python");
+  assert.equal(p.kind === "shebang" && p.otherwise?.name, "python");
+  const none = byPath("bin/run");
+  assert.equal(none.kind === "shebang" && none.otherwise, undefined);
+});

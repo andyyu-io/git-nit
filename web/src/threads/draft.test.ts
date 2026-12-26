@@ -44,6 +44,7 @@ const files = parse({
       old: version("a.ts"),
       new_: version("a.ts"),
       changes: { kind: "Text", value: "@@ -1 +1 @@\n-a\n+b\n" },
+      generated: false,
     },
   ],
 });
