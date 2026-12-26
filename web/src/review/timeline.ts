@@ -42,10 +42,15 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
     );
 }
 
+/** When a patchset happened, as the timeline orders it. git-nit first saw a pull
+    request when its review was opened, which is after what was published before. */
+const patchsetAt = (r: A.ReviewDetail, { n, seen_at }: A.Patchset): A.Time =>
+  n === 1 && r.pull_request ? r.pull_request.created_at : seen_at;
+
 /** A review's patchsets, batches with the threads each started, and its closing, in time order. */
 export function timeline(r: A.ReviewDetail): Item[] {
   const items: Item[] = [
-    ...r.patchsets.map((patchset): Item => ({ kind: "patchset", at: patchset.seen_at, patchset })),
+    ...r.patchsets.map((patchset): Item => ({ kind: "patchset", at: patchsetAt(r, patchset), patchset })),
     ...reviews(r).map((v): Item => ({ kind: "batch", at: v.batch.submitted_at, ...v })),
     ...closing(r.state),
   ];

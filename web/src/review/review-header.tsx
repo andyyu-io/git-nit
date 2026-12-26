@@ -3,7 +3,7 @@ import { A as Link, useNavigate } from "@solidjs/router";
 import { useActions } from "../ui/keymap";
 import * as links from "../lib/links";
 import { SubmitReview } from "./submit";
-import { AuthorName, BranchLink, DiffStat, ReviewStateBadge } from "../ui/ui";
+import { AuthorName, BaseBranch, BranchLink, DiffStat, PullRequestLink, ReviewStateBadge } from "../ui/ui";
 import { useReview } from "./review-data";
 
 export function Header() {
@@ -29,18 +29,9 @@ export function Header() {
         <ReviewStateBadge state={r().state} />
         <span>
           <b><AuthorName author={r().author} /></b> wants to merge into{" "}
-          <Show when={r().pull_request} fallback={<BranchLink name={r().base} />}>
-            <code class="branch">{r().base}</code>
-          </Show>{" "}
-          from <BranchLink name={r().branch} />
+          <BaseBranch review={r()} /> from <BranchLink name={r().branch} />
         </span>
-        <Show when={r().pull_request}>
-          {(p) => (
-            <a href={p().url} target="_blank" rel="noreferrer">
-              Pull request #{p().number_}
-            </a>
-          )}
-        </Show>
+        <Show when={r().pull_request}>{(p) => <PullRequestLink pullRequest={p()} />}</Show>
       </div>
       <nav class="tabs">
         <Link href={base()} end activeClass="active">

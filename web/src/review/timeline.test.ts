@@ -59,6 +59,25 @@ test("a dismissed review without a text stays on the timeline", () => {
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, dismissed] }), [...kinds(r), "batch 2026-01-06"]);
 });
 
+test("a pull request's first patchset comes before what was published ahead of its review", () => {
+  const pull_request: A.PullRequest = {
+    forge: { kind: "Github" },
+    url: "https://github.com/a/b/pull/1",
+    number_: 1,
+    state: { kind: "Open" },
+    created_at: "2025-12-01T00:00:00.000000Z",
+  };
+  const r = { ...review(), pull_request };
+  const earlier = batch(3, "2025-12-01T00:00:00.000000Z");
+  assert.deepEqual(kinds({ ...r, batches: [earlier, ...r.batches] }), [
+    "patchset 2025-12-01",
+    "batch 2025-12-01",
+    "batch 2026-01-02",
+    "patchset 2026-01-03",
+    "batch 2026-01-05",
+  ]);
+});
+
 test("the closing is in time order among the other items", () => {
   const closed = { by: you, at: "2026-01-04T00:00:00.000000Z" };
   assert.deepEqual(kinds(review(closed)), [

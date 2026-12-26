@@ -91,6 +91,37 @@ export function BranchLink(props: { name: string }) {
   );
 }
 
+/** The branch a review would merge into. A pull request's is on its forge, and has no page here. */
+export function BaseBranch(props: { review: A.ReviewSummary }) {
+  return (
+    <Show when={props.review.pull_request} fallback={<BranchLink name={props.review.base} />}>
+      <code class="branch">{props.review.base}</code>
+    </Show>
+  );
+}
+
+/** A pull request's page on its forge, and whether it was merged or closed
+    there, which its review doesn't say if it was opened after that. */
+export function PullRequestLink(props: { pullRequest: A.PullRequest }) {
+  const ended = () => {
+    switch (props.pullRequest.state.kind) {
+      case "Open":
+        return undefined;
+      case "Merged":
+      case "Closed":
+        return props.pullRequest.state.kind;
+    }
+  };
+  return (
+    <>
+      <a href={props.pullRequest.url} target="_blank" rel="noreferrer">
+        Pull request #{props.pullRequest.number_}
+      </a>
+      <Show when={ended()}>{(kind) => <> <span class={`pill pill-${kind().toLowerCase()}`}>{kind()}</span></>}</Show>
+    </>
+  );
+}
+
 function hue(name: string): number {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) % 360;

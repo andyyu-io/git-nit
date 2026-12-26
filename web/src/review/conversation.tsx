@@ -21,10 +21,11 @@ import { UnsubmittedDraft } from "./unsubmitted";
 export function Conversation() {
   const { review, unsubmitted } = useReview();
   const r = review;
+  const openedAt = () => r().pull_request?.created_at ?? r().patchsets[0]?.seen_at;
   return (
     <div class="conversation">
       <div class="timeline">
-        <TimelineCard author={r().author} head={<>opened this review</>} at={r().patchsets[0]?.seen_at}>
+        <TimelineCard author={r().author} head={<>opened this {r().pull_request ? "pull request" : "review"}</>} at={openedAt()}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
             {(body) => (
               <div class="body">
@@ -129,7 +130,13 @@ function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
         <CommitIcon />
       </span>
       <span>
-        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
+        <Show
+          when={v.n === 1 && review().pull_request}
+          fallback={<><b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"}</>}
+        >
+          git-nit first saw
+        </Show>{" "}
+        <Link href={href()}>patchset {v.n}</Link>{" "}
         <CommitLink oid={v.head} />
         <span class="muted"> on </span>
         <CommitLink oid={v.base} />
