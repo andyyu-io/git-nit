@@ -19,6 +19,10 @@ val fork :
 val record_if_moved : Context.t -> Store.Reviews.row -> bool
 (** Record a new patchset if the review's branch has moved; whether it did. *)
 
+val record_if_retargeted : Context.t -> Review_id.t -> unit
+(** As {!record_if_moved}, but also if where its head forked from its base is
+    not where it was. *)
+
 val refresh : Context.t -> Review_id.t -> Store.Reviews.row
 (** The review, after recording a new patchset if its branch has moved. Fails as
     {!find} does. *)

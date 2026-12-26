@@ -150,7 +150,7 @@ let submit cx rid verdict ~body =
   Rules.require_live review;
   Rules.require_may_write review (Context.actor cx);
   require_verdict cx review verdict;
-  let { batch; entries; conflicts } : Published.outcome =
+  let { batch; entries; conflicts; failures } : Published.outcome =
     match review.pull_request with
     | Some pull_request ->
         Forge_publishing.publish cx review pull_request verdict ~body
@@ -170,6 +170,6 @@ let submit cx rid verdict ~body =
   let batch =
     batch
     |> Option.map @@ fun n ->
-       Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find n
+       Snapshot.read cx rid |> Snapshot.batch_views cx |> Batch.find n
   in
-  ({ batch; conflicts } : submitted)
+  ({ batch; conflicts; failures } : submitted)

@@ -264,7 +264,7 @@ let publish_draft t forge verdict ~body : Published.outcome =
     Option.bind published @@ fun id ->
     Context.read t.cx (fun tx -> Mirror.batch_no tx t.review id)
   in
-  { batch; entries = List.length entries; conflicts = [] }
+  { batch; entries = List.length entries; conflicts = []; failures = [] }
 
 (* One at a time: a second would take the first's draft on the forge for one
    left behind. *)

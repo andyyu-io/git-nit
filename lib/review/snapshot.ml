@@ -117,10 +117,10 @@ let thread_views cx (s : t) =
      Views.thread ~review:rid ~patchsets:s.patchsets ~anchor
        ~valid_transitions:(valid_transitions t) comments t
 
-let batch_views (s : t) =
+let batch_views cx (s : t) =
   s.batches
   |> List.map @@ fun (b : Published.batch) ->
-     Views.batch ~patchsets:s.patchsets
+     Views.batch ~viewer:(Context.actor_name cx) ~patchsets:s.patchsets
        ~threads:(Views.thread_changes s.comments s.states b.n)
        b
 

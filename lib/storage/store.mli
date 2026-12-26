@@ -79,8 +79,15 @@ module Reviews : sig
   val set_state : tx -> Review_id.t -> Review_state.live -> unit
   val set_body : tx -> Review_id.t -> string -> unit
 
-  val set_details :
-    tx -> Review_id.t -> title:string -> body:string -> base:string -> unit
+  val set_pull_request :
+    tx ->
+    Review_id.t ->
+    title:string ->
+    body:string ->
+    base:string ->
+    pull_request_state ->
+    unit
+  (** What a pull request says of itself, on its review. *)
 
   val close : tx -> Review_id.t -> closure -> unit
   (** Set the review closed, by whom and when. *)

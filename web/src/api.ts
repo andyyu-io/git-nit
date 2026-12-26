@@ -103,10 +103,17 @@ export type ReviewState =
 export type ForgeKind =
 | { kind: 'Github' /* JSON: "github" */ }
 
+export type PullRequestState =
+| { kind: 'Open' /* JSON: "open" */ }
+| { kind: 'Merged' /* JSON: "merged" */ }
+| { kind: 'Closed' /* JSON: "closed" */ }
+
 export type PullRequest = {
   forge: ForgeKind;
   url: string;
   number_: number /*int*/;
+  state: PullRequestState;
+  created_at: Time;
 }
 
 export type ReviewSummary = {
@@ -224,15 +231,24 @@ export type Batch = {
   author: Author;
   verdict: Verdict;
   body?: string;
+  is_yours: boolean;
   dismissed: boolean;
   patchset?: PatchsetNo;
   threads: ThreadChange[];
   submitted_at: Time;
 }
 
+export type FailedChange = {
+  entry: DraftEntryId;
+  thread: ThreadNo;
+  wanted: ThreadState;
+  reason: string;
+}
+
 export type Submitted = {
   batch?: Batch;
   conflicts: ConflictingChange[];
+  failures: FailedChange[];
 }
 
 export type ReviewDetail = {
@@ -1009,11 +1025,38 @@ export function readForgeKind(x: any, context: any = x): ForgeKind {
   }
 }
 
+export function writePullRequestState(x: PullRequestState, context: any = x): any {
+  switch (x.kind) {
+    case 'Open':
+      return 'open'
+    case 'Merged':
+      return 'merged'
+    case 'Closed':
+      return 'closed'
+  }
+}
+
+export function readPullRequestState(x: any, context: any = x): PullRequestState {
+  switch (x) {
+    case 'open':
+      return { kind: 'Open' }
+    case 'merged':
+      return { kind: 'Merged' }
+    case 'closed':
+      return { kind: 'Closed' }
+    default:
+      _atd_bad_json('PullRequestState', x, context)
+      throw new Error('impossible')
+  }
+}
+
 export function writePullRequest(x: PullRequest, context: any = x): any {
   return {
     'forge': _atd_write_required_field('PullRequest', 'forge', writeForgeKind, x.forge, x),
     'url': _atd_write_required_field('PullRequest', 'url', _atd_write_string, x.url, x),
     'number': _atd_write_required_field('PullRequest', 'number', _atd_write_int, x.number_, x),
+    'state': _atd_write_required_field('PullRequest', 'state', writePullRequestState, x.state, x),
+    'created_at': _atd_write_required_field('PullRequest', 'created_at', writeTime, x.created_at, x),
   };
 }
 
@@ -1022,6 +1065,8 @@ export function readPullRequest(x: any, context: any = x): PullRequest {
     forge: _atd_read_required_field('PullRequest', 'forge', readForgeKind, x['forge'], x),
     url: _atd_read_required_field('PullRequest', 'url', _atd_read_string, x['url'], x),
     number_: _atd_read_required_field('PullRequest', 'number', _atd_read_int, x['number'], x),
+    state: _atd_read_required_field('PullRequest', 'state', readPullRequestState, x['state'], x),
+    created_at: _atd_read_required_field('PullRequest', 'created_at', readTime, x['created_at'], x),
   };
 }
 
@@ -1311,6 +1356,7 @@ export function writeBatch(x: Batch, context: any = x): any {
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
     'body': _atd_write_optional_field(_atd_write_string, x.body, x),
+    'is_yours': _atd_write_required_field('Batch', 'is_yours', _atd_write_bool, x.is_yours, x),
     'dismissed': _atd_write_required_field('Batch', 'dismissed', _atd_write_bool, x.dismissed, x),
     'patchset': _atd_write_optional_field(writePatchsetNo, x.patchset, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
@@ -1324,6 +1370,7 @@ export function readBatch(x: any, context: any = x): Batch {
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
     body: _atd_read_optional_field(_atd_read_string, x['body'], x),
+    is_yours: _atd_read_required_field('Batch', 'is_yours', _atd_read_bool, x['is_yours'], x),
     dismissed: _atd_read_required_field('Batch', 'dismissed', _atd_read_bool, x['dismissed'], x),
     patchset: _atd_read_optional_field(readPatchsetNo, x['patchset'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
@@ -1331,10 +1378,29 @@ export function readBatch(x: any, context: any = x): Batch {
   };
 }
 
+export function writeFailedChange(x: FailedChange, context: any = x): any {
+  return {
+    'entry': _atd_write_required_field('FailedChange', 'entry', writeDraftEntryId, x.entry, x),
+    'thread': _atd_write_required_field('FailedChange', 'thread', writeThreadNo, x.thread, x),
+    'wanted': _atd_write_required_field('FailedChange', 'wanted', writeThreadState, x.wanted, x),
+    'reason': _atd_write_required_field('FailedChange', 'reason', _atd_write_string, x.reason, x),
+  };
+}
+
+export function readFailedChange(x: any, context: any = x): FailedChange {
+  return {
+    entry: _atd_read_required_field('FailedChange', 'entry', readDraftEntryId, x['entry'], x),
+    thread: _atd_read_required_field('FailedChange', 'thread', readThreadNo, x['thread'], x),
+    wanted: _atd_read_required_field('FailedChange', 'wanted', readThreadState, x['wanted'], x),
+    reason: _atd_read_required_field('FailedChange', 'reason', _atd_read_string, x['reason'], x),
+  };
+}
+
 export function writeSubmitted(x: Submitted, context: any = x): any {
   return {
     'batch': _atd_write_optional_field(writeBatch, x.batch, x),
     'conflicts': _atd_write_required_field('Submitted', 'conflicts', _atd_write_array(writeConflictingChange), x.conflicts, x),
+    'failures': _atd_write_required_field('Submitted', 'failures', _atd_write_array(writeFailedChange), x.failures, x),
   };
 }
 
@@ -1342,6 +1408,7 @@ export function readSubmitted(x: any, context: any = x): Submitted {
   return {
     batch: _atd_read_optional_field(readBatch, x['batch'], x),
     conflicts: _atd_read_required_field('Submitted', 'conflicts', _atd_read_array(readConflictingChange), x['conflicts'], x),
+    failures: _atd_read_required_field('Submitted', 'failures', _atd_read_array(readFailedChange), x['failures'], x),
   };
 }
 

@@ -45,5 +45,5 @@ val verdicts : Context.t -> t -> verdict list
 (** Those the actor may submit a batch with; none if they may not submit. *)
 
 val thread_views : Context.t -> t -> thread list
-val batch_views : t -> batch list
+val batch_views : Context.t -> t -> batch list
 val review_view : Context.t -> Review_id.t -> review

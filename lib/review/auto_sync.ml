@@ -39,9 +39,8 @@ let warn t rid message =
     Hashtbl.replace t.warned rid message;
     Log.warn (fun m ->
         m
-          (Format.asprintf "couldn't bring review %a up to date: %s"
-             Review_id.pp rid message)
-          [])
+          (Format.asprintf "couldn't bring a review up to date: %s" message)
+          [ Log.review rid ])
   end
 
 let sync t rid =
@@ -52,8 +51,21 @@ let sync t rid =
   | exception e -> warn t rid (Printexc.to_string e));
   Hashtbl.replace t.synced rid (now t)
 
+(* Such as when the database is busy: there is another try in a second. *)
+let live t =
+  match Pull_requests.live t.session with
+  | live -> live
+  | exception (Eio.Cancel.Cancelled _ as e) -> raise e
+  | exception e ->
+      Log.warn (fun m ->
+          m
+            (Format.asprintf "couldn't list the reviews to bring up to date: %s"
+               (Printexc.to_string e))
+            []);
+      []
+
 let rec run t =
-  Pull_requests.live t.session
+  live t
   |> List.filter (fun rid ->
       is_due ~now:(now t)
         ~viewed:(Hashtbl.find_opt t.viewed rid)

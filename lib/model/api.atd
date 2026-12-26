@@ -131,6 +131,12 @@ type forge_kind = [
   | Github <json name="github"> <doc text="GitHub.">
 ]
 
+type pull_request_state = [
+  | Open <json name="open"> <doc text="It can still be merged.">
+  | Merged <json name="merged"> <doc text="It was merged.">
+  | Closed <json name="closed"> <doc text="It was closed without being merged.">
+]
+
 (* A pull request on a forge, or what the forge calls one, such as GitLab's
    merge requests. *)
 type pull_request = {
@@ -140,6 +146,10 @@ type pull_request = {
     : string;
   number <doc text="Its number in its repository.">
     : int;
+  state <doc text="What it was when the forge was last asked. Its review stays open if it was merged or closed before the review was opened.">
+    : pull_request_state;
+  created_at <doc text="When it was opened there.">
+    : time;
 }
 
 type review_summary = {
@@ -161,7 +171,7 @@ type review_summary = {
     : int;
   addressed_threads <doc text="Threads waiting for a reviewer.">
     : int;
-  ?pull_request <doc text="The pull request it is a review of, if it isn't of a local branch. Nothing can be published on one yet.">
+  ?pull_request <doc text="The pull request it is a review of, if it isn't of a local branch.">
     : pull_request option;
 }
 
@@ -303,6 +313,8 @@ type batch = {
     : verdict;
   ?body <doc text="A note on the review as a whole.">
     : string option;
+  is_yours <doc text="Whether the viewer submitted it.">
+    : bool;
   dismissed <doc text="Whether its verdict was dismissed on the forge, which no longer says what it was.">
     : bool;
   ?patchset <doc text="The latest patchset when it was submitted; absent if it was submitted on a forge, on a commit that is no patchset here or on none.">
@@ -313,9 +325,19 @@ type batch = {
     : time;
 }
 
+(* A state change that the forge of a pull request didn't make. It stays in the
+   draft, though the rest was published. *)
+type failed_change = {
+  entry <doc text="The draft entry it came from."> : draft_entry_id;
+  thread <doc text="The thread it was to change."> : thread_no;
+  wanted <doc text="The state it was to move the thread to."> : thread_state;
+  reason <doc text="Why it failed, for people."> : string;
+}
+
 type submitted = {
   ?batch <doc text="The batch the draft became; absent on a pull request if it only changed the state of threads, or hasn't been read back from the forge yet."> : batch option;
   conflicts <doc text="State changes that could not be applied; empty when everything applied."> : conflicting_change list;
+  failures <doc text="State changes that the forge of a pull request didn't make; empty when it made all."> : failed_change list;
 }
 
 type review_detail = {

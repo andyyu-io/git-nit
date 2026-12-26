@@ -28,6 +28,12 @@ type thread = {
   moves : Thread_state.t allowed;  (** The states it may be moved to. *)
 }
 
+(* Whether the viewer submitted a batch. *)
+type writer =
+  | By_name  (** If their name is its author's. *)
+  | Viewer
+  | Someone_else
+
 type batch = {
   n : Batch_no.t;
   author : author;
@@ -35,6 +41,7 @@ type batch = {
   dismissed : bool;
   body : string option;
   made_on : made_on option;
+  writer : writer;
   submitted_at : Time.t;
 }
 
@@ -56,6 +63,7 @@ type outcome = {
   batch : Batch_no.t option;  (** If it became one that we have. *)
   entries : int;  (** How many the draft had. *)
   conflicts : conflicting_change list;
+  failures : failed_change list;
 }
 
 module type S = sig

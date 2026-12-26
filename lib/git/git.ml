@@ -355,27 +355,35 @@ let checked_out_pull_request repo n = resolve_ref repo (pull_request_ref n)
 (* Under a directory of its own: git can't have both [pull/7] and
    [pull/7/base]. *)
 let pull_request_base_ref n = Format.asprintf "refs/git-nit/pull-base/%d" n
+let fetched_ref n = Format.asprintf "refs/git-nit/fetched/%d" n
 
-type pull_request_base = Branch of string | Merged_onto of Oid.t
+type pull_request_base = Branch of string | At of Oid.t
+
+(* Without [FETCH_HEAD], which any other fetch in the checkout rewrites. *)
+let fetch_args = [ "fetch"; "--quiet"; "--no-tags"; "--no-write-fetch-head" ]
+
+let resolve_fetched repo ref =
+  match resolve_ref repo ref with
+  | Some oid -> oid
+  | None -> Format.kasprintf failwith "git fetched no %s" ref
 
 let fetch_pull_request repo n ~remote ~base ref =
   let fetch base =
-    ignore (git repo [ "fetch"; "--quiet"; "--no-tags"; remote; ref; base ]);
-    (* The first ref fetched. *)
-    resolve_ref repo "FETCH_HEAD" |> Option.get
+    let head = Format.asprintf "+%s:%s" ref (fetched_ref n) in
+    ignore (git repo (fetch_args @ [ remote; head; base ]))
   in
-  let head, tip =
+  let tip =
     match base with
     | Branch branch ->
         let tracking = remote_ref (Format.asprintf "%s/%s" remote branch) in
-        let head =
-          fetch (Format.asprintf "+%s:%s" (branch_ref branch) tracking)
-        in
-        (head, resolve_ref repo tracking |> Option.get)
-    | Merged_onto oid -> (fetch (Oid.to_string oid), oid)
+        fetch (Format.asprintf "+%s:%s" (branch_ref branch) tracking);
+        resolve_fetched repo tracking
+    | At oid ->
+        fetch (Oid.to_string oid);
+        oid
   in
   ignore (git repo [ "update-ref"; pull_request_base_ref n; Oid.to_string tip ]);
-  head
+  resolve_fetched repo (fetched_ref n)
 
 let pull_request_merge_base repo n head =
   let base = pull_request_base_ref n in
@@ -385,8 +393,7 @@ let fetch_commits repo ~remote oids =
   let fetched oids =
     let o =
       run repo.proc repo.root
-        ("fetch" :: "--quiet" :: "--no-tags" :: remote
-        :: List.map Oid.to_string oids)
+        (fetch_args @ (remote :: List.map Oid.to_string oids))
     in
     o.code = Some 0
   in
@@ -398,28 +405,48 @@ let fetch_commits repo ~remote oids =
       oids |> List.filter (fun oid -> not (fetched [ oid ]))
 
 let check_out_pull_request repo n ~branch ~worktree head =
-  let checked_out =
-    checkouts repo
+  let set ref = ignore (git repo [ "update-ref"; ref; Oid.to_string head ]) in
+  let checkouts = checkouts repo in
+  let on_branch =
+    checkouts
     |> List.find_opt @@ fun (c : checkout) ->
        Option.equal String.equal c.branch (Some branch)
   in
-  (match checked_out with
+  match on_branch with
   | Some c ->
-      ignore (git c.repo [ "reset"; "--quiet"; "--hard"; Oid.to_string head ])
-  | None ->
-      ignore (git repo [ "update-ref"; branch_ref branch; Oid.to_string head ]);
-      (* Forced, as git still has the branch in a worktree that was deleted. *)
+      (* Unlike a reset, it fails rather than overwrite a file that git doesn't
+         track. *)
       ignore
-        (git repo
+        (git c.repo
            [
-             "worktree";
-             "add";
+             "checkout";
              "--quiet";
-             "--force";
-             Path.to_string worktree;
+             "--no-overwrite-ignore";
+             "-B";
              branch;
-           ]));
-  ignore (git repo [ "update-ref"; pull_request_ref n; Oid.to_string head ])
+             Oid.to_string head;
+           ]);
+      set (pull_request_ref n)
+  | None ->
+      set (branch_ref branch);
+      set (pull_request_ref n);
+      let is_in_use =
+        checkouts
+        |> List.exists (fun (c : checkout) -> Path.equal c.repo.root worktree)
+      in
+      (* Someone checked out another branch there: it's theirs to go back. *)
+      if not is_in_use then
+        (* Forced, as git still has the branch in a worktree that was deleted. *)
+        ignore
+          (git repo
+             [
+               "worktree";
+               "add";
+               "--quiet";
+               "--force";
+               Path.to_string worktree;
+               branch;
+             ])
 
 let count repo revs =
   let out = git repo ("rev-list" :: "--count" :: revs) in
@@ -521,6 +548,8 @@ let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
        "--literal-pathspecs";
        "diff";
        "-U0";
+       "--inter-hunk-context=0";
+       "--diff-algorithm=default";
        "-M";
        "--no-ext-diff";
        "--no-color";

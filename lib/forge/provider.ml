@@ -12,8 +12,8 @@ type details = {
   body : string;
   author : author;  (** By their name on the forge. *)
   base : string;  (** The branch it would merge into. *)
-  merged_onto : Oid.t option;
-      (** Where that branch was before, if it has been merged. *)
+  ended_onto : Oid.t option;
+      (** Where that branch was when it was merged or closed, if it has been. *)
   head : Oid.t;
 }
 
@@ -47,6 +47,7 @@ type review = {
   verdict : verdict;
   body : string option;
   commit : Oid.t option;  (** The head it was submitted on, if any. *)
+  is_viewers : bool;  (** Whether the person asking submitted it. *)
   submitted_at : Time.t;
 }
 

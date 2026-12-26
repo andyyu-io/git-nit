@@ -64,6 +64,7 @@ type t =
   | Forge_command_failed of string list * string
       (** The command of a forge, such as [gh], and what it printed to stderr.
       *)
+  | Forge_timed_out of int  (** After how many seconds. *)
   | No_remote_for_pull_request of string  (** The pull request's URL. *)
   | Pull_request_branch_has_commits of string
       (** The local branch for a pull request, with commits of someone's own
@@ -358,10 +359,16 @@ let describe = function
         "%a failed: %s" Code.string
         (String.concat " " command)
         (String.trim err)
+  | Forge_timed_out seconds ->
+      describe_as "forge_timed_out"
+        [ ("seconds", `Int seconds) ]
+        "the forge gave no answer in %d s" seconds
   | No_remote_for_pull_request url ->
       describe_as "no_remote_for_pull_request"
         [ text "url" url ]
-        "no git remote is the repository of %s" url
+        "no git remote is the repository of %s; if it was renamed, give the \
+         remote its new name with `git remote set-url`"
+        url
   | Pull_request_branch_has_commits b ->
       describe_as "pull_request_branch_has_commits"
         [ text "branch" b ]

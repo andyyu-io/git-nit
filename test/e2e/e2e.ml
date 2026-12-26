@@ -140,7 +140,8 @@ null-5 RIGHT At the end.|}
        {|sort_by(.id)[] | "\(.start_line)-\(.line) \(.side) \(.body)"|});
   Alcotest.check string "reviews" "COMMENTED A note."
     (github f "/reviews" {|.[] | "\(.state) \(.body)"|});
-  Alcotest.(check bool) "the batch" true (Option.is_some submitted.batch);
+  Alcotest.(check bool)
+    "the batch, as ours" true (Option.get submitted.batch).is_yours;
   Alcotest.check int "threads read back" 3 (List.length (show f rid).threads);
   Alcotest.check int "left in the draft" 0 (entries f rid)
 

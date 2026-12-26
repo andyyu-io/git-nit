@@ -26,6 +26,10 @@ let thread_state =
 let author_kind =
   Ty.named "author kind" Author_kind.of_string Author_kind.to_string
 
+let pull_request_state =
+  Ty.named "pull request state" Pull_request_state.of_string
+    Pull_request_state.to_string
+
 let forge_kind = Ty.named "forge" Forge_kind.of_string Forge_kind.to_string
 
 (* An author as read: their name, and their kind from [authors], which a

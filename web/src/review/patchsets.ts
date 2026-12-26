@@ -86,10 +86,11 @@ export function label(r: A.ReviewDetail, c: Compared): string {
 /** The patchset the viewer's last review was submitted on, which "since your
     last review" compares the latest with; undefined when they have submitted
     none or their last was on the latest patchset. Replying to a thread or
-    moving it isn't a review. */
-export function lastReviewed(r: A.ReviewDetail, viewer: A.Author): A.Patchset | undefined {
-  const last = findLast(reviews(r), (v) => v.batch.author.name === viewer.name)?.batch;
-  return last?.patchset !== undefined && last.patchset !== r.latest_patchset ? patchset(r, last.patchset) : undefined;
+    moving it isn't a review, and nor is a comment on a pull request as a whole,
+    which is on no patchset. */
+export function lastReviewed(r: A.ReviewDetail): A.Patchset | undefined {
+  const last = findLast(reviews(r), ({ batch }) => batch.is_yours && batch.patchset !== undefined)?.batch.patchset;
+  return last !== undefined && last !== r.latest_patchset ? patchset(r, last) : undefined;
 }
 
 /** An entry of the Files tab's patchset picker: what it shows, and the range,
@@ -98,9 +99,9 @@ export type Choice = { label: string; range?: Range };
 
 /** The patchset picker's entries: the latest patchset, since the viewer's last
     review when there is one, and since each older patchset, newest first. */
-export function choices(r: A.ReviewDetail, viewer: A.Author): Choice[] {
+export function choices(r: A.ReviewDetail): Choice[] {
   const latest = latestPatchset(r);
-  const since = lastReviewed(r, viewer);
+  const since = lastReviewed(r);
   const older = r.patchsets.filter((v) => v.n < latest.n).reverse();
   return [
     { label: `Latest patchset (${latest.n})` },

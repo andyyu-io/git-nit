@@ -86,13 +86,18 @@ let thread_changes comments states (b : Batch_no.t) : thread_change list =
   |> List.sort_uniq Thread_no.compare
   |> List.map change
 
-let batch ~patchsets ~threads (b : Published.batch) : batch =
+let batch ~viewer ~patchsets ~threads (b : Published.batch) : batch =
   {
     n = b.n;
     author = b.author;
     verdict = b.verdict;
     body = b.body;
     dismissed = b.dismissed;
+    is_yours =
+      (match b.writer with
+      | By_name -> Author.equal b.author.name viewer
+      | Viewer -> true
+      | Someone_else -> false);
     patchset =
       Option.bind b.made_on (fun made_on -> fst (version patchsets made_on));
     threads;

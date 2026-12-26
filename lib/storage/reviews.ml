@@ -38,15 +38,23 @@ let pull_request =
   Ty.custom
     ~encode:(fun (p : pull_request option) ->
       match p with
-      | Some p -> Ok (Some p.forge, Some p.url, Some p.number)
-      | None -> Ok (None, None, None))
+      | Some p ->
+          Ok
+            ( Some p.forge,
+              Some p.url,
+              Some p.number,
+              Some p.state,
+              Some p.created_at )
+      | None -> Ok (None, None, None, None, None))
     ~decode:(function
-      | Some forge, Some url, Some number ->
-          Ok (Some ({ forge; url; number } : pull_request))
-      | None, None, None -> Ok None
-      | Some _, None, _ | Some _, _, None | None, Some _, _ | None, _, Some _ ->
-          Error "a pull request's forge, url and number must be set together")
-    Ty.(t3 (option forge_kind) (option string) (option int))
+      | Some forge, Some url, Some number, Some state, Some created_at ->
+          Ok (Some ({ forge; url; number; state; created_at } : pull_request))
+      | None, None, None, None, None -> Ok None
+      | _ -> Error "a pull request's columns must be set together")
+    Ty.(
+      t5 (option forge_kind) (option string) (option int)
+        (option pull_request_state)
+        (option time))
 
 (* The state column and the closer columns, which must agree. *)
 let state_of id (kind : Review_state_kind.t) closed : (Review_state.t, _) result
@@ -111,7 +119,9 @@ let select =
         created_at,
         pull_request_forge,
         pull_request_url,
-        pull_request_number
+        pull_request_number,
+        pull_request_state,
+        pull_request_created_at
       FROM reviews
       %s
       LEFT JOIN authors AS closer ON closer.name = reviews.closed_by
@@ -136,9 +146,11 @@ let insert_sql =
         created_at,
         pull_request_forge,
         pull_request_url,
-        pull_request_number
+        pull_request_number,
+        pull_request_state,
+        pull_request_created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     |}
 
@@ -222,17 +234,17 @@ let set_body_sql =
 
 let set_body db rid body = Db.exec db set_body_sql (body, rid)
 
-let set_details_sql =
+let set_pull_request_sql =
   Db.Sql.v
-    Ty.(t4 string string string review_id -->. unit)
+    Ty.(t5 string string string pull_request_state review_id -->. unit)
     {|
       UPDATE reviews
-      SET title = ?, body = ?, base = ?
+      SET title = ?, body = ?, base = ?, pull_request_state = ?
       WHERE id = ?
     |}
 
-let set_details db rid ~title ~body ~base =
-  Db.exec db set_details_sql (title, body, base, rid)
+let set_pull_request db rid ~title ~body ~base state =
+  Db.exec db set_pull_request_sql (title, body, base, state, rid)
 
 let close_sql =
   Db.Sql.v

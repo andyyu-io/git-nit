@@ -264,6 +264,11 @@ DROP TABLE mirrors;
       name = "publishing to forges";
       up =
         {|
+ALTER TABLE reviews ADD COLUMN pull_request_state TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_created_at TEXT;
+UPDATE reviews
+SET pull_request_state = 'open', pull_request_created_at = created_at
+WHERE pull_request_forge IS NOT NULL;
 CREATE TABLE mirrored_threads (
   review INTEGER NOT NULL REFERENCES reviews (id),
   n INTEGER NOT NULL,
@@ -277,9 +282,12 @@ CREATE TABLE forge_drafts (
   started_at TEXT NOT NULL,
   PRIMARY KEY (review, author)) STRICT, WITHOUT ROWID;
 |};
-      down = {|
+      down =
+        {|
 DROP TABLE forge_drafts;
 DROP TABLE mirrored_threads;
+ALTER TABLE reviews DROP COLUMN pull_request_created_at;
+ALTER TABLE reviews DROP COLUMN pull_request_state;
 |};
     };
   ]

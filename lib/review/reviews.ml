@@ -50,7 +50,7 @@ let show cx rid =
     ~valid_transitions:(Rules.valid_review_transitions s.review)
     s.review s.patchsets
     (Snapshot.thread_views cx s)
-    (Snapshot.batch_views s)
+    (Snapshot.batch_views cx s)
 
 let thread cx rid tn =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);

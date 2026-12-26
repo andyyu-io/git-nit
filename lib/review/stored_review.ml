@@ -18,14 +18,23 @@ let fork cx ~base ~(pull_request : pull_request option) head =
   | Some { number; _ } -> Git.pull_request_merge_base repo number head
   | None -> Git.merge_base repo ~base head
 
+type moved = Head | Head_or_base
+
 (* Record [head] as the review's next patchset, unless another process has. *)
-let record_patchset cx (review : Store.Reviews.row) head =
+let record_patchset cx (review : Store.Reviews.row) head ~if_moved =
   let base = fork cx ~base:review.base ~pull_request:review.pull_request head in
   let seen_at = Time.now () in
   let recorded =
     Context.write cx @@ fun tx ->
     let current = latest_in tx review.id in
-    if Oid.equal current.head head then None
+    let is_recorded =
+      Oid.equal current.head head
+      &&
+      match if_moved with
+      | Head -> true
+      | Head_or_base -> Oid.equal current.base base
+    in
+    if is_recorded then None
     else begin
       let next : patchset =
         { n = next_patchset_no current.n; base; head; seen_at }
@@ -56,7 +65,14 @@ let record_if_moved cx (review : Store.Reviews.row) =
       | None -> false
       | Some head when Oid.equal head (latest_patchset cx review.id).head ->
           false
-      | Some head -> record_patchset cx review head)
+      | Some head -> record_patchset cx review head ~if_moved:Head)
+
+let record_if_retargeted cx rid =
+  let review = find cx rid in
+  match (review.state, Git.resolve_branch (Context.repo cx) review.branch) with
+  | `Closed _, _ | _, None -> ()
+  | (`Open | `Approved), Some head ->
+      ignore (record_patchset cx review head ~if_moved:Head_or_base : bool)
 
 let refresh cx rid =
   let review = find cx rid in

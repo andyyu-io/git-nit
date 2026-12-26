@@ -31,6 +31,7 @@ let batch (b : Store.Batches.row) : Published.batch =
     dismissed = false;
     body = b.body;
     made_on = Some (Patchset b.patchset);
+    writer = By_name;
     submitted_at = b.submitted_at;
   }
 
@@ -137,5 +138,5 @@ let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
   Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
   Store.Events.insert tx rid (Batch_published bn) ~author:author.name
     ~occurred_at:submitted_at;
-  ({ batch = Some bn; entries = List.length entries; conflicts }
+  ({ batch = Some bn; entries = List.length entries; conflicts; failures = [] }
     : Published.outcome)

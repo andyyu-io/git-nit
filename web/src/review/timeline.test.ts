@@ -13,6 +13,7 @@ const batch = (n: number, submitted_at: string): A.Batch => ({
   author: you,
   verdict: { kind: "Comment" },
   body: "note",
+  is_yours: true,
   dismissed: false,
   patchset: 1,
   threads: [],

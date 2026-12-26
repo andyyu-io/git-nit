@@ -20,9 +20,11 @@ let person login : Yojson.Safe.t =
 
 let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
     ?(base_oid = String.make 40 'b') ?(threads = []) ?(reviews = [])
-    ?(comments = []) ?(is_ours = false) head : Yojson.Safe.t =
+    ?(comments = []) ?(is_ours = false) ?(has_closing = true) head :
+    Yojson.Safe.t =
   let closing : Yojson.Safe.t =
     match state with
+    | _ when not has_closing -> `List []
     | "OPEN" -> `List []
     | _ ->
         `List
@@ -38,6 +40,11 @@ let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
     [
       ("number", `Int 7);
       ("url", `String "https://github.com/acme/widgets/pull/7");
+      ("createdAt", `String "2026-01-01T00:00:00Z");
+      ( "closedAt",
+        match state with "OPEN" -> `Null | _ -> `String "2026-01-05T00:00:00Z"
+      );
+      ("baseRepository", `Assoc [ ("nameWithOwner", `String "acme/widgets") ]);
       ("title", `String title);
       ("body", `String "Because.");
       ("state", `String state);
@@ -53,11 +60,12 @@ let github ?(title = "Add sea") ?(base = "main") ?(state = "OPEN")
       ("comments", `List comments);
     ]
 
-let review ?(state = "COMMENTED") ?(author = "carol") ?(body = "") ?commit id at
-    : Yojson.Safe.t =
+let review ?(state = "COMMENTED") ?(author = "carol") ?(body = "")
+    ?(is_ours = false) ?commit id at : Yojson.Safe.t =
   `Assoc
     [
       ("id", `String id);
+      ("viewerDidAuthor", `Bool is_ours);
       ("author", person author);
       ("body", `String body);
       ("state", `String state);
@@ -73,6 +81,7 @@ let comment ?(review_state = "COMMENTED") ?review ?(body = "why?") ~hunk ~commit
   `Assoc
     [
       ("fullDatabaseId", `String (string_of_int id));
+      ("viewerDidAuthor", `Bool false);
       ("author", person "carol");
       ("body", `String body);
       ("createdAt", `String at);
@@ -86,7 +95,8 @@ let comment ?(review_state = "COMMENTED") ?review ?(body = "why?") ~hunk ~commit
     ]
 
 let thread ?(id = "T1") ?(can_change = true) ?(side = "RIGHT")
-    ?(is_resolved = false) ?line ~path comments : Yojson.Safe.t =
+    ?(is_resolved = false) ?line ?(start = `Null) ?(start_side = side) ~path
+    comments : Yojson.Safe.t =
   `Assoc
     [
       ("id", `String id);
@@ -96,8 +106,8 @@ let thread ?(id = "T1") ?(can_change = true) ?(side = "RIGHT")
       ("path", `String path);
       ("diffSide", `String side);
       ("originalLine", match line with Some n -> `Int n | None -> `Null);
-      ("originalStartLine", `Null);
-      ("subjectType", `String "LINE");
+      ("originalStartLine", start);
+      ("startDiffSide", `String start_side);
       ("comments", `List comments);
     ]
 
@@ -489,6 +499,104 @@ let an_update_reads_threads_despite_local_changes () =
   Alcotest.check int "threads" 1 (List.length r.threads);
   Alcotest.check int "patchsets" 1 (List.length r.patchsets)
 
+let a_review_closed_here_stays_closed () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir (fun session -> ignore (Reviews.close session r.id));
+  update dir r (github (head upstream) ~title:"Another");
+  Alcotest.check string "state" "closed" (review_state (show dir r));
+  Alcotest.check string "title" "Add sea" (show dir r).title
+
+let closes_without_a_closing_event () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  update dir r (github (head upstream) ~state:"CLOSED" ~has_closing:false);
+  match (show dir r).state with
+  | `Closed { by; at = _ } ->
+      Alcotest.check string "by" "ghost" (Author.to_string by.name)
+  | `Open | `Approved -> Alcotest.fail "expected it closed"
+
+let closes_though_the_copy_was_in_another_format () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  sh dir
+    {|sqlite3 .git/git-nit.db "UPDATE mirrors SET format = 'old', contents = '{}'"|};
+  update dir r (github (head upstream) ~state:"MERGED");
+  Alcotest.check string "state" "closed" (review_state (show dir r))
+
+(* One that git tracks no version of, ignored or not. *)
+let keeps_an_untracked_file name () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  let worktree = worktree dir in
+  sh dir "echo ignored.txt >> .git/info/exclude";
+  write worktree name "mine";
+  sh upstream
+    (Format.asprintf
+       "echo theirs > %s && git add -f %s && git commit -q -m theirs && git \
+        push -q origin HEAD:refs/pull/7/head"
+       name name);
+  Alcotest.check string "error" "git_failed"
+    (error_kind (fun () -> update dir r (github (head upstream))));
+  Alcotest.check string "the file" "mine"
+    (In_channel.with_open_text
+       (Filename.concat worktree name)
+       In_channel.input_all)
+
+let updates_beside_another_branch_in_its_worktree () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  sh (worktree dir) "git switch -q -c mine";
+  push_commit upstream;
+  update dir r (github (head upstream));
+  Alcotest.check int "patchsets" 2 (List.length (show dir r).patchsets);
+  Alcotest.check string "still on" "mine"
+    (git_out (worktree dir) [ "branch"; "--show-current" ]);
+  sh upstream
+    "git commit -q --amend -m again && git push -q -f origin \
+     HEAD:refs/pull/7/head";
+  update dir r (github (head upstream));
+  Alcotest.check int "after a force push" 3 (List.length (show dir r).patchsets)
+
+let follows_a_change_of_base () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  sh upstream "git push -q origin main~1:refs/heads/older";
+  update dir r (github (head upstream) ~base:"older");
+  let r = show dir r in
+  Alcotest.check string "base" "origin/older" r.base;
+  Alcotest.check int "patchsets" 2 (List.length r.patchsets);
+  Alcotest.check string "changed" "merged.txt\nsea.txt" (changed_files dir r)
+
+let opens_a_closed_one_whose_base_is_gone () =
+  with_pull_request @@ fun dir upstream ->
+  let base_oid = git_out upstream [ "rev-parse"; "main" ] in
+  let r =
+    github (head upstream) ~state:"CLOSED" ~base:"gone" ~base_oid
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.check string "changed" "sea.txt" (changed_files dir r)
+
+let places_a_thread_across_sides_on_its_last_line () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit ]
+      ~threads:
+        [
+          thread ~path:"sea.txt" ~line:1 ~start:(`Int 9) ~start_side:"LEFT"
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1" ~hunk:sea_hunk
+                ~commit;
+            ];
+        ]
+    |> check_out_json dir |> show dir
+  in
+  let t = List.hd r.threads in
+  Alcotest.check string "quoted" "sea" t.quoted;
+  Alcotest.check int "start" 1 (Line.to_one_based t.line_start)
+
 (* Writing. What reaches GitHub is tested in e2e/. *)
 
 let new_thread ?(path = "sea.txt") ?(side = `New) first last : New_thread.t =
@@ -551,6 +659,23 @@ let comments_only_on_what_the_diff_shows () =
   refused "past the context" (new_thread ~path:"ten.txt" 6 6);
   refused "partly past it" (new_thread ~path:"ten.txt" 5 6);
   refused "a file that isn't changed" (new_thread ~path:"b.txt" 1 1)
+
+(* By GitHub's word, as nobody here goes by their login. *)
+let knows_your_own_reviews () =
+  with_pull_request @@ fun dir upstream ->
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:
+        [
+          review "R1" "2026-01-02T00:00:00Z" ~commit ~is_ours:true;
+          review "R2" "2026-01-03T00:00:00Z" ~commit ~author:"you";
+        ]
+    |> check_out_json dir |> show dir
+  in
+  Alcotest.(check (list bool))
+    "yours" [ true; false ]
+    (List.map (fun (b : batch) -> b.is_yours) r.batches)
 
 let two_threads ?(first = true) ?can_change commit =
   let on id at =
@@ -699,10 +824,24 @@ let tests =
     case "an update brings new commits" an_update_brings_new_commits;
     case "an update reads threads despite local changes"
       an_update_reads_threads_despite_local_changes;
+    case "a review closed here stays closed" a_review_closed_here_stays_closed;
+    case "closes without a closing event" closes_without_a_closing_event;
+    case "closes though the copy was in another format"
+      closes_though_the_copy_was_in_another_format;
+    case "keeps an untracked file" (keeps_an_untracked_file "notes.txt");
+    case "keeps an ignored file" (keeps_an_untracked_file "ignored.txt");
+    case "updates beside another branch in its worktree"
+      updates_beside_another_branch_in_its_worktree;
+    case "follows a change of base" follows_a_change_of_base;
+    case "opens a closed one whose base is gone"
+      opens_a_closed_one_whose_base_is_gone;
+    case "places a thread across sides on its last line"
+      places_a_thread_across_sides_on_its_last_line;
     case "only a person can write" only_a_person_can_write;
     case "nobody approves their own" nobody_approves_their_own;
     case "comments only on what the diff shows"
       comments_only_on_what_the_diff_shows;
+    case "knows your own reviews" knows_your_own_reviews;
     case "a thread keeps its number" a_thread_keeps_its_number;
     case "moves threads as GitHub allows" moves_threads_as_github_allows;
     case "clears a draft that was published" clears_a_draft_that_was_published;

@@ -280,6 +280,13 @@ type symbol_docs = Api_t.symbol_docs = {
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Api_t.draft_entry_id
 
+type failed_change = Api_t.failed_change = {
+  entry: draft_entry_id (** The draft entry it came from. *);
+  thread: thread_no (** The thread it was to change. *);
+  wanted: thread_state (** The state it was to move the thread to. *);
+  reason: string (** Why it failed, for people. *)
+}
+
 type conflicting_change = Api_t.conflicting_change = {
   entry: draft_entry_id (** The draft entry it came from. *);
   thread: thread_no (** The thread. *);
@@ -296,6 +303,7 @@ type batch = Api_t.batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
+  is_yours: bool (** Whether the viewer submitted it. *);
   dismissed: bool
     (**
       Whether its verdict was dismissed on the forge, which no longer says
@@ -323,6 +331,11 @@ type submitted = Api_t.submitted = {
   conflicts: conflicting_change list
     (**
       State changes that could not be applied; empty when everything applied.
+    *);
+  failures: failed_change list
+    (**
+      State changes that the forge of a pull request didn't make; empty when
+      it made all.
     *)
 }
 
@@ -341,12 +354,20 @@ type closure = Api_t.closure = {
 
 type review_state = Api_t.review_state
 
+type pull_request_state = Api_t.pull_request_state
+
 type forge_kind = Api_t.forge_kind
 
 type pull_request = Api_t.pull_request = {
   forge: forge_kind (** Where it is. *);
   url: string (** Its page there. *);
-  number: int (** Its number in its repository. *)
+  number: int (** Its number in its repository. *);
+  state: pull_request_state
+    (**
+      What it was when the forge was last asked. Its review stays open if it
+      was merged or closed before the review was opened.
+    *);
+  created_at: time (** When it was opened there. *)
 }
 
 type review_summary = Api_t.review_summary = {
@@ -362,10 +383,7 @@ type review_summary = Api_t.review_summary = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *)
+    (** The pull request it is a review of, if it isn't of a local branch. *)
 }
 
 type review_state_kind = Api_t.review_state_kind
@@ -409,10 +427,7 @@ type review_detail = Api_t.review_detail = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *);
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -442,10 +457,7 @@ type review = Api_t.review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *);
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -1598,6 +1610,26 @@ val draft_entry_id_of_string :
   string -> draft_entry_id
   (** Deserialize JSON data of type {!type:draft_entry_id}. *)
 
+val write_failed_change :
+  Buffer.t -> failed_change -> unit
+  (** Output a JSON value of type {!type:failed_change}. *)
+
+val string_of_failed_change :
+  ?len:int -> failed_change -> string
+  (** Serialize a value of type {!type:failed_change}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_failed_change :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> failed_change
+  (** Input JSON data of type {!type:failed_change}. *)
+
+val failed_change_of_string :
+  string -> failed_change
+  (** Deserialize JSON data of type {!type:failed_change}. *)
+
 val write_conflicting_change :
   Buffer.t -> conflicting_change -> unit
   (** Output a JSON value of type {!type:conflicting_change}. *)
@@ -1737,6 +1769,26 @@ val read_review_state :
 val review_state_of_string :
   string -> review_state
   (** Deserialize JSON data of type {!type:review_state}. *)
+
+val write_pull_request_state :
+  Buffer.t -> pull_request_state -> unit
+  (** Output a JSON value of type {!type:pull_request_state}. *)
+
+val string_of_pull_request_state :
+  ?len:int -> pull_request_state -> string
+  (** Serialize a value of type {!type:pull_request_state}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_pull_request_state :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> pull_request_state
+  (** Input JSON data of type {!type:pull_request_state}. *)
+
+val pull_request_state_of_string :
+  string -> pull_request_state
+  (** Deserialize JSON data of type {!type:pull_request_state}. *)
 
 val write_forge_kind :
   Buffer.t -> forge_kind -> unit

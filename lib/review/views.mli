@@ -31,6 +31,7 @@ val draft_entry :
 (** An entry of a draft; [anchor] gives where lines of a patchset are now. *)
 
 val batch :
+  viewer:Author.t ->
   patchsets:patchset list ->
   threads:thread_change list ->
   Published.batch ->

@@ -28,6 +28,7 @@ const batch = (n: number, author: A.Author, patchset: number): A.Batch => ({
   author,
   verdict: { kind: "Comment" },
   body: "note",
+  is_yours: author === you,
   dismissed: false,
   patchset,
   threads: [],
@@ -92,29 +93,33 @@ test("a head the branch came back to is its newest patchset", () => {
 
 test("since your last review is the patchset your last batch was on", () => {
   const r = review(three, [batch(1, you, 1), batch(2, carol, 2), batch(3, you, 2), batch(4, agent, 3)]);
-  assert.equal(lastReviewed(r, you)?.n, 2);
-  assert.equal(lastReviewed(r, carol)?.n, 2);
+  assert.equal(lastReviewed(r)?.n, 2);
 });
 
 test("since your last review isn't offered without a batch of yours or when it was on the latest patchset", () => {
-  assert.equal(lastReviewed(review(three, [batch(1, carol, 1)]), you), undefined);
-  assert.equal(lastReviewed(review(three, [batch(1, you, 1), batch(2, you, 3)]), you), undefined);
+  assert.equal(lastReviewed(review(three, [batch(1, carol, 1)])), undefined);
+  assert.equal(lastReviewed(review(three, [batch(1, you, 1), batch(2, you, 3)])), undefined);
 });
 
 test("replying after your last review doesn't move it", () => {
   const reply = { ...batch(2, you, 3), body: undefined };
-  assert.equal(lastReviewed(review(three, [batch(1, you, 1), reply]), you)?.n, 1);
+  assert.equal(lastReviewed(review(three, [batch(1, you, 1), reply]))?.n, 1);
+});
+
+test("a comment on no patchset after your last review doesn't move it", () => {
+  const note = { ...batch(2, you, 3), patchset: undefined };
+  assert.equal(lastReviewed(review(three, [batch(1, you, 1), note]))?.n, 1);
 });
 
 test("the picker offers the latest, since your last review, and since each older patchset", () => {
   const r = review(three, [batch(1, you, 1)]);
-  assert.deepEqual(choices(r, you), [
+  assert.deepEqual(choices(r), [
     { label: "Latest patchset (3)" },
     { label: "Since your last review (patchset 1)", range: { from: "h1", to: "h3" } },
     { label: "Changes since patchset 2", range: { from: "h2", to: "h3" } },
     { label: "Changes since patchset 1", range: { from: "h1", to: "h3" } },
   ]);
-  assert.deepEqual(choices(review([patchset(1)]), you), [{ label: "Latest patchset (1)" }]);
+  assert.deepEqual(choices(review([patchset(1)])), [{ label: "Latest patchset (1)" }]);
 });
 
 test("the base moved only between two patchsets whose bases differ", () => {

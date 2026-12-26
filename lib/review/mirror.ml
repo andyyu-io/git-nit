@@ -18,6 +18,7 @@ let batch (n, (r : Forge.Provider.review)) : Published.batch =
     dismissed;
     body = r.body;
     made_on = Option.map (fun oid -> Published.Commit oid) r.commit;
+    writer = (if r.is_viewers then Viewer else Someone_else);
     submitted_at = r.submitted_at;
   }
 

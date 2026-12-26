@@ -11,6 +11,7 @@ let thread_comments =
     pageInfo { hasNextPage endCursor }
     nodes {
       fullDatabaseId
+      viewerDidAuthor
       author { login __typename }
       body
       createdAt
@@ -31,6 +32,9 @@ let pull_request_query =
           pullRequest(number: $number) {
             url
             number
+            createdAt
+            closedAt
+            baseRepository { nameWithOwner }
             title
             body
             state
@@ -57,9 +61,9 @@ let pull_request_query =
                 viewerCanUnresolve
                 path
                 diffSide
+                startDiffSide
                 originalLine
                 originalStartLine
-                subjectType
                 comments(first: 100) { %s }
               }
             }
@@ -67,6 +71,7 @@ let pull_request_query =
               pageInfo { hasNextPage endCursor }
               nodes {
                 id
+                viewerDidAuthor
                 author { login __typename }
                 body
                 state
@@ -78,6 +83,7 @@ let pull_request_query =
               pageInfo { hasNextPage endCursor }
               nodes {
                 fullDatabaseId
+                viewerDidAuthor
                 author { login __typename }
                 body
                 createdAt
@@ -226,28 +232,36 @@ let author_of json : author =
 
 let author json = json |> member "author" |> author_of
 
-(* The repository in a pull request's URL,
-   [https://github.com/OWNER/NAME/pull/N]. *)
-let repository_of_url url =
-  match String.split_on_char '/' url |> List.rev with
-  | _ :: "pull" :: name :: owner :: _ ->
-      Repository_path.of_string (Format.asprintf "%s/%s" owner name)
-  | _ -> Format.kasprintf failwith "GitHub gave a pull request the URL %s" url
+let pull_request_state json : pull_request_state =
+  match text "state" json with
+  | "OPEN" -> `Open
+  | "MERGED" -> `Merged
+  | "CLOSED" -> `Closed
+  | state ->
+      Format.kasprintf failwith "GitHub gave a pull request the state %s" state
 
 let details json : Provider.details =
-  let url = text "url" json in
+  let state = pull_request_state json in
   {
     pull_request =
-      { forge = `Github; url; number = json |> member "number" |> to_int };
-    repository = repository_of_url url;
+      {
+        forge = `Github;
+        url = text "url" json;
+        number = json |> member "number" |> to_int;
+        state;
+        created_at = time "createdAt" json;
+      };
+    repository =
+      member "baseRepository" json
+      |> text "nameWithOwner" |> Repository_path.of_string;
     title = text "title" json;
     body = text "body" json;
     author = author json;
     base = text "baseRefName" json;
-    merged_onto =
-      (match text "state" json with
-      | "MERGED" -> Some (text "baseRefOid" json |> Oid.of_string)
-      | _ -> None);
+    ended_onto =
+      (match state with
+      | `Merged | `Closed -> Some (text "baseRefOid" json |> Oid.of_string)
+      | `Open -> None);
     head = text "headRefOid" json |> Oid.of_string;
   }
 
@@ -299,14 +313,21 @@ let quoted_from hunk ~(side : Side.t) ~count =
   |> List.filteri (fun i _ -> i < count)
   |> List.rev_map text |> String.concat "\n"
 
-(* What a thread is on: lines, or a file as a whole, which has none. *)
+(* What a thread is on: lines, or a file as a whole, which has none. One that
+   starts on the other side of the diff is taken to be on its last line. *)
 let lines_of json : Line_range.t option =
   match member "originalLine" json |> to_int_option with
   | None -> None
   | Some last ->
+      let is_across =
+        match member "startDiffSide" json |> to_string_option with
+        | Some start -> not (String.equal start (text "diffSide" json))
+        | None -> false
+      in
       let first =
-        member "originalStartLine" json
-        |> to_int_option |> Option.value ~default:last
+        match member "originalStartLine" json |> to_int_option with
+        | Some first when not is_across -> first
+        | Some _ | None -> last
       in
       Some { first = line first; last = line last }
 
@@ -322,7 +343,12 @@ let thread json : Provider.thread option =
       | `Null -> None
       | commit ->
           let side : Side.t =
-            match text "diffSide" json with "LEFT" -> `Old | _ -> `New
+            match text "diffSide" json with
+            | "LEFT" -> `Old
+            | "RIGHT" -> `New
+            | side ->
+                Format.kasprintf failwith "GitHub gave a thread the side %s"
+                  side
           in
           let count =
             Line.to_one_based lines.last - Line.to_one_based lines.first + 1
@@ -360,6 +386,7 @@ let note ?about json : Provider.review =
         | Some path -> Format.asprintf "On %a:\n\n%s" Code.string path body
         | None -> body);
     commit = None;
+    is_viewers = json |> member "viewerDidAuthor" |> to_bool;
     submitted_at = time "createdAt" json;
   }
 
@@ -383,6 +410,7 @@ let lone_reviews json : Provider.review list =
            verdict = Given `Comment;
            body = None;
            commit = Some commit;
+           is_viewers = comment |> member "viewerDidAuthor" |> to_bool;
            submitted_at = time "createdAt" comment;
          })
 
@@ -398,6 +426,7 @@ let review json : Provider.review option =
           (match member "commit" json with
           | `Null -> None
           | commit -> Some (oid commit));
+        is_viewers = json |> member "viewerDidAuthor" |> to_bool;
         submitted_at = time "submittedAt" json;
       }
   in
@@ -428,18 +457,17 @@ let is_approved json (reviews : Provider.review list) =
       | [] -> false
       | _ :: _ -> List.for_all (fun (_, verdict) -> verdict = `Approve) latest)
 
+(* GitHub has no event for some, such as those of a deleted fork. *)
+let closure json : closure =
+  match json |> member "timelineItems" |> nodes with
+  | event :: _ ->
+      { by = member "actor" event |> author_of; at = time "createdAt" event }
+  | [] -> { by = author_of `Null; at = time "closedAt" json }
+
 let state json reviews : Review_state.t =
-  match text "state" json with
-  | "OPEN" -> if is_approved json reviews then `Approved else `Open
-  | _ -> (
-      match json |> member "timelineItems" |> nodes with
-      | event :: _ ->
-          `Closed
-            {
-              by = member "actor" event |> author_of;
-              at = time "createdAt" event;
-            }
-      | [] -> failwith "GitHub gave a closed pull request that nobody closed")
+  match pull_request_state json with
+  | `Open -> if is_approved json reviews then `Approved else `Open
+  | `Merged | `Closed -> `Closed (closure json)
 
 let by_time time = List.stable_sort (fun a b -> Time.compare (time a) (time b))
 

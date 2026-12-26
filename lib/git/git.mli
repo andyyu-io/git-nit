@@ -112,9 +112,10 @@ val is_ancestor : repo -> Oid.t -> of_:Oid.t -> bool
 
 type pull_request_base =
   | Branch of string
-  | Merged_onto of Oid.t
-      (** Where the branch was before the pull request was merged. Its head can
-          be on the branch since, and then has nothing that the branch lacks. *)
+  | At of Oid.t
+      (** Where the branch was when the pull request was merged or closed. Since
+          then its head can be on the branch, and so have nothing that the
+          branch lacks, or the branch can be gone. *)
 
 val fetch_pull_request :
   repo -> int -> remote:string -> base:pull_request_base -> string -> Oid.t
@@ -135,8 +136,9 @@ val checked_out_pull_request : repo -> int -> Oid.t option
 val check_out_pull_request :
   repo -> int -> branch:string -> worktree:Path.t -> Oid.t -> unit
 (** Point [branch] at a pull request's head, in the worktree that has it checked
-    out or, without one, in a new one at [worktree]. Discards what the branch
-    and its worktree had. *)
+    out or, without one, in a new one at [worktree], unless something else is
+    checked out there. Discards what the branch had, but fails rather than
+    overwrite a file in the worktree that git doesn't track. *)
 
 val ahead : repo -> base_heads -> Oid.t -> commit list
 (** The commits reachable from a commit that aren't on the base, oldest first.

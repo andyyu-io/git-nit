@@ -57,15 +57,16 @@ let status : Error.t -> Http.Status.t = function
   | Lines_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
-  | Git_failed _ | Forge_command_failed _ | No_remote_for_pull_request _
-  | Schema_mismatch _ | No_author | Agent_needs_name | Unknown_key_action _
-  | Invalid_key _ | Key_bound_twice _ | Unknown_theme_setting _
-  | Unknown_theme _ | Invalid_port _ | Port_in_use _ | Language_server_failed _
-  | No_files_to_index _ | No_index_command | Index_command_file_exists
-  | No_projects_found _ | Index_command_in_git_config _
-  | Invalid_index_approval _ | Index_command_not_allowed _ | Uncommitted_changes
-  | Changed_while_indexing | Event_filter_failed _ | Index_command_failed _
-  | No_scip_files _ | Invalid_scip_file _ | Name_outside_file _ ->
+  | Git_failed _ | Forge_command_failed _ | Forge_timed_out _
+  | No_remote_for_pull_request _ | Schema_mismatch _ | No_author
+  | Agent_needs_name | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
+  | Unknown_theme_setting _ | Unknown_theme _ | Invalid_port _ | Port_in_use _
+  | Language_server_failed _ | No_files_to_index _ | No_index_command
+  | Index_command_file_exists | No_projects_found _
+  | Index_command_in_git_config _ | Invalid_index_approval _
+  | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
+  | Event_filter_failed _ | Index_command_failed _ | No_scip_files _
+  | Invalid_scip_file _ | Name_outside_file _ ->
       `Internal_server_error
 
 (* Requests and their answers *)

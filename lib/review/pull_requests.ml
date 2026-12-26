@@ -48,9 +48,7 @@ let bring_head cx (pr : Forge.Provider.details) ~remote =
   let branch = branch n in
   let (module Provider) = Forge.provider pr.pull_request.forge in
   let base : Git.pull_request_base =
-    match pr.merged_onto with
-    | Some oid -> Merged_onto oid
-    | None -> Branch pr.base
+    match pr.ended_onto with Some oid -> At oid | None -> Branch pr.base
   in
   let head =
     Git.fetch_pull_request repo n ~remote ~base (Provider.head_ref n)
@@ -74,16 +72,14 @@ let fetch_commits cx (contents : Forge.Provider.contents) ~remote =
 let base (pr : Forge.Provider.details) ~remote =
   Format.asprintf "%s/%s" remote pr.base
 
-let is_open (contents : Forge.Provider.contents) =
-  match contents.state with `Closed _ -> false | `Open | `Approved -> true
-
 (* The state a review takes from its pull request. One opened for a pull
-   request that was closed already stays open, to be read. *)
-let store_state tx rid ~was_open (contents : Forge.Provider.contents) =
-  match contents.state with
-  | (`Open | `Approved) as state -> Store.Reviews.set_state tx rid state
-  | `Closed _ when not was_open -> ()
-  | `Closed closure ->
+   request that was merged or closed already stays open, to be read. *)
+let store_state tx rid ~(was : pull_request_state)
+    (contents : Forge.Provider.contents) =
+  match (contents.state, was) with
+  | ((`Open | `Approved) as state), _ -> Store.Reviews.set_state tx rid state
+  | `Closed _, (`Merged | `Closed) -> ()
+  | `Closed closure, `Open ->
       if Option.is_none (Store.Authors.kind tx closure.by.name) then
         Store.Authors.insert tx closure.by;
       Store.Reviews.close tx rid closure;
@@ -109,41 +105,55 @@ let settle_drafts tx rid (contents : Forge.Provider.contents) =
          String.equal r.id d.forge_id)
   |> List.iter (clear_published tx rid)
 
+let store_news tx (review : Store.Reviews.row) (pull_request : pull_request)
+    json (contents : Forge.Provider.contents) ~remote =
+  let rid = review.id in
+  let pr = contents.details in
+  let (module Provider) = Forge.provider pull_request.forge in
+  let now = Time.now () in
+  Store.Reviews.set_pull_request tx rid ~title:pr.title ~body:pr.body
+    ~base:(base pr ~remote) pr.pull_request.state;
+  Store.Mirrors.set tx rid ~format:Provider.format
+    (Yojson.Safe.to_string json)
+    ~synced_at:now;
+  contents.threads
+  |> List.map (fun (t : Forge.Provider.thread) -> t.id)
+  |> Store.Mirrored_threads.number tx rid;
+  Store.Events.insert tx rid Mirror_synced ~author:pr.author.name
+    ~occurred_at:now;
+  store_state tx rid ~was:pull_request.state contents
+
+(* The review is read again in the transaction, as someone may have closed it
+   while the forge was asked: then it stays as it was. *)
 let store cx rid json (contents : Forge.Provider.contents) ~remote =
   let pr = contents.details in
-  let forge = pr.pull_request.forge in
-  let (module Provider) = Forge.provider forge in
-  let now = Time.now () in
   let changed =
     Context.act (Context.with_actor cx pr.author) @@ fun tx ->
-    let changed = is_news tx rid (module Provider) json in
     settle_drafts tx rid contents;
-    if changed then begin
-      let was_open =
-        Mirror.last_read tx rid forge |> Option.fold ~none:false ~some:is_open
-      in
-      Store.Reviews.set_details tx rid ~title:pr.title ~body:pr.body
-        ~base:(base pr ~remote);
-      Store.Mirrors.set tx rid ~format:Provider.format
-        (Yojson.Safe.to_string json)
-        ~synced_at:now;
-      contents.threads
-      |> List.map (fun (t : Forge.Provider.thread) -> t.id)
-      |> Store.Mirrored_threads.number tx rid;
-      Store.Events.insert tx rid Mirror_synced ~author:pr.author.name
-        ~occurred_at:now;
-      store_state tx rid ~was_open contents
-    end;
-    changed
+    match Store.Reviews.find tx rid |> Option.get with
+    | { state = `Open | `Approved; pull_request = Some pull_request; _ } as
+      review ->
+        let changed = is_news tx rid (Forge.provider pull_request.forge) json in
+        if changed then store_news tx review pull_request json contents ~remote;
+        changed
+    | { state = `Closed _; _ } | { pull_request = None; _ } -> false
   in
   if changed then
     Log.info (fun m ->
         m "read changes from the forge" (Context.done_to rid cx []))
 
+(* For all the pages of a large pull request; a small one takes one or two. *)
+let forge_seconds = 120
+
 let fetch cx forge n =
   let (module Provider) = Forge.provider forge in
   let proc = Eio.Stdenv.process_mgr (Context.stdenv cx) in
-  Provider.fetch proc ~dir:(Git.root (Context.repo cx)) n
+  match
+    Eio.Time.with_timeout (Context.clock cx) (float_of_int forge_seconds)
+    @@ fun () -> Ok (Provider.fetch proc ~dir:(Git.root (Context.repo cx)) n)
+  with
+  | Ok json -> json
+  | Error `Timeout -> Error.fail (Forge_timed_out forge_seconds)
 
 let contents forge json =
   let (module Provider) = Forge.provider forge in
@@ -156,6 +166,7 @@ let review_of cx (pr : Forge.Provider.details) ~remote =
       let review = Stored_review.refresh cx rid in
       if Option.is_none review.pull_request then
         Error.fail (Open_review_exists (branch, rid));
+      Stored_review.record_if_retargeted cx rid;
       rid
   | None ->
       let opened =
@@ -185,11 +196,15 @@ let try_update cx rid forge json =
   let pr = contents.details in
   let repo = Context.repo cx in
   let remote = (remote repo pr).name in
+  let is_retargeted =
+    not (String.equal (Stored_review.find cx rid).base (base pr ~remote))
+  in
   let is_behind =
-    not
-      (Option.equal Oid.equal
-         (Git.checked_out_pull_request repo pr.pull_request.number)
-         (Some pr.head))
+    is_retargeted
+    || not
+         (Option.equal Oid.equal
+            (Git.checked_out_pull_request repo pr.pull_request.number)
+            (Some pr.head))
   in
   if Context.read cx (fun tx -> is_news tx rid (Forge.provider forge) json) then
     fetch_commits cx contents ~remote;
@@ -198,7 +213,9 @@ let try_update cx rid forge json =
     | () -> Ok ()
     | exception Error.Error e -> Error e
   in
-  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
+  (* Before the review can close, which ends its patchsets. *)
+  if is_retargeted then Stored_review.record_if_retargeted cx rid
+  else ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   store cx rid json contents ~remote;
   head
 

@@ -251,11 +251,17 @@ let conflict ppf (c : conflicting_change) =
     Thread_no.pp c.thread Thread_state.pp c.wanted author c.conflicted_with
     Thread_state.pp c.found
 
+let failure ppf (f : failed_change) =
+  Format.fprintf ppf
+    "Thread %a wasn't moved to %a, which stays in your draft: %s" Thread_no.pp
+    f.thread Thread_state.pp f.wanted f.reason
+
 let submitted ppf (s : submitted) =
   (match s.batch with
   | Some b -> batch ppf b
   | None -> Format.pp_print_string ppf "Submitted.");
-  sections conflict ppf s.conflicts
+  sections conflict ppf s.conflicts;
+  sections failure ppf s.failures
 
 let watch_event ppf : watch_event -> unit =
   let did ~review ~at who what =

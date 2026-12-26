@@ -345,6 +345,13 @@ type symbol_docs = {
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 
+type failed_change = {
+  entry: draft_entry_id (** The draft entry it came from. *);
+  thread: thread_no (** The thread it was to change. *);
+  wanted: thread_state (** The state it was to move the thread to. *);
+  reason: string (** Why it failed, for people. *)
+}
+
 type conflicting_change = {
   entry: draft_entry_id (** The draft entry it came from. *);
   thread: thread_no (** The thread. *);
@@ -361,6 +368,7 @@ type batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   body: string option (** A note on the review as a whole. *);
+  is_yours: bool (** Whether the viewer submitted it. *);
   dismissed: bool
     (**
       Whether its verdict was dismissed on the forge, which no longer says
@@ -388,6 +396,11 @@ type submitted = {
   conflicts: conflicting_change list
     (**
       State changes that could not be applied; empty when everything applied.
+    *);
+  failures: failed_change list
+    (**
+      State changes that the forge of a pull request didn't make; empty when
+      it made all.
     *)
 }
 
@@ -418,12 +431,24 @@ type review_state = [
       *)
 ]
 
+type pull_request_state = [
+    `Open (** It can still be merged. *)
+  | `Merged (** It was merged. *)
+  | `Closed (** It was closed without being merged. *)
+]
+
 type forge_kind = [ `Github (** GitHub. *) ]
 
 type pull_request = {
   forge: forge_kind (** Where it is. *);
   url: string (** Its page there. *);
-  number: int (** Its number in its repository. *)
+  number: int (** Its number in its repository. *);
+  state: pull_request_state
+    (**
+      What it was when the forge was last asked. Its review stays open if it
+      was merged or closed before the review was opened.
+    *);
+  created_at: time (** When it was opened there. *)
 }
 
 type review_summary = {
@@ -439,10 +464,7 @@ type review_summary = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *)
+    (** The pull request it is a review of, if it isn't of a local branch. *)
 }
 
 type review_state_kind = [
@@ -490,10 +512,7 @@ type review_detail = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *);
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -523,10 +542,7 @@ type review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   pull_request: pull_request option
-    (**
-      The pull request it is a review of, if it isn't of a local branch.
-      Nothing can be published on one yet.
-    *);
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
