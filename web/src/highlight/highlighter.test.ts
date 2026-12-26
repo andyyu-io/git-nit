@@ -226,6 +226,7 @@ test("a capture whose name starts with an underscore is never drawn, and its pre
 const characteristic: [language: string, text: string, runs: string[]][] = [
   ["c", "int main(void) { return foo(MAX_X, NULL); }", ["function:main", "function:foo", "constant:MAX_X"]],
   ["c-sharp", 'class A { void M() { Foo("hi"); } }', ["keyword:class", "type:A", "function:M", "function:Foo"]],
+  ["clam", "int main(Lexer* lexer) { stdio::puts(MAX_X); }", ["type.builtin:int", "function:main", "type:Lexer", "variable.parameter:lexer", "module:stdio", "function.call:puts", "constant:MAX_X"]],
   ["clojure", '(defn greet [n] (str "hi " n))', ['string:"hi "']],
   ["cmake", "set(FOO 1) add_executable(app main.c)", ["function.builtin:set", "variable:FOO", "function.builtin:add_executable"]],
   ["cpp", "template <typename T> int main() { return MAX_X; }", ["keyword:typename", "function:main", "constant:MAX_X"]],

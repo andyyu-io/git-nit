@@ -27,6 +27,11 @@
             ocamlPackages.re
           ];
         };
+        ocaml-index = ocamlPackages.buildDunePackage {
+          pname = "ocaml-index";
+          inherit (ocamlPackages.merlin) version src;
+          buildInputs = [ ocamlPackages.merlin-lib ];
+        };
         query-json = import ./nix/query-json.nix { inherit pkgs ocamlPackages; };
         grammars = import ./nix/grammars.nix { inherit pkgs; };
         # dune runs Vite itself, as in development, on node_modules that npmConfigHook installs
@@ -128,6 +133,7 @@
             ocamlPackages.findlib
             ocamlPackages.ocamlformat
             ocamlPackages.utop
+            ocaml-index
             ocamlPackages.eio_main
             ocamlPackages.cohttp-eio
             ocamlPackages.caqti

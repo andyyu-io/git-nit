@@ -54,6 +54,19 @@
     "pattern_precedence": "last",
     "wasm": "c-sharp/v0.25.0/parser-4be20411b807f722.wasm"
   },
+  "clam": {
+    "aliases": [],
+    "extensions": [
+      "clm",
+      "clmi"
+    ],
+    "highlights": "clam/0.1.0-unstable-2026-12-26/highlights-1681244460235c16.scm",
+    "injections": null,
+    "interpreters": [],
+    "names": [],
+    "pattern_precedence": "last",
+    "wasm": "clam/0.1.0-unstable-2026-12-26/parser-ece7bf35510fe240.wasm"
+  },
   "clojure": {
     "aliases": [],
     "extensions": [

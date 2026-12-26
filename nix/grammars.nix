@@ -1,6 +1,6 @@
 # The tree-sitter grammars the web UI highlights with, as WebAssembly, with their highlight
 # queries. A grammar comes from its repository's release where it publishes a .wasm, and
-# is built from nixpkgs otherwise. Queries are the repository's own, at the same version,
+# is built from nixpkgs otherwise, or from its repository where nixpkgs hasn't got it (clam). Queries are the repository's own, at the same version,
 # or nvim-treesitter's (nvim below, pinned by commit) where the repository has none.
 #
 # A language is chosen for a file (web/src/lib/filetype.ts) by its name (names: regular
@@ -71,6 +71,18 @@ let
   };
   builtHighlights = name: [ "${(parser name).src}/queries/highlights.scm" ];
   builtInjections = name: [ "${(parser name).src}/queries/injections.scm" ];
+
+  clam = buildGrammar {
+    language = "clam";
+    version = "0.1.0-unstable-2026-12-26";
+    src = pkgs.fetchFromGitHub {
+      owner = "clam-lang";
+      repo = "clam";
+      rev = "dc5591c6fc22d52daed3efe3617e54076fb186a9";
+      hash = "sha256-OYg+QWdxKPNl8DVGQetoYsAaSysxyOMdvsUpf4b3xp8=";
+    };
+    location = "editors/tree-sitter-clam";
+  };
 
   r = {
     bash = release {
@@ -787,6 +799,18 @@ let
       extensions = [
         "cs"
         "csx"
+      ];
+    }
+    {
+      name = "clam";
+      grammar = {
+        inherit (clam) version;
+        wasm = "${clam}/parser.wasm";
+      };
+      highlights = [ "${clam}/queries/highlights.scm" ];
+      extensions = [
+        "clm"
+        "clmi"
       ];
     }
     {
