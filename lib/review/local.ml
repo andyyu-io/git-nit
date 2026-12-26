@@ -1,0 +1,106 @@
+open Model
+open Storage
+open Types
+
+let read tx rid : Published.contents =
+  {
+    threads = Store.Threads.all tx rid;
+    comments = Store.Comments.all tx rid;
+    states = Store.State_changes.all tx rid;
+    batches = Store.Batches.all tx rid;
+  }
+
+(* Applying a submitted draft entry: each writes into batch [bn]. *)
+
+type applying = {
+  tx : Store.tx;
+  rid : Review_id.t;
+  author : author;
+  bn : Batch_no.t;
+  submitted_at : Time.t;
+      (** When the batch was submitted: what everything in it is dated. *)
+}
+
+let post a tn ~body ~suggestion =
+  Store.Comments.insert a.tx a.rid tn ~author:a.author.name ~body ~suggestion
+    ~batch:a.bn ~created_at:a.submitted_at
+
+let apply_start_thread a (e : Store.Drafts.row) (s : Store.Drafts.start) =
+  let t = s.thread in
+  let tn = Store.Threads.next_no a.tx a.rid in
+  Store.Threads.insert a.tx a.rid
+    {
+      n = tn;
+      patchset = e.patchset;
+      path = t.path;
+      side = t.side;
+      first = t.lines.first;
+      last = t.lines.last;
+      quoted = s.quoted;
+      created_by = a.author;
+      created_at = a.submitted_at;
+    };
+  post a tn ~body:t.body ~suggestion:t.suggestion
+
+let conflict a (e : Store.Drafts.row) (c : state_change) ~found :
+    conflicting_change =
+  match Store.State_changes.latest a.tx a.rid c.thread with
+  | Some latest ->
+      {
+        entry = e.id;
+        thread = c.thread;
+        wanted = c.state;
+        found;
+        conflicted_with = latest.author;
+      }
+  | None ->
+      Format.kasprintf failwith
+        "a state change on thread %a conflicts, but the thread has never \
+         changed"
+        Thread_no.pp c.thread
+
+let apply_set_state a (e : Store.Drafts.row) (c : state_change) :
+    conflicting_change option =
+  let found = Store.State_changes.current a.tx a.rid c.thread in
+  let conflict =
+    match Rules.transition ~from:found ~to_:c.state with
+    | Allowed ->
+        Store.State_changes.insert a.tx a.rid c.thread ~author:a.author.name
+          ~state:c.state ~patchset:e.patchset ~batch:a.bn
+          ~changed_at:a.submitted_at;
+        None
+    | Already_there -> None
+    | Not_allowed -> Some (conflict a e c ~found)
+  in
+  c.body |> Option.iter (fun body -> post a c.thread ~body ~suggestion:None);
+  conflict
+
+let apply_entry a (e : Store.Drafts.row) =
+  match e.action with
+  | `Start_thread s ->
+      apply_start_thread a e s;
+      None
+  | `Reply r ->
+      post a r.thread ~body:r.body ~suggestion:r.suggestion;
+      None
+  | `Set_state c -> apply_set_state a e c
+
+let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
+  let rid = review.id in
+  let author = Context.actor cx in
+  let submitted_at = Time.now () in
+  Context.act cx @@ fun tx ->
+  let entries = Store.Drafts.list tx rid ~author:author.name in
+  Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
+  let bn = Store.Batches.next_no tx rid in
+  Store.Batches.insert tx rid
+    { n = bn; author; verdict; body; patchset; submitted_at };
+  let conflicts =
+    entries
+    |> List.filter_map (apply_entry { tx; rid; author; bn; submitted_at })
+  in
+  Store.Drafts.clear tx rid ~author:author.name;
+  Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
+  Store.Events.insert tx rid (Batch_published bn) ~author:author.name
+    ~occurred_at:submitted_at;
+  ({ batch = bn; entries = List.length entries; conflicts } : Published.outcome)

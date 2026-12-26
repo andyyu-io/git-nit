@@ -40,6 +40,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `review`: the review page and its tabs.
   - `pages`: the other pages.
 - Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Session`, the operations and `Auto_index` only.
+- What is published on a review is read and written through `Published.S`, which `Sources.of_review` picks: `Local` or `Mirror`. Only `Local` uses the store's threads, comments, state changes and batches.
 - Rules live in `Rules` and the operations, never in `Store`. `Store` doesn't start transactions; each operation groups its writes in one.
 - SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/database/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
 

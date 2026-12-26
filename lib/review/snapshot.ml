@@ -15,13 +15,20 @@ type t = {
 }
 
 let read_in tx rid =
+  let review =
+    Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid)
+  in
+  let (module Source) = Sources.of_review review in
+  let { threads; comments; states; batches } : Published.contents =
+    Source.read tx rid
+  in
   {
-    review = Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid);
+    review;
     patchsets = Store.Patchsets.all tx rid;
-    threads = Store.Threads.all tx rid;
-    comments = Store.Comments.all tx rid;
-    states = Store.State_changes.all tx rid;
-    batches = Store.Batches.all tx rid;
+    threads;
+    comments;
+    states;
+    batches;
   }
 
 let read cx rid = Context.read cx (fun tx -> read_in tx rid)

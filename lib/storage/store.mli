@@ -111,8 +111,6 @@ module Threads : sig
 
   val all : tx -> Review_id.t -> row list
   (** Oldest first. *)
-
-  val exists : tx -> Review_id.t -> Thread_no.t -> bool
 end
 
 module Comments : sig

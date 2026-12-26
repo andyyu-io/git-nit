@@ -47,6 +47,21 @@ Thread states: `open` → `addressed` (by the author, naming the patchset) → `
 - Nothing can be published on one yet: drafting and submitting fail with `pull_request_read_only`, and the page offers neither. So nobody writes a comment that never reaches the pull request. Closing the review closes only git-nit's.
 - Designed for GitLab as well as GitHub, the user's call. What differs is behind `Forge.Provider.S`: the ref of a pull request's head, and how to ask for one. The rest knows a `forge_kind`, a URL and a number, and a repository as a path, since GitLab's groups nest. GitHub is the only provider so far, so nothing yet chooses one by the remote. It goes through `gh`, which holds the credentials.
 
+### Publishing to a forge
+
+Where a review's published contents are kept is behind `Published.S` in `lib/review`: reading them, and publishing a draft. `Local` keeps them in the database. `Mirror` is for pull requests; it has nothing yet. The rest of this section is agreed and not built.
+
+- Not a second `Store`: its interface is SQLite's transactions, which an API can't give. Drafts, viewed files, patchsets and code indexes stay in the database for both.
+- The forge owns what is published. `Mirror` keeps a copy in the database, replaced whole at each sync, so edits and deletions there need nothing of their own, and the page never waits for the forge.
+- Only a person can publish to a pull request, the user's call: it would appear as written by them.
+- `serve` polls: every 15 s for a pull request whose page is open, every minute for others with an open review, and at once after publishing. New commits come with it, unless its worktree has changes. GitHub's GraphQL has no subscriptions. `gh event listen`, a preview, reports neither resolved threads nor edited comments and doesn't replay what it missed, so it could only prompt an earlier sync.
+- Publishing makes a draft on the forge that only its author sees, then publishes it in one call: a pending review on GitHub, draft notes on GitLab. Its ids are stored first, so that a retry can't post twice. What takes a call of its own, such as resolving on GitHub or approving on GitLab, stays in the draft if it fails.
+- A draft the person already has on the forge stops publishing, rather than be published with ours.
+- Threads there are open or resolved, never addressed.
+- The forge is known from the remote's host for `github.com` and `gitlab.com`, and else set as `nit.forge` in git config.
+
+The order: read from GitHub, read from GitLab, then publish to each, so that both have tried the interface before anything is published.
+
 ## Web UI
 
 `git nit serve` starts a server on localhost and opens the browser at it, unless given `--no-open`. One server shows every review in the repo.
