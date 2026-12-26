@@ -3,13 +3,13 @@ open Model
 open Types
 open Columns
 
-type row = { n : Thread_no.t; forge_id : string }
+type row = { n : Thread_no.t; forge_id : Forge_thread_id.t }
 
 let row =
   Ty.(
     product (fun n forge_id -> Ok { n; forge_id })
     @@ proj thread_no (fun r -> r.n)
-    @@ proj string (fun r -> r.forge_id)
+    @@ proj forge_thread_id (fun r -> r.forge_id)
     @@ proj_end)
 
 let all_sql =
@@ -34,7 +34,9 @@ let insert_sql =
 
 let number db rid forge_ids =
   let known = all db rid in
-  let is_known id = List.exists (fun r -> String.equal r.forge_id id) known in
+  let is_known id =
+    List.exists (fun r -> Forge_thread_id.equal r.forge_id id) known
+  in
   let last =
     List.last_opt known
     |> Option.fold ~none:0 ~some:(fun r -> Thread_no.to_int r.n)

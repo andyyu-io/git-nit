@@ -717,7 +717,30 @@ let moves_threads_as_github_allows () =
   Alcotest.check int "nor offered" 0
     (List.length (List.hd (show dir r).threads).valid_transitions)
 
-(* A submit was cut off, and what it drafted on GitHub turns out published. *)
+(* What a submit leaves when it stops before it knows whether GitHub published
+   review R9, with its texts. *)
+let left_by_a_submit dir ?(verdict = "comment") texts =
+  let entries =
+    texts
+    |> List.map (fun (entry, text) ->
+        Format.asprintf
+          "INSERT INTO forge_draft_entries VALUES (1, 'you', %d, '%s');" entry
+          text)
+    |> String.concat " "
+  in
+  sh dir
+    (Format.asprintf
+       {|sqlite3 .git/git-nit.db "INSERT INTO forge_drafts VALUES (1, 'you', 'R9', '%s', NULL, NULL); %s"|}
+       verdict entries)
+
+let with_r9 commit =
+  github commit
+    ~reviews:
+      [
+        review "R1" "2026-01-02T00:00:00Z" ~commit;
+        review "R9" "2026-01-04T00:00:00Z" ~commit;
+      ]
+
 let clears_a_draft_that_was_published () =
   with_pull_request @@ fun dir upstream ->
   let commit = head upstream in
@@ -727,23 +750,102 @@ let clears_a_draft_that_was_published () =
       ignore
         (Drafts.set_state session r.id (Thread_no.of_int 1) `Resolved
            ~body:(Some "Done.")));
-  sh dir
-    {|sqlite3 .git/git-nit.db "INSERT INTO forge_drafts VALUES (1, 'you', 'R9', '2999-01-01T00:00:00Z')"|};
-  let published =
-    github commit
-      ~reviews:
-        [
-          review "R1" "2026-01-02T00:00:00Z" ~commit;
-          review "R9" "2026-01-04T00:00:00Z" ~commit;
-        ]
-  in
-  update dir r published;
+  left_by_a_submit dir [ (1, "why?"); (2, "Done.") ];
+  update dir r (with_r9 commit);
   as_ "you" dir @@ fun session ->
   match (Drafts.show session r.id).entries with
   | [ { action = `Set_state { state = `Resolved; body = None; _ }; _ } ] -> ()
   | entries ->
       Alcotest.failf "expected the state change alone, got %d entries"
         (List.length entries)
+
+let keeps_an_entry_edited_since_it_was_sent () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir (fun session ->
+      let e = Drafts.comment session r.id (new_thread 1 1) in
+      ignore (Drafts.comment session r.id (new_thread 1 1));
+      ignore (Drafts.edit session r.id e.id ~body:"how?"));
+  left_by_a_submit dir [ (1, "why?"); (2, "why?") ];
+  update dir r (with_r9 (head upstream));
+  as_ "you" dir @@ fun session ->
+  match (Drafts.show session r.id).entries with
+  | [ { action = `Start_thread { body; _ }; _ } ] ->
+      Alcotest.check string "the edited one" "how?" body
+  | entries -> Alcotest.failf "expected one, got %d" (List.length entries)
+
+let a_submit_that_worked_is_not_repeated () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir (fun session ->
+      ignore (Drafts.comment session r.id (new_thread 1 1)));
+  left_by_a_submit dir ~verdict:"approve" [ (1, "why?") ];
+  update dir r (with_r9 (head upstream));
+  Alcotest.check string "error" "published_already"
+    (error_kind (fun () ->
+         as_ "you" dir @@ fun session ->
+         Drafts.submit session r.id `Approve ~body:None))
+
+let submits_one_at_a_time () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir @@ fun session ->
+  ignore (Drafts.comment session r.id (new_thread 1 1));
+  ignore
+  @@ Fs.with_lock
+       (Path.of_string (Filename.concat dir ".git/git-nit-submit.lock"))
+  @@ fun () ->
+  Alcotest.check string "error" "submit_under_way"
+    (error_kind (fun () -> Drafts.submit session r.id `Comment ~body:None))
+
+let names_a_drafted_entry_whose_lines_are_gone () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir (fun session ->
+      ignore (Drafts.comment session r.id (new_thread 1 1)));
+  sh upstream
+    "git rm -q sea.txt && echo lake > lake.txt && git add . && git commit -q \
+     -m lake && git push -q origin HEAD:refs/pull/7/head";
+  update dir r (github (head upstream));
+  Alcotest.check string "error" "drafted_lines_gone"
+    (error_kind (fun () ->
+         as_ "you" dir @@ fun session ->
+         Drafts.submit session r.id `Comment ~body:None))
+
+let says_what_gh_said () =
+  with_repo @@ fun dir ->
+  (* Without a remote, [gh] fails before it needs a login or a network. *)
+  Alcotest.check string "error" "forge_command_failed"
+    (error_kind (fun () ->
+         as_ "you" dir @@ fun session -> Pull_requests.open_ session `Github 7))
+
+let shows_a_thread_on_several_lines () =
+  with_pull_request @@ fun dir upstream ->
+  sh upstream
+    "printf 'a\n\
+     b\n\
+     c\n\
+     ' > sea.txt && git commit -q -am abc && git push -q origin \
+     HEAD:refs/pull/7/head";
+  let commit = head upstream in
+  let r =
+    github commit
+      ~reviews:[ review "R1" "2026-01-02T00:00:00Z" ~commit ]
+      ~threads:
+        [
+          thread ~path:"sea.txt" ~line:3 ~start:(`Int 2)
+            [
+              comment 11 "2026-01-02T00:00:00Z" ~review:"R1"
+                ~hunk:"@@ -0,0 +1,3 @@\n+a\n+b\n+c" ~commit;
+            ];
+        ]
+    |> check_out_json dir |> show dir
+  in
+  let t = List.hd r.threads in
+  Alcotest.check string "quoted" "b\nc" t.quoted;
+  Alcotest.(check (pair int int))
+    "lines" (2, 3)
+    (Line.to_one_based t.line_start, Line.to_one_based t.line_end)
 
 let follows_a_renamed_file_on_the_old_side () =
   with_pull_request @@ fun dir upstream ->
@@ -845,6 +947,15 @@ let tests =
     case "a thread keeps its number" a_thread_keeps_its_number;
     case "moves threads as GitHub allows" moves_threads_as_github_allows;
     case "clears a draft that was published" clears_a_draft_that_was_published;
+    case "keeps an entry edited since it was sent"
+      keeps_an_entry_edited_since_it_was_sent;
+    case "a submit that worked is not repeated"
+      a_submit_that_worked_is_not_repeated;
+    case "submits one at a time" submits_one_at_a_time;
+    case "names a drafted entry whose lines are gone"
+      names_a_drafted_entry_whose_lines_are_gone;
+    case "says what gh said" says_what_gh_said;
+    case "shows a thread on several lines" shows_a_thread_on_several_lines;
     case "follows a renamed file on the old side"
       follows_a_renamed_file_on_the_old_side;
     case "syncs more often while viewed" syncs_more_often_while_viewed;

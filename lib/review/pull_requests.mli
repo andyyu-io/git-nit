@@ -25,10 +25,5 @@ val update : Session.t -> Review_id.t -> forge_kind -> Yojson.Safe.t -> unit
 val sync_published : Session.t -> Review_id.t -> unit
 (** As {!sync}, but it doesn't fail if the worktree can't have the new head. *)
 
-val clear_published :
-  Storage.Store.tx -> Review_id.t -> Storage.Store.Forge_drafts.row -> unit
-(** Clear what was drafted here of a draft that a forge has published, except
-    the state changes. For the operations alone. *)
-
 val live : Session.t -> Review_id.t list
 (** The reviews of pull requests that aren't closed. *)

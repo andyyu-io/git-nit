@@ -64,6 +64,7 @@ type t =
   | Forge_command_failed of string list * string
       (** The command of a forge, such as [gh], and what it printed to stderr.
       *)
+  | Forge_command_missing of string
   | Forge_timed_out of int  (** After how many seconds. *)
   | No_remote_for_pull_request of string  (** The pull request's URL. *)
   | Pull_request_branch_has_commits of string
@@ -81,6 +82,7 @@ type t =
       (** A drafted thread on lines the latest patchset doesn't have. *)
   | Forge_draft_exists of string
       (** The URL of a draft the person started on the forge themselves. *)
+  | Submit_under_way
   | Published_already of Review_id.t
       (** A submit whose outcome wasn't known turns out to have worked. *)
   | Schema_mismatch of Schema_problem.t list
@@ -359,6 +361,12 @@ let describe = function
         "%a failed: %s" Code.string
         (String.concat " " command)
         (String.trim err)
+  | Forge_command_missing command ->
+      describe_as "forge_command_missing"
+        [ text "command" command ]
+        "%a isn't installed; git-nit reads pull requests and publishes on them \
+         with it"
+        Code.string command
   | Forge_timed_out seconds ->
       describe_as "forge_timed_out"
         [ ("seconds", `Int seconds) ]
@@ -397,8 +405,8 @@ let describe = function
   | Drafted_lines_gone (entry, p) ->
       describe_as "drafted_lines_gone"
         [ ("entry", `Int (Draft_entry_id.to_int entry)); path "path" p ]
-        "draft entry %a is on lines of %a that were removed since; discard it \
-         to submit the rest"
+        "draft entry %a is on lines of %a that the pull request's diff no \
+         longer shows; discard it to submit the rest"
         Draft_entry_id.pp entry Code.path p
   | Forge_draft_exists url ->
       describe_as "forge_draft_exists"
@@ -406,6 +414,9 @@ let describe = function
         "you have a pending review on the pull request; submit or discard it \
          first: %s"
         url
+  | Submit_under_way ->
+      describe_as "submit_under_way" []
+        "another submit to a pull request of this repository is still under way"
   | Published_already r ->
       describe_as "published_already"
         [ review r ]

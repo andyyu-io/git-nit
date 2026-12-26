@@ -23,9 +23,8 @@ let published_in tx (review : Store.Reviews.row) =
   let (module Source) = Sources.of_review review in
   Source.read tx review
 
-let find_thread tx (review : Store.Reviews.row) tn =
-  Published.find_thread (published_in tx review) tn
-  |> Error.or_fail (Thread_not_found (review.id, tn))
+let require_thread tx (review : Store.Reviews.row) tn =
+  Published.require_thread review.id (published_in tx review) tn
 
 let find_entry tx rid ~author id =
   Store.Drafts.find tx rid ~author id
@@ -79,7 +78,7 @@ let comment cx rid (nt : New_thread.t) =
 let reply cx rid tn ~body ~suggestion =
   add_entry cx rid
     ~check:(fun tx review ->
-      ignore (find_thread tx review tn : Published.thread))
+      ignore (require_thread tx review tn : Published.thread))
     (`Reply { thread = tn; body; suggestion })
 
 (* The state a thread will be in once the actor's draft is applied. *)
@@ -108,7 +107,7 @@ let set_state cx rid tn (to_ : Thread_state.t) ~body =
   let author = Context.actor_name cx in
   add_entry cx rid
     ~check:(fun tx review ->
-      let thread = find_thread tx review tn in
+      let thread = require_thread tx review tn in
       let from = drafted_state tx rid thread ~author in
       require_move cx review thread ~from ~to_)
     (`Set_state { thread = tn; state = to_; body })

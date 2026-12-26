@@ -122,6 +122,22 @@ let canonicalizing_follows_symlinks () =
   check_option "a link" (Some "a") (canonical "link");
   check_option "nothing there" None (canonical "missing")
 
+let one_holds_a_lock_at_a_time () =
+  with_dir @@ fun _ dir ->
+  let path = Path.(dir / "lock") in
+  let take () = Fs.with_lock path (fun () -> "taken") in
+  Alcotest.(check (option (option string)))
+    "while it's held" (Some None) (Fs.with_lock path take);
+  Unix.symlink (text dir) (text Path.(dir / "link"));
+  Alcotest.(check (option (option string)))
+    "by another path" (Some None)
+    (Fs.with_lock path (fun () ->
+         Fs.with_lock Path.(dir / "link/lock") (fun () -> "taken")));
+  (match Fs.with_lock path (fun () -> failwith "no") with
+  | exception Failure _ -> ()
+  | Some () | None -> Alcotest.fail "expected it to raise");
+  Alcotest.(check (option string)) "once it's free" (Some "taken") (take ())
+
 let a_failure_has_a_reason () =
   with_dir @@ fun fs dir ->
   let reason f =
@@ -151,5 +167,6 @@ let tests =
     case "nothing is below a file" nothing_is_below_a_file;
     case "a temp dir is removed" a_temp_dir_is_removed;
     case "canonicalizing follows symlinks" canonicalizing_follows_symlinks;
+    case "one holds a lock at a time" one_holds_a_lock_at_a_time;
     case "a failure has a reason" a_failure_has_a_reason;
   ]

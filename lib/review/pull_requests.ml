@@ -51,6 +51,7 @@ let bring_head cx (pr : Forge.Provider.details) ~remote =
     match pr.ended_onto with Some oid -> At oid | None -> Branch pr.base
   in
   let head =
+    Forge_call.fetch cx @@ fun () ->
     Git.fetch_pull_request repo n ~remote ~base (Provider.head_ref n)
   in
   require_no_commits repo ~branch ~head n;
@@ -61,11 +62,13 @@ let bring_head cx (pr : Forge.Provider.details) ~remote =
    leaves its threads outdated. *)
 let fetch_commits cx (contents : Forge.Provider.contents) ~remote =
   let repo = Context.repo cx in
-  contents.threads
-  |> List.map (fun (t : Forge.Provider.thread) -> t.commit)
-  |> List.sort_uniq Oid.compare
-  |> List.filter (fun oid -> not (Git.commit_exists repo oid))
-  |> Git.fetch_commits repo ~remote
+  let commits =
+    contents.threads
+    |> List.map (fun (t : Forge.Provider.thread) -> t.commit)
+    |> List.sort_uniq Oid.compare
+    |> List.filter (fun oid -> not (Git.commit_exists repo oid))
+  in
+  Forge_call.fetch cx (fun () -> Git.fetch_commits repo ~remote commits)
   |> List.iter @@ fun oid ->
      Log.info (fun m -> m "a commit is gone from the remote" [ Log.head oid ])
 
@@ -92,19 +95,6 @@ let is_news tx rid (module Provider : Forge.Provider.S) json =
   |> Option.equal String.equal (Some (Yojson.Safe.to_string json))
   |> not
 
-let clear_published tx rid (d : Store.Forge_drafts.row) =
-  Store.Drafts.clear_written tx rid ~author:d.author ~until:d.started_at;
-  Store.Forge_drafts.delete tx rid ~author:d.author
-
-(* Clear what was drafted here of each draft that turns out published. *)
-let settle_drafts tx rid (contents : Forge.Provider.contents) =
-  Store.Forge_drafts.all tx rid
-  |> List.filter (fun (d : Store.Forge_drafts.row) ->
-      contents.reviews
-      |> List.exists @@ fun (r : Forge.Provider.review) ->
-         String.equal r.id d.forge_id)
-  |> List.iter (clear_published tx rid)
-
 let store_news tx (review : Store.Reviews.row) (pull_request : pull_request)
     json (contents : Forge.Provider.contents) ~remote =
   let rid = review.id in
@@ -129,7 +119,7 @@ let store cx rid json (contents : Forge.Provider.contents) ~remote =
   let pr = contents.details in
   let changed =
     Context.act (Context.with_actor cx pr.author) @@ fun tx ->
-    settle_drafts tx rid contents;
+    Sent_draft.settle tx rid contents;
     match Store.Reviews.find tx rid |> Option.get with
     | { state = `Open | `Approved; pull_request = Some pull_request; _ } as
       review ->
@@ -142,18 +132,9 @@ let store cx rid json (contents : Forge.Provider.contents) ~remote =
     Log.info (fun m ->
         m "read changes from the forge" (Context.done_to rid cx []))
 
-(* For all the pages of a large pull request; a small one takes one or two. *)
-let forge_seconds = 120
-
 let fetch cx forge n =
-  let (module Provider) = Forge.provider forge in
-  let proc = Eio.Stdenv.process_mgr (Context.stdenv cx) in
-  match
-    Eio.Time.with_timeout (Context.clock cx) (float_of_int forge_seconds)
-    @@ fun () -> Ok (Provider.fetch proc ~dir:(Git.root (Context.repo cx)) n)
-  with
-  | Ok json -> json
-  | Error `Timeout -> Error.fail (Forge_timed_out forge_seconds)
+  Forge_call.ask cx forge @@ fun (module Provider) proc ~dir ->
+  Provider.fetch proc ~dir n
 
 let contents forge json =
   let (module Provider) = Forge.provider forge in

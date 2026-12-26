@@ -244,10 +244,9 @@ module Drafts : sig
 
   val clear : tx -> Review_id.t -> author:Author.t -> unit
 
-  val clear_written :
-    tx -> Review_id.t -> author:Author.t -> until:Time.t -> unit
-  (** Remove what was drafted by a time, except the state changes, which lose
-      only their text. *)
+  val clear_text :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> unit
+  (** Leave a state change without what was written with it. *)
 end
 
 module Events : sig
@@ -312,26 +311,53 @@ module Mirrors : sig
 end
 
 module Mirrored_threads : sig
-  type row = { n : Thread_no.t; forge_id : string }
+  type row = { n : Thread_no.t; forge_id : Forge_thread_id.t }
 
   val all : tx -> Review_id.t -> row list
   (** The number of each thread a forge has had on a review, which it keeps when
       others are deleted. *)
 
-  val number : tx -> Review_id.t -> string list -> unit
+  val number : tx -> Review_id.t -> Forge_thread_id.t list -> unit
   (** Give those of these ids that have none the next numbers, in order. *)
 end
 
 module Forge_drafts : sig
+  type entry = {
+    id : Draft_entry_id.t;
+    text : string;  (** What was sent of it, as the forge has it. *)
+  }
+
   type row = {
     author : Author.t;
-    forge_id : string;
-    started_at : Time.t;  (** All they had drafted here by then is in it. *)
+    forge_id : Forge_review_id.t option;
+        (** [None] until the forge has said, which it may never. *)
+    verdict : Verdict.t;
+    body : string option;
+    published_at : Time.t option;
+        (** When it was found published, if its submit never heard that it was.
+        *)
   }
 
   val all : tx -> Review_id.t -> row list
-  (** The drafts on a forge that we started and don't know the end of. *)
+  (** The drafts on a forge that we started, one for each author, until their
+      submit knows what became of them. *)
 
-  val set : tx -> Review_id.t -> row -> unit
+  val entries : tx -> Review_id.t -> author:Author.t -> entry list
+  (** What was drafted here of what is in one. *)
+
+  val start :
+    tx ->
+    Review_id.t ->
+    author:Author.t ->
+    Verdict.t ->
+    body:string option ->
+    entry list ->
+    unit
+  (** Replaces the author's last. *)
+
+  val set_forge_id :
+    tx -> Review_id.t -> author:Author.t -> Forge_review_id.t -> unit
+
+  val set_published : tx -> Review_id.t -> author:Author.t -> Time.t -> unit
   val delete : tx -> Review_id.t -> author:Author.t -> unit
 end

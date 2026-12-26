@@ -9,6 +9,13 @@ let batch_no = Ty.id Batch_no.of_int Batch_no.to_int
 let comment_id = Ty.id Comment_id.of_int Comment_id.to_int
 let draft_entry_id = Ty.id Draft_entry_id.of_int Draft_entry_id.to_int
 let event_seq = Ty.id Event_seq.of_int Event_seq.to_int
+
+let forge_thread_id =
+  Ty.text_as Forge_thread_id.of_string Forge_thread_id.to_string
+
+let forge_review_id =
+  Ty.text_as Forge_review_id.of_string Forge_review_id.to_string
+
 let author_name = Ty.text_as Author.of_string Author.to_string
 
 (* The domain's enums, stored by name. *)

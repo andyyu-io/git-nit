@@ -99,7 +99,9 @@ let batch ~viewer ~patchsets ~threads (b : Published.batch) : batch =
       | Viewer -> true
       | Someone_else -> false);
     patchset =
-      Option.bind b.made_on (fun made_on -> fst (version patchsets made_on));
+      Option.bind b.made_on (fun made_on ->
+          let patchset, _ = version patchsets made_on in
+          patchset);
     threads;
     submitted_at = b.submitted_at;
   }

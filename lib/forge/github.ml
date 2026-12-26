@@ -112,11 +112,24 @@ let format =
   Format.asprintf "%s%s" pull_request_query thread_query
   |> Digest.string |> Digest.to_hex
 
-let graphql proc ~dir query variables =
+let ask proc ~dir ?stdin arguments =
   let command = [ "gh"; "api"; "graphql" ] in
-  Provider.run_in proc ~dir ~shown:command
-    (command @ ("-f" :: Format.asprintf "query=%s" query :: variables))
+  Provider.run_in proc ~dir ~shown:command ?stdin (command @ arguments)
   |> Yojson.Safe.from_string |> member "data"
+
+let graphql proc ~dir query variables =
+  ask proc ~dir ("-f" :: Format.asprintf "query=%s" query :: variables)
+
+(* [gh] puts in the repository that [dir] is a clone of. *)
+let pull_request_variables n =
+  [
+    "-F";
+    "owner={owner}";
+    "-F";
+    "name={repo}";
+    "-F";
+    Format.asprintf "number=%d" n;
+  ]
 
 let nodes json = json |> member "nodes" |> to_list
 
@@ -167,14 +180,7 @@ let lists = [ "reviewThreads"; "reviews"; "comments" ]
 let rec all_pages proc ~dir n cursors =
   let pull_request =
     graphql proc ~dir pull_request_query
-      ([
-         "-F";
-         "owner={owner}";
-         "-F";
-         "name={repo}";
-         "-F";
-         Format.asprintf "number=%d" n;
-       ]
+      (pull_request_variables n
       @ List.concat_map
           (fun (name, cursor) -> cursor_variable name cursor)
           cursors)
@@ -268,7 +274,7 @@ let details json : Provider.details =
 let written = function "" -> None | body -> Some body
 
 (* The id of the review we give a comment that GitHub has in none. *)
-let lone_id json = text "fullDatabaseId" json
+let lone_id json = text "fullDatabaseId" json |> Forge_review_id.of_string
 
 let comment json : Provider.comment =
   {
@@ -279,7 +285,7 @@ let comment json : Provider.comment =
     review =
       (match member "pullRequestReview" json with
       | `Null -> lone_id json
-      | review -> text "id" review);
+      | review -> text "id" review |> Forge_review_id.of_string);
   }
 
 (* Whether a comment is in a review its author hasn't submitted, which GitHub
@@ -356,7 +362,7 @@ let thread json : Provider.thread option =
           let is_resolved = json |> member "isResolved" |> to_bool in
           Some
             {
-              id = text "id" json;
+              id = text "id" json |> Forge_thread_id.of_string;
               commit = oid commit;
               path = text "path" json |> Path.of_string;
               side;
@@ -418,7 +424,7 @@ let review json : Provider.review option =
   let given verdict : Provider.review option =
     Some
       {
-        id = text "id" json;
+        id = text "id" json |> Forge_review_id.of_string;
         author = author json;
         verdict;
         body = written (text "body" json);
@@ -498,7 +504,6 @@ let contents json : Provider.contents =
 let commentable : Provider.commentable = Shown { context = 3 }
 
 let mutate proc ~dir query input =
-  let command = [ "gh"; "api"; "graphql" ] in
   let request =
     `Assoc
       [
@@ -506,41 +511,58 @@ let mutate proc ~dir query input =
         ("variables", `Assoc [ ("input", `Assoc input) ]);
       ]
   in
-  Provider.run_in proc ~dir ~shown:command
-    ~stdin:(Yojson.Safe.to_string request)
-    (command @ [ "--input"; "-" ])
-  |> Yojson.Safe.from_string |> member "data"
+  ask proc ~dir ~stdin:(Yojson.Safe.to_string request) [ "--input"; "-" ]
 
 (* GitHub shows a pending review only to its author. *)
 let own_draft_query =
   {|
-    query($owner: String!, $name: String!, $number: Int!) {
+    query($owner: String!, $name: String!, $number: Int!, $comments: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
           id
-          reviews(first: 1, states: [PENDING]) { nodes { id url } }
+          reviews(first: 1, states: [PENDING]) {
+            nodes {
+              id
+              url
+              body
+              comments(first: 100, after: $comments) {
+                pageInfo { hasNextPage endCursor }
+                nodes { body }
+              }
+            }
+          }
         }
       }
     }
   |}
 
-let ask_own_draft proc ~dir n =
+let ask_own_draft proc ~dir n cursor =
   graphql proc ~dir own_draft_query
-    [
-      "-F";
-      "owner={owner}";
-      "-F";
-      "name={repo}";
-      "-F";
-      Format.asprintf "number=%d" n;
-    ]
+    (pull_request_variables n @ cursor_variable "comments" cursor)
   |> member "repository" |> member "pullRequest"
 
-let own_draft proc ~dir n : Provider.own_draft option =
-  ask_own_draft proc ~dir n |> member "reviews" |> nodes
-  |> (fun drafts -> List.nth_opt drafts 0)
-  |> Option.map @@ fun json : Provider.own_draft ->
-     { id = text "id" json; url = text "url" json }
+let rec own_draft_from proc ~dir n cursor : Provider.own_draft option =
+  match ask_own_draft proc ~dir n cursor |> member "reviews" |> nodes with
+  | [] -> None
+  | json :: _ ->
+      let page = member "comments" json in
+      let rest =
+        match next_cursor page with
+        | Some _ as cursor -> own_draft_from proc ~dir n cursor
+        | None -> None
+      in
+      Some
+        {
+          id = text "id" json |> Forge_review_id.of_string;
+          url = text "url" json;
+          note = written (text "body" json);
+          comments =
+            List.map (text "body") (nodes page)
+            @ Option.fold rest ~none:[] ~some:(fun (d : Provider.own_draft) ->
+                d.comments);
+        }
+
+let own_draft proc ~dir n = own_draft_from proc ~dir n None
 
 let new_thread (t : Provider.new_thread) =
   let side = match t.side with `Old -> "LEFT" | `New -> "RIGHT" in
@@ -559,7 +581,7 @@ let new_thread (t : Provider.new_thread) =
     @ start)
 
 let start_draft proc ~dir n ~head threads =
-  let pull_request = ask_own_draft proc ~dir n |> text "id" in
+  let pull_request = ask_own_draft proc ~dir n None |> text "id" in
   mutate proc ~dir
     {|
       mutation($input: AddPullRequestReviewInput!) {
@@ -572,9 +594,9 @@ let start_draft proc ~dir n ~head threads =
       ("threads", `List (List.map new_thread threads));
     ]
   |> member "addPullRequestReview"
-  |> member "pullRequestReview" |> text "id"
+  |> member "pullRequestReview" |> text "id" |> Forge_review_id.of_string
 
-let draft_reply proc ~dir ~draft ~thread body =
+let draft_reply proc ~dir _n ~draft ~thread body =
   ignore
     (mutate proc ~dir
        {|
@@ -583,12 +605,13 @@ let draft_reply proc ~dir ~draft ~thread body =
          }
        |}
        [
-         ("pullRequestReviewId", `String draft);
-         ("pullRequestReviewThreadId", `String thread);
+         ("pullRequestReviewId", `String (Forge_review_id.to_string draft));
+         ( "pullRequestReviewThreadId",
+           `String (Forge_thread_id.to_string thread) );
          ("body", `String body);
        ])
 
-let discard_draft proc ~dir draft =
+let discard_draft proc ~dir _n draft =
   ignore
     (mutate proc ~dir
        {|
@@ -596,14 +619,14 @@ let discard_draft proc ~dir draft =
            deletePullRequestReview(input: $input) { pullRequestReview { id } }
          }
        |}
-       [ ("pullRequestReviewId", `String draft) ])
+       [ ("pullRequestReviewId", `String (Forge_review_id.to_string draft)) ])
 
 let event : Verdict.t -> string = function
   | `Comment -> "COMMENT"
   | `Approve -> "APPROVE"
   | `Request_changes -> "REQUEST_CHANGES"
 
-let publish_draft proc ~dir draft verdict ~body =
+let publish_draft proc ~dir _n draft verdict ~body =
   let body =
     body |> Option.map (fun body -> ("body", `String body)) |> Option.to_list
   in
@@ -614,23 +637,26 @@ let publish_draft proc ~dir draft verdict ~body =
            submitPullRequestReview(input: $input) { pullRequestReview { id } }
          }
        |}
-       (("pullRequestReviewId", `String draft)
+       (("pullRequestReviewId", `String (Forge_review_id.to_string draft))
        :: ("event", `String (event verdict))
        :: body))
 
-let set_resolved proc ~dir ~thread is_resolved =
+let resolve proc ~dir _n thread (resolution : Provider.resolution) =
   let query =
-    if is_resolved then
-      {|
+    match resolution with
+    | Resolve ->
+        {|
         mutation($input: ResolveReviewThreadInput!) {
           resolveReviewThread(input: $input) { thread { id } }
         }
       |}
-    else
-      {|
+    | Reopen ->
+        {|
         mutation($input: UnresolveReviewThreadInput!) {
           unresolveReviewThread(input: $input) { thread { id } }
         }
       |}
   in
-  ignore (mutate proc ~dir query [ ("threadId", `String thread) ])
+  ignore
+    (mutate proc ~dir query
+       [ ("threadId", `String (Forge_thread_id.to_string thread)) ])

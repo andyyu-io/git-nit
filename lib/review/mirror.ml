@@ -45,7 +45,7 @@ let thread (n, (t : Forge.Provider.thread)) : Published.thread =
 let batch_of batches (c : Forge.Provider.comment) =
   batches
   |> List.find_map (fun (n, (r : Forge.Provider.review)) ->
-      if String.equal c.review r.id then Some n else None)
+      if Forge_review_id.equal c.review r.id then Some n else None)
   |> function
   | Some n -> n
   | None ->
@@ -67,11 +67,14 @@ let comments batches (n, (t : Forge.Provider.thread)) =
 let number (numbers : Store.Mirrored_threads.row list) id =
   match
     List.find_opt
-      (fun (r : Store.Mirrored_threads.row) -> String.equal r.forge_id id)
+      (fun (r : Store.Mirrored_threads.row) ->
+        Forge_thread_id.equal r.forge_id id)
       numbers
   with
   | Some r -> r.n
-  | None -> Format.kasprintf failwith "the forge's thread %s has no number" id
+  | None ->
+      Format.kasprintf failwith "the forge's thread %a has no number"
+        Forge_thread_id.pp id
 
 let contents numbers (c : Forge.Provider.contents) : Published.contents =
   let batches = numbered Batch_no.of_int c.reviews in
@@ -108,10 +111,8 @@ let batch_no tx (review : Store.Reviews.row) id =
   Option.bind (last_read tx review.id forge) @@ fun contents ->
   contents.reviews |> numbered Batch_no.of_int
   |> List.find_map @@ fun (n, (r : Forge.Provider.review)) ->
-     if String.equal r.id id then Some n else None
+     if Forge_review_id.equal r.id id then Some n else None
 
-let forge_thread tx rid tn =
+let forge_threads tx rid =
   Store.Mirrored_threads.all tx rid
-  |> List.find_map (fun (r : Store.Mirrored_threads.row) ->
-      if Thread_no.equal r.n tn then Some r.forge_id else None)
-  |> Option.get
+  |> List.map @@ fun (r : Store.Mirrored_threads.row) -> (r.n, r.forge_id)

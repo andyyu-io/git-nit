@@ -212,13 +212,13 @@ let follows_a_force_push () =
   | `Current l -> Alcotest.check int "line" 3 (Line.to_one_based l.line_start)
   | `Modified _ | `Outdated -> Alcotest.fail "expected it current"
 
-(* Start a review on GitHub without submitting it; its id. *)
-let start_pending f =
-  github f "" ".node_id" |> fun pull_request ->
+(* Start a review on GitHub, with a comment, without submitting it; its id. *)
+let start_pending f comment =
+  let pull_request = github f "" ".node_id" in
   run
     (Format.asprintf
-       {|gh api graphql -f query='mutation($id: ID!) { addPullRequestReview(input: {pullRequestId: $id, body: "Mine."}) { pullRequestReview { id } } }' -f id=%s --jq .data.addPullRequestReview.pullRequestReview.id|}
-       pull_request)
+       {|gh api graphql -f query='mutation($id: ID!, $body: String!) { addPullRequestReview(input: {pullRequestId: $id, threads: [{path: "numbers.txt", line: 2, side: RIGHT, body: $body}]}) { pullRequestReview { id } } }' -f id=%s -f body=%s --jq .data.addPullRequestReview.pullRequestReview.id|}
+       pull_request (Filename.quote comment))
 
 let count_pending f =
   github f "/reviews" {|map(select(.state == "PENDING")) | length|}
@@ -227,27 +227,36 @@ let leaves_a_pending_review_alone () =
   with_pull_request "pending" change_two @@ fun f ->
   let rid = open_review f in
   comment f rid (thread 2 2 "Why?");
-  ignore (start_pending f : string);
+  ignore (start_pending f "Mine." : string);
   Alcotest.check string "error" "forge_draft_exists"
     (error_kind (fun () -> submit f rid));
   Alcotest.check string "still there" "1" (count_pending f);
   Alcotest.check int "ours too" 1 (entries f rid)
 
 (* As when git-nit stopped halfway through a submit. *)
-let left_by_a_submit f forge_id =
+let left_by_a_submit f forge_id text =
   sh f.dir
     (Format.asprintf
-       {|sqlite3 .git/git-nit.db "INSERT INTO forge_drafts VALUES (1, 'tester', '%s', '2999-01-01T00:00:00Z')"|}
-       forge_id)
+       {|sqlite3 .git/git-nit.db "INSERT INTO forge_drafts VALUES (1, 'tester', '%s', 'comment', NULL, NULL); INSERT INTO forge_draft_entries VALUES (1, 'tester', (SELECT max(id) FROM draft_entries), '%s')"|}
+       forge_id text)
 
 let a_submit_cut_off_can_be_repeated () =
   with_pull_request "repeats" change_two @@ fun f ->
   let rid = open_review f in
   comment f rid (thread 2 2 "Why?");
-  start_pending f |> left_by_a_submit f;
+  left_by_a_submit f (start_pending f "Why?") "Why?";
   ignore (submit f rid);
   Alcotest.check string "comments" "1" (github f "/comments" "length");
   Alcotest.check string "pending" "0" (count_pending f)
+
+let keeps_what_was_added_to_ours () =
+  with_pull_request "adds" change_two @@ fun f ->
+  let rid = open_review f in
+  comment f rid (thread 2 2 "Why?");
+  left_by_a_submit f (start_pending f "Typed on GitHub.") "Why?";
+  Alcotest.check string "error" "forge_draft_exists"
+    (error_kind (fun () -> submit f rid));
+  Alcotest.check string "still there" "1" (count_pending f)
 
 let a_submit_that_worked_is_not_repeated () =
   with_pull_request "settles" change_two @@ fun f ->
@@ -255,7 +264,7 @@ let a_submit_that_worked_is_not_repeated () =
   comment f rid (thread 2 2 "Why?");
   ignore (submit f rid);
   comment f rid (thread 2 2 "Why?");
-  github f "/reviews" ".[0].node_id" |> left_by_a_submit f;
+  left_by_a_submit f (github f "/reviews" ".[0].node_id") "Why?";
   Alcotest.check string "error" "published_already"
     (error_kind (fun () -> submit f rid));
   Alcotest.check string "comments" "1" (github f "/comments" "length");
@@ -274,6 +283,7 @@ let () =
           case "leaves a pending review alone" leaves_a_pending_review_alone;
           case "a submit cut off can be repeated"
             a_submit_cut_off_can_be_repeated;
+          case "keeps what was added to ours" keeps_what_was_added_to_ours;
           case "a submit that worked is not repeated"
             a_submit_that_worked_is_not_repeated;
         ] );

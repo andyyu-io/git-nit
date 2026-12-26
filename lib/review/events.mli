@@ -29,4 +29,5 @@ val watch :
 (** Hand each event to the callback as others publish it. The actor's cursor
     moves past a batch once the callback has returned for all of its events, so
     if it raises on one, they all come again. Events the filter leaves out are
-    skipped for good, and don't end [Once]. *)
+    skipped for good, and don't end [Once]. On a review of a pull request there
+    are only patchsets and the closing. *)

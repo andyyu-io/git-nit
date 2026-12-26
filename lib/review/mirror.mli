@@ -13,8 +13,10 @@ val last_read :
 (** What the forge said the last time it was asked; [None] if it hasn't been, or
     not since git-nit changed what it asks. *)
 
-val batch_no : Store.tx -> Store.Reviews.row -> string -> Batch_no.t option
+val batch_no :
+  Store.tx -> Store.Reviews.row -> Forge_review_id.t -> Batch_no.t option
 (** The batch that a forge's review of this id is, if it's been read. *)
 
-val forge_thread : Store.tx -> Review_id.t -> Thread_no.t -> string
-(** The forge's id of a thread that {!read} gave. *)
+val forge_threads :
+  Store.tx -> Review_id.t -> (Thread_no.t * Forge_thread_id.t) list
+(** The forge's id of each thread that {!read} gives. *)

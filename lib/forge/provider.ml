@@ -22,11 +22,11 @@ type comment = {
   author : author;
   body : string;
   created_at : Time.t;
-  review : string;  (** The id of the {!review} it was published in. *)
+  review : Forge_review_id.t;  (** The {!review} it was published in. *)
 }
 
 type thread = {
-  id : string;
+  id : Forge_thread_id.t;
   commit : Oid.t;  (** The head it was started on. *)
   path : Path.t;
   side : Side.t;
@@ -42,7 +42,7 @@ type thread = {
 type verdict = Given of Verdict.t | Dismissed
 
 type review = {
-  id : string;
+  id : Forge_review_id.t;
   author : author;
   verdict : verdict;
   body : string option;
@@ -68,7 +68,14 @@ type new_thread = {
   body : string;
 }
 
-type own_draft = { id : string; url : string }
+type own_draft = {
+  id : Forge_review_id.t;
+  url : string;
+  note : string option;  (** On the pull request as a whole. *)
+  comments : string list;  (** The text of each, on lines or in reply. *)
+}
+
+type resolution = Resolve | Reopen
 
 (** The lines of a changed file that a thread can be on. *)
 type commentable =
@@ -102,33 +109,52 @@ module type S = sig
   val own_draft : proc -> dir:Path.t -> int -> own_draft option
 
   val start_draft :
-    proc -> dir:Path.t -> int -> head:Oid.t -> new_thread list -> string
-  (** Draft threads on the diff of a head; the draft's id. If it fails there is
-      no draft. *)
+    proc ->
+    dir:Path.t ->
+    int ->
+    head:Oid.t ->
+    new_thread list ->
+    Forge_review_id.t
+  (** Draft threads on the diff of a head. If the forge refuses it, there is no
+      draft. *)
 
   val draft_reply :
-    proc -> dir:Path.t -> draft:string -> thread:string -> string -> unit
+    proc ->
+    dir:Path.t ->
+    int ->
+    draft:Forge_review_id.t ->
+    thread:Forge_thread_id.t ->
+    string ->
+    unit
 
-  val discard_draft : proc -> dir:Path.t -> string -> unit
+  val discard_draft : proc -> dir:Path.t -> int -> Forge_review_id.t -> unit
   (** Fails if it has been published. *)
 
   val publish_draft :
-    proc -> dir:Path.t -> string -> Verdict.t -> body:string option -> unit
+    proc ->
+    dir:Path.t ->
+    int ->
+    Forge_review_id.t ->
+    Verdict.t ->
+    body:string option ->
+    unit
   (** It becomes the {!review} of the same id. *)
 
-  val set_resolved : proc -> dir:Path.t -> thread:string -> bool -> unit
+  val resolve :
+    proc -> dir:Path.t -> int -> Forge_thread_id.t -> resolution -> unit
 end
 
 (* What a forge's own command prints when run in [dir]: it holds the
    credentials, and has no flag for the directory to run in. [shown] is the
    command as a failure names it, if it is too long to read. *)
 let run_in ?shown ?stdin (proc : proc) ~dir command =
+  let shown = Option.value shown ~default:command in
   let o =
     Command.run ?stdin proc
       ("sh" :: "-c" :: {|cd "$0" && exec "$@"|} :: Path.to_string dir :: command)
   in
   match o.code with
   | Some 0 -> o.out
-  | Some _ | None ->
-      let shown = Option.value shown ~default:command in
-      Error.fail (Forge_command_failed (shown, o.err))
+  (* The shell's code for a command it can't find. *)
+  | Some 127 -> Error.fail (Forge_command_missing (List.hd command))
+  | Some _ | None -> Error.fail (Forge_command_failed (shown, o.err))

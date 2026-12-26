@@ -59,6 +59,9 @@ let find_thread contents tn =
   contents.threads
   |> List.find_opt @@ fun (t : thread) -> Thread_no.equal t.n tn
 
+let require_thread rid contents tn =
+  find_thread contents tn |> Error.or_fail (Thread_not_found (rid, tn))
+
 type outcome = {
   batch : Batch_no.t option;  (** If it became one that we have. *)
   entries : int;  (** How many the draft had. *)

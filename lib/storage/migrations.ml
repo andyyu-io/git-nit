@@ -278,12 +278,22 @@ CREATE TABLE mirrored_threads (
 CREATE TABLE forge_drafts (
   review INTEGER NOT NULL REFERENCES reviews (id),
   author TEXT NOT NULL,
-  forge_id TEXT NOT NULL,
-  started_at TEXT NOT NULL,
+  forge_id TEXT,
+  verdict TEXT NOT NULL,
+  body TEXT,
+  published_at TEXT,
   PRIMARY KEY (review, author)) STRICT, WITHOUT ROWID;
+CREATE TABLE forge_draft_entries (
+  review INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  entry INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  PRIMARY KEY (review, author, entry),
+  FOREIGN KEY (review, author) REFERENCES forge_drafts (review, author)) STRICT, WITHOUT ROWID;
 |};
       down =
         {|
+DROP TABLE forge_draft_entries;
 DROP TABLE forge_drafts;
 DROP TABLE mirrored_threads;
 ALTER TABLE reviews DROP COLUMN pull_request_created_at;

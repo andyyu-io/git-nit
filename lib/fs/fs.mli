@@ -33,6 +33,11 @@ val with_temp_dir : t -> prefix:string -> (Path.t -> 'a) -> 'a
 (** Runs with an empty directory only we can read, then removes it with all it
     holds. *)
 
+val with_lock : Path.t -> (unit -> 'a) -> 'a option
+(** Runs holding a lock on a file, made if it isn't there, or gives [None] at
+    once if anyone holds it, in this process or another. The system frees the
+    lock of a process that dies. *)
+
 val canonicalize : Path.t -> Path.t option
 (** The absolute path without symlinks or [..], or [None] if it can't be
     followed, as when nothing is there. *)

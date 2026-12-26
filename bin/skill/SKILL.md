@@ -68,6 +68,8 @@ git nit review edit 1 -m "Three tries, a second apart, then gives up." --as clau
 
 Only the review's author can mark threads addressed. If you aren't, reply instead.
 
+A review with a `pull_request` is a copy of one on GitHub. You can read it but not write on it, and `watch` gives only its new patchsets and its closing.
+
 ## Wait for a review
 
 When asked to wait, run this in the background, as it blocks until there is something to read:

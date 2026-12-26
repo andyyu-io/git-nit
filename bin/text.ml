@@ -253,8 +253,8 @@ let conflict ppf (c : conflicting_change) =
 
 let failure ppf (f : failed_change) =
   Format.fprintf ppf
-    "Thread %a wasn't moved to %a, which stays in your draft: %s" Thread_no.pp
-    f.thread Thread_state.pp f.wanted f.reason
+    "Moving thread %a to %a failed, so that stays in your draft: %s"
+    Thread_no.pp f.thread Thread_state.pp f.wanted f.reason
 
 let submitted ppf (s : submitted) =
   (match s.batch with
