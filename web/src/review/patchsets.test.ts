@@ -133,6 +133,7 @@ const file = (status: A.FileStatus["kind"], old?: string, new_?: string): A.File
   new_: new_ === undefined ? undefined : version(new_),
   similarity: undefined,
   changes: { kind: "Text", value: "" },
+  generated: false,
 });
 
 const diff = (...files: A.FileDiff[]): A.Diff => ({ from_: "x", to_: "y", files });

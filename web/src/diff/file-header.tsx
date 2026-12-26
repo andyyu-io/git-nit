@@ -21,6 +21,9 @@ export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed
           {filePath(f())}
         </a>
       </code>
+      <Show when={f().generated}>
+        <span class="muted">Generated</span>
+      </Show>
       <span class="file-header-end">
         <DiffStat additions={props.parsed.additions} deletions={props.parsed.deletions} />
         <Show when={viewing()}>

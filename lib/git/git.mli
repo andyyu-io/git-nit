@@ -74,7 +74,8 @@ val tracked_files : repo -> Path.t list
 (** The paths in git's index, from the root of the working tree. *)
 
 val file : repo -> Oid.t -> Path.t -> file_version option
-(** A file at a commit, or [None] if the path isn't a file there. *)
+(** A file at a commit, or [None] if the path isn't a file there. Its [language]
+    is from the commit's [.gitattributes]. *)
 
 val file_lines : repo -> Oid.t -> Path.t -> string array option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
@@ -128,7 +129,8 @@ val commits_at : repo -> Oid.t list -> commit list
 
 val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines
-    of context. *)
+    of context. What [.gitattributes] says of the files, on either side, is as
+    committed in [to_]. *)
 
 val renames : repo -> from:Oid.t -> to_:Oid.t -> (Path.t * Path.t) list
 (** The files renamed between two commits, old path and new, as git finds

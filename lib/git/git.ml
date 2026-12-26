@@ -25,13 +25,15 @@ type output = { code : int option; out : string; err : string }
 let read_all source =
   Eio.Buf_read.parse_exn ~max_size:max_int Eio.Buf_read.take_all source
 
-let run proc dir args =
+let run ?stdin proc dir args =
   let elapsed = Logging.stopwatch () in
   Eio.Switch.run @@ fun sw ->
   let out_r, out_w = Eio_unix.pipe sw in
   let err_r, err_w = Eio_unix.pipe sw in
   let child =
-    Eio.Process.spawn ~sw proc ~stdout:out_w ~stderr:err_w
+    Eio.Process.spawn ~sw proc
+      ?stdin:(Option.map Eio.Flow.string_source stdin)
+      ~stdout:out_w ~stderr:err_w
       ("git" :: "-C" :: Path.to_string dir :: args)
   in
   Eio.Flow.close out_w;
@@ -50,12 +52,12 @@ let run proc dir args =
 
 let failed args (o : output) = Error.fail (Git_failed (args, o.err))
 
-let ok proc dir args =
-  let o = run proc dir args in
+let ok ?stdin proc dir args =
+  let o = run ?stdin proc dir args in
   match o.code with Some 0 -> o.out | _ -> failed args o
 
 (* What git prints when run in the repository, which must succeed. *)
-let git repo args = ok repo.proc repo.root args
+let git ?stdin repo args = ok ?stdin repo.proc repo.root args
 
 (* The same, or [None] if git exits with 1. Git gives that code no general
    meaning, so this is only for commands that exit with 1 to say there is no such
@@ -197,8 +199,25 @@ let tracked_files repo =
      | "" -> None
      | path -> Some (Path.of_string path)
 
+(* What [.gitattributes] says of paths, as committed in [oid]. *)
+let attributes repo (oid : Oid.t) paths =
+  let stdin =
+    paths
+    |> List.map (fun path -> Format.asprintf "%s\000" (Path.to_string path))
+    |> String.concat ""
+  in
+  git ~stdin repo
+    ([
+       "check-attr";
+       Format.asprintf "--source=%s" (Oid.to_string oid);
+       "--stdin";
+       "-z";
+     ]
+    @ Attributes.names)
+  |> Attributes.parse
+
 (* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
-let file repo (oid : Oid.t) path =
+let listed_file repo (oid : Oid.t) path =
   let listed =
     git repo [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
   in
@@ -210,8 +229,16 @@ let file repo (oid : Oid.t) path =
       | _ -> Format.kasprintf failwith "git ls-tree printed %S" listed)
   | _ -> None
 
+let file repo oid path =
+  listed_file repo oid path
+  |> Option.map @@ fun (file : file_version) ->
+     let { language; generated = _ } : Attributes.t =
+       attributes repo oid [ path ] path
+     in
+     { file with language }
+
 let file_lines repo oid path =
-  file repo oid path
+  listed_file repo oid path
   |> Option.map @@ fun (file : file_version) ->
      git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ]
      |> String.lines |> Array.of_list
@@ -399,6 +426,34 @@ let distances repo heads commits =
 
 (* Diffs *)
 
+(* The files of a diff with what [.gitattributes] says of them at [oid]. *)
+let with_attributes repo oid (files : file_diff list) =
+  let attributes =
+    files
+    |> List.concat_map (fun (file : file_diff) ->
+        Option.to_list file.old @ Option.to_list file.new_)
+    |> List.map (fun (version : file_version) -> version.path)
+    |> List.sort_uniq Path.compare
+    |> attributes repo oid
+  in
+  let with_language (version : file_version) =
+    { version with language = (attributes version.path).language }
+  in
+  files
+  |> List.map @@ fun (file : file_diff) ->
+     let generated =
+       match (file.new_, file.old) with
+       | Some version, _ | None, Some version ->
+           (attributes version.path).generated
+       | None, None -> failwith "Git.diff: a file with neither side"
+     in
+     {
+       file with
+       old = Option.map with_language file.old;
+       new_ = Option.map with_language file.new_;
+       generated;
+     }
+
 let diff repo ~from ~to_ =
   let files =
     git repo
@@ -425,7 +480,7 @@ let diff repo ~from ~to_ =
         Oid.to_string to_;
         "--";
       ]
-    |> Diff_parser.files
+    |> Diff_parser.files |> with_attributes repo to_
   in
   { from_ = from; to_; files }
 
