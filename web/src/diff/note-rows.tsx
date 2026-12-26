@@ -46,7 +46,7 @@ export function ThreadInDiff(props: { thread: A.Thread }) {
 
 export function PendingRow(props: { pending: PendingThread }) {
   const c = useCommenting();
-  return <PendingThreadView pending={props.pending} drafting={c().drafting} />;
+  return <PendingThreadView pending={props.pending} changes={c().drafting} />;
 }
 
 export function ComposerRow(props: { span: Span }) {

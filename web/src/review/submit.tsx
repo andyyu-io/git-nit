@@ -105,7 +105,7 @@ export function SubmitReview(props: {
           <Show when={undrawn().length > 0}>
             <div class="submit-undrawn">
               <div class="muted">{undrawnNote(props.pullRequest)}</div>
-              <For each={undrawn()}>{(t) => <UndrawnThreadView pending={t} drafting={props.drafting} />}</For>
+              <For each={undrawn()}>{(t) => <UndrawnThreadView pending={t} changes={props.drafting} />}</For>
             </div>
           </Show>
           <Show when={undone().length > 0}>

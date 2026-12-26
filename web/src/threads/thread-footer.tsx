@@ -39,7 +39,7 @@ function Footer(props: { thread: A.Thread; drafting: Drafting }) {
   const reply = () => replyWith(write());
   return (
     <>
-      <For each={mine()}>{(e) => <PendingEntry entry={e} drafting={props.drafting} />}</For>
+      <For each={mine()}>{(e) => <PendingEntry entry={e} changes={props.drafting} />}</For>
       <div class="thread-footer">
         <MarkdownEditor
           class="reply-text"

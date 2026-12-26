@@ -135,6 +135,18 @@ p.body {
   padding: 0;
 }
 
+.unsubmitted {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-left: 56px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
 .event-badge {
   flex: none;
   display: inline-grid;

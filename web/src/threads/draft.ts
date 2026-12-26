@@ -31,6 +31,9 @@ export type Drafting = {
   submit: (request: A.BatchRequest) => Promise<A.Submitted>;
 };
 
+/** What can be done to an entry of your draft; once the review is closed, it can't be edited. */
+export type EntryChanges = Pick<Drafting, "discard"> & Partial<Pick<Drafting, "edit">>;
+
 /** The new threads of a draft. */
 export function pendingThreads(d: Drafting): PendingThread[] {
   return d.entries.flatMap((e) =>

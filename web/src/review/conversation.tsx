@@ -16,9 +16,10 @@ import { Keyed } from "../ui/keyed";
 import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
 import { useReview } from "./review-data";
 import { Sidebar } from "./sidebar";
+import { UnsubmittedDraft } from "./unsubmitted";
 
 export function Conversation() {
-  const { review } = useReview();
+  const { review, unsubmitted } = useReview();
   const r = review;
   return (
     <div class="conversation">
@@ -35,6 +36,7 @@ export function Conversation() {
         <Keyed each={timeline(r())} by={itemKey}>
           {(item) => <TimelineItem item={item()} author={r().author} />}
         </Keyed>
+        <Show when={unsubmitted()}>{(d) => <UnsubmittedDraft draft={d()} />}</Show>
         <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
           <CloseReview review={r().id} />
         </Show>
