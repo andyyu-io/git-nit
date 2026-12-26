@@ -180,6 +180,11 @@ export function keptBy(row: Row): Kept[] {
   }
 }
 
+/** Whether a file has an unresolved thread. Drafted ones don't count, as your
+    draft may be read only after the diff is shown. */
+export const hasUnresolved = (notes: readonly Note[]): boolean =>
+  notes.some((n) => n.row.kind === "thread" && keptBy(n.row).length > 0);
+
 /** What's known of a file beyond its diff: its new side's lines, once
     fetched, which of its gaps are expanded, and what is drawn under its lines. */
 export type Context = { lines?: readonly string[]; expansion: Expansion; notes: readonly Note[] };
