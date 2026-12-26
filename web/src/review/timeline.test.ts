@@ -53,6 +53,12 @@ test("a batch of only replies or state changes isn't on the timeline", () => {
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, approved] }), [...kept, "batch 2026-01-06"]);
 });
 
+test("a dismissed review without a text stays on the timeline", () => {
+  const dismissed = { ...batch(3, "2026-01-06T00:00:00.000000Z"), body: undefined, dismissed: true };
+  const r = review();
+  assert.deepEqual(kinds({ ...r, batches: [...r.batches, dismissed] }), [...kinds(r), "batch 2026-01-06"]);
+});
+
 test("the closing is in time order among the other items", () => {
   const closed = { by: you, at: "2026-01-04T00:00:00.000000Z" };
   assert.deepEqual(kinds(review(closed)), [

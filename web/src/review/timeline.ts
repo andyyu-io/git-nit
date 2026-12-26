@@ -36,7 +36,10 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
   for (const b of r.batches) for (const { thread } of b.threads) if (!firstBatch.has(thread)) firstBatch.set(thread, b.n);
   return r.batches
     .map((batch) => ({ batch, started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n) }))
-    .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.body !== undefined || started.length > 0);
+    .filter(
+      ({ batch, started }) =>
+        batch.verdict.kind !== "Comment" || batch.dismissed || batch.body !== undefined || started.length > 0,
+    );
 }
 
 /** A review's patchsets, batches with the threads each started, and its closing, in time order. */
