@@ -240,6 +240,10 @@ let listed_file repo oid path =
   | "40000" -> None
   | mode -> File_version.parse ~mode ~blob:id path
 
+let blob_at repo oid path =
+  listed_file repo oid path
+  |> Option.map @@ fun (file : file_version) -> file.blob
+
 let file repo oid path =
   listed_file repo oid path
   |> Option.map @@ fun (file : file_version) ->

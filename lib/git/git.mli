@@ -76,6 +76,10 @@ val has_changes : repo -> bool
 val tracked_files : repo -> Path.t list
 (** The paths in git's index, from the root of the working tree. *)
 
+val blob_at : repo -> Oid.t -> Path.t -> Blob_id.t option
+(** The contents of a file at a commit, or [None] if the path isn't a file
+    there. *)
+
 val file : repo -> Oid.t -> Path.t -> file_version option
 (** A file at a commit, or [None] if the path isn't a file there. Its [language]
     is from the commit's [.gitattributes]. *)

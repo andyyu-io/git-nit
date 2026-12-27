@@ -31,10 +31,10 @@ let command_or ~fallback cx =
 
 let has_command_at cx commit =
   let repo = Context.repo cx in
-  match Git.file repo commit Index_command.path with
+  match Git.blob_at repo commit Index_command.path with
   | None -> Option.is_some (command cx)
-  | Some file ->
-      Git.config_value ~source:(Blob file.blob) repo Index_command.setting
+  | Some blob ->
+      Git.config_value ~source:(Blob blob) repo Index_command.setting
       |> Option.is_some
 
 let approved cx command =
