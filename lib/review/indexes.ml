@@ -154,7 +154,8 @@ let checkouts cx =
 let has_changes cx = Git.has_changes (Context.repo cx)
 
 let require_file cx commit path =
-  ignore (Repository.file cx commit path : file_version)
+  if not (Lookup.has_file (Context.stdenv cx) (Context.repo cx) commit ~path)
+  then ignore (Repository.file cx commit path : file_version)
 
 (* What gives the lines of a commit's files, reading each once. *)
 let reading_lines cx commit =

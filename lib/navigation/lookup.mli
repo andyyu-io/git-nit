@@ -4,6 +4,7 @@ open Model
 open Types
 
 val is_indexed : Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> bool
+val has_file : Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> path:Path.t -> bool
 
 val errors : Eio_unix.Stdenv.base -> Git.repo -> Oid.t -> index_errors option
 (** What its indexers found wrong with a commit's files, if anything. Fails with
