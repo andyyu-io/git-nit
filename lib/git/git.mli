@@ -8,7 +8,10 @@ type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo
 (** A working tree and the git directory shared by all its worktrees. *)
 
-val discover : proc -> Path.t -> repo
+val discover : sw:Eio.Switch.t -> proc -> Path.t -> repo
+(** The repository a directory is in. The git process that reads its objects,
+    once any are read, stays running until the switch ends. *)
+
 val root : repo -> Path.t
 val common_dir : repo -> Path.t
 

@@ -339,7 +339,7 @@ Everything done on a review from the command line (new threads, replies, changes
 - `Logs` is the library, which Caqti and cohttp-eio also log with. `git-nit` and `lsp2scip` write logs to stderr, so stdout has only results.
 - `-v` shows info, `-vv` debug and `-q` nothing. `--verbosity` and `--log-format` (`text` or `json`, one object a line) can also be set as `GIT_NIT_LOG` and `GIT_NIT_LOG_FORMAT`, or `LSP2SCIP_LOG` and `LSP2SCIP_LOG_FORMAT`. The default is warnings, as text. The user's call.
 - Info is for what changed: a review requested, an entry drafted, a batch submitted, a new patchset, a migration, an index written. Reading logs nothing at info. The server adds the requests it refuses and those that take over a second.
-- Debug is for how: each git command, SQL statement, request and indexed file, with how long it took.
+- Debug is for how: each git command, git object read, SQL statement, request and indexed file, with how long it took.
 - `lsp2scip` shows how many files it has indexed out of the total unless given `-q`. On a terminal it's one line on stderr, rewritten in place below any logs and cleared at the end. Elsewhere, as in `serve`'s `git-nit-index.log`, or with `--log-format json`, it's a log at the `app` level, which every level but `-q` shows: the first, the last and at most one every 5 s between.
 - What people wrote (titles, comments, SQL values) is never logged, at any level.
 - What the server logs while answering a request carries the request's number.

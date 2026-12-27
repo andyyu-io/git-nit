@@ -11,7 +11,8 @@ let absolute root =
 let write_index root output =
   Eio_main.run @@ fun stdenv ->
   let fs = Eio.Stdenv.fs stdenv in
-  let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) root in
+  Eio.Switch.run @@ fun sw ->
+  let repo = Git.discover ~sw (Eio.Stdenv.process_mgr stdenv) root in
   Cmt_index.index ~fs repo ~root:(absolute root)
   |> Scip_index.write fs output ~tool:"cmt2scip" ~version ~root:(Git.root repo)
 

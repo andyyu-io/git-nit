@@ -2,4 +2,4 @@
  (name git)
  (flags
   (:standard -open Stdx))
- (libraries eio eio.unix fs logging model stdx))
+ (libraries cstruct eio eio.unix fs logging model stdx))

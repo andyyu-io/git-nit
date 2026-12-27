@@ -18,9 +18,9 @@ let acting_as = Context.with_actor
 let authors cx = Context.read cx Store.Authors.all
 
 let with_open (stdenv : Eio_unix.Stdenv.base) ~dir ~actor f =
-  let repo = Git.discover (Eio.Stdenv.process_mgr stdenv) dir in
-  let actor = actor_of repo actor in
   Eio.Switch.run @@ fun sw ->
+  let repo = Git.discover ~sw (Eio.Stdenv.process_mgr stdenv) dir in
+  let actor = actor_of repo actor in
   let database = Store.path ~common_dir:(Git.common_dir repo) in
   let store =
     Store.open_ ~sw ~stdenv:(stdenv :> Caqti_eio.stdenv) database Frozen
