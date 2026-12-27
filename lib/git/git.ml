@@ -14,8 +14,14 @@ let code_field =
   | Some code -> `Int code
   | None -> `Null
 
-type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
-type repo = { proc : proc; root : Path.t; common_dir : Path.t }
+type proc = Coprocess.proc
+
+type repo = {
+  proc : proc;
+  root : Path.t;
+  common_dir : Path.t;
+  objects : Objects.t;
+}
 
 let root r = r.root
 let common_dir r = r.common_dir
@@ -84,14 +90,16 @@ let git_opt repo args =
   | Some 1 -> None
   | Some _ | None -> failed args o
 
-let discover proc dir =
+let discover ~sw proc dir =
   let path args =
     ok proc dir ("rev-parse" :: args) |> String.trim |> Path.of_string
   in
+  let common_dir = path [ "--path-format=absolute"; "--git-common-dir" ] in
   {
     proc;
     root = path [ "--show-toplevel" ];
-    common_dir = path [ "--path-format=absolute"; "--git-common-dir" ];
+    common_dir;
+    objects = Objects.make ~sw proc ~git_dir:common_dir;
   }
 
 type config_source = Config | File of Path.t | Blob of Blob_id.t
@@ -231,18 +239,12 @@ let attributes repo (oid : Oid.t) paths =
     @ Attributes.names)
   |> Attributes.parse
 
-(* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
-let listed_file repo (oid : Oid.t) path =
-  let listed =
-    git repo [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
-  in
-  match String.split_on_char '\t' listed with
-  | [ entry; _ ] -> (
-      match String.split_on_char ' ' entry with
-      | [ _; "tree"; _ ] -> None
-      | [ mode; _; blob ] -> File_version.parse ~mode ~blob path
-      | _ -> Format.kasprintf failwith "git ls-tree printed %S" listed)
-  | _ -> None
+let listed_file repo oid path =
+  Option.bind (Objects.entry repo.objects oid path)
+  @@ fun ({ mode; id } : Objects.entry) ->
+  match mode with
+  | "40000" -> None
+  | mode -> File_version.parse ~mode ~blob:id path
 
 let file repo oid path =
   listed_file repo oid path
@@ -252,22 +254,14 @@ let file repo oid path =
      in
      { file with language }
 
+let blob repo id = Objects.blob repo.objects id
+
 let file_lines repo oid path =
-  listed_file repo oid path
-  |> Option.map @@ fun (file : file_version) ->
-     git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ]
-     |> String.lines |> Array.of_list
+  Option.bind (listed_file repo oid path) (fun (file : file_version) ->
+      blob repo file.blob)
+  |> Option.map @@ fun text -> String.lines text |> Array.of_list
 
-let exists repo spec =
-  git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
-
-let commit_exists repo oid =
-  exists repo (Format.asprintf "%a^{commit}" Oid.pp oid)
-
-let blob repo id =
-  if exists repo (Format.asprintf "%a^{blob}" Blob_id.pp id) then
-    Some (git repo [ "cat-file"; "blob"; Blob_id.to_string id ])
-  else None
+let commit_exists repo oid = Objects.commit_exists repo.objects oid
 
 (* Commits *)
 

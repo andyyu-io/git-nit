@@ -21,7 +21,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `fs`: `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
-  - `git`: `Git` (the `git` command).
+  - `git`: `Git` (the `git` command). It reads commits, trees and blobs from one `git cat-file --batch-command` that stays running (`Objects`), since starting git takes about 10 ms.
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table, each in a file of its own), `Migrations` (their schema).
   - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Reading_order` (sorts files by which uses which), `Index_store` (the code indexes, in a database of their own). It uses `database` but not `storage`, so it knows nothing of reviews.

@@ -9,7 +9,8 @@ let write_index logs root output languages jobs command =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
   let fs = Eio.Stdenv.fs stdenv in
-  let repo = Git.discover proc root in
+  Eio.Switch.run @@ fun sw ->
+  let repo = Git.discover ~sw proc root in
   let index =
     Progress.with_shown logs status @@ fun on_progress ->
     Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) ~fs repo
