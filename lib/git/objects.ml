@@ -33,23 +33,37 @@ let contents answers =
      Eio.Buf_read.char '\n' answers;
      (id, Cstruct.to_string text)
 
-let ask t command name read =
-  if String.contains name '\n' then None
+type _ request =
+  | Info : string -> header request
+  | Contents : string -> (string * string) request
+
+let name : type a. a request -> string = function
+  | Info name | Contents name -> name
+
+let encode : type a. a request -> string = function
+  | Info name -> Format.asprintf "info %s\n" name
+  | Contents name -> Format.asprintf "contents %s\n" name
+
+let decode : type a. a request -> Eio.Buf_read.t -> a option = function
+  | Info _ -> header
+  | Contents _ -> contents
+
+let ask t request =
+  if String.contains (name request) '\n' then None
   else
-    let request = Format.asprintf "%s %s" command name in
+    let text = encode request in
     let elapsed = Logging.stopwatch () in
-    let answer = Coprocess.ask t (request ^ "\n") read in
+    let answer = Coprocess.ask t text (decode request) in
     Log.debug (fun m ->
         m "read an object"
-          [ request_field request; Logging.duration (elapsed ()) ]);
+          [ request_field (String.trim text); Logging.duration (elapsed ()) ]);
     answer
 
 let commit_exists t oid =
-  ask t "info" (Format.asprintf "%a^{commit}" Oid.pp oid) header
-  |> Option.is_some
+  ask t (Info (Format.asprintf "%a^{commit}" Oid.pp oid)) |> Option.is_some
 
 let blob t id =
-  ask t "contents" (Format.asprintf "%a^{blob}" Blob_id.pp id) contents
+  ask t (Contents (Format.asprintf "%a^{blob}" Blob_id.pp id))
   |> Option.map @@ fun (_, text) -> text
 
 type entry = { mode : string; id : string }
@@ -77,7 +91,7 @@ let find_in_tree (tree, text) name =
   in
   find 0
 
-let tree t name = ask t "contents" (Format.asprintf "%s^{tree}" name) contents
+let tree t name = ask t (Contents (Format.asprintf "%s^{tree}" name))
 let is_tree { mode; _ } = String.equal mode "40000"
 
 let entry t commit path =
