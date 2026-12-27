@@ -101,7 +101,8 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
     while_running t running @@ fun () ->
     with_log t stdenv running @@ fun log -> Indexes.run cx command ~log
   with
-  | { commit; files = _; occurrences = _ } -> settle t commit Indexed
+  | { commit; files = _; occurrences = _; errors = _ } ->
+      settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
   | exception (Eio.Cancel.Cancelled _ as e) -> raise e
   | exception e ->
@@ -183,9 +184,9 @@ let not_waiting t commit (state : index_state) : index_state =
 
 let is_queued : index_state -> bool = function
   | `Queued _ -> true
-  | `Indexed | `Indexing _ | `Uncommitted_changes _ | `Not_allowed _ | `Denied _
-  | `Failed _ | `Unreadable _ | `Not_checked_out _ | `Not_followed | `No_command
-    ->
+  | `Indexed | `Indexed_with_errors _ | `Indexing _ | `Uncommitted_changes _
+  | `Not_allowed _ | `Denied _ | `Failed _ | `Unreadable _ | `Not_checked_out _
+  | `Not_followed | `No_command ->
       false
 
 let waiting_state t ~viewed commit : index_state =
@@ -214,8 +215,11 @@ let unindexed_state t ~viewed commit : index_state =
       | exception (Error.Error _ as e) -> `Unreadable (problem_of e))
 
 let state_with t ~viewed commit : index_state =
-  if Indexes.exists t.session commit then `Indexed
-  else unindexed_state t ~viewed commit
+  if not (Indexes.exists t.session commit) then unindexed_state t ~viewed commit
+  else
+    match Indexes.errors t.session commit with
+    | None -> `Indexed
+    | Some errors -> `Indexed_with_errors errors
 
 let state t commit =
   Repository.require_commit t.session commit;

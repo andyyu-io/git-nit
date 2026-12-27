@@ -274,7 +274,12 @@ val index_allow : unit -> index_approval
 
 val index_deny : unit -> index_approval
 
-type indexed = { commit : oid; files : int; occurrences : int }
+type indexed = {
+  commit : oid;
+  files : int;
+  occurrences : int;
+  errors : index_errors option;  (** What the indexer found wrong in files. *)
+}
 
 val index_run : unit -> indexed
 (** Runs the command and stores the commit's index. *)
@@ -356,7 +361,9 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - It is in OCaml so that git-nit stays one binary. `lsp2scip`, built and installed beside it, writes the same index as a SCIP file for other tools: `lsp2scip --jobs 8 --language ml=ocaml --language mli=ocaml.interface -- ocamllsp`. It takes any language server that gives semantic tokens and UTF-8 positions, but only `ocamllsp` has been tried.
 - `lsp2scip` runs one server unless `--jobs` says otherwise, the user's call: eight of a server like `rust-analyzer` would take too much memory. `ocamllsp` answers on about one core, so the command for OCaml asks for 8.
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
-- The project has to be built first.
+- The project has to be built first, so the command `git nit index setup` suggests runs `dune build` before `lsp2scip`, the user's call. That includes `@ocaml-index`, with which `ocamllsp` finds references across files. `ocaml-index` isn't installed everywhere and dune fails without it, so the command adds `@ocaml-index` only if it finds it, each time it runs. If the build fails, so does indexing, and its output is in the log.
+- Dune takes the outermost project for its root, so in a worktree inside another checkout, such as `.claude/worktrees/x`, `ocamllsp` finds no config for the worktree's files, and most names resolve to nothing. So that command sets `DUNE_ROOT=$(git rev-parse --show-toplevel)`, the user's idea. It doesn't where no `dune-project` is at the repository's root: it then builds each project in its own directory, and `ocamllsp` would find nothing from the root. `lsp2scip` doesn't set it itself, as it knows nothing of the language.
+- `lsp2scip` writes the errors the language server publishes for a file as SCIP diagnostics, and warns of them. `ocamllsp` publishes them about 0.25 s after a file is opened, and says there are none if it is closed first, so a file is closed only once they have come. At the end it waits up to 5 s for the rest, as a server need not publish anything for a file without errors.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
 - A project says how to build its indexes with one command, in `.git-nit` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
 
@@ -391,7 +398,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 
   ```
   code_indexes   commit
-  documents      code_index, path
+  documents      code_index, path, first error
   symbols        code_index, name
   symbol_docs    symbol, signature (language and text), documentation
   occurrences    document, line, start and end character, symbol, role (definition, declaration or reference)
@@ -413,6 +420,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - A path that isn't a file in the commit is a 404, `file_not_found`, the user's call, so that a mistyped path doesn't look like a name with no uses. The command line fails with the same error.
 - A commit with no index is a 404, `commit_not_indexed`, which isn't an empty list: that is a position with no symbol, or one from a library. There is no falling back to another commit's index, the user's call, to keep it simple.
 - A few words beside the file count, such as `Indexed`, and on a file's page, say whether the commit has an index (`GET /api/commits/:oid/index`), and if not, why and what to run, such as `git nit index allow`; pointing at them gives the details. Words rather than an icon, so that they can be read without pointing. While indexing they count the time since the command started: git-nit doesn't know how far a command is. A project with no `.git-nit` command says so too, the user's call, so that the page is never silent about why names can't be clicked. The page asks every 2 s while the state is one that `serve` may change, and never again once there is an index.
+- An index whose indexer found errors in files is used, but the page says `Indexed with errors`, as a warning, with how many files have any and the first error. The user's call: such an index is missing names, and looked like a good one. The errors are the diagnostics in the SCIP files with severity `Error`, whichever indexer wrote them; the database keeps the first of each document. `git nit index run` prints them too.
 - A file at a commit has a page, `/commits/:oid/files/:path`, with a line named by the fragment, `#L12`. It is where a definition outside the diff can be read, and it needs no index.
 - With the pointer on a name that has an answer, no key needed, that name and every other drawn use, definition and declaration of the same symbol get a background, as in VS Code: in the diff, on a file's page and in the peek's preview. The user's call, a background and not an underline. All of them look alike, the definition too.
 - The page asks for a drawn file's names once its commit is indexed (`GET /api/commits/:oid/names/:path`), each with the numbers of its symbols, so marking them asks nothing, nor does a click anywhere else. Names that share a symbol are marked, but not those of another symbol that the references include, such as an interface's method for one that implements it.

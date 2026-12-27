@@ -62,6 +62,7 @@ type indexed = Navigation.Indexing.indexed = {
   commit : Oid.t;
   files : int;
   occurrences : int;
+  errors : index_errors option;
 }
 
 val run : Session.t -> command -> log:_ Eio.Flow.sink -> indexed
@@ -69,6 +70,9 @@ val run : Session.t -> command -> log:_ Eio.Flow.sink -> indexed
     allowed. *)
 
 val exists : Session.t -> Oid.t -> bool
+
+val errors : Session.t -> Oid.t -> index_errors option
+(** {!Navigation.Lookup.errors} in this repository. *)
 
 type checkout = {
   commit : Oid.t;

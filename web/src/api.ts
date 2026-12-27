@@ -593,8 +593,20 @@ export type IndexFailure = {
   log_file: Path;
 }
 
+export type FileError = {
+  path: Path;
+  message: string;
+}
+
+export type IndexErrors = {
+  files: number /*int*/;
+  files_with_errors: number /*int*/;
+  first: FileError;
+}
+
 export type IndexState =
 | { kind: 'Indexed' /* JSON: "indexed" */ }
+| { kind: 'Indexed_with_errors' /* JSON: "indexed_with_errors" */; value: IndexErrors }
 | { kind: 'Indexing' /* JSON: "indexing" */; value: Indexing }
 | { kind: 'Queued' /* JSON: "queued" */; value: IndexCheckout }
 | { kind: 'Uncommitted_changes' /* JSON: "uncommitted_changes" */; value: IndexCheckout }
@@ -2453,10 +2465,42 @@ export function readIndexFailure(x: any, context: any = x): IndexFailure {
   };
 }
 
+export function writeFileError(x: FileError, context: any = x): any {
+  return {
+    'path': _atd_write_required_field('FileError', 'path', writePath, x.path, x),
+    'message': _atd_write_required_field('FileError', 'message', _atd_write_string, x.message, x),
+  };
+}
+
+export function readFileError(x: any, context: any = x): FileError {
+  return {
+    path: _atd_read_required_field('FileError', 'path', readPath, x['path'], x),
+    message: _atd_read_required_field('FileError', 'message', _atd_read_string, x['message'], x),
+  };
+}
+
+export function writeIndexErrors(x: IndexErrors, context: any = x): any {
+  return {
+    'files': _atd_write_required_field('IndexErrors', 'files', _atd_write_int, x.files, x),
+    'files_with_errors': _atd_write_required_field('IndexErrors', 'files_with_errors', _atd_write_int, x.files_with_errors, x),
+    'first': _atd_write_required_field('IndexErrors', 'first', writeFileError, x.first, x),
+  };
+}
+
+export function readIndexErrors(x: any, context: any = x): IndexErrors {
+  return {
+    files: _atd_read_required_field('IndexErrors', 'files', _atd_read_int, x['files'], x),
+    files_with_errors: _atd_read_required_field('IndexErrors', 'files_with_errors', _atd_read_int, x['files_with_errors'], x),
+    first: _atd_read_required_field('IndexErrors', 'first', readFileError, x['first'], x),
+  };
+}
+
 export function writeIndexState(x: IndexState, context: any = x): any {
   switch (x.kind) {
     case 'Indexed':
       return 'indexed'
+    case 'Indexed_with_errors':
+      return { 'indexed_with_errors': writeIndexErrors(x.value, x) }
     case 'Indexing':
       return { 'indexing': writeIndexing(x.value, x) }
     case 'Queued':
@@ -2497,6 +2541,8 @@ export function readIndexState(x: any, context: any = x): IndexState {
   else {
     const key = Object.keys(x)[0];
     switch (key) {
+      case 'indexed_with_errors':
+        return { kind: 'Indexed_with_errors', value: readIndexErrors(x['indexed_with_errors'], x) }
       case 'indexing':
         return { kind: 'Indexing', value: readIndexing(x['indexing'], x) }
       case 'queued':

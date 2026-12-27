@@ -15,6 +15,7 @@ let undefined_field =
 let jobs_field = Logging.int "jobs" ~doc:"How many servers run at once."
 let definitions_field = Logging.int "definitions" ~doc:"How many were found."
 let references_field = Logging.int "references" ~doc:"How many were found."
+let error_field = Logging.string "error" ~doc:"The first error."
 
 let command_field =
   Logging.field "command" ~doc:"The language server's command." @@ fun words ->
@@ -89,6 +90,9 @@ type name = {
 
 type declaration = { at : site; definition : site }
 type resolved = { names : name list; declarations : declaration list }
+
+(* What one server found. *)
+type answers = { resolved : resolved list; errors : error list }
 
 let is_name (token : Lsp_client.token) =
   match token.kind with
@@ -223,28 +227,43 @@ let largest_first sources =
       | 0 -> Path.compare a.path b.path
       | order -> order)
 
+let errors client project =
+  Lsp_client.errors client
+  |> List.filter_map
+       (fun (path, ({ position; message } : Lsp_client.diagnostic)) ->
+         site_in project { path; position }
+         |> Option.map @@ fun at -> { at; message })
+
 let resolve proc ~clock project ~command ~jobs ~on_progress =
   let queue = largest_first project.sources |> List.to_seq |> Queue.of_seq in
   let on_file = count_files project on_progress in
   let work _ =
     Eio.Switch.run @@ fun sw ->
     let client = Lsp_client.start ~sw proc ~clock ~command ~root:project.root in
-    resolve_queue client project queue ~on_file
+    let resolved = resolve_queue client project queue ~on_file in
+    { resolved; errors = errors client project }
   in
-  let files = List.init jobs Fun.id |> Eio.Fiber.List.map work |> List.concat in
-  {
-    names =
-      files
-      |> List.concat_map (fun file -> file.names)
-      |> List.sort (fun (a : name) (b : name) -> compare_site a.at b.at);
-    declarations =
-      files
-      |> List.concat_map (fun file -> file.declarations)
-      |> List.sort_uniq (fun a b ->
-          match compare_site a.at b.at with
-          | 0 -> compare_site a.definition b.definition
-          | order -> order);
-  }
+  let answers = List.init jobs Fun.id |> Eio.Fiber.List.map work in
+  let files = List.concat_map (fun answers -> answers.resolved) answers in
+  let errors =
+    answers
+    |> List.concat_map (fun (answers : answers) -> answers.errors)
+    |> List.stable_sort (fun (a : error) (b : error) -> compare_site a.at b.at)
+  in
+  let names =
+    files
+    |> List.concat_map (fun file -> file.names)
+    |> List.sort (fun (a : name) (b : name) -> compare_site a.at b.at)
+  in
+  let declarations =
+    files
+    |> List.concat_map (fun file -> file.declarations)
+    |> List.sort_uniq (fun a b ->
+        match compare_site a.at b.at with
+        | 0 -> compare_site a.definition b.definition
+        | order -> order)
+  in
+  ({ names; declarations }, errors)
 
 let text_at project (at : site) length =
   let { lines; _ } = source project at.path in
@@ -343,13 +362,32 @@ let log_indexed index elapsed =
       Logging.duration elapsed;
     ]
 
+let warn_of_errors command (errors : error list) =
+  match errors with
+  | [] -> ()
+  | first :: _ ->
+      let files =
+        errors
+        |> List.map (fun (error : error) -> error.at.path)
+        |> List.sort_uniq Path.compare
+      in
+      Log.warn @@ fun m ->
+      m "the language server found errors, so names may be missing"
+        [
+          command_field command;
+          files_field (List.length files);
+          path_field first.at.path;
+          error_field first.message;
+        ]
+
 let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
   let elapsed = Logging.stopwatch () in
   let project = open_project fs repo languages in
   log_started project ~command ~jobs;
-  let ({ names; declarations } as resolved) =
+  let ({ names; declarations } as resolved), errors =
     resolve proc ~clock project ~command ~jobs ~on_progress
   in
+  warn_of_errors command errors;
   let uses = uses names in
   if uses = [] then
     Error.fail (Language_server_failed (List.hd command, No_definitions));
@@ -366,6 +404,7 @@ let index proc ~clock ~fs repo { command; languages } ~jobs ~on_progress =
         uses @ List.map (declared lengths) declarations
         |> List.stable_sort (fun (a : reference) (b : reference) ->
             compare_site a.at b.at);
+      errors;
     }
   in
   log_indexed index (elapsed ());

@@ -4,6 +4,13 @@ open Fixtures
 
 let rust = "rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip"
 
+let dune_targets =
+  "@default $(command -v ocaml-index >/dev/null && echo @ocaml-index)"
+
+let ocaml =
+  "lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
+   --language mli=ocaml.interface -- ocamllsp"
+
 let python name file =
   Format.asprintf
     "npx --yes @sourcegraph/scip-python@0.6.6 index . --project-name %s \
@@ -106,9 +113,17 @@ let tests =
        $SCIP_OUTDIR/ts.scip";
     suggests "Go" [ "go.mod" ] "scip-go --output $SCIP_OUTDIR/go.scip";
     suggests "OCaml, from the root"
-      [ "a/dune-project"; "b/dune-project" ]
-      "lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
-       --language mli=ocaml.interface -- ocamllsp";
+      [ "dune-project"; "a/dune-project" ]
+      (Format.asprintf
+         "export DUNE_ROOT=$(git rev-parse --show-toplevel) && dune build %s \
+          && %s"
+         dune_targets ocaml);
+    suggests "OCaml, with projects only below the root"
+      [ "a/dune-project"; "a/inner/dune-project"; "b c/dune-project" ]
+      (Format.asprintf
+         "(cd a && dune build --root . %s) && (cd 'b c' && dune build --root . \
+          %s) && %s"
+         dune_targets dune_targets ocaml);
     suggests "C and C++ with CMake"
       [ "CMakeLists.txt"; "src/CMakeLists.txt"; "src/a.cpp" ]
       cmake;

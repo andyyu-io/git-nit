@@ -284,9 +284,18 @@ let index_approval ppf ({ command; approved } : index_approval) =
 let index_setup ppf ({ command = _; git_config } : Indexes.setup) =
   Format.pp_print_string ppf git_config
 
-let indexed ppf ({ commit; files; occurrences } : Indexes.indexed) =
-  Format.fprintf ppf "Indexed %a: %a, %a" Oid.pp_short commit (count "file")
+let index_errors ppf ({ files; files_with_errors; first } : index_errors) =
+  Format.fprintf ppf
+    "@\n\
+     Names may be missing: the indexer found errors in %d of %a, first in %a: \
+     %s"
+    files_with_errors (count "file") files Path.pp first.path first.message
+
+let indexed ppf ({ commit; files; occurrences; errors } : Indexes.indexed) =
+  Format.fprintf ppf "Indexed %a: %a, %a%a" Oid.pp_short commit (count "file")
     files (count "occurrence") occurrences
+    (Format.pp_print_option index_errors)
+    errors
 
 let location ppf ({ path; range = { start; end_ = _ } } : location) =
   Format.fprintf ppf "%a:%a:%a" Path.pp path Line.pp start.line Col.pp

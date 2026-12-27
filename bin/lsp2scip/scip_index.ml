@@ -27,6 +27,11 @@ let referring ({ at; length; kind; definition } : reference) =
   Scip_proto.make_occurrence ~range:(range at.position length)
     ~symbol:(symbol definition) ~symbol_roles:(Scip.role_bits role) ()
 
+let erroneous ({ at; message } : error) =
+  Scip_proto.make_occurrence ~range:(range at.position 0)
+    ~diagnostics:[ Scip_proto.make_diagnostic ~severity:Error ~message () ]
+    ()
+
 let information ({ at; name; documentation } : definition) =
   Scip_proto.make_symbol_information ~symbol:(symbol at) ?display_name:name
     ~documentation:(Option.to_list documentation)
@@ -44,14 +49,17 @@ let by_path path items =
 
 let at_path path items = Paths.find_opt path items |> Option.value ~default:[]
 
-let documents { files; definitions; references } =
+let documents { files; definitions; references; errors } =
   let definitions = by_path (fun (d : definition) -> d.at.path) definitions in
   let references = by_path (fun (r : reference) -> r.at.path) references in
+  let errors = by_path (fun (e : error) -> e.at.path) errors in
   files
   |> List.map @@ fun { path; language } ->
      let defined = at_path path definitions in
      let occurrences =
-       List.map defining defined @ List.map referring (at_path path references)
+       List.map defining defined
+       @ List.map referring (at_path path references)
+       @ List.map erroneous (at_path path errors)
      in
      Scip_proto.make_document ~language ~relative_path:(Path.to_string path)
        ~occurrences:(List.sort in_order occurrences)

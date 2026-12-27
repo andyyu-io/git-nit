@@ -63,6 +63,20 @@ let index_documents ?(root = "") dir documents =
         scip_index (Filename.concat (Unix.realpath dir) root) documents );
     ]
 
+let diagnostic severity message =
+  Scip_proto.make_occurrence ~typed_range:(single_line 0 0 0)
+    ~diagnostics:[ Scip_proto.make_diagnostic ~severity ~message () ]
+    ()
+
+(* Two files, one with errors. *)
+let index_with_errors dir =
+  index_documents dir
+    [
+      document "a.txt"
+        [ occurrence "a" (0, 0, 3); diagnostic Warning "only a warning" ];
+      document "b.txt" [ diagnostic Error "broken"; diagnostic Error "again" ];
+    ]
+
 let query dir typ sql =
   Eio_main.run @@ fun stdenv ->
   Eio.Switch.run @@ fun sw ->
@@ -144,6 +158,25 @@ let it_stores_what_indexers_write () =
       "b.txt 1:1-4 reference shared#1";
     ]
     (stored dir)
+
+let errors_are_counted_and_replaced () =
+  with_repo @@ fun dir ->
+  let show : index_errors option -> string = function
+    | None -> "none"
+    | Some { files; files_with_errors; first } ->
+        Format.asprintf "%d/%d %a: %s" files_with_errors files Path.pp
+          first.path first.message
+  in
+  let stored () =
+    with_config dir @@ fun session ->
+    Indexes.errors session (Oid.of_string (git_out dir [ "rev-parse"; "HEAD" ]))
+  in
+  let check what expected (indexed : Indexes.indexed) =
+    Alcotest.(check string) what expected (show indexed.errors);
+    Alcotest.(check string) what expected (show (stored ()))
+  in
+  check "errors" "1/2 b.txt: broken" (index_with_errors dir);
+  check "indexed again" "none" (index_documents dir [ document "b.txt" [] ])
 
 let paths_are_from_the_repository () =
   with_repo @@ fun dir ->
@@ -830,6 +863,23 @@ let changed_files_are_ordered_by_what_they_use () =
   | exception Error.Error e ->
       Alcotest.(check string) "error" "commit_not_indexed" (Error.kind e)
 
+let the_cli_prints_errors () =
+  with_repo @@ fun dir ->
+  ignore (index_with_errors dir : Indexes.indexed);
+  let run format =
+    Cli_tests.ok ~as_:"you" dir [ "index"; "run"; "-o"; format ] |> String.trim
+  in
+  Alcotest.(check string)
+    "JSON"
+    {|{"files":2,"files_with_errors":1,"first":{"path":"b.txt","message":"broken"}}|}
+    (field "errors" (json_object (run "json")));
+  let text = run "text" in
+  if
+    not
+      (Str_contains.contains text
+         "errors in 1 of 2 files, first in b.txt: broken")
+  then Alcotest.failf "expected the errors in %s" text
+
 let the_cli_indexes () =
   with_repo @@ fun dir ->
   let file = Filename.concat dir ".git/one.scip" in
@@ -990,6 +1040,7 @@ let a_path_can_hold_colons () =
 let tests =
   [
     case "it stores what indexers write" it_stores_what_indexers_write;
+    case "errors are counted and replaced" errors_are_counted_and_replaced;
     case "paths are from the repository" paths_are_from_the_repository;
     case "a SCIP file without a root is refused"
       a_scip_file_without_a_root_is_refused;
@@ -1024,6 +1075,7 @@ let tests =
     case "changed files are ordered by what they use"
       changed_files_are_ordered_by_what_they_use;
     case "the CLI indexes" the_cli_indexes;
+    case "the CLI prints errors" the_cli_prints_errors;
     case "the CLI answers" the_cli_answers;
     case "the CLI counts columns as told" the_cli_counts_columns_as_told;
     case "a path can hold colons" a_path_can_hold_colons;

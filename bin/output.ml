@@ -104,13 +104,20 @@ let index_setup =
   { json; text = Text.index_setup }
 
 let indexed =
-  let json ({ commit; files; occurrences } : Indexes.indexed) =
+  let json ({ commit; files; occurrences; errors } : Indexes.indexed) =
+    let errors =
+      errors |> Option.to_list
+      |> List.map @@ fun errors ->
+         ( "errors",
+           Api_j.string_of_index_errors errors |> Yojson.Safe.from_string )
+    in
     `Assoc
-      [
-        ("commit", `String (Oid.to_string commit));
-        ("files", `Int files);
-        ("occurrences", `Int occurrences);
-      ]
+      ([
+         ("commit", `String (Oid.to_string commit));
+         ("files", `Int files);
+         ("occurrences", `Int occurrences);
+       ]
+      @ errors)
     |> Yojson.Safe.to_string
   in
   { json; text = Text.indexed }

@@ -756,10 +756,28 @@ type index_failure = {
     : path;
 }
 
+type file_error = {
+  path <doc text="From the repository's root.">
+    : path;
+  message : string;
+}
+
+(* What indexers found wrong with the files of a commit they indexed. *)
+type index_errors = {
+  files <doc text="How many files the index covers.">
+    : int;
+  files_with_errors : int;
+  first <doc text="The first error of the first file with one, by path.">
+    : file_error;
+}
+
 (* Whether a commit has a code index, so that its names can be looked up; if
    not, why serve hasn't made one. *)
 type index_state = [
   | Indexed <json name="indexed">
+  | Indexed_with_errors <json name="indexed_with_errors">
+      <doc text="It has an index, but its indexer found errors in files, so names may be missing.">
+      of index_errors
   | Indexing <json name="indexing"> <doc text="The command is running on it.">
       of indexing
   | Queued <json name="queued">

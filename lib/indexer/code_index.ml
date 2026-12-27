@@ -39,6 +39,10 @@ type reference = {
   definition : site;
 }
 
+type error = { at : site; message : string }
+(** What the language server says is wrong with a file, such as a module it
+    can't find: names there may be missing from the index. *)
+
 type file = {
   path : Path.t;
   language : string;  (** What the language server protocol calls it. *)
@@ -49,4 +53,5 @@ type t = {
   definitions : definition list;
       (** What the references refer to, in order of site. *)
   references : reference list;  (** In order of site. *)
+  errors : error list;  (** In order of site. *)
 }

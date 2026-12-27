@@ -101,6 +101,7 @@ type indexed = Indexing.indexed = {
   commit : Oid.t;
   files : int;
   occurrences : int;
+  errors : index_errors option;
 }
 
 let run cx command ~log =
@@ -120,6 +121,9 @@ let run cx command ~log =
 
 let exists cx commit =
   Lookup.is_indexed (Context.stdenv cx) (Context.repo cx) commit
+
+let errors cx commit =
+  Lookup.errors (Context.stdenv cx) (Context.repo cx) commit
 
 type checkout = {
   commit : Oid.t;
