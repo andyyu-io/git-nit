@@ -197,7 +197,7 @@ Every command on a review, a thread or a draft, except `review request` and `rev
 
 To act on a repository in another directory, use git's own `-C`, before `nit`: `git -C ../other nit review list`. Git changes directory before it runs `git-nit`, so there is no `-C` of our own, and a relative path such as `-F`'s is read from that directory. The user's call.
 
-Every command prints its result as text, for people, or as JSON: `-o text` or `-o json`, or without `-o`, text when stdout is a terminal and JSON when it isn't, so agents and pipes get JSON without asking. `index setup` prints text without `-o` wherever its stdout goes, the user's call, as its text is a shell command to evaluate: the page and the README recommend `eval "$(git nit index setup)"`. `version` has no `-o`: it prints the version alone. Text is for reading, not parsing, and may change; what's below is the JSON. In text, a failure's message goes to stderr, times are to the minute in UTC, and control characters in what people wrote are shown as `?`, so a comment can't drive the terminal.
+Every command prints its result as text, for people, or as JSON: `-o text` or `-o json`, or without `-o`, text when stdout is a terminal and JSON when it isn't, so agents and pipes get JSON without asking. `index setup` prints text without `-o` wherever its stdout goes, the user's call, as its text is a shell command to evaluate, as in `eval "$(git nit index setup)"`. On a terminal it adds a note on stderr that nothing is set yet. `version` has no `-o`: it prints the version alone. Text is for reading, not parsing, and may change; what's below is the JSON. In text, a failure's message goes to stderr, times are to the minute in UTC, and control characters in what people wrote are shown as `?`, so a comment can't drive the terminal.
 
 As JSON, a failure exits 1 and prints one object with a stable code, the facts as typed fields and a message for people, as rustc's JSON diagnostics do: `{ "error": "invalid_thread_transition", "thread": 2, "from": "resolved", "to": "addressed", "message": "..." }`, on stdout. In text it exits 1 too. A mistake on the command line itself (an unknown flag, lines that aren't numbers) is reported by the argument parser, as text on stderr with exit 124.
 
@@ -284,10 +284,19 @@ type indexed = {
 val index_run : unit -> indexed
 (** Runs the command and stores the commit's index. *)
 
+type index_command = {
+  command : string;
+  set_in : string;  (** [.git-nit] or [git config]. *)
+  permission : string;  (** [allowed], [denied] or [unanswered]. *)
+}
+
+val index_show : unit -> index_command
+
 type index_setup = { command : string; git_config : string }
 
 val index_setup : unit -> index_setup
-(** Suggests a command, and what sets it. *)
+(** Suggests a command, and what sets it. With [--apply] it sets the command, and
+    returns an [index_command]. *)
 
 (** These look up the name at a position in the commit checked out.
     [position_encoding] is [utf-16] by default. *)
@@ -382,7 +391,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
       approved = y
   ```
 
-- `git nit index setup` suggests a command, by the files projects have at their root (`Cargo.toml`, `tsconfig.json`, `go.mod`, `pyproject.toml` or `setup.py`, `dune-project`, `*.sln` or `*.slnx`, `*.csproj` or `*.vbproj`, and `CMakeLists.txt`, `meson.build` or a `Makefile` above C or C++ sources) anywhere git tracks them, and prints the `git config` command that sets it. The user's calls: a one-off setup, over git-nit working the command out each time it indexes, and printing what to run, over setting it. So what runs is there to see and change, but a project added later needs setup again. One run covers the projects in directories below, except that each Go module has its own. .NET solutions are indexed in one run, which indexes a project in several of them once. Only without a solution is each .NET project indexed, in its own directory, as `scip-dotnet` restores what is there. For C and C++ the command also has the build system write the `compile_commands.json` that `scip-clang` needs, into `$SCIP_OUTDIR`. The user's call: do what we can for CMake, Meson and Make. Sources that several cover use the first of those. For Make that is a full build in the worktree each time (`bear -- make -B`), as Bear sees only the commands that run. With a `.git-nit` it fails, as that is used rather than git config.
+- `git nit index setup` suggests a command, by the files projects have at their root (`Cargo.toml`, `tsconfig.json`, `go.mod`, `pyproject.toml` or `setup.py`, `dune-project`, `*.sln` or `*.slnx`, `*.csproj` or `*.vbproj`, and `CMakeLists.txt`, `meson.build` or a `Makefile` above C or C++ sources) anywhere git tracks them, and prints the `git config` command that sets it. The user's calls: a one-off setup, over git-nit working the command out each time it indexes, and printing what to run, over setting it unless given `--apply`. So what runs is there to see and change, but a project added later needs setup again. One run covers the projects in directories below, except that each Go module has its own. .NET solutions are indexed in one run, which indexes a project in several of them once. Only without a solution is each .NET project indexed, in its own directory, as `scip-dotnet` restores what is there. For C and C++ the command also has the build system write the `compile_commands.json` that `scip-clang` needs, into `$SCIP_OUTDIR`. The user's call: do what we can for CMake, Meson and Make. Sources that several cover use the first of those. For Make that is a full build in the worktree each time (`bear -- make -B`), as Bear sees only the commands that run. With a `.git-nit` it fails, as that is used rather than git config, and says what command the file sets. `git nit index show` prints the command in use, where it is set and whether it may run, the user's idea.
 - So changing the command needs a new answer, and changing the rest of the file doesn't. Allowing `make scip` doesn't cover what the Makefile does, which a branch can change without being asked about.
 - Where there is no `.git-nit`, the command is git config's `nit.index-command`, for someone who wants an index without committing a file to the project. The user's call, over a `.git/git-nit` file: `nit.port`, the keys and the themes are in git config already, and `--global` sets a default for every repository. As the last resort, that default doesn't override a project's own command. It runs without `git nit index allow`, as a clone doesn't bring git config, so whoever uses the repository set it; `git nit index allow` and `git nit index deny` fail with `index_command_in_git_config`.
 - `serve` refuses to start with a file git can't read, or an answer other than `y` or `n`, as for keys.

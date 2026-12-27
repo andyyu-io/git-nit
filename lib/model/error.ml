@@ -102,8 +102,9 @@ type t =
           none. *)
   | Index_command_in_git_config of Index_command.t
       (** It runs without being allowed, so there is nothing to answer. *)
-  | Index_command_file_exists
-      (** {!Index_command.path} is used rather than what git config sets. *)
+  | Index_command_file_exists of Index_command.t option
+      (** {!Index_command.path} is used rather than what git config sets; the
+          command it sets, if any. *)
   | No_projects_found of string list
       (** Git tracks no file with these names, which projects have. *)
   | Invalid_index_approval of Index_command.t * string
@@ -455,7 +456,7 @@ let describe = function
   | No_index_command ->
       describe_as "no_index_command" []
         "no index command: set %a in %a or, without that file, %a in git \
-         config, as `eval \"$(git nit index setup)\"` does"
+         config, as `git nit index setup --apply` does"
         Code.string Index_command.setting Code.path Index_command.path
         Code.string Index_command.config_setting
   | Index_command_in_git_config command ->
@@ -465,10 +466,16 @@ let describe = function
          unset that to stop it"
         (Code.pp Index_command.pp) command Code.string
         Index_command.config_setting
-  | Index_command_file_exists ->
+  | Index_command_file_exists (Some command) ->
+      describe_as "index_command_file_exists"
+        [ text "command" command ]
+        "already set up: %a runs %a; to change that, edit %a there" Code.path
+        Index_command.path (Code.pp Index_command.pp) command Code.string
+        Index_command.setting
+  | Index_command_file_exists None ->
       describe_as "index_command_file_exists" []
-        "%a is used rather than git config, so set %a there instead" Code.path
-        Index_command.path Code.string Index_command.setting
+        "%a is used rather than git config, but sets no command; set %a there"
+        Code.path Index_command.path Code.string Index_command.setting
   | No_projects_found markers ->
       describe_as "no_projects_found"
         [ texts "files" markers ]

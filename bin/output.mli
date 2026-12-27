@@ -27,6 +27,10 @@ exception Closed_pipe
 val print_line : _ Eio.Flow.sink -> string -> unit
 val print : Eio_unix.Stdenv.base -> format -> 'a t -> 'a -> unit
 
+val print_note : Eio_unix.Stdenv.base -> format -> string -> unit
+(** Text for someone reading at a terminal, on stderr. Prints nothing if stdout
+    isn't one, as in a shell's [$(...)], or for JSON. *)
+
 val print_error : Eio_unix.Stdenv.base -> format -> Error.t -> unit
 (** JSON goes to stdout and text to stderr. *)
 
@@ -41,6 +45,7 @@ val submitted : submitted t
 val watch_event : watch_event t
 val serving : serving t
 val index_approval : Text.index_approval t
+val index_command : Text.index_command t
 val index_setup : Indexes.setup t
 val indexed : Indexes.indexed t
 val locations : location list t

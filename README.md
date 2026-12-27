@@ -94,16 +94,16 @@ Point at a name in a diff to highlight its uses and see its type and documentati
 1. Set a command for the Rust, TypeScript, Go, Python, OCaml, C, C++ and .NET projects in the repository:
 
    ```
-   eval "$(git nit index setup)"
+   git nit index setup --apply
    ```
 
-   `git nit index setup` alone prints what that runs and sets nothing, so you can change it first:
+   Without `--apply` it prints what that runs and sets nothing, so you can change it first:
 
    ```
    git config nit.index-command 'rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip'
    ```
 
-   Run it again when you add a project.
+   Run it again when you add a project. `git nit index show` prints the command that is set, and where.
 
 2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why. `Indexed with errors` means that the indexer found errors in some files, often as the project isn't built, so names may be missing.
 

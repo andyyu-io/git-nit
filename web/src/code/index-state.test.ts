@@ -42,7 +42,7 @@ test("every state has its own words", () => {
 test("without a command, the page says where to set one", () => {
   const w = words(states.No_command);
   assert.equal(w.label, "Not indexed: no index command");
-  assert.equal(w.run, 'eval "$(git nit index setup)"');
+  assert.equal(w.run, "git nit index setup --apply");
   assert.equal(w.sentence, "No command indexes this project. Commit a .git-nit with one or, to set one in git config, run:");
 });
 

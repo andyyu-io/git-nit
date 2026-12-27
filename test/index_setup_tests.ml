@@ -92,6 +92,16 @@ let running_what_it_prints_sets_the_command () =
     "command" (Some (suggested dir).command)
     (Option.map Indexes.command_line (with_config dir Indexes.command))
 
+let apply_sets_the_command () =
+  with_files [ "Cargo.toml" ] @@ fun dir ->
+  Alcotest.(check string)
+    "printed"
+    (Format.asprintf "%s\nSet as nit.index-command in git config\n" rust)
+    (Cli_tests.ok ~as_:"you" dir [ "index"; "setup"; "--apply" ]);
+  Alcotest.(check (option string))
+    "command" (Some rust)
+    (Option.map Indexes.command_line (with_config dir Indexes.command))
+
 let the_cli_prints_json () =
   with_files [ "Cargo.toml" ] @@ fun dir ->
   Alcotest.(check string)
@@ -179,5 +189,6 @@ let tests =
     case "a .git-nit in the project wins" a_file_in_the_project_wins;
     case "running what it prints sets the command"
       running_what_it_prints_sets_the_command;
+    case "--apply sets the command" apply_sets_the_command;
     case "the CLI prints JSON" the_cli_prints_json;
   ]

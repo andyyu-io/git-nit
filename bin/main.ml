@@ -384,13 +384,48 @@ let deny =
     "Don't run the command in .git-nit, and don't warn about it."
     ~approved:false
 
+let index_command session command : Text.index_command =
+  { command; permission = Indexes.permission session command }
+
+let index_show =
+  cmd "show"
+    "Show the command that indexes this repository, where it is set and \
+     whether it may run."
+    Term.(
+      const (fun who ->
+          run Output.index_command who @@ fun session ->
+          Indexes.require_command session |> index_command session)
+      $ identity)
+
 let index_setup =
+  let apply =
+    Arg.(
+      value & flag
+      & info [ "apply" ]
+          ~doc:"Set the command in git config, rather than print how to.")
+  in
   cmd "setup" ~format:Output.format_of_shell_command
     "Print a git config command that sets nit.index-command to index the \
-     projects found in this repository. It changes nothing itself."
+     projects found in this repository. It changes nothing itself without \
+     $(b,--apply)."
     Term.(
-      const (fun who -> run Output.index_setup who Indexes.suggest_command)
-      $ identity)
+      const (fun who apply format ->
+          if apply then
+            run Output.index_command who
+              (fun session ->
+                Indexes.suggest_command session
+                |> Indexes.apply_setup session
+                |> index_command session)
+              format
+          else
+            run_printing Output.index_setup who
+              (fun stdenv print session ->
+                Indexes.suggest_command session |> print;
+                Output.print_note stdenv format
+                  "nothing is set yet; to set it, run `git nit index setup \
+                   --apply`")
+              format)
+      $ identity $ apply)
 
 let index_run =
   cmd "run"
@@ -498,7 +533,7 @@ let draft_commands =
 
 let index_commands =
   resource "index" "Index the code, and look names up in the index."
-    ([ index_setup; index_run; allow; deny ]
+    ([ index_show; index_setup; index_run; allow; deny ]
     @ List.map locate Symbol_query.all
     @ [ hover ])
 
