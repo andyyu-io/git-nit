@@ -16,6 +16,15 @@ let generated_name = "linguist-generated"
 let language_name = "linguist-language"
 let names = [ generated_name; language_name ]
 
+let command commit =
+  [
+    "check-attr";
+    Format.asprintf "--source=%a" Model.Types.Oid.pp commit;
+    "--stdin";
+    "-z";
+  ]
+  @ names
+
 (* As GitHub reads it: any value but [false] is true. *)
 let is_true = function
   | Unspecified | Unset | Value "false" -> false
