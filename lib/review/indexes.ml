@@ -81,7 +81,9 @@ let approve_command cx ~approved =
 type setup = { command : Index_command.t; git_config : string }
 
 let suggest_command cx =
-  if has_command_file cx then Error.fail Index_command_file_exists;
+  if has_command_file cx then
+    Error.fail
+      (Index_command_file_exists (command_in_file cx |> Option.map command_line));
   let repo = Context.repo cx in
   let repository =
     let root = Git.root repo in
@@ -90,6 +92,11 @@ let suggest_command cx =
   match Git.tracked_files repo |> Index_setup.command ~repository with
   | Some command -> { command; git_config = Index_setup.git_config command }
   | None -> Error.fail (No_projects_found Index_setup.all_markers)
+
+let apply_setup cx ({ command; git_config = _ } : setup) =
+  Git.set_local_config (Context.repo cx) Index_command.config_setting command;
+  Log.info (fun m -> m "set the index command" [ Log.command command ]);
+  From_git_config command
 
 let require_allowed cx command =
   match permission cx command with

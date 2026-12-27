@@ -58,7 +58,7 @@ let status : Error.t -> Http.Status.t = function
   | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
   | Unknown_theme_setting _ | Unknown_theme _ | Invalid_port _ | Port_in_use _
   | Language_server_failed _ | No_files_to_index _ | No_index_command
-  | Index_command_file_exists | No_projects_found _
+  | Index_command_file_exists _ | No_projects_found _
   | Index_command_in_git_config _ | Invalid_index_approval _
   | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
   | Event_filter_failed _ | Index_command_failed _ | No_scip_files _

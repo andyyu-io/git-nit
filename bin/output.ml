@@ -50,6 +50,13 @@ let print (stdenv : Eio_unix.Stdenv.base) format { json; text } x =
   let printed = match format with Json -> json x | Text -> rendered text x in
   print_line (Eio.Stdenv.stdout stdenv) printed
 
+let print_note (stdenv : Eio_unix.Stdenv.base) format note =
+  match format with
+  | Text when Unix.isatty Unix.stdout ->
+      Format.asprintf "git-nit: %s" note
+      |> print_line (Eio.Stdenv.stderr stdenv)
+  | Text | Json -> ()
+
 let print_error (stdenv : Eio_unix.Stdenv.base) format e =
   match format with
   | Json ->
@@ -95,6 +102,29 @@ let index_approval =
     |> Yojson.Safe.to_string
   in
   { json; text = Text.index_approval }
+
+let index_command =
+  let json ({ command; permission } : Text.index_command) =
+    let set_in =
+      match command with
+      | From_file _ -> Path.to_string Index_command.path
+      | From_git_config _ -> "git config"
+    in
+    let permission =
+      match permission with
+      | Allowed -> "allowed"
+      | Denied _ -> "denied"
+      | Unanswered _ -> "unanswered"
+    in
+    `Assoc
+      [
+        ("command", `String (Indexes.command_line command));
+        ("set_in", `String set_in);
+        ("permission", `String permission);
+      ]
+    |> Yojson.Safe.to_string
+  in
+  { json; text = Text.index_command }
 
 let index_setup =
   let json ({ command; git_config } : Indexes.setup) =

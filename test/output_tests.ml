@@ -144,10 +144,28 @@ let the_index_command_as_text () =
 	command = make scip
 |};
   let answer command = text ~as_:"you" dir [ "index"; command ] in
+  let shows name expected =
+    Alcotest.check string name expected (answer "show")
+  in
+  shows "unanswered"
+    {|make scip
+Set in .git-nit, not allowed yet; run `git nit index allow` to let it run
+|};
   Alcotest.check string "allow" {|Allowed: make scip
 |} (answer "allow");
+  shows "allowed" {|make scip
+Set in .git-nit, allowed
+|};
   Alcotest.check string "deny" {|Denied: make scip
-|} (answer "deny")
+|} (answer "deny");
+  shows "denied"
+    {|make scip
+Set in .git-nit, denied; run `git nit index allow` to let it run
+|};
+  sh dir "rm .git-nit && git config nit.index-command 'make mine'";
+  shows "in git config" {|make mine
+Set as nit.index-command in git config
+|}
 
 let control_characters_are_replaced () =
   with_thread ~body:"\027[31mred\tline\r" @@ fun dir rid ->
@@ -205,8 +223,9 @@ let read_terminal master =
   go ();
   String.concat "" (String.split_on_char '\r' (Buffer.contents text))
 
-(* What the CLI prints in [dir] with a terminal as its stdout. *)
-let on_a_terminal dir args =
+(* What the CLI prints in [dir] with a terminal as its stdout, and as its stderr
+   too with [~errors:true]. *)
+let on_a_terminal ?(errors = false) dir args =
   let master, slave = open_pty () in
   let terminal = Unix.openfile slave [ O_RDWR; O_NOCTTY; O_CLOEXEC ] 0 in
   let command =
@@ -217,7 +236,8 @@ let on_a_terminal dir args =
   let pid =
     Unix.create_process "/bin/sh"
       [| "/bin/sh"; "-c"; command |]
-      Unix.stdin terminal Unix.stderr
+      Unix.stdin terminal
+      (if errors then terminal else Unix.stderr)
   in
   Unix.close terminal;
   Fun.protect
@@ -237,6 +257,25 @@ let a_terminal_gets_text () =
   Alcotest.check string "not a terminal" {|[]
 |} (ok dir list)
 
+let setup_says_that_it_sets_nothing () =
+  with_repo @@ fun dir ->
+  write dir "go.mod" "";
+  sh dir "git add go.mod";
+  let setup = [ "index"; "setup"; "--as"; "you" ] in
+  let command =
+    {|git config nit.index-command 'scip-go --output $SCIP_OUTDIR/go.scip'
+|}
+  in
+  Alcotest.check string "on a terminal"
+    (command
+   ^ {|git-nit: nothing is set yet; to set it, run `git nit index setup --apply`
+|}
+    )
+    (on_a_terminal ~errors:true dir setup);
+  let { out; err; status = _ } = streams dir [ "index"; "setup" ] in
+  Alcotest.check string "to a shell" command out;
+  Alcotest.check string "no note" "" err
+
 let tests =
   [
     case "reviews" reviews_as_text;
@@ -251,4 +290,5 @@ let tests =
     case "a failure goes to stderr" a_failure_as_text;
     case "a shell never evaluates a failure" a_shell_never_evaluates_a_failure;
     case "a terminal gets text" a_terminal_gets_text;
+    case "index setup says that it sets nothing" setup_says_that_it_sets_nothing;
   ]

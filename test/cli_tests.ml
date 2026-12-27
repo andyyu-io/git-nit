@@ -500,6 +500,20 @@ let serve_warns_until_the_index_command_is_answered () =
     (String.trim (ok ~as_:"you" dir [ "index"; "deny" ]));
   check "denied" false (warns ())
 
+let index_show_says_where_the_command_is_set () =
+  with_repo @@ fun dir ->
+  let show () = String.trim (ok ~as_:"you" dir [ "index"; "show" ]) in
+  sh dir "git config nit.index-command 'make mine'";
+  Alcotest.check string "git config"
+    {|{"command":"make mine","set_in":"git config","permission":"allowed"}|}
+    (show ());
+  write dir ".git-nit" {|[index]
+	command = make scip
+|};
+  Alcotest.check string ".git-nit"
+    {|{"command":"make scip","set_in":".git-nit","permission":"unanswered"}|}
+    (show ())
+
 let port_of url =
   match Uri.port (Uri.of_string url) with
   | Some p -> p
@@ -754,6 +768,8 @@ let tests =
     case "the man pages are the help" man_pages_are_the_help;
     case "serve warns until the index command is answered"
       serve_warns_until_the_index_command_is_answered;
+    case "index show says where the command is set"
+      index_show_says_where_the_command_is_set;
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;
     case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;

@@ -58,6 +58,10 @@ val suggest_command : Session.t -> setup
     {!Error.No_projects_found}, or with {!Error.Index_command_file_exists} if
     the working tree has an {!Index_command.path}. *)
 
+val apply_setup : Session.t -> setup -> command
+(** Set the command in the repository's own git config, which its worktrees
+    share, in place of any there; the command as it is now set. *)
+
 type indexed = Navigation.Indexing.indexed = {
   commit : Oid.t;
   files : int;
