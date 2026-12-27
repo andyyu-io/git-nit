@@ -1,5 +1,6 @@
 open Indexer
 open Code_index
+module Local_store = Ocaml_utils.Local_store
 module Shape = Ocaml_typing.Shape
 module Shape_reduce = Ocaml_typing.Shape_reduce
 module Uid = Shape.Uid
@@ -364,6 +365,9 @@ let warn_of_unbuilt project units (files : file list) =
         [ files_field (List.length unbuilt); path_field first.path ]
 
 let index ~fs repo ~root =
+  (* Printing a type can look others up, which the compiler's libraries do only
+     with a store for what they find. *)
+  Local_store.with_store (Local_store.fresh ()) @@ fun () ->
   let elapsed = Logging.stopwatch () in
   let build = Path.(root / "_build/default") in
   let units = read_units fs build in
