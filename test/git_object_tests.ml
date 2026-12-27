@@ -88,7 +88,7 @@ let later_commits_are_found () =
 
 let kill_reader () =
   let command =
-    Format.asprintf "pkill -KILL -P %d -f 'cat-file --batch-command'"
+    Format.asprintf "pkill -KILL -P %d -f 'cat-file --batch-comman[d]'"
       (Unix.getpid ())
   in
   Alcotest.(check int) "killed" 0 (Sys.command command)
