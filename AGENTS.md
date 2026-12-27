@@ -11,7 +11,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - An OCaml test that takes over 5 s fails, once it finishes. Make each with `Fixtures.case`, which checks.
 - The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/**/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
 - Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlight/highlighter.test.ts` highlights with.
-- `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`).
+- `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`). `packages.cmt2scip` builds only `cmt2scip`, for other projects' dev shells.
 - To work on the UI with reloading, run `git nit serve --no-open` and then `env GIT_NIT_URL=<its url> npm run dev` in `web/`.
 
 ## Layers
