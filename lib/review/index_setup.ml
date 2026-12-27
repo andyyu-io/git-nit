@@ -190,6 +190,14 @@ let index_solutions paths ~output =
   in
   Format.asprintf "scip-dotnet index %s --output %s" solutions output
 
+(* Dune takes the outermost project for its root, which for a worktree inside
+   another checkout is that checkout. Without a project at the repository's root,
+   each is built in its own directory, and dune finds it. *)
+let dune_root paths =
+  if List.exists (Path.equal (Path.of_string "dune-project")) paths then
+    "DUNE_ROOT=$(git rev-parse --show-toplevel) "
+  else ""
+
 let indexer paths language ~project ~output =
   match language with
   | Rust -> Format.asprintf "rust-analyzer scip . --output %s" output
@@ -204,9 +212,9 @@ let indexer paths language ~project ~output =
         (word project) output
   | Ocaml ->
       Format.asprintf
-        "lsp2scip --jobs 8 --output %s --language ml=ocaml --language \
+        "%slsp2scip --jobs 8 --output %s --language ml=ocaml --language \
          mli=ocaml.interface -- ocamllsp"
-        output
+        (dune_root paths) output
   | C_and_cpp c_build_system -> scip_clang c_build_system ~output
   | Dotnet Solution -> index_solutions paths ~output
   | Dotnet Project -> Format.asprintf "scip-dotnet index --output %s" output

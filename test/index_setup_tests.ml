@@ -4,6 +4,10 @@ open Fixtures
 
 let rust = "rust-analyzer scip . --output $SCIP_OUTDIR/rust.scip"
 
+let ocaml =
+  "lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
+   --language mli=ocaml.interface -- ocamllsp"
+
 let python name file =
   Format.asprintf
     "npx --yes @sourcegraph/scip-python@0.6.6 index . --project-name %s \
@@ -106,9 +110,11 @@ let tests =
        $SCIP_OUTDIR/ts.scip";
     suggests "Go" [ "go.mod" ] "scip-go --output $SCIP_OUTDIR/go.scip";
     suggests "OCaml, from the root"
+      [ "dune-project"; "a/dune-project" ]
+      (Format.asprintf "DUNE_ROOT=$(git rev-parse --show-toplevel) %s" ocaml);
+    suggests "OCaml, with projects only below the root"
       [ "a/dune-project"; "b/dune-project" ]
-      "lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml \
-       --language mli=ocaml.interface -- ocamllsp";
+      ocaml;
     suggests "C and C++ with CMake"
       [ "CMakeLists.txt"; "src/CMakeLists.txt"; "src/a.cpp" ]
       cmake;

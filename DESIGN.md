@@ -357,6 +357,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - `lsp2scip` runs one server unless `--jobs` says otherwise, the user's call: eight of a server like `rust-analyzer` would take too much memory. `ocamllsp` answers on about one core, so the command for OCaml asks for 8.
 - In its SCIP file, a symbol is named by where it is defined, so it means nothing in another index.
 - The project has to be built first.
+- Dune takes the outermost project for its root, so in a worktree inside another checkout, such as `.claude/worktrees/x`, `ocamllsp` finds no config for the worktree's files, and most names resolve to nothing. So the command `git nit index setup` suggests sets `DUNE_ROOT=$(git rev-parse --show-toplevel)`, the user's idea. It doesn't where no `dune-project` is at the repository's root: each project is then built in its own directory, and `ocamllsp` finds nothing from the root. `lsp2scip` doesn't set it itself, as it knows nothing of the language.
 - An `.mli`'s declaration refers to the `.ml`'s definition, but is known only when another file uses it, and not from the ocamllsp for OCaml 4.14.
 - A project says how to build its indexes with one command, in `.git-nit` at its root, which it commits. The user's call, over git-nit finding out each project's languages and toolchain. The file is in git config's syntax, as `.gitmodules` is, so git reads it:
 

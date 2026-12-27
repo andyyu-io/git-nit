@@ -126,7 +126,7 @@ The command runs with `sh` at the root of the worktree. It has to write one or m
 | TypeScript | `npx --yes @sourcegraph/scip-typescript@0.6.2 index --output $SCIP_OUTDIR/ts.scip` |
 | Go | `scip-go --output $SCIP_OUTDIR/go.scip` |
 | Python | `npx --yes @sourcegraph/scip-python@0.6.6 index . --project-name NAME --output $SCIP_OUTDIR/python.scip` |
-| OCaml, once built | `lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp` |
+| OCaml, once built | `DUNE_ROOT=$(git rev-parse --show-toplevel) lsp2scip --jobs 8 --output $SCIP_OUTDIR/ocaml.scip --language ml=ocaml --language mli=ocaml.interface -- ocamllsp` |
 | C and C++, with CMake | `cmake -S . -B $SCIP_OUTDIR/cmake.scip.build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/cmake.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/cmake.scip` |
 | C and C++, with Meson | `meson setup $SCIP_OUTDIR/meson.scip.build && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/meson.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/meson.scip` |
 | C and C++, with Make | `mkdir $SCIP_OUTDIR/make.scip.build && bear --output $SCIP_OUTDIR/make.scip.build/compile_commands.json -- make -B && SDKROOT=$(xcrun --show-sdk-path 2>/dev/null) scip-clang --compdb-path=$SCIP_OUTDIR/make.scip.build/compile_commands.json --index-output-path=$SCIP_OUTDIR/make.scip` |
