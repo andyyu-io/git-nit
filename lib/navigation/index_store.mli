@@ -36,6 +36,7 @@ type index
 
 val find : tx -> Oid.t -> index option
 val created_at : index -> Time.t
+val has_file : tx -> index -> path:Path.t -> bool
 
 val errors : tx -> index -> index_errors option
 (** What its indexers found wrong with its files, if anything. *)

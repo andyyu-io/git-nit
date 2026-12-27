@@ -180,6 +180,20 @@ let find_sql =
 
 let find db commit = Db.find_opt db find_sql commit
 
+let has_file_sql =
+  Db.Sql.v
+    Ty.(t2 int path -->? int)
+    {|
+      SELECT id
+      FROM documents
+      WHERE code_index = ?
+        AND path = ?
+      LIMIT 1
+    |}
+
+let has_file db (index : index) ~path =
+  Db.find_opt db has_file_sql (index.id, path) |> Option.is_some
+
 let file_count_sql =
   Db.Sql.v
     Ty.(int -->! int)
