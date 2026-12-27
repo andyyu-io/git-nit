@@ -100,6 +100,17 @@ Adds {b both}.|};
 int
 ```|}
 
+let another_modules_type_can_be_extended () =
+  Lsp_index_tests.with_project @@ fun dir ->
+  write dir "extension.ml" "type Format.stag += Mark of int\n";
+  sh dir "git add extension.ml";
+  Lsp_index_tests.build dir;
+  Alcotest.(check (list string))
+    "an extension" [ "extension.ml" ]
+    ((index dir).documents
+    |> List.map (fun (d : Scip_proto.document) -> d.relative_path)
+    |> List.filter (String.equal "extension.ml"))
+
 let a_file_changed_since_the_build_has_an_error () =
   Lsp_index_tests.with_built_project @@ fun dir ->
   write dir "caller.ml" "let changed = 1\n";
@@ -138,6 +149,8 @@ let tests =
     case "names resolve across files and scopes"
       names_resolve_across_files_and_scopes;
     case "definitions say what they are" definitions_say_what_they_are;
+    case "another module's type can be extended"
+      another_modules_type_can_be_extended;
     case "a file changed since the build has an error"
       a_file_changed_since_the_build_has_an_error;
     case "a failure says why" a_failure_says_why;
