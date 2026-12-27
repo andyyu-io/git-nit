@@ -24,7 +24,7 @@
 (rule
  (targets
   (dir man1))
- (deps main.exe lsp2scip/lsp2scip.exe)
+ (deps main.exe cmt2scip/cmt2scip.exe lsp2scip/lsp2scip.exe)
  (action
   (with-stdout-to
    %{null}
@@ -33,6 +33,7 @@
     install
     tool-manpages
     ./main.exe:git-nit
+    ./cmt2scip/cmt2scip.exe:cmt2scip
     ./lsp2scip/lsp2scip.exe:lsp2scip
     .))))
 
