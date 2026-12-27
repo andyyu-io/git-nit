@@ -105,7 +105,7 @@ Point at a name in a diff to highlight its uses and see its type and documentati
 
    Run it again when you add a project.
 
-2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why.
+2. Leave `git nit serve` running. It indexes the latest commit of each open review, and first of all the commit you are viewing, in a worktree that has it checked out, once that has no uncommitted changes. The page says beside the file count whether it has, and if not, why. `Indexed with errors` means that the indexer found errors in some files, often as the project isn't built, so names may be missing.
 
 Agents, and you, can ask the same index on the command line about a name in the commit checked out: `git nit index references src/upload.ts:40:9`, or `definition`, `declaration`, `implementation` or `hover`.
 

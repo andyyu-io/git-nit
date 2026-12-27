@@ -47,10 +47,10 @@ let insert_index_sql =
 
 let insert_document_sql =
   Db.Sql.v
-    Ty.(t2 int path -->! int)
+    Ty.(t3 int path (option string) -->! int)
     {|
-      INSERT INTO documents (code_index, path)
-      VALUES (?, ?)
+      INSERT INTO documents (code_index, path, error)
+      VALUES (?, ?, ?)
       RETURNING id
     |}
 
@@ -126,8 +126,9 @@ let symbol_ids db index =
   Db.find db insert_symbol_sql (index, name)
 
 let insert_document db index global
-    ({ path; occurrences; relationships; descriptions } : Scip.document) =
-  let document = Db.find db insert_document_sql (index, path) in
+    ({ path; occurrences; relationships; descriptions; error } : Scip.document)
+    =
+  let document = Db.find db insert_document_sql (index, path, error) in
   let local = symbol_ids db index in
   let id : Scip.symbol -> Symbol_id.t = function
     | Global name -> global name
@@ -178,6 +179,46 @@ let find_sql =
     |}
 
 let find db commit = Db.find_opt db find_sql commit
+
+let file_count_sql =
+  Db.Sql.v
+    Ty.(int -->! int)
+    {|
+      SELECT count(DISTINCT path)
+      FROM documents
+      WHERE code_index = ?
+    |}
+
+let file_error =
+  Ty.(
+    product (fun path message -> Ok ({ path; message } : file_error))
+    @@ proj path (fun (e : file_error) -> e.path)
+    @@ proj string (fun (e : file_error) -> e.message)
+    @@ proj_end)
+
+let errors_sql =
+  Db.Sql.v
+    Ty.(int -->* file_error)
+    {|
+      SELECT path, error
+      FROM documents
+      WHERE code_index = ?
+        AND error IS NOT NULL
+      ORDER BY path, id
+    |}
+
+let errors db (index : index) =
+  match Db.collect db errors_sql index.id with
+  | [] -> None
+  | first :: _ as errors ->
+      let files_with_errors =
+        errors
+        |> List.map (fun (e : file_error) -> e.path)
+        |> List.sort_uniq Path.compare
+        |> List.length
+      in
+      let files = Db.find db file_count_sql index.id in
+      Some { files; files_with_errors; first }
 
 type found = { id : Symbol_id.t; at : code_range }
 

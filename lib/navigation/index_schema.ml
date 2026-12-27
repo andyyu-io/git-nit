@@ -16,7 +16,8 @@ CREATE TABLE code_indexes (
 CREATE TABLE documents (
   id INTEGER PRIMARY KEY,
   code_index INTEGER NOT NULL REFERENCES code_indexes (id) ON DELETE CASCADE,
-  path TEXT NOT NULL
+  path TEXT NOT NULL,
+  error TEXT
 ) STRICT;
 
 CREATE INDEX documents_by_path ON documents (code_index, path);

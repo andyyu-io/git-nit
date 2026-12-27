@@ -229,6 +229,9 @@ let index_state body = Api_j.index_state_of_string body
 (* The variant's name, and what it says about where to look or what failed. *)
 let describe : index_state -> string = function
   | `Indexed -> "indexed"
+  | `Indexed_with_errors { files; files_with_errors; first } ->
+      Format.asprintf "indexed_with_errors %d/%d %a: %s" files_with_errors files
+        Path.pp first.path first.message
   | `Indexing { worktree; command = _; started_at = _ } ->
       Format.asprintf "indexing %a" Path.pp worktree
   | `Queued at -> Format.asprintf "queued %a" Path.pp at.worktree
@@ -323,6 +326,12 @@ let an_indexed_commit_says_so () =
   check_state s "indexed" "indexed" "feature";
   Server_tests.fails 404 "commit_not_found"
     (s.call `GET (state_path (String.make 40 '0')))
+
+let an_index_with_errors_says_so () =
+  Server_tests.with_server @@ fun s ->
+  sh s.dir "git config nit.index-command true";
+  ignore (Code_index_tests.index_with_errors s.dir : Indexes.indexed);
+  check_state s "errors" "indexed_with_errors 1/2 b.txt: broken" "feature"
 
 (* What a server process answers with. *)
 let served_body ?(meth = `GET) (s : Cli_tests.serving) path =
@@ -620,6 +629,7 @@ let tests =
     case "an unreadable command or answer says so"
       an_unreadable_command_or_answer_says_so;
     case "an indexed commit says so" an_indexed_commit_says_so;
+    case "an index with errors says so" an_index_with_errors_says_so;
     case "the state follows the command" the_state_follows_the_command;
     case "the log is streamed as it is written"
       the_log_is_streamed_as_it_is_written;

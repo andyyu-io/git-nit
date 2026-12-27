@@ -34,6 +34,9 @@ type document = {
       (** Of the symbols it defines, without duplicates. *)
   descriptions : description list;
       (** Of the symbols it defines that have any. *)
+  error : string option;
+      (** The first error its indexer found in it, if any: names in it may be
+          missing. *)
 }
 
 val read :

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "../api.ts";
-import { hasLog, settled, words } from "./index-state.ts";
+import { hasIndex, hasLog, settled, words } from "./index-state.ts";
 
 const checkout: A.IndexCheckout = { worktree: "/w", command: "make scip" };
 
@@ -11,6 +11,10 @@ const indexing: A.Indexing = { ...checkout, started_at: "2026-01-01T00:00:00Z" }
 
 const states: Record<A.IndexState["kind"], A.IndexState> = {
   Indexed: { kind: "Indexed" },
+  Indexed_with_errors: {
+    kind: "Indexed_with_errors",
+    value: { files: 3, files_with_errors: 2, first: { path: "a.ml", message: "Unbound module B" } },
+  },
   Indexing: { kind: "Indexing", value: indexing },
   Queued: { kind: "Queued", value: checkout },
   Uncommitted_changes: { kind: "Uncommitted_changes", value: checkout },
@@ -44,7 +48,18 @@ test("without a command, the page says where to set one", () => {
 
 test("the states a command changes give it to run", () => {
   const runs = Object.values(states).filter((s) => words(s).run !== undefined);
-  assert.deepEqual(runs, [states.Not_allowed, states.Denied, states.No_command]);
+  assert.deepEqual(runs, [states.Indexed_with_errors, states.Not_allowed, states.Denied, states.No_command]);
+});
+
+test("an index with errors can be used, but is a warning that says what is wrong", () => {
+  assert.deepEqual(Object.values(states).filter(hasIndex), [states.Indexed, states.Indexed_with_errors]);
+  const w = words(states.Indexed_with_errors);
+  assert.equal(w.tone, "warning");
+  assert.match(w.sentence, /errors in 2 of 3 files/);
+  assert.deepEqual(w.facts, [
+    { kind: "code", name: "File", value: "a.ml" },
+    { kind: "message", name: "Error", value: "Unbound module B" },
+  ]);
 });
 
 test("there is a log to read while indexing and after it failed", () => {

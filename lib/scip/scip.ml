@@ -24,6 +24,7 @@ type document = {
   occurrences : occurrence list;
   relationships : relationship list;
   descriptions : description list;
+  error : string option;
 }
 
 (* The bits of an occurrence's [symbol_roles] for the first two, which the
@@ -172,6 +173,14 @@ let descriptions (document : Scip_proto.document) =
      | signature, documentation ->
          Some { symbol = symbol s.symbol; docs = { signature; documentation } }
 
+let error (document : Scip_proto.document) =
+  document.occurrences
+  |> List.concat_map (fun (o : Scip_proto.occurrence) -> o.diagnostics)
+  |> List.find_map @@ fun (d : Scip_proto.diagnostic) ->
+     match d.severity with
+     | Error -> Some d.message
+     | Warning | Information | Hint | Unspecified_severity -> None
+
 let read ~root ~tracked ~load bytes =
   let documents () =
     let index = decode bytes in
@@ -186,6 +195,7 @@ let read ~root ~tracked ~load bytes =
              occurrences = occurrences ~load path d;
              relationships = relationships d;
              descriptions = descriptions d;
+             error = error d;
            }
        else None
   in

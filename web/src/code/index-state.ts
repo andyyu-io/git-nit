@@ -8,6 +8,7 @@ export function settled(state: A.IndexState): Settled {
   switch (state.kind) {
     case "Indexed":
       return "for good";
+    case "Indexed_with_errors":
     case "Failed":
     case "No_command":
       return "until something is done";
@@ -24,6 +25,10 @@ export function settled(state: A.IndexState): Settled {
   }
 }
 
+/** Whether names can be looked up, though some may be missing. */
+export const hasIndex = (state: A.IndexState): boolean =>
+  state.kind === "Indexed" || state.kind === "Indexed_with_errors";
+
 /** Whether the command that indexes the commit is running or has failed, so that
     what it printed is of interest. */
 export function hasLog(state: A.IndexState): boolean {
@@ -32,6 +37,7 @@ export function hasLog(state: A.IndexState): boolean {
     case "Failed":
       return true;
     case "Indexed":
+    case "Indexed_with_errors":
     case "Queued":
     case "Uncommitted_changes":
     case "Not_allowed":
@@ -82,6 +88,19 @@ export function words(state: A.IndexState): Words {
         sentence: "Click a name to see where it is defined and used.",
         facts: [],
       };
+    case "Indexed_with_errors": {
+      const { files, files_with_errors, first } = state.value;
+      return {
+        tone: "warning",
+        label: "Indexed with errors",
+        sentence: `Some names may not be clickable, as the indexer found errors in ${files_with_errors} of ${files} files. Once they are fixed, run this in the worktree and reload the page:`,
+        run: "git nit index run",
+        facts: [
+          { kind: "code", name: "File", value: first.path },
+          { kind: "message", name: "Error", value: first.message },
+        ],
+      };
+    }
     case "Indexing":
       return {
         tone: "plain",

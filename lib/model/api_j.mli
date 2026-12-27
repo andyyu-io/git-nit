@@ -541,6 +541,18 @@ type index_failure = Api_t.index_failure = {
     *)
 }
 
+type file_error = Api_t.file_error = {
+  path: path (** From the repository's root. *);
+  message: string
+}
+
+type index_errors = Api_t.index_errors = {
+  files: int (** How many files the index covers. *);
+  files_with_errors: int;
+  first: file_error
+    (** The first error of the first file with one, by path. *)
+}
+
 type index_command_source = Api_t.index_command_source = {
   source: path
     (**
@@ -2261,6 +2273,46 @@ val read_index_failure :
 val index_failure_of_string :
   string -> index_failure
   (** Deserialize JSON data of type {!type:index_failure}. *)
+
+val write_file_error :
+  Buffer.t -> file_error -> unit
+  (** Output a JSON value of type {!type:file_error}. *)
+
+val string_of_file_error :
+  ?len:int -> file_error -> string
+  (** Serialize a value of type {!type:file_error}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_error :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_error
+  (** Input JSON data of type {!type:file_error}. *)
+
+val file_error_of_string :
+  string -> file_error
+  (** Deserialize JSON data of type {!type:file_error}. *)
+
+val write_index_errors :
+  Buffer.t -> index_errors -> unit
+  (** Output a JSON value of type {!type:index_errors}. *)
+
+val string_of_index_errors :
+  ?len:int -> index_errors -> string
+  (** Serialize a value of type {!type:index_errors}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_errors :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_errors
+  (** Input JSON data of type {!type:index_errors}. *)
+
+val index_errors_of_string :
+  string -> index_errors
+  (** Deserialize JSON data of type {!type:index_errors}. *)
 
 val write_index_command_source :
   Buffer.t -> index_command_source -> unit

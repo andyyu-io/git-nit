@@ -235,6 +235,38 @@ let an_unbuilt_project_has_no_names_from_other_files () =
     "greet" []
     (definitions_of (index dir) (site "caller.ml" 0 23))
 
+let messages (index : Code_index.t) =
+  index.errors
+  |> List.map @@ fun ({ at; message } : Code_index.error) ->
+     Format.asprintf "%a: %s" Path.pp at.path message
+
+let a_built_project_has_no_errors () =
+  reading_built_project @@ fun dir ->
+  Alcotest.(check (list string)) "errors" [] (messages (index dir))
+
+(* ocamllsp as it runs outside [dune test], in which dune doesn't look for a root
+   above the directory it is in. *)
+let outside_dune variables =
+  running ([ "env"; "-u"; "INSIDE_DUNE" ] @ variables @ [ "ocamllsp" ])
+
+(* A built worktree inside a checkout of the same project. *)
+let a_worktree_inside_a_checkout_needs_its_own_root () =
+  with_project @@ fun dir ->
+  sh dir
+    "git commit -q -m project && echo _build > .git/info/exclude && git \
+     worktree add -q -b inner .claude/inner";
+  let inner = Filename.concat (Unix.realpath dir) ".claude/inner" in
+  build inner;
+  let found = messages (index ~server:(outside_dune []) inner) in
+  if
+    not (List.exists (fun e -> Str_contains.contains e "No config found") found)
+  then Alcotest.failf "expected no config, got: %s" (String.concat "\n" found);
+  let server = outside_dune [ Format.asprintf "DUNE_ROOT=%s" inner ] in
+  let rooted = index ~server inner in
+  Alcotest.(check (list string)) "errors with a root" [] (messages rooted);
+  check_definition rooted "greet" (site "caller.ml" 0 23)
+    (site "library.ml" 0 4)
+
 let a_repository_without_the_language_is_refused () =
   with_repo @@ fun dir ->
   match index dir with
@@ -256,6 +288,9 @@ let tests =
     case "a server that fails says how" a_server_that_fails_says_how;
     case "an unbuilt project has no names from other files"
       an_unbuilt_project_has_no_names_from_other_files;
+    case "a built project has no errors" a_built_project_has_no_errors;
+    case "a worktree inside a checkout needs its own root"
+      a_worktree_inside_a_checkout_needs_its_own_root;
     case "a repository without the language is refused"
       a_repository_without_the_language_is_refused;
   ]

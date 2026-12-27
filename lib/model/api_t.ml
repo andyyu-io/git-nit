@@ -654,6 +654,18 @@ type index_failure = {
     *)
 }
 
+type file_error = {
+  path: path (** From the repository's root. *);
+  message: string
+}
+
+type index_errors = {
+  files: int (** How many files the index covers. *);
+  files_with_errors: int;
+  first: file_error
+    (** The first error of the first file with one, by path. *)
+}
+
 type index_command_source = {
   source: path
     (**
@@ -670,6 +682,11 @@ type index_checkout = {
 
 type index_state = [
     `Indexed
+  | `Indexed_with_errors of index_errors
+      (**
+        It has an index, but its indexer found errors in files, so names may
+        be missing.
+      *)
   | `Indexing of indexing (** The command is running on it. *)
   | `Queued of index_checkout
       (** serve will run the command on it when it next can. *)

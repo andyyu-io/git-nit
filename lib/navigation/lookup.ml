@@ -80,6 +80,8 @@ let in_index stdenv repo commit look =
   | Some index -> look tx index
   | None -> Error.fail (Commit_not_indexed commit)
 
+let errors stdenv repo commit = in_index stdenv repo commit Index_store.errors
+
 let locate stdenv repo commit query ~path position =
   in_index stdenv repo commit @@ fun tx index ->
   locate_in tx index query ~path position

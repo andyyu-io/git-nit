@@ -143,6 +143,17 @@ let lsp2scip_shows_progress_by_default () =
   Alcotest.check strings "files" [ "3"; "3" ] (List.map (field "files") logs);
   Alcotest.check string "quiet" "" (lsp2scip dir [ "-q" ]).err
 
+let lsp2scip_warns_of_errors () =
+  Lsp_index_tests.with_project @@ fun dir ->
+  let logs = json_lines (lsp2scip dir [ "--log-format"; "json" ]).err in
+  let warning =
+    the_one "the language server found errors, so names may be missing" logs
+  in
+  Alcotest.check string "path" {|"caller.ml"|} (field "path" warning);
+  Alcotest.(check bool)
+    "says why" true
+    (Str_contains.contains (field "error" warning) "dune build")
+
 (* The lines logged in this process while [f] runs. *)
 let logged format level f =
   let written = ref [] in
@@ -281,6 +292,7 @@ let tests =
     case "bad options fail" bad_options_fail;
     case "lsp2scip logs too" lsp2scip_logs_too;
     case "lsp2scip shows progress by default" lsp2scip_shows_progress_by_default;
+    case "lsp2scip warns of errors" lsp2scip_warns_of_errors;
     case "text stays on one line" text_stays_on_one_line;
     case "a log that is off computes nothing" a_log_that_is_off_computes_nothing;
     case "a library's tag is text" a_librarys_tag_is_text;

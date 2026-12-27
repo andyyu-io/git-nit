@@ -37,6 +37,9 @@ type index
 val find : tx -> Oid.t -> index option
 val created_at : index -> Time.t
 
+val errors : tx -> index -> index_errors option
+(** What its indexers found wrong with its files, if anything. *)
+
 type found = { id : Symbol_id.t; at : code_range }
 (** An occurrence, and the symbol it is of. *)
 

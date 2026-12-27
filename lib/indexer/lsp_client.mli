@@ -17,6 +17,14 @@ val open_file : t -> path:Path.t -> language:string -> string -> unit
 (** Give the server a file's text. Paths are absolute. *)
 
 val close_file : t -> path:Path.t -> unit
+(** Close a file, once the server has said what is wrong with it. *)
+
+type diagnostic = { position : Code_index.position; message : string }
+
+val errors : t -> (Path.t * diagnostic) list
+(** The errors the server has found in the files closed, in no order. Waits a
+    few seconds for those it has said nothing about yet, then leaves them out: a
+    server need not say that nothing is wrong. *)
 
 type token = { position : Code_index.position; length : int; kind : string }
 (** A piece of a file's text, with its semantic token type. *)

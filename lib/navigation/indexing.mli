@@ -7,6 +7,7 @@ type indexed = {
   commit : Oid.t;
   files : int;  (** Of the repository's, those in the index. *)
   occurrences : int;  (** Of symbols in them. *)
+  errors : index_errors option;  (** What the indexers found wrong in them. *)
 }
 
 val run :
