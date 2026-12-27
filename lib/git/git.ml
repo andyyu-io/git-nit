@@ -21,6 +21,7 @@ type repo = {
   root : Path.t;
   common_dir : Path.t;
   objects : Objects.t;
+  attribute_reader : Attribute_reader.t;
 }
 
 let root r = r.root
@@ -100,6 +101,7 @@ let discover ~sw proc dir =
     root = path [ "--show-toplevel" ];
     common_dir;
     objects = Objects.make ~sw proc ~git_dir:common_dir;
+    attribute_reader = Attribute_reader.make ~sw proc ~git_dir:common_dir;
   }
 
 type config_source = Config | File of Path.t | Blob of Blob_id.t
@@ -229,15 +231,7 @@ let attributes repo (oid : Oid.t) paths =
     |> List.map (fun path -> Format.asprintf "%s\000" (Path.to_string path))
     |> String.concat ""
   in
-  git ~stdin repo
-    ([
-       "check-attr";
-       Format.asprintf "--source=%s" (Oid.to_string oid);
-       "--stdin";
-       "-z";
-     ]
-    @ Attributes.names)
-  |> Attributes.parse
+  git ~stdin repo (Attributes.command oid) |> Attributes.parse
 
 let listed_file repo oid path =
   Option.bind (Objects.entry repo.objects oid path)
@@ -250,7 +244,7 @@ let file repo oid path =
   listed_file repo oid path
   |> Option.map @@ fun (file : file_version) ->
      let { language; generated = _ } : Attributes.t =
-       attributes repo oid [ path ] path
+       Attribute_reader.read repo.attribute_reader oid path
      in
      { file with language }
 

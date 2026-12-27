@@ -141,8 +141,34 @@ let a_cancelled_read_leaves_no_answer_behind () =
   Alcotest.check lines "the next answer" (Some [| "bee" |])
     (Git.file_lines repo head (Path.of_string "b.txt"))
 
+let languages_are_the_commits_own () =
+  with_repo @@ fun dir ->
+  let commit_attributes text =
+    write dir ".gitattributes" text;
+    sh dir "git add -A && git commit -q -m attributes"
+  in
+  commit_attributes "a.txt linguist-language=OCaml";
+  commit_attributes "a.txt linguist-language=Rust";
+  in_repo dir @@ fun repo ->
+  let language rev path =
+    Option.bind (Git.file repo (oid dir rev) (Path.of_string path))
+    @@ fun (file : file_version) -> file.language
+  in
+  let check rev path expected =
+    Alcotest.check text (rev ^ " " ^ path) expected (language rev path)
+  in
+  check "HEAD" "a.txt" (Some "Rust");
+  check "HEAD" "b.txt" None;
+  check "HEAD~1" "a.txt" (Some "OCaml");
+  check "HEAD" "a.txt" (Some "Rust");
+  List.init 40 (fun i ->
+      if i mod 2 = 0 then ("HEAD", "Rust") else ("HEAD~1", "OCaml"))
+  |> Eio.Fiber.List.iter @@ fun (rev, expected) ->
+     check rev "a.txt" (Some expected)
+
 let tests =
   [
+    case "languages are the commit's own" languages_are_the_commits_own;
     case "files, as git lists them" files_as_git_lists_them;
     case "contents are whole" contents_are_whole;
     case "later commits are found" later_commits_are_found;
