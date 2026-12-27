@@ -71,6 +71,7 @@
             ocamlPackages.yojson
             query-json
             ocamlPackages.lsp
+            ocamlPackages.merlin-lib
             ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.mtime
@@ -142,6 +143,7 @@
             ocamlPackages.yojson
             query-json
             ocamlPackages.lsp
+            ocamlPackages.merlin-lib
             ocamlPackages.ocaml-protoc
             ocamlPackages.pbrt
             ocamlPackages.ptime

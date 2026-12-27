@@ -1,0 +1,5 @@
+(library
+ (name scip_index)
+ (flags
+  (:standard -open Stdx))
+ (libraries eio fs indexer logging lsp model pbrt scip scip_proto stdx))

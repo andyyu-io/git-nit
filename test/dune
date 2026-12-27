@@ -3,7 +3,11 @@
  (foreign_stubs
   (language c)
   (names pty_stubs))
- (deps ../bin/main.exe ../bin/man1 ../bin/lsp2scip/lsp2scip.exe)
+ (deps
+  ../bin/main.exe
+  ../bin/man1
+  ../bin/cmt2scip/cmt2scip.exe
+  ../bin/lsp2scip/lsp2scip.exe)
  (flags
   (:standard -open Stdx))
  (libraries

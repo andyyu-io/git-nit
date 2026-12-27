@@ -1,0 +1,16 @@
+(executable
+ (name cmt2scip)
+ (public_name cmt2scip)
+ (flags
+  (:standard -open Stdx))
+ (libraries
+  built_from
+  cmdliner
+  cmt_index
+  eio_main
+  fs
+  git
+  log_options
+  model
+  scip_index
+  stdx))
