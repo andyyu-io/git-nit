@@ -190,13 +190,27 @@ let index_solutions paths ~output =
   in
   Format.asprintf "scip-dotnet index %s --output %s" solutions output
 
+(* ocamllsp finds references across files with what ocaml-index makes. It isn't
+   installed everywhere, and dune fails without it, so the command looks for it
+   each time it runs. *)
+let dune_targets =
+  "@default $(command -v ocaml-index >/dev/null && echo @ocaml-index)"
+
 (* Dune takes the outermost project for its root, which for a worktree inside
    another checkout is that checkout. Without a project at the repository's root,
    each is built in its own directory, and dune finds it. *)
-let dune_root paths =
-  if List.exists (Path.equal (Path.of_string "dune-project")) paths then
-    "DUNE_ROOT=$(git rev-parse --show-toplevel) "
-  else ""
+let dune_build paths =
+  let build_in directory =
+    if Path.equal directory Path.here then
+      Format.asprintf
+        "export DUNE_ROOT=$(git rev-parse --show-toplevel) && dune build %s"
+        dune_targets
+    else
+      Format.asprintf "(cd %s && dune build --root . %s)"
+        (word (Path.to_string directory))
+        dune_targets
+  in
+  marked paths Ocaml |> outermost |> List.map build_in |> String.concat " && "
 
 let indexer paths language ~project ~output =
   match language with
@@ -212,9 +226,9 @@ let indexer paths language ~project ~output =
         (word project) output
   | Ocaml ->
       Format.asprintf
-        "%slsp2scip --jobs 8 --output %s --language ml=ocaml --language \
+        "%s && lsp2scip --jobs 8 --output %s --language ml=ocaml --language \
          mli=ocaml.interface -- ocamllsp"
-        (dune_root paths) output
+        (dune_build paths) output
   | C_and_cpp c_build_system -> scip_clang c_build_system ~output
   | Dotnet Solution -> index_solutions paths ~output
   | Dotnet Project -> Format.asprintf "scip-dotnet index --output %s" output
