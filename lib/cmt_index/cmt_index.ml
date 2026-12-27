@@ -305,12 +305,20 @@ let compare_reference (a : reference) (b : reference) =
 let is_elsewhere { reference; _ } =
   compare_site reference.at reference.definition <> 0
 
+(* Declarations come first, as [definitions] keeps the first documentation it
+   finds, and only they are sure to have the interface's. *)
 let find project units =
-  Hashtbl.to_seq_values units.by_directory
-  |> List.of_seq
-  |> List.concat_map (fun unit_ ->
-      declarations project units unit_
-      @ List.concat_map (uses project units unit_) unit_.parts)
+  let all =
+    Hashtbl.to_seq units.by_directory
+    |> List.of_seq
+    |> List.sort (fun ((a, a_name), _) ((b, b_name), _) ->
+        match Path.compare a b with
+        | 0 -> String.compare a_name b_name
+        | order -> order)
+    |> List.map (fun (_, unit_) -> unit_)
+  in
+  let uses_in unit_ = List.concat_map (uses project units unit_) unit_.parts in
+  List.concat_map (declarations project units) all @ List.concat_map uses_in all
   |> List.filter is_elsewhere
 
 let definitions found =
