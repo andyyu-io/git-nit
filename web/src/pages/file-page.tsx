@@ -59,7 +59,7 @@ export function FilePage() {
                 at{" "}
                 <CommitLink oid={params.oid!} />
               </span>
-              <IndexMark state={index()?.state} commit={index()?.commit} />
+              <IndexMark heard={index()} />
             </header>
             <Show when={!f.text.includes("\0")} fallback={<p class="muted">Binary file not shown.</p>}>
               <Lines commit={params.oid!} file={f} />

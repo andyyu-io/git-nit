@@ -1,7 +1,7 @@
 import type * as A from "../api";
 
 /** When a state may change: never, or by itself, or only when someone does
-    something outside the page, such as restarting serve. */
+    something, such as retrying. */
 export type Settled = "for good" | "until something is done" | "not yet";
 
 export function settled(state: A.IndexState): Settled {
@@ -49,6 +49,9 @@ export function hasLog(state: A.IndexState): boolean {
       return false;
   }
 }
+
+/** Whether the command has yet to run on the commit, if it ever will. */
+export const isWaiting = (state: A.IndexState): boolean => !hasLog(state) && !hasIndex(state);
 
 /** How a state stands out: not at all, as needing someone, or as broken. */
 export type Tone = "plain" | "warning" | "error";
@@ -143,7 +146,7 @@ export function words(state: A.IndexState): Words {
       return {
         tone: "error",
         label: "Indexing failed",
-        sentence: "Indexing this commit failed. To try again, commit a fix or restart git nit serve.",
+        sentence: "Indexing this commit failed. Commit a fix, or retry if the problem was elsewhere.",
         facts: [
           { kind: "message", name: "Error", value: state.value.problem.message },
           { kind: "code", name: "Output", value: state.value.log_file },

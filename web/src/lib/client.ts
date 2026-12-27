@@ -82,6 +82,9 @@ export const indexState = (oid: A.Oid) => call("GET", `/api/commits/${oid}/index
 /** As indexState, and asks for a commit being viewed to be indexed next. */
 export const viewIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index`, A.readIndexState);
 
+/** As viewIndex, and has a commit that couldn't be indexed tried again. */
+export const retryIndex = (oid: A.Oid) => call("POST", `/api/commits/${oid}/index/retry`, A.readIndexState);
+
 /** What the index command printed when it last ran on a commit, then what it prints until it ends, as it comes. */
 export async function* indexLog(oid: A.Oid, signal: AbortSignal): AsyncGenerator<string> {
   const response = await send(`/api/commits/${oid}/index/log`, { signal });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "../api.ts";
-import { hasIndex, hasLog, settled, words } from "./index-state.ts";
+import { hasIndex, hasLog, isWaiting, settled, words } from "./index-state.ts";
 
 const checkout: A.IndexCheckout = { worktree: "/w", command: "make scip" };
 
@@ -64,6 +64,11 @@ test("an index with errors can be used, but is a warning that says what is wrong
 
 test("there is a log to read while indexing and after it failed", () => {
   assert.deepEqual(Object.values(states).filter(hasLog), [states.Indexing, states.Failed]);
+});
+
+test("a commit isn't waiting once the command has started on it", () => {
+  const started = Object.values(states).filter((s) => !isWaiting(s));
+  assert.deepEqual(started, [states.Indexed, states.Indexed_with_errors, states.Indexing, states.Failed]);
 });
 
 test("a failure says why and where the output is", () => {

@@ -10,10 +10,12 @@ export type Progress = { kind: "reading" } | { kind: "ended" } | { kind: "failed
 export type Sink = { clear: () => void; add: (text: string) => void };
 
 /** Reads what the index command prints for a commit into `sink` as it comes,
-    and again when it starts another run, at `runStartedAt`. */
+    and again when it starts another run, at `runStartedAt`, or has run since it
+    was `waiting` to: a short run can be over before the page hears of it. */
 export function followIndexLog(
   commit: () => A.Oid,
   runStartedAt: () => A.Time | undefined,
+  waiting: () => boolean | undefined,
   sink: Sink,
 ): () => Progress {
   const [progress, setProgress] = createSignal<Progress>({ kind: "reading" });
@@ -36,9 +38,9 @@ export function followIndexLog(
   };
   createEffect(on(commit, () => void read()));
   /** A run's log ends by itself, so one still being read is the latest. */
-  createEffect(
-    on(runStartedAt, (at) => at !== undefined && progress().kind !== "reading" && void read(), { defer: true }),
-  );
+  const readAgain = () => progress().kind !== "reading" && void read();
+  createEffect(on(runStartedAt, (at) => at !== undefined && readAgain(), { defer: true }));
+  createEffect(on(waiting, (now, before) => before === true && now === false && readAgain(), { defer: true }));
   onCleanup(() => current.abort());
   return progress;
 }
