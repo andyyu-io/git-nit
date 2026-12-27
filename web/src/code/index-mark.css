@@ -80,6 +80,10 @@
   background: var(--subtle);
 }
 
+.index-retry {
+  align-self: flex-start;
+}
+
 .index-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

@@ -234,6 +234,8 @@ let commit_api { session; auto_index; _ } commit (meth : Http.Method.t) path uri
       Auto_index.state auto_index commit |> json Api_j.string_of_index_state
   | `POST, [ "index" ] ->
       Auto_index.view auto_index commit |> json Api_j.string_of_index_state
+  | `POST, [ "index"; "retry" ] ->
+      Auto_index.retry auto_index commit |> json Api_j.string_of_index_state
   | `GET, [ "index"; "log" ] ->
       Auto_index.log auto_index commit |> streamed Text
   | `GET, [ "hover" ] ->

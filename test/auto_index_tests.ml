@@ -561,6 +561,64 @@ let a_failed_commit_is_not_rerun_when_viewed () =
   over_a_check ();
   Alcotest.(check int) "once" 1 (List.length (ran_in dir))
 
+let retry s dir =
+  describe
+    (index_state
+       (served_body ~meth:`POST s
+          (Format.asprintf "%s/retry" (state_path (head dir)))))
+
+let a_failed_commit_is_retried_when_asked () =
+  with_repo @@ fun dir ->
+  Code_index_tests.set_command dir
+    (Format.asprintf "%s; test -e %s" (writes_index dir) (scratch dir "works"));
+  serve ~index_poll:"3600" dir @@ fun s ->
+  let failures () = warnings s "exited with code 1" in
+  ignore (view s dir);
+  Cli_tests.eventually "the failure" (fun () -> failures () = 1);
+  eventually_is s dir "failed";
+  ignore (retry s dir);
+  Cli_tests.eventually "a warning for each" (fun () -> failures () = 2);
+  eventually_is s dir "failed";
+  write dir ".git/works" "";
+  ignore (retry s dir);
+  eventually_indexed dir;
+  Alcotest.(check string) "nothing to retry" "indexed" (retry s dir);
+  over_a_check ();
+  Alcotest.(check int) "runs" 3 (runs dir)
+
+let a_commit_is_retried_while_others_are_indexed () =
+  with_repo @@ fun dir ->
+  let other = worktree dir "other" "-b other main" in
+  commit other "other";
+  Code_index_tests.set_command dir
+    (Format.asprintf
+       "%s; case $PWD in */other) while ! test -e %s; do sleep 0.05; done;; \
+        esac; exit 1"
+       (notes dir) (scratch dir "go"));
+  serve ~index_poll:"3600" dir @@ fun s ->
+  ignore (view s other);
+  eventually_is s other "indexing";
+  ignore (view s dir);
+  write dir ".git/go" "";
+  eventually_is s dir "failed";
+  Sys.remove (scratch dir "go");
+  ignore (retry s other);
+  eventually_is s other "indexing";
+  ignore (retry s dir);
+  write dir ".git/go" "";
+  Cli_tests.eventually "both again" (fun () -> List.length (ran_in dir) = 4);
+  let name = Filename.basename dir in
+  Alcotest.(check (list string))
+    "order"
+    [ "other"; name; "other"; name ]
+    (ran_in dir)
+
+let an_unknown_commit_can_not_be_retried () =
+  Server_tests.with_server @@ fun s ->
+  Server_tests.fails 404 "commit_not_found"
+    (s.call `POST
+       (Format.asprintf "%s/retry" (state_path (String.make 40 '0'))))
+
 let viewing_does_not_allow_the_command () =
   with_repo @@ fun dir ->
   let root = Unix.realpath dir in
@@ -644,6 +702,12 @@ let tests =
       without_a_review_it_is_indexed_when_viewed;
     case "a failed commit isn't rerun when viewed"
       a_failed_commit_is_not_rerun_when_viewed;
+    case "a failed commit is retried when asked"
+      a_failed_commit_is_retried_when_asked;
+    case "a commit is retried while others are indexed"
+      a_commit_is_retried_while_others_are_indexed;
+    case "an unknown commit can't be retried"
+      an_unknown_commit_can_not_be_retried;
     case "viewing doesn't allow the command" viewing_does_not_allow_the_command;
     case "another origin can't view" another_origin_can_not_view;
   ]

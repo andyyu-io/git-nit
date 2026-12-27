@@ -22,6 +22,9 @@ val view : t -> Oid.t -> index_state
     running now has finished; its {!state} then. Views count until {!run} has
     next looked at them all, so a page asks again while it waits. *)
 
+val retry : t -> Oid.t -> index_state
+(** As {!view}, but a commit whose command ran and failed is indexed again. *)
+
 val log : t -> Oid.t -> (Fs.byte_source -> unit) -> unit
 (** [log t commit] is what the command printed when {!run} last ran it on a
     commit, for a function to read: from the start and then, while the command
@@ -38,6 +41,6 @@ val run : t -> Eio_unix.Stdenv.base -> poll_seconds:float -> 'a
     logged as warnings, never raised.
 
     A commit waits while its worktree has uncommitted changes, or while nobody
-    has allowed the command. One whose command ran and failed isn't tried again.
-    What the command prints goes to [git-nit-index.log] in the git directory the
-    worktrees share. *)
+    has allowed the command. One whose command ran and failed isn't tried again
+    until {!retry}. What the command prints goes to [git-nit-index.log] in the
+    git directory the worktrees share. *)

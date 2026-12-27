@@ -4,17 +4,38 @@ import { elapsed } from "../lib/format";
 import { A as Link } from "@solidjs/router";
 import { hasLog, words, type Words } from "./index-state";
 import * as links from "../lib/links";
-import { CopyButton, Message } from "../ui/ui";
+import { useAction } from "../lib/action";
+import { ActionError, CopyButton, Message } from "../ui/ui";
+import type { Heard } from "./index-follower";
 
-/** Says whether the names of a commit can be clicked, and if not, why. Given the
-    commit, it links to its index log when there is one to read. */
-export function IndexMark(props: { state: A.IndexState | undefined; commit?: A.Oid; note?: string }) {
-  const log = (state: A.IndexState) =>
-    props.commit !== undefined && hasLog(state) ? links.indexLog(props.commit) : undefined;
+/** Says whether the names of a commit can be clicked, and if not, why, with a
+    button to try again if indexing it failed. It links to the commit's index log
+    when there is one to read, unless it is `onLog`, the log's own page. */
+export function IndexMark(props: { heard: Heard | undefined; onLog?: boolean; note?: string }) {
+  const log = ({ commit, state }: Heard) => (!props.onLog && hasLog(state) ? links.indexLog(commit) : undefined);
+  const retry = ({ state, retry }: Heard) => (state.kind === "Failed" ? retry : undefined);
   return (
-    <Show when={props.state}>
-      {(state) => <Mark words={words(state())} log={log(state())} note={props.note} />}
+    <Show when={props.heard}>
+      {(heard) => (
+        <Mark words={words(heard().state)} log={log(heard())} retry={retry(heard())} note={props.note} />
+      )}
     </Show>
+  );
+}
+
+function Retry(props: { retry: () => Promise<void> }) {
+  const action = useAction();
+  return (
+    <>
+      <button
+        class="button button-small index-retry"
+        disabled={action.busy()}
+        onClick={() => void action.run(props.retry)}
+      >
+        Retry
+      </button>
+      <ActionError error={action.error()} />
+    </>
   );
 }
 
@@ -28,7 +49,7 @@ function Elapsed(props: { since: A.Time }) {
 
 /** What the mark says is shown while the pointer or the focus is on it, until
     Escape hides it. */
-function Mark(props: { words: Words; log?: string; note?: string }) {
+function Mark(props: { words: Words; log?: string; retry?: () => Promise<void>; note?: string }) {
   const [pointed, setPointed] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
   const details = createUniqueId();
@@ -84,6 +105,7 @@ function Mark(props: { words: Words; log?: string; note?: string }) {
               </For>
             </dl>
           </Show>
+          <Show when={props.retry}>{(retry) => <Retry retry={retry()} />}</Show>
           <Show when={props.log}>{(log) => <Link href={log()}>View log</Link>}</Show>
           <Show when={props.note}>{(note) => <span class="muted">{note()}</span>}</Show>
         </div>

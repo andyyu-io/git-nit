@@ -24,7 +24,7 @@ export function DiffToolbar(props: {
         <span>
           <b>{props.files}</b> {props.files === 1 ? "file" : "files"} changed
         </span>
-        <IndexMark state={props.index?.state} commit={props.index?.commit} note={props.indexNote} />
+        <IndexMark heard={props.index} note={props.indexNote} />
       </span>
       <span class="diff-toolbar-end">
         <Show when={props.viewed.ticks()}>

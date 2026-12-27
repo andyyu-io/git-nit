@@ -3,6 +3,7 @@ import { useParams } from "@solidjs/router";
 import { followIndex } from "../code/index-follower";
 import { followIndexLog, type Sink } from "../code/index-log-follower";
 import { IndexMark } from "../code/index-mark";
+import { isWaiting } from "../code/index-state";
 import { CommitLink, Message } from "../ui/ui";
 
 /** About the most characters of a log the page holds: the last ones. */
@@ -17,17 +18,21 @@ const atEnd = () => window.innerHeight + window.scrollY >= document.documentElem
 export function IndexLogPage() {
   const params = useParams();
   const index = followIndex(() => params.oid!, "follow");
-  const state = () => {
-    const heard = index();
-    return heard?.commit === params.oid ? heard?.state : undefined;
+  const heard = () => {
+    const h = index();
+    return h?.commit === params.oid ? h : undefined;
   };
   const runStartedAt = createMemo(() => {
-    const s = state();
+    const s = heard()?.state;
     return s?.kind === "Indexing" ? s.value.started_at : undefined;
+  });
+  const waiting = createMemo(() => {
+    const h = heard();
+    return h && isWaiting(h.state);
   });
   const output = (<pre class="index-log" />) as HTMLPreElement;
   const { sink, held } = keepEnd(output);
-  const progress = followIndexLog(() => params.oid!, runStartedAt, sink);
+  const progress = followIndexLog(() => params.oid!, runStartedAt, waiting, sink);
   const failure = () => {
     const p = progress();
     return p.kind === "failed" ? p.message : undefined;
@@ -40,7 +45,7 @@ export function IndexLogPage() {
           of{" "}
           <CommitLink oid={params.oid!} />
         </span>
-        <IndexMark state={state()} />
+        <IndexMark heard={heard()} onLog />
       </header>
       <Show when={held() === "end"}>
         <p class="index-log-note index-log-cut muted">
