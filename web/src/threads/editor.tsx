@@ -47,6 +47,8 @@ export function MarkdownEditor(props: {
   classList?: Record<string, boolean>;
   /** On Cmd or Ctrl and Enter, where the box has a submit key. */
   submit?: () => void;
+  /** With Shift as well, where that differs from `submit`. */
+  submitShifted?: () => void;
   ref?: (area: HTMLTextAreaElement) => void;
 }) {
   let back!: HTMLPreElement;
@@ -91,7 +93,8 @@ export function MarkdownEditor(props: {
           if (e.isComposing) return;
           if (props.submit && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            props.submit();
+            const submit = e.shiftKey ? (props.submitShifted ?? props.submit) : props.submit;
+            submit();
             return;
           }
           const edit = keyEdit(e, selected());
