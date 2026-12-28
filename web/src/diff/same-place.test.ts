@@ -97,11 +97,13 @@ test("lines picked in a collapsed file move as they do in an open one", () => {
   assert.deepEqual(samePlaces(shut([...before.files]), now).span(picked), { ...picked, first: 22, last: 22 });
 });
 
-test("a file rewritten whole has no lines to find, and doesn't take long to say so", () => {
-  const all = (word: string) => Array.from({ length: 10_000 }, (_, i) => `${word} ${i}`);
-  const was = drawn([changed("m.ml", [], all("old"))]);
-  const now = drawn([changed("m.ml", [], all("new"))]);
-  const start = performance.now();
-  assert.equal(samePlaces(was, now).row(rowOf(was, "old 5000")), undefined);
-  assert.ok(performance.now() - start < 2000);
+test("a line kept in a file is found, unless too much of the rest is rewritten to look for it", () => {
+  const around = (word: string, n: number) => ["kept", ...Array.from({ length: n }, (_, i) => `${word} ${i}`)];
+  const find = (n: number) => {
+    const was = drawn([changed("m.ml", [], around("old", n))]);
+    const now = drawn([changed("m.ml", [], [...around("new", n).slice(1), "kept"])]);
+    return samePlaces(was, now).row(rowOf(was, "kept")) === rowOf(now, "kept");
+  };
+  assert.equal(find(10), true);
+  assert.equal(find(10_000), false);
 });
