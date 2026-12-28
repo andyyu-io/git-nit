@@ -18,8 +18,8 @@ export function matchFiles(before: readonly ParsedFile[], after: readonly Parsed
   return before.map(({ file }) => byPath.get(filePath(file)) ?? (file.old && byOld.get(file.old.path)));
 }
 
-/** A line and the row that draws it. */
-type Placed = { line: Line; row: number };
+/** A line and the row that draws it, if its file isn't collapsed. */
+type Placed = { line: Line; row: number | undefined };
 
 /** The lines each file draws, by its place. A line on both sides of a split row is there once. */
 function linesByFile(rows: readonly Row[]): Map<number, Placed[]> {
@@ -37,12 +37,16 @@ function linesByFile(rows: readonly Row[]): Map<number, Placed[]> {
 /** Lines are the same if their text is and both are deleted or both aren't. */
 const textOf = ({ line }: Placed) => `${line.type === "del" ? "-" : " "}${line.text}`;
 
-/** The lines that are in both lists, in order. */
+/** How many lines added and deleted between two diffs are looked for: the time
+    grows with its square, to about 0.3 s for this many. */
+const maxEditLength = 4000;
+
+/** The lines that are in both lists, in order; none if the lists differ too much. */
 function matchLines(before: readonly Placed[], after: readonly Placed[]): Map<Placed, Placed> {
   const same = new Map<Placed, Placed>();
   let b = 0;
   let a = 0;
-  for (const part of diffArrays(before.map(textOf), after.map(textOf))) {
+  for (const part of diffArrays(before.map(textOf), after.map(textOf), { maxEditLength }) ?? []) {
     if (!part.added && !part.removed)
       for (let k = 0; k < part.value.length; k++) same.set(before[b + k]!, after[a + k]!);
     if (!part.added) b += part.value.length;
@@ -56,12 +60,19 @@ export function samePlaces(before: Drawn, after: Drawn) {
   const files = matchFiles(before.files, after.files);
   const linesBefore = linesByFile(before.rows);
   const linesAfter = linesByFile(after.rows);
+  const drawnBefore = (file: number): Placed[] => {
+    const drawn = linesBefore.get(file);
+    if (drawn && drawn.length > 0) return drawn;
+    const inHunks = before.files[file]!.hunks.flatMap((h) => h.lines.map((line) => ({ line, row: undefined })));
+    linesBefore.set(file, inHunks);
+    return inHunks;
+  };
   const matched = new Map<number, Map<Placed, Placed>>();
   const matches = (file: number) => {
     const known = matched.get(file);
     if (known) return known;
     const to = files[file];
-    const same = matchLines(linesBefore.get(file) ?? [], (to !== undefined && linesAfter.get(to)) || []);
+    const same = matchLines(drawnBefore(file), (to !== undefined && linesAfter.get(to)) || []);
     matched.set(file, same);
     return same;
   };
@@ -103,9 +114,10 @@ export function samePlaces(before: Drawn, after: Drawn) {
     if (to === undefined) return undefined;
     const was = before.files[file]!;
     const now = after.files[to]!;
+    if (was === now) return n;
     const sameOld = was.file.old?.blob === now.file.old?.blob;
     if (sameOld && side.kind === "Old") return n;
-    const lines = linesBefore.get(file) ?? [];
+    const lines = drawnBefore(file);
     const at = lines.findIndex((l) => lineNo(l.line, side) === n);
     if (at < 0) return undefined;
     const numberOf = (l: Placed | undefined) => {

@@ -59,6 +59,7 @@ export function ComposerRow(props: { span: Span }) {
       drafting={c().drafting}
       cancel={() => c().cancel()}
       submit={(write) => c().submit(props.span, write)}
+      focus={c().focus}
     />
   );
 }

@@ -58,7 +58,7 @@ function Loaded(props: { commit: A.Commit }) {
       </header>
       <Show when={range()} fallback={<p class="muted">A root commit: there is nothing to compare it with.</p>}>
         <LoadError error={diff.error} />
-        <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} threads={[]} />}</Show>
+        <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} of={links.rangeParam(s().range)} threads={[]} />}</Show>
       </Show>
     </>
   );

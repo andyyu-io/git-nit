@@ -85,3 +85,23 @@ test("a picked line that is gone moves to the nearest left, and one whose file i
   assert.deepEqual(samePlaces(before, rewritten).span(picked), { ...picked, first: 21, last: 21 });
   assert.equal(samePlaces(before, drawn([])).span(picked), undefined);
 });
+
+test("lines picked in a collapsed file move as they do in an open one", () => {
+  const shut = (files: ParsedFile[]): Drawn => ({
+    files,
+    rows: layout(files, files.map((_, i) => i), new Set(files.map((_, i) => i)), () => []).rows,
+  });
+  const picked: Span = { file: 0, side: newSide, first: 20, last: 20 };
+  assert.deepEqual(samePlaces(shut([...before.files]), shut([...before.files])).span(picked), picked);
+  const now = drawn([changed("m.ml", numbered, pushed)]);
+  assert.deepEqual(samePlaces(shut([...before.files]), now).span(picked), { ...picked, first: 22, last: 22 });
+});
+
+test("a file rewritten whole has no lines to find, and doesn't take long to say so", () => {
+  const all = (word: string) => Array.from({ length: 10_000 }, (_, i) => `${word} ${i}`);
+  const was = drawn([changed("m.ml", [], all("old"))]);
+  const now = drawn([changed("m.ml", [], all("new"))]);
+  const start = performance.now();
+  assert.equal(samePlaces(was, now).row(rowOf(was, "old 5000")), undefined);
+  assert.ok(performance.now() - start < 2000);
+});

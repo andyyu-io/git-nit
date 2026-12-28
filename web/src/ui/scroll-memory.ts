@@ -103,7 +103,10 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
     release();
     held = { what: page.what(), at, folds: page.folds() };
     folded = true;
-    holding = window.setTimeout(release, holdFor);
+    holding = window.setTimeout(() => {
+      release();
+      keep();
+    }, holdFor);
     setStayed((n) => n + 1);
   };
   const onPopState = () => {

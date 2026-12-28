@@ -65,7 +65,7 @@ export function createShown(review: () => A.ReviewDetail) {
     { equals: (a, b) => a?.from.n === b?.from.n && a?.to.n === b?.to.n },
   );
   const [owns] = createResource(moved, async ({ from, to }) =>
-    touched(await Promise.all([from, to].map((v) => client.diff(v.base, v.head)))),
+    touched(await Promise.all([from, to].map((v) => readDiff(ownRange(v))))),
   );
   return {
     /** The latest patchset's commits. */

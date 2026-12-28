@@ -124,7 +124,7 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
     flash(line);
   };
   createEffect(
-    on([target, margin], ([line]) => {
+    on(target, (line) => {
       if (line === undefined || line > lines().length) return;
       requestAnimationFrame(() => memory.returning() || reveal(line));
     }),
