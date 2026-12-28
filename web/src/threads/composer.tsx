@@ -1,6 +1,7 @@
 import { onMount, Show } from "solid-js";
 import { MarkdownEditor } from "./editor";
 import { useAction } from "../lib/action";
+import type { KeptFocus } from "../lib/kept-focus";
 import { ActionError } from "../ui/ui";
 import { type Write, reviewing, type Drafting } from "./draft";
 
@@ -13,6 +14,8 @@ export function Composer(props: {
   drafting: Drafting;
   cancel: () => void;
   submit: (write: Write) => Promise<void>;
+  /** Takes the focus when the box is opened, and keeps it when it is drawn again. */
+  focus: KeptFocus;
 }) {
   let area!: HTMLTextAreaElement;
   const action = useAction();
@@ -20,7 +23,7 @@ export function Composer(props: {
     if (props.text.trim() !== "") void action.run(() => props.submit(write));
   };
   const add = () => submit(props.drafting.add);
-  onMount(() => area.focus({ preventScroll: true }));
+  onMount(() => props.focus.drawn(area));
   return (
     <div class="inline-thread composer">
       <div class="inline-thread-head">

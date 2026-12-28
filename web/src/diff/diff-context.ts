@@ -2,6 +2,7 @@ import { createContext, useContext } from "solid-js";
 import type * as A from "../api";
 import type { Span } from "./diff-rows";
 import type { Line } from "../code/diffs";
+import type { KeptFocus } from "../lib/kept-focus";
 import type { LineName } from "../lib/links";
 import type { Spot } from "../code/names";
 import type { Peek } from "../code/peek";
@@ -20,6 +21,7 @@ export type Commenting = {
   cancel: () => void;
   submit: (span: Span, write: Write) => Promise<void>;
   drafting: Drafting;
+  focus: KeptFocus;
 };
 
 /** Ticking files viewed, by their place in the diff. */

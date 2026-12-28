@@ -2,7 +2,8 @@ import { createMemo, createResource, type Resource } from "solid-js";
 import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
-import { parse, type ParsedFile } from "../code/diffs";
+import { parseAfter, type ParsedFile } from "../code/diffs";
+import { memo } from "../lib/memo";
 import * as links from "../lib/links";
 import { compared, latestPatchset, movedBase, ownRange, touched } from "./patchsets";
 
@@ -19,11 +20,23 @@ function ends(r: string): links.Range {
   return range;
 }
 
+/** A diff between two commits never changes. */
+const readDiff = memo(links.rangeParam, ({ from, to }) => client.diff(from, to));
+
+/** A review, once its latest patchset's diff is read too, so that a push
+    changes the page once: threads are on the lines of the latest. */
+export async function readWithDiff(id: A.ReviewId): Promise<A.ReviewDetail> {
+  const review = await client.review(id);
+  /** The Files tab reads it too, and shows why it can't. */
+  await readDiff(ownRange(latestPatchset(review))).catch(() => undefined);
+  return review;
+}
+
 function diffOf(range: () => string | undefined): Shown {
-  const [diff] = createResource(range, (r) => client.diff(ends(r).from, ends(r).to));
-  const files = createMemo(() => {
+  const [diff] = createResource(range, (r) => readDiff(ends(r)));
+  const files = createMemo((before: ParsedFile[] | undefined) => {
     const d = diff.latest;
-    return d && parse(d);
+    return d && parseAfter(before ?? [], d);
   });
   return { diff, files };
 }
@@ -52,7 +65,7 @@ export function createShown(review: () => A.ReviewDetail) {
     { equals: (a, b) => a?.from.n === b?.from.n && a?.to.n === b?.to.n },
   );
   const [owns] = createResource(moved, async ({ from, to }) =>
-    touched(await Promise.all([from, to].map((v) => client.diff(v.base, v.head)))),
+    touched(await Promise.all([from, to].map((v) => readDiff(ownRange(v))))),
   );
   return {
     /** The latest patchset's commits. */

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "../api.ts";
-import { parse } from "./diffs.ts";
-import { expand, gaps, stepTo, type Expand, type Expansion, type Kept } from "./gaps.ts";
+import { parse, type Hunk } from "./diffs.ts";
+import { carryExpansion, expand, gaps, newNumber, stepTo, type Expand, type Expansion, type Kept } from "./gaps.ts";
 import { items } from "./items.ts";
 import { hunks } from "./testing.ts";
 
@@ -62,3 +62,22 @@ test("a line is one step away when a step from a hunk shows it", () => {
   assert.deepEqual(to(34, after, none, { kind: "Old" }), { gap: 1, how: "down" });
 });
 
+test("what is expanded stays so in a diff with other hunks, by the old side's lines", () => {
+  const pushed = ["added a", "added b", ...change(before, [30, 45, 70])];
+  const hs = hunks(text(before), text(pushed));
+  const shown = (e: Expansion, hs: Hunk[], lines: string[]) =>
+    items(hs, lines, e).flatMap((r) => (r.kind === "line" && r.line.type === "normal" ? [r.line.old] : []));
+  const e = press(press(none, 1, "down"), 2, "down");
+  const drawn = new Set(shown(carryExpansion(e, twoHunks, hs), hs, pushed));
+  const kept = shown(e, twoHunks, after).filter((n) => n !== 45);
+  assert.deepEqual(kept.filter((n) => !drawn.has(n)), []);
+  assert.equal(drawn.has(60), false);
+  assert.equal(drawn.has(95), false);
+});
+
+test("an unchanged line that a diff leaves out has its new number", () => {
+  const hs = hunks(text(before), text(["added a", "added b", ...after]));
+  assert.equal(newNumber(hs, 50), 52);
+  assert.equal(newNumber(hs, 90), 92);
+  assert.equal(newNumber(hs, 30), undefined);
+});

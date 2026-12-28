@@ -3,7 +3,7 @@ import { A as Link, useLocation, useSearchParams } from "@solidjs/router";
 import { DiffView } from "../diff/diff-view";
 import type { ParsedFile } from "../code/diffs";
 import { choice } from "../lib/choice";
-import { diffRange, withParam, type Range } from "../lib/links";
+import { diffRange, rangeParam, withParam, type Range } from "../lib/links";
 import { useReview } from "./review-data";
 import type { Rebased } from "./shown";
 import { fromBase } from "./patchsets";
@@ -24,18 +24,19 @@ export function Files() {
   const diff = () => shown().diff;
   /** The files to draw, the commits they are compared between, and how many
       from a moved base are left out; absent until read. */
-  const drawn = createMemo((): { files: ParsedFile[]; range: Range; hidden: number } | undefined => {
+  const drawn = createMemo((): { files: ParsedFile[]; range: Range; of: string; hidden: number } | undefined => {
     const fs = shown().files();
     const d = diff().latest;
     if (!fs || !d) return undefined;
     const range = diffRange(d);
+    const of = `${review().id} ${shownLatest() ? "latest" : rangeParam(range)}`;
     const r = rebased();
-    if (!r) return { files: fs, range, hidden: 0 };
+    if (!r) return { files: fs, range, of, hidden: 0 };
     const t = r.touched();
     if (!t) return undefined;
     const authored = fs.filter((p) => !fromBase(p.file, t));
     const files = baseFiles(search.base) === "shown" ? fs : authored;
-    return { files, range, hidden: fs.length - authored.length };
+    return { files, range, of, hidden: fs.length - authored.length };
   });
   /** Threads are drawn on the latest patchset's diff, where their lines are. */
   const threads = () => (shownLatest() ? review().threads.filter(isInDiff) : []);
@@ -47,6 +48,7 @@ export function Files() {
           <DiffView
             files={d().files}
             range={d().range}
+            of={d().of}
             threads={threads()}
             drafting={shownLatest() ? drafting() : undefined}
             viewing={shownLatest() ? viewing() : undefined}

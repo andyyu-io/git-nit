@@ -3,7 +3,7 @@ import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import { memo } from "../lib/memo";
 import { contextBlob, filePath, splitLines, type ParsedFile } from "../code/diffs";
-import { expand, stepTo, type Expansion, type Step } from "../code/gaps";
+import { carryExpansion, expand, stepTo, type Expansion, type Step } from "../code/gaps";
 import type { LineRef } from "../lib/links";
 
 /** The gaps expanded in a file, by its path. */
@@ -16,6 +16,8 @@ const noExpansion: Expansion = new Map();
 export function createExpansions(files: () => ParsedFile[]) {
   const [lines, setLines] = createSignal<ReadonlyMap<A.BlobId, readonly string[]>>(new Map());
   const [expanded, setExpanded] = createSignal<ReadonlyMap<ParsedFile, Expansion>>(new Map());
+  /** What is carried to a file whose lines aren't fetched yet. */
+  const carried = new WeakMap<ParsedFile, Expansion>();
   const readLines = memo(
     (blob: A.BlobId) => blob,
     async (blob) => {
@@ -64,6 +66,15 @@ export function createExpansions(files: () => ParsedFile[]) {
       await linesOf(files()[index]!);
       const step = hiddenStep(index, line);
       if (step) await expandGap(index, step);
+    },
+    /** Expands a file of a new diff as the file it was in the last one, if
+        both are from the same old side, which is what has the same lines. */
+    carry: (was: ParsedFile, now: ParsedFile) => {
+      const e = expanded().get(was) ?? carried.get(was);
+      if (!e || was.file.old?.blob !== now.file.old?.blob) return;
+      const to = carryExpansion(e, was.hunks, now.hunks);
+      carried.set(now, to);
+      void linesOf(now).then((ls) => ls && setExpanded((m) => new Map(m).set(now, to)));
     },
     /** What is expanded, to expand again with `restore`. */
     saved: (): SavedExpansion[] =>

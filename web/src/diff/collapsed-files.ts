@@ -30,6 +30,11 @@ export function createCollapsedFiles(files: () => ParsedFile[]) {
       for (const p of fs) restored.add(p);
       setCollapsed(new Set(fs.filter((p) => paths.includes(filePath(p.file)))));
     },
+    /** Folds a file of a new diff as the file it was in the last one. */
+    carry: (was: ParsedFile, now: ParsedFile) => {
+      restored.add(now);
+      if (collapsed().has(was)) setCollapsed((c) => new Set(c).add(now));
+    },
     /** Collapses the files that start so, besides those collapsed already, as
         each is first shown and not after a `restore`, so what restores must be
         set up before this. Each call is a reason of its own to start collapsed,

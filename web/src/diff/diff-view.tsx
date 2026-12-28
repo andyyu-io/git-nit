@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import { bringIntoView } from "../ui/bring-into-view";
@@ -44,6 +44,7 @@ import { createPeek, type SavedPeek } from "../code/peek";
 import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { createNotes } from "./notes";
+import { rowToKeep, samePlaces, type Drawn, type Seen } from "./same-place";
 import { createViewedFiles, type Viewing } from "./viewed-files";
 import type { Drafting } from "../threads/draft";
 
@@ -67,21 +68,27 @@ export function DiffView(props: {
   files: ParsedFile[];
   /** The commits the files are compared between. */
   range: Range;
+  /** Names what the files are the diff of. Other files under the same name are
+      a push, which keeps the place; another name is another diff. */
+  of: string;
   threads: readonly A.Thread[];
   drafting?: Drafting;
   viewing?: Viewing;
 }) {
+  /** The same list until it is read again, as a new one means that someone wrote. */
+  const threads = createMemo(() => props.threads);
   const collapsed = createCollapsedFiles(() => props.files);
   const [active, setActive] = createSignal(0);
   const expansions = createExpansions(() => props.files);
   const [search] = useSearchParams();
+  const location = useLocation();
   const mode = () => diffMode(search.diff);
-  const { commenting, box } = createCommenting(
+  const { commenting, box, move } = createCommenting(
     () => props.files,
     () => props.drafting,
   );
   const notesOn = createNotes(
-    () => props.threads,
+    threads,
     () => props.drafting,
     box,
   );
@@ -225,12 +232,84 @@ export function DiffView(props: {
       expanded: expansions.saved(),
       peek: peek.saved(),
     }),
+    scrolled: () => look(),
     fold: (folds) => {
       expansions.restore(folds.expanded);
       collapsed.restore(folds.collapsed);
       peek.restore(folds.peek);
     },
   });
+  /** What was drawn last, the rows on screen and how far each is from the
+      window's top, in px; no rows when the page is at its top. The first row is
+      the first to start on screen, if one does. */
+  let last:
+    | (Drawn & { threads: readonly A.Thread[]; seen?: Seen; offsets: number[]; of: string })
+    | undefined;
+  /** What was drawn before the last push or comment, while its place is held:
+      lines that are fetched since may have what was read. */
+  let keeping: typeof last;
+  const look = () => {
+    const y = window.scrollY;
+    const rows = view().rows;
+    const starts = virtualizer.measurementsCache;
+    /** Rows that aren't laid out yet are looked at again once they are. */
+    const laid = y > 0 && starts.length === rows.length ? rows.length : 0;
+    const end = firstFrom(laid, (i) => starts[i]!.start >= y + window.innerHeight);
+    const first = Math.max(0, Math.min(end - 1, firstFrom(laid, (i) => starts[i]!.start >= y)));
+    const offsets = first < end ? starts.slice(first, end).map((m) => m.start - y) : [];
+    const seen = first < end ? { first, last: end - 1 } : undefined;
+    last = { files: props.files, threads: threads(), rows, seen, offsets, of: props.of };
+  };
+  /** Folds a new diff's files as they were in the last, and moves the comment box to its lines. */
+  const carry = (before: Drawn) => {
+    const files = props.files;
+    const { files: to, span } = samePlaces(before, { files, rows: view().rows });
+    batch(() => {
+      before.files.forEach((was, i) => {
+        const place = to[i];
+        if (place === undefined) return;
+        const now = files[place]!;
+        /** One ticked viewed opens when it changes, as its tick goes. */
+        const reopens = props.viewing?.viewed(was.file) && !props.viewing.viewed(now.file);
+        if (now === was || reopens) return;
+        collapsed.carry(was, now);
+        expansions.carry(was, now);
+      });
+      const box = move(span);
+      if (box) void expansions.show(box.file, { side: box.side, line: box.last });
+    });
+  };
+  /** Keeps what is read where it is on screen, now that the diff under it is another. */
+  const keepSeen = ({ seen, offsets, ...before }: NonNullable<typeof last>) => {
+    if (!seen) {
+      /** A line named in the URL is gone to again when its file moves, unless a place is held. */
+      if (before.files !== props.files && window.scrollY <= 0) memory.stay({ kind: "above", y: 0 });
+      return;
+    }
+    const { rows } = view();
+    const kept = rowToKeep(before.rows.length, seen, samePlaces(before, { files: props.files, rows }).row);
+    if (!kept) return;
+    const offset = offsets[kept.was - seen.first] ?? (kept.was < seen.first ? 0 : offsets.at(-1)!);
+    memory.stay({ kind: "row", key: rowKey(rows[kept.now]!, kept.now), offset });
+  };
+  /** After each layout. One effect, as what was drawn last has to be read
+      before it is replaced. A push, or someone's comment, keeps the place. */
+  createEffect(
+    on(
+      [() => props.files, threads, () => view().rows, margin, () => virtualizer.getTotalSize()],
+      ([files, written]) => {
+        const before = last?.of === props.of ? last : undefined;
+        const pushed = before && before.files !== files;
+        if (pushed) carry(before);
+        if (pushed || (before && before.threads !== written)) keeping = before;
+        else if (!before || !memory.returning()) keeping = undefined;
+        if (keeping && (keeping === before || last?.rows !== view().rows)) keepSeen(keeping);
+        look();
+        track();
+      },
+    ),
+  );
+  onMount(() => listen(window, "scroll", look, { passive: true }));
   collapsed.start(() => (index) => {
     const p = props.files[index]!;
     return p.file.generated && !hasUnresolved(notesOn(p, index));
@@ -239,7 +318,6 @@ export function DiffView(props: {
   const spotOf = (index: number, side: A.Side, line: number) => fileSpot(props.files[index]!.file, props.range, side, line);
   const nameOf = (index: number, side: A.Side, line: number) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
-  const location = useLocation();
   const target = createMemo(() => targetOf(location.hash), undefined, { equals: sameTarget });
   /** Draws a line that is in a collapsed file, or one step from a hunk. */
   const unfold = async (index: number, line: LineRef) => {
@@ -367,6 +445,18 @@ export function DiffView(props: {
       </div>
     </DiffContext.Provider>
   );
+}
+
+/** The first of n numbers from 0 that passes a test, when all after it do; n if none does. */
+function firstFrom(n: number, passes: (i: number) => boolean): number {
+  let from = 0;
+  let to = n;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (passes(middle)) to = middle;
+    else from = middle + 1;
+  }
+  return from;
 }
 
 /** The first of the rows that starts below a position, by the rows' offsets. */
