@@ -1,0 +1,96 @@
+name: Release
+
+# Builds the binaries, with opam alone. A tag v* publishes them as a GitHub release; a pull
+# request that changes how they are built only builds them.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/release/**
+      - .github/workflows/release.yml
+      - dune
+      - dune-project
+      - git_nit.opam
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # What git nit version prints
+  GIT_NIT_REV: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+
+jobs:
+  linux:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, name: git-nit-linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, name: git-nit-linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      # Not a job container: GitHub's actions don't run in Alpine on arm64
+      - name: Build in Alpine
+        run: >
+          docker run --rm -v "$PWD:/src" -w /src -e GIT_NIT_REV alpine:3.25
+          sh .github/release/alpine.sh ${{ matrix.name }}
+      - name: Run it outside Alpine
+        run: dist/${{ matrix.name }}/bin/git-nit version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    env:
+      NAME: git-nit-macos-arm64
+      OPAMCONFIRMLEVEL: unsafe-yes
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-base-compiler.5.5.2
+      - name: Build
+        run: sh .github/release/package.sh "$NAME" release
+      - name: Check that it needs only the system's libraries
+        run: |
+          for bin in dist/"$NAME"/bin/*; do
+            otool -L "$bin"
+            if otool -L "$bin" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System)/'; then exit 1; fi
+          done
+      - run: dist/"$NAME"/bin/git-nit version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: dist/${{ env.NAME }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tar.gz SHA256SUMS

@@ -46,6 +46,9 @@ jobs:
         working-directory: web
 
       - run: dune build
+      # The opam build uses these files as committed
+      - name: Generated files are up to date
+        run: git diff --exit-code
       - name: Format
         run: dune build @fmt
       # The tests index small projects with ocamllsp, which the dev shell leaves to the user

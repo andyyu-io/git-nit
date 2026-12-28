@@ -1,5 +1,7 @@
 .direnv
 _build
+_opam
+dist
 node_modules
 .claude
 result
