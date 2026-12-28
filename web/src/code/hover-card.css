@@ -27,9 +27,18 @@
   margin-top: 6px;
 }
 
-.hover-symbol .markdown pre {
+.hover-symbol .markdown .code-block {
   margin-bottom: 6px;
-  padding: 0;
+}
+
+.hover-symbol .code-block .copy-button {
+  top: -4px;
+  right: 0;
+  background: var(--canvas);
+}
+
+.hover-symbol .markdown pre {
+  padding: 0 28px 0 0;
   background: none;
   font-size: 12px;
 }
@@ -43,6 +52,6 @@
   white-space: pre-wrap;
 }
 
-.hover-symbol .markdown pre:last-child {
+.hover-symbol .markdown .code-block:last-child {
   margin-bottom: 0;
 }

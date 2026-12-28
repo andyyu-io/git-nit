@@ -4,6 +4,7 @@ import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { drawCode } from "./draw-code";
 import { fenceLanguage } from "./fences";
 import { highlightCode } from "../highlight/highlight";
+import { CopyButton } from "../ui/ui";
 import "./markdown.css";
 
 /** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
@@ -23,7 +24,10 @@ export function CodeBlock(props: { text: string; language: string }) {
   });
   return (
     <div class="markdown">
-      <pre>{code()}</pre>
+      <div class="code-block">
+        <pre>{code()}</pre>
+        <CopyButton text={props.text} title="Copy the code" />
+      </div>
     </div>
   );
 }
@@ -43,8 +47,16 @@ function render(source: string, prefix: string): Node[] {
   for (const code of t.content.querySelectorAll("pre > code")) {
     const language = fenceLanguage(code.classList);
     if (language !== undefined) highlightBlock(code, language);
+    addCopyButton(code.parentElement!, code.textContent.replace(/\n$/, ""));
   }
   return Array.from(t.content.childNodes);
+}
+
+function addCopyButton(pre: Element, text: string) {
+  const block = document.createElement("div");
+  block.className = "code-block";
+  pre.replaceWith(block);
+  block.append(pre, (<CopyButton text={text} title="Copy the code" />) as Node);
 }
 
 /** Colours a block in its language when a grammar has its name. Its

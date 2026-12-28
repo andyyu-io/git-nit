@@ -1,7 +1,7 @@
 import { createSignal, For, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
-import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
+import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
 import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
@@ -76,8 +76,16 @@ export function CopyButton(props: { text: string; title: string }) {
   };
   const title = () => (copied() ? "Copied" : props.title);
   return (
-    <button class="icon-button" onClick={copy} title={title()} aria-label={title()}>
-      <CopyIcon />
+    <button
+      type="button"
+      class={copied() ? "icon-button copy-button copy-done" : "icon-button copy-button"}
+      onClick={copy}
+      title={title()}
+      aria-label={title()}
+    >
+      <Show when={copied()} fallback={<CopyIcon />}>
+        <CheckIcon />
+      </Show>
     </button>
   );
 }
@@ -88,6 +96,26 @@ export function BranchLink(props: { name: string }) {
     <Link href={links.branch(props.name)} class="branch-link">
       <code class="branch">{props.name}</code>
     </Link>
+  );
+}
+
+/** A commit's short id, linking to its page, with a button that copies the full id. */
+export function CopyableCommit(props: { oid: A.Oid; title?: string }) {
+  return (
+    <span class="copyable">
+      <CommitLink oid={props.oid} title={props.title} />
+      <CopyButton text={props.oid} title="Copy the full id" />
+    </span>
+  );
+}
+
+/** A branch's name, linking to its page, with a button that copies it. */
+export function CopyableBranch(props: { name: string }) {
+  return (
+    <span class="copyable">
+      <BranchLink name={props.name} />
+      <CopyButton text={props.name} title="Copy the branch name" />
+    </span>
   );
 }
 
