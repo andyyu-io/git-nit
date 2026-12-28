@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 import { filePath, type ParsedFile } from "../code/diffs";
 import { statusLabel } from "../lib/format";
 import { anchor } from "../lib/links";
-import { CollapseButton, DiffStat } from "../ui/ui";
+import { CollapseButton, CopyButton, DiffStat } from "../ui/ui";
 import { useDiff } from "./diff-context";
 
 export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boolean; toggle: () => void }) {
@@ -23,6 +23,7 @@ export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed
           {filePath(f())}
         </a>
       </code>
+      <CopyButton text={filePath(f())} title="Copy the path" />
       <Show when={f().generated}>
         <span class="muted">Generated</span>
       </Show>

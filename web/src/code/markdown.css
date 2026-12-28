@@ -17,7 +17,7 @@
 .markdown ol,
 .markdown dl,
 .markdown table,
-.markdown pre,
+.code-block,
 .markdown details {
   margin-top: 0;
   margin-bottom: 16px;
@@ -130,7 +130,32 @@
   border-radius: 6px;
 }
 
+.code-block {
+  position: relative;
+}
+
+.code-block .copy-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--subtle);
+  opacity: 0;
+}
+
+.code-block:hover .copy-button,
+.code-block .copy-button:focus-visible,
+.code-block .copy-done {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .code-block .copy-button {
+    opacity: 1;
+  }
+}
+
 .markdown pre {
+  margin: 0;
   padding: 16px;
   overflow: auto;
   font: 85%/1.45 var(--mono);

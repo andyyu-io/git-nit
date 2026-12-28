@@ -28,7 +28,7 @@ import { pointing } from "../code/pointing";
 import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { Text } from "../code/text";
-import { CommitLink, LoadError } from "../ui/ui";
+import { CopyableCommit, CopyButton, LoadError } from "../ui/ui";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -55,9 +55,10 @@ export function FilePage() {
           <>
             <header class="file-page-header">
               <code>{f.version.path}</code>
+              <CopyButton text={f.version.path} title="Copy the path" />
               <span class="muted">
                 at{" "}
-                <CommitLink oid={params.oid!} />
+                <CopyableCommit oid={params.oid!} />
               </span>
               <IndexMark heard={index()} />
             </header>

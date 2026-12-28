@@ -70,6 +70,37 @@
   text-decoration: underline;
 }
 
+.copyable {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.copyable > a {
+  min-width: 0;
+}
+
+.copy-button {
+  flex: none;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+
+.copy-button:hover {
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+}
+
+.copy-button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.copy-done,
+.copy-done:hover {
+  color: var(--open);
+}
+
 /* Diff stats */
 
 .diffstat {
