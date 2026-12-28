@@ -173,6 +173,13 @@ export function pathOn(f: A.FileDiff, side: A.Side): string | undefined {
 
 export const parse = (d: A.Diff): ParsedFile[] => d.files.map(parseFile);
 
+/** As `parse`, with the files that are the same in an earlier diff the same
+    objects as there, so that what is kept by file, such as what is folded, stays. */
+export function parseAfter(before: readonly ParsedFile[], d: A.Diff): ParsedFile[] {
+  const known = new Map(before.map((p) => [JSON.stringify(p.file), p]));
+  return d.files.map((f) => known.get(JSON.stringify(f)) ?? parseFile(f));
+}
+
 export function filePath(f: A.FileDiff): string {
   const v = f.new_ ?? f.old;
   if (!v) throw new Error("a file diff with neither side");

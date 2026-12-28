@@ -1,0 +1,19 @@
+/* Says that a patchset was pushed */
+
+.push-notice {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 15;
+}
+
+.push-notice-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: var(--popover-shadow);
+}

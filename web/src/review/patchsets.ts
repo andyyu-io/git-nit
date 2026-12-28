@@ -22,6 +22,10 @@ export const betweenRange = (from: A.Patchset, to: A.Patchset): Range => ({ from
 export const pushedRange = (r: A.ReviewDetail, v: A.Patchset): Range =>
   v.n === 1 ? ownRange(v) : betweenRange(patchset(r, v.n - 1), v);
 
+/** Says which patchsets were pushed after one, up to the latest. */
+export const pushed = (since: A.PatchsetNo, latest: A.PatchsetNo): string =>
+  latest === since + 1 ? `Patchset ${latest} was pushed` : `Patchsets ${since + 1} to ${latest} were pushed`;
+
 /** What a range of the Files tab is to the review's patchsets. */
 export type Compared =
   /** One patchset's own changes, base to head. */

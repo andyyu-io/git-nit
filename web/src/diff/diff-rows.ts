@@ -268,7 +268,7 @@ export const sameTarget = (a: Target | undefined, b: Target | undefined) =>
   a?.file === b?.file && a?.line?.side.kind === b?.line?.side.kind && a?.line?.line === b?.line?.line;
 
 /** The lines a row draws. */
-function rowLines(row: Row): Line[] {
+export function rowLines(row: Row): Line[] {
   switch (row.kind) {
     case "line":
       return [row.line];
@@ -348,8 +348,8 @@ function textKey(row: Extract<Row, { kind: "line" | "pair" }>): string {
   if (key === undefined) {
     key =
       row.kind === "line"
-        ? `line ${row.file} ${lineKey(row.line)}`
-        : `pair ${row.file} ${lineKey(row.pair.old)} ${lineKey(row.pair.new_)}`;
+        ? `line ${row.path} ${lineKey(row.line)}`
+        : `pair ${row.path} ${lineKey(row.pair.old)} ${lineKey(row.pair.new_)}`;
     lineKeys.set(row, key);
   }
   return key;

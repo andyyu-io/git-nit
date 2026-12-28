@@ -6,6 +6,8 @@ import { eventReview, lastEvent } from "../lib/live";
 import { LoadError } from "../ui/ui";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
+import { PushNotice } from "./push-notice";
+import { readWithDiff } from "./shown";
 
 export function ReviewPage(props: ParentProps) {
   const params = useParams();
@@ -14,7 +16,9 @@ export function ReviewPage(props: ParentProps) {
     const e = lastEvent();
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };
   };
-  const [review, { refetch }] = createResource(changed, ({ id }) => client.review(id));
+  const [review, { refetch }] = createResource(changed, ({ id }, { value }: { value: A.ReviewDetail | undefined }) =>
+    value?.id === id ? readWithDiff(id) : client.review(id),
+  );
   return (
     <main class="page">
       <LoadError error={review.error} />
@@ -35,6 +39,7 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
     <ReviewContext.Provider value={data}>
       <Header />
       {props.children}
+      <PushNotice />
     </ReviewContext.Provider>
   );
 }

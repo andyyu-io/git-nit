@@ -3,7 +3,7 @@ import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import { memo } from "../lib/memo";
 import { contextBlob, filePath, splitLines, type ParsedFile } from "../code/diffs";
-import { expand, stepTo, type Expansion, type Step } from "../code/gaps";
+import { carryExpansion, expand, stepTo, type Expansion, type Step } from "../code/gaps";
 import type { LineRef } from "../lib/links";
 
 /** The gaps expanded in a file, by its path. */
@@ -64,6 +64,14 @@ export function createExpansions(files: () => ParsedFile[]) {
       await linesOf(files()[index]!);
       const step = hiddenStep(index, line);
       if (step) await expandGap(index, step);
+    },
+    /** Expands a file of a new diff as the file it was in the last one, if
+        both are from the same old side, which is what has the same lines. */
+    carry: (was: ParsedFile, now: ParsedFile) => {
+      const e = expanded().get(was);
+      if (!e || was.file.old?.blob !== now.file.old?.blob) return;
+      const carried = carryExpansion(e, was.hunks, now.hunks);
+      void linesOf(now).then((ls) => ls && setExpanded((m) => new Map(m).set(now, carried)));
     },
     /** What is expanded, to expand again with `restore`. */
     saved: (): SavedExpansion[] =>

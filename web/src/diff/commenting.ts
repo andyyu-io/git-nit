@@ -69,5 +69,13 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
     const c = composing();
     return c && { kind: "composer" as const, span: c, file: c.file };
   });
-  return { commenting, box };
+  /** Moves the comment box to where its lines are in a new diff. If their file
+      isn't in it the box closes, and its text is in the next one opened. */
+  const move = (to: (span: Span) => Span | undefined) => {
+    setPicking(undefined);
+    const c = composing();
+    if (c) setComposing(to(c));
+    return composing();
+  };
+  return { commenting, box, move };
 }

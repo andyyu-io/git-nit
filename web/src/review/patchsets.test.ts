@@ -12,6 +12,7 @@ import {
   lastReviewed,
   movedBase,
   ownRange,
+  pushed,
   pushedRange,
   touched,
 } from "./patchsets.ts";
@@ -189,4 +190,9 @@ test("across a rebase, the files only the base changed are told apart from the b
     server.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the notice of a push names the patchsets since the one shown before", () => {
+  assert.equal(pushed(1, 2), "Patchset 2 was pushed");
+  assert.equal(pushed(1, 4), "Patchsets 2 to 4 were pushed");
 });
