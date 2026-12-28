@@ -32,7 +32,7 @@ const lineHeight = 24;
 export function rowHeight(row: Row, width: number | undefined): number {
   switch (row.kind) {
     case "file":
-      return 42;
+      return 36;
     case "hunk":
     case "tail":
       return row.expand.length > 1 ? 40 : 28;

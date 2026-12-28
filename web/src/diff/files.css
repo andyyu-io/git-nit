@@ -229,11 +229,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 12px 0 6px;
+  height: 36px;
+  padding: 0 8px 0 6px;
   background: var(--subtle);
   border: 1px solid var(--border);
   border-radius: 6px 6px 0 0;
+}
+
+.file-header .collapse {
+  width: 24px;
+  height: 24px;
 }
 
 .file-header-collapsed {
@@ -269,10 +274,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--border);
+  padding: 0 8px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 24px;
   color: var(--fg);
   cursor: pointer;
   user-select: none;
@@ -283,9 +288,13 @@
   cursor: pointer;
 }
 
-.viewed-on {
+.viewed:hover {
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+}
+
+.viewed-on,
+.viewed-on:hover {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 
 .file-end {
