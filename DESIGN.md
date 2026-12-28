@@ -67,7 +67,7 @@ Threads in the diff:
 - Publishing at once is the page's doing: it drafts the entry and submits the draft, so it's an ordinary batch with no verdict and the server has no route for it. The user's call, over a route that publishes one entry and leaves the draft. If the submit fails, the entry stays in the draft. A batch of only replies and state changes isn't on the Conversation tab's timeline, since it shows in its threads.
 - A draft entry's text can be edited until it's submitted, and never after, so what others have read doesn't change. An edit overwrites: the earlier text isn't kept, since nobody else saw it. The user's call, over append-only edits of submitted comments. A thread that is still a draft takes no replies, since editing it does the same.
 - A new thread in your draft follows its lines as a published one does: its `start_thread` carries an `anchor`, worked out each time the draft is read, and the diff draws it where its lines are now. It still belongs to the patchset it was drafted on. One the latest diff doesn't draw, because it's outdated or in a file no longer in the diff, is listed in the "Submit review" panel with the lines it was drafted on, to edit or discard before it's published. The user's call, over listing it on the Conversation tab.
-- Cmd or Ctrl and Enter does what a box's green button does: in a reply box, publish the reply or add it to your review, and the box says which while it has the focus.
+- Cmd or Ctrl and Enter does what a box's green button does: in a reply box or a new thread's, publish what you wrote or add it to your review, and the box says which. With Shift as well, it starts a review (the user's call: a single comment is the usual choice).
 
 Viewed files:
 
