@@ -229,21 +229,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 6px 0 4px;
+  height: 36px;
+  padding: 0 8px 0 6px;
   background: var(--subtle);
   border: 1px solid var(--border);
   border-radius: 6px 6px 0 0;
 }
 
-.file-header .collapse,
-.file-header .copy-button {
-  width: 22px;
-  height: 22px;
-}
-
-.file-header .status-chip {
-  line-height: 16px;
+.file-header .collapse {
+  width: 24px;
+  height: 24px;
 }
 
 .file-header-collapsed {
@@ -279,10 +274,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 6px;
   font-size: 12px;
-  line-height: 22px;
+  line-height: 24px;
   color: var(--fg);
   cursor: pointer;
   user-select: none;
