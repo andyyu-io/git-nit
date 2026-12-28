@@ -1,4 +1,5 @@
 flake.lock linguist-generated
+git_nit.opam linguist-generated
 lib/model/api_j.mli linguist-generated
 lib/model/api_t.ml linguist-generated
 web/package-lock.json linguist-generated
