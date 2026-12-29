@@ -248,4 +248,36 @@ DROP INDEX reviews_by_update;
 ALTER TABLE reviews DROP COLUMN updated_at;
 |};
     };
+    (* Triggers keep the counts, so that nothing can change a review's state
+       without them. A state no review has been in has no row. *)
+    {
+      version = 7;
+      name = "review counts";
+      up =
+        {|
+CREATE TABLE review_counts (
+  state TEXT PRIMARY KEY,
+  reviews INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+INSERT INTO review_counts (state, reviews)
+  SELECT state, count(*) FROM reviews GROUP BY state;
+CREATE TRIGGER count_new_review AFTER INSERT ON reviews
+BEGIN
+  INSERT INTO review_counts (state, reviews) VALUES (NEW.state, 1)
+    ON CONFLICT (state) DO UPDATE SET reviews = reviews + 1;
+END;
+CREATE TRIGGER count_changed_review AFTER UPDATE OF state ON reviews
+WHEN OLD.state <> NEW.state
+BEGIN
+  UPDATE review_counts SET reviews = reviews - 1 WHERE state = OLD.state;
+  INSERT INTO review_counts (state, reviews) VALUES (NEW.state, 1)
+    ON CONFLICT (state) DO UPDATE SET reviews = reviews + 1;
+END;
+|};
+      down =
+        {|
+DROP TRIGGER count_changed_review;
+DROP TRIGGER count_new_review;
+DROP TABLE review_counts;
+|};
+    };
   ]

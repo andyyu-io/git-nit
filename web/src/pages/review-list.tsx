@@ -31,6 +31,15 @@ export function ReviewList() {
     () => ({ seq: lastEvent()?.seq, query: shown() }),
     ({ query }) => client.reviews(query),
   );
+  const [counts] = createResource(
+    () => ({ seq: lastEvent()?.seq }),
+    () => client.reviewCounts(),
+  );
+  const loadedCounts = () => (counts.error ? undefined : counts.latest);
+  const noneYet = () => {
+    const c = loadedCounts();
+    return c !== undefined && total(c) === 0;
+  };
   return (
     <main class="page">
       <header class="review-list-header">
@@ -40,6 +49,7 @@ export function ReviewList() {
         </Link>
       </header>
       <LoadError error={page.error} />
+      <LoadError error={counts.error} />
       <Show when={!page.error && page.latest}>
         {(p) => (
           <>
@@ -51,14 +61,15 @@ export function ReviewList() {
                       href={reviewsHref({ state: k, order: shown().order })}
                       classList={{ selected: k.kind === shown().state.kind }}
                     >
-                      <ReviewStateIcon state={k} /> {countIn(p().counts, k)} {format.reviewState(k)}
+                      <ReviewStateIcon state={k} /> <Show when={loadedCounts()}>{(c) => countIn(c(), k)}</Show>{" "}
+                      {format.reviewState(k)}
                     </Link>
                   )}
                 </For>
                 <OrderPicker shown={shown()} />
               </div>
               <Show
-                when={total(p().counts) > 0}
+                when={!noneYet()}
                 fallback={
                   <div class="blank">
                     <h2>No reviews yet</h2>

@@ -168,8 +168,6 @@ type review_page = {
     : review_summary list;
   ?next <doc text="What to ask for the next page with; absent on the last.">
     : review_cursor option;
-  counts <doc text="Of all the repository's reviews, whichever are asked for.">
-    : review_counts;
 }
 
 type review = {

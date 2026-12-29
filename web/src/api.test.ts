@@ -125,6 +125,8 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       listed.reviews.map((r) => [r.id, r.state]),
       [[requested.id, closed.state]],
     );
+    const counts = A.readReviewCounts(await (await fetch(new URL("/api/reviews/counts", server.url))).json());
+    assert.deepEqual(counts, { open_: 1, approved: 0, closed: 1 });
     const first = await pageOf("limit=1");
     assert.deepEqual(first.reviews.map((r) => r.id), [requested.id]);
     const second = await pageOf(`limit=1&after=${encodeURIComponent(first.next!)}`);

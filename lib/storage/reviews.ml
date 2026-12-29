@@ -209,15 +209,15 @@ let list db state order ~(after : Review_cursor.t option) ~limit =
 
 let count_sql =
   Db.Sql.v
-    Ty.(review_state_kind -->! int)
+    Ty.(review_state_kind -->? int)
     {|
-      SELECT count(*)
-      FROM reviews
+      SELECT reviews
+      FROM review_counts
       WHERE state = ?
     |}
 
 let counts db : review_counts =
-  let count state = Db.find db count_sql state in
+  let count state = Db.find_opt db count_sql state |> Option.value ~default:0 in
   { open_ = count `Open; approved = count `Approved; closed = count `Closed }
 
 (* The condition is written as in [one_live_review_per_branch], so the

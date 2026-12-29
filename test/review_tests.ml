@@ -1040,12 +1040,26 @@ let a_state_has_pages_of_its_own () =
       Alcotest.(check (list ints))
         "pages"
         [ List.take 2 whole; List.drop 2 whole ]
-        (pages dir order ~state:`Closed ~limit:2));
-  let { open_; approved; closed } : review_counts =
-    (list_as_you dir ~state:`Closed ~limit:1).counts
+        (pages dir order ~state:`Closed ~limit:2))
+
+let counts_follow_each_review () =
+  with_reviews 3 @@ fun dir ->
+  let check what expected =
+    let { open_; approved; closed } : review_counts =
+      as_ you dir Reviews.counts
+    in
+    Alcotest.check ints what expected [ open_; approved; closed ]
   in
-  Alcotest.check ints "counts are of every review" [ 2; 0; 3 ]
-    [ open_; approved; closed ]
+  let first = Review_id.of_int 1 in
+  check "requested" [ 3; 0; 0 ];
+  ignore (submit ~verdict:`Approve you dir first);
+  check "approved" [ 2; 1; 0 ];
+  ignore (submit ~verdict:`Approve you dir first);
+  check "approved again" [ 2; 1; 0 ];
+  ignore (submit ~verdict:`Request_changes you dir first);
+  check "changes requested" [ 3; 0; 0 ];
+  ignore (as_ you dir (fun session -> Reviews.close session first));
+  check "closed" [ 2; 0; 1 ]
 
 let a_cursor_is_for_its_own_sort () =
   with_reviews 2 @@ fun dir ->
@@ -1484,6 +1498,7 @@ let suites =
         case "a new review doesn't shift pages"
           a_new_review_does_not_shift_pages;
         case "a state has pages of its own" a_state_has_pages_of_its_own;
+        case "counts follow each review" counts_follow_each_review;
         case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
         case "a batch keeps the patchset it was submitted on"

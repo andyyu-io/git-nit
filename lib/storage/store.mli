@@ -83,6 +83,7 @@ module Reviews : sig
   (** The reviews after a cursor, which must be of the order's sort. *)
 
   val counts : tx -> review_counts
+  (** Kept as reviews change, so reading them doesn't read the reviews. *)
 
   val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)

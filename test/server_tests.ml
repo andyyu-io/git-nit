@@ -559,6 +559,8 @@ let lists_come_in_pages () =
   in
   Alcotest.check int "branches" 2 (List.length branches.branches);
   Alcotest.(check bool) "more branches" true (Option.is_some branches.next);
+  Alcotest.check string "counts" {|{"open":2,"approved":0,"closed":0}|}
+    (get s "/api/reviews/counts");
   let refused query = fails 400 "invalid_query" (s.call `GET query) in
   refused "/api/reviews?sort=size";
   refused "/api/reviews?direction=up";

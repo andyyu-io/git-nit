@@ -154,6 +154,8 @@ let down_restores_the_schema () =
   Alcotest.check strings "version 5" (at "c.db" [ 5 ]) (at "d.db" [ 5; 4; 5 ]);
   Alcotest.check strings "version 5 from 6" (at "f.db" [ 5 ])
     (at "g.db" [ 6; 5 ]);
+  Alcotest.check strings "version 6 from 7" (at "h.db" [ 6 ])
+    (at "i.db" [ 7; 6 ]);
   Alcotest.check strings "nothing keeps the older name" []
     (List.filter
        (fun sql -> Str_contains.contains sql "revision")
@@ -172,8 +174,19 @@ let updates_come_from_events () =
       migrate db 6);
   Alcotest.check strings "found again" before (updated ())
 
+let counts_come_from_reviews () =
+  with_repo @@ fun dir ->
+  ignore (review_with_history dir);
+  let path = Store.path ~common_dir:(git_dir dir) in
+  with_db path (fun db ->
+      migrate db 6;
+      migrate db 7);
+  Alcotest.check strings "counted again" [ "open 1" ]
+    (rows path "SELECT state || ' ' || reviews FROM review_counts")
+
 let tests =
   [
+    case "counts come from reviews" counts_come_from_reviews;
     case "updates come from events" updates_come_from_events;
     case "rows survive down and up" rows_survive_down_and_up;
     case "a missing patchset is refused" a_missing_patchset_is_refused;

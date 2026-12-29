@@ -51,6 +51,9 @@ export const reviews = ({ state, order, after }: ReviewQuery) =>
     A.readReviewPage,
   );
 
+/** How many reviews there are in each state. */
+export const reviewCounts = () => call("GET", "/api/reviews/counts", A.readReviewCounts);
+
 export const requestReview = (request: A.ReviewRequest) =>
   call("POST", "/api/reviews", A.readReview, A.writeReviewRequest(request));
 

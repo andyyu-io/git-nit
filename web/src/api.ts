@@ -127,7 +127,6 @@ export type ReviewCounts = {
 export type ReviewPage = {
   reviews: ReviewSummary[];
   next?: ReviewCursor;
-  counts: ReviewCounts;
 }
 
 export type Review = {
@@ -1129,7 +1128,6 @@ export function writeReviewPage(x: ReviewPage, context: any = x): any {
   return {
     'reviews': _atd_write_required_field('ReviewPage', 'reviews', _atd_write_array(writeReviewSummary), x.reviews, x),
     'next': _atd_write_optional_field(writeReviewCursor, x.next, x),
-    'counts': _atd_write_required_field('ReviewPage', 'counts', writeReviewCounts, x.counts, x),
   };
 }
 
@@ -1137,7 +1135,6 @@ export function readReviewPage(x: any, context: any = x): ReviewPage {
   return {
     reviews: _atd_read_required_field('ReviewPage', 'reviews', _atd_read_array(readReviewSummary), x['reviews'], x),
     next: _atd_read_optional_field(readReviewCursor, x['next'], x),
-    counts: _atd_read_required_field('ReviewPage', 'counts', readReviewCounts, x['counts'], x),
   };
 }
 

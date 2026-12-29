@@ -297,6 +297,8 @@ let api ({ session; _ } as t) (meth : Http.Method.t) path uri body =
       create_review session body |> json Api_j.string_of_review
   | `GET, [ "reviews" ] ->
       list_reviews session uri |> json Api_j.string_of_review_page
+  | `GET, [ "reviews"; "counts" ] ->
+      Reviews.counts session |> json Api_j.string_of_review_counts
   | _, "reviews" :: r :: path ->
       let* rid = num Review_id.of_int r in
       review_api t rid meth path uri body

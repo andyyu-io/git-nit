@@ -67,18 +67,17 @@ let list cx ?state ?(order = Review_order.default) ?after ?limit () :
     review_page =
   Option.iter (require_same_sort order) after;
   sync cx;
-  let rows, counts =
+  let rows =
     Context.read cx @@ fun tx ->
-    ( Store.Reviews.list tx state order ~after
-        ~limit:(Paging.with_one_more limit),
-      Store.Reviews.counts tx )
+    Store.Reviews.list tx state order ~after ~limit:(Paging.with_one_more limit)
   in
   let page = Paging.first limit rows in
   {
     reviews = List.map (summary cx) page.items;
     next = Option.map (cursor order.sort) page.last;
-    counts;
   }
+
+let counts cx = Context.read cx Store.Reviews.counts
 
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);

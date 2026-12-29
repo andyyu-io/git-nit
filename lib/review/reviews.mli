@@ -27,6 +27,7 @@ val list :
     least 1. Raises [Invalid_argument] if [after] is from a list with another
     sort. *)
 
+val counts : Session.t -> review_counts
 val show : Session.t -> Review_id.t -> review_detail
 val threads : Session.t -> Review_id.t -> Thread_state.t option -> thread list
 

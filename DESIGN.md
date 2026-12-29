@@ -168,6 +168,7 @@ GET    /api/me                                Author                     // who 
 GET    /api/repository                        Repository                 // its git common dir
 GET    /api/authors                           Author[]                   // every name that has acted, by name
 GET    /api/reviews?state=&sort=&direction=&after=&limit=   ReviewPage   // newest first
+GET    /api/reviews/counts                    ReviewCounts               // how many are in each state
 POST   /api/reviews                           ReviewRequest -> Review    // request a review of a branch
 GET    /api/reviews/:id                       ReviewDetail
 PATCH  /api/reviews/:id                       ReviewPatch -> Review      // {"state": "closed"}, {"body": ...} or both
@@ -213,7 +214,7 @@ GET    /api/themes                            Themes                     // read
   - A cursor holds the time and id of the page's last review rather than a number of rows to skip, the user's call: the query seeks to it in an index however far down the list it is, and a review requested meanwhile doesn't shift the pages. It holds for the sort it came from, and another is an `invalid_query`. By `updated`, a review that changes between two pages moves, so it can come twice or not at all.
   - `reviews.updated_at` is written with each event, so that an index can order by it.
   - Branches are git's, so there is no index of them: every head is read to order them, but only the page's are compared with their bases. A cursor holds a head's time and the branch's name.
-  - A page of reviews also counts the repository's reviews in each state, for the page's tabs.
+  - The number of reviews in each state, for the page's tabs, is a resource of its own, as counting them on each read would read the whole index. `review_counts` keeps the numbers, and triggers on `reviews` update them, so that nothing can change a state without them. The user's call, to keep the numbers without the reads.
 - Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `review watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new patchsets, at most every 2 s. Long polling or SSE could come later over the same positions.
 
 ## CLI

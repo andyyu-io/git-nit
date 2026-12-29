@@ -515,14 +515,10 @@ type review_patch = {
 *)
 type review_cursor = Ids.Review_cursor.t
 
-type review_counts = { open_: int; approved: int; closed: int }
-
 type review_page = {
   reviews: review_summary list (** In the order asked for. *);
   next: review_cursor option
-    (** What to ask for the next page with; absent on the last. *);
-  counts: review_counts
-    (** Of all the repository's reviews, whichever are asked for. *)
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type review_detail = {
@@ -554,6 +550,8 @@ type review_detail = {
       it is open or approved, for the author and reviewers alike.
     *)
 }
+
+type review_counts = { open_: int; approved: int; closed: int }
 
 type review = {
   id: review_id (** The review's id. *);

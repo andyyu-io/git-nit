@@ -436,18 +436,10 @@ type review_patch = Api_t.review_patch = {
 *)
 type review_cursor = Api_t.review_cursor
 
-type review_counts = Api_t.review_counts = {
-  open_: int;
-  approved: int;
-  closed: int
-}
-
 type review_page = Api_t.review_page = {
   reviews: review_summary list (** In the order asked for. *);
   next: review_cursor option
-    (** What to ask for the next page with; absent on the last. *);
-  counts: review_counts
-    (** Of all the repository's reviews, whichever are asked for. *)
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type review_detail = Api_t.review_detail = {
@@ -478,6 +470,12 @@ type review_detail = Api_t.review_detail = {
       The states the viewer may set the review to with a patch: closed while
       it is open or approved, for the author and reviewers alike.
     *)
+}
+
+type review_counts = Api_t.review_counts = {
+  open_: int;
+  approved: int;
+  closed: int
 }
 
 type review = Api_t.review = {
@@ -1957,26 +1955,6 @@ val review_cursor_of_string :
   string -> review_cursor
   (** Deserialize JSON data of type {!type:review_cursor}. *)
 
-val write_review_counts :
-  Buffer.t -> review_counts -> unit
-  (** Output a JSON value of type {!type:review_counts}. *)
-
-val string_of_review_counts :
-  ?len:int -> review_counts -> string
-  (** Serialize a value of type {!type:review_counts}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_review_counts :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_counts
-  (** Input JSON data of type {!type:review_counts}. *)
-
-val review_counts_of_string :
-  string -> review_counts
-  (** Deserialize JSON data of type {!type:review_counts}. *)
-
 val write_review_page :
   Buffer.t -> review_page -> unit
   (** Output a JSON value of type {!type:review_page}. *)
@@ -2016,6 +1994,26 @@ val read_review_detail :
 val review_detail_of_string :
   string -> review_detail
   (** Deserialize JSON data of type {!type:review_detail}. *)
+
+val write_review_counts :
+  Buffer.t -> review_counts -> unit
+  (** Output a JSON value of type {!type:review_counts}. *)
+
+val string_of_review_counts :
+  ?len:int -> review_counts -> string
+  (** Serialize a value of type {!type:review_counts}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_counts :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_counts
+  (** Input JSON data of type {!type:review_counts}. *)
+
+val review_counts_of_string :
+  string -> review_counts
+  (** Deserialize JSON data of type {!type:review_counts}. *)
 
 val write_review :
   Buffer.t -> review -> unit
