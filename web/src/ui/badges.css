@@ -8,7 +8,7 @@
   font-weight: 600;
   color: light-dark(hsl(var(--avatar-hue) 55% 30%), hsl(var(--avatar-hue) 70% 85%));
   background: light-dark(hsl(var(--avatar-hue) 70% 88%), hsl(var(--avatar-hue) 35% 28%));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
   user-select: none;
 }
 
@@ -25,7 +25,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
-  color: var(--muted);
+  color: var(--text-muted);
   vertical-align: text-bottom;
 }
 
@@ -64,11 +64,11 @@
 }
 
 .pill-open {
-  color: var(--open);
+  color: var(--success);
 }
 
 .pill-addressed {
-  color: var(--addressed);
+  color: var(--attention);
 }
 
 .pill-resolved {
@@ -76,16 +76,16 @@
 }
 
 .pill-changed {
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .pill-pending {
-  color: var(--addressed);
+  color: var(--attention);
 }
 
 .state-icon.state-open,
 .count-open {
-  color: var(--open);
+  color: var(--success);
 }
 
 .state-icon.state-approved {
@@ -93,9 +93,9 @@
 }
 
 .state-icon.state-closed {
-  color: var(--closed);
+  color: var(--danger);
 }
 
 .count-addressed {
-  color: var(--addressed);
+  color: var(--attention);
 }

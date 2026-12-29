@@ -7,30 +7,30 @@
 .hl-include,
 .hl-exception,
 .hl-storageclass {
-  color: var(--syn-keyword);
+  color: var(--syntax-keyword);
 }
 
 .hl-string,
 .hl-character,
 .hl-text-uri {
-  color: var(--syn-string);
+  color: var(--syntax-string);
 }
 
 .hl-string-special,
 .hl-string-escape,
 .hl-escape,
 .hl-string-regexp {
-  color: var(--syn-constant);
+  color: var(--syntax-constant);
 }
 
 .hl-comment {
-  color: var(--syn-comment);
+  color: var(--syntax-comment);
 }
 
 .hl-function,
 .hl-method,
 .hl-function-method {
-  color: var(--syn-function);
+  color: var(--syntax-function);
 }
 
 .hl-constant,
@@ -41,7 +41,7 @@
 .hl-property,
 .hl-attribute,
 .hl-label {
-  color: var(--syn-constant);
+  color: var(--syntax-constant);
 }
 
 .hl-type,
@@ -51,28 +51,28 @@
 .hl-variable-builtin,
 .hl-variable-parameter,
 .hl-type-builtin {
-  color: var(--syn-type);
+  color: var(--syntax-type);
 }
 
 .hl-tag {
-  color: var(--syn-tag);
+  color: var(--syntax-tag);
 }
 
 /* Markdown's markers (#, -, >) and links. Other punctuation (delimiters such
    as ; and ```, brackets) keeps the text's colour, as on GitHub. */
 .hl-punctuation-special,
 .hl-text-reference {
-  color: var(--syn-constant);
+  color: var(--syntax-constant);
 }
 
 .hl-text-literal {
-  color: var(--syn-string);
+  color: var(--syntax-string);
 }
 
 .hl-text-title,
 .hl-markup-heading,
 .hl-text-strong {
-  color: var(--syn-constant);
+  color: var(--syntax-constant);
   font-weight: 600;
 }
 

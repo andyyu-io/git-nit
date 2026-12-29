@@ -67,7 +67,7 @@
 
 .markdown h6 {
   font-size: 0.85em;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .markdown ul,
@@ -110,7 +110,7 @@
   margin-left: 0;
   margin-right: 0;
   padding: 0 1em;
-  color: var(--muted);
+  color: var(--text-muted);
   border-left: 0.25em solid var(--border);
 }
 
@@ -126,7 +126,7 @@
   padding: 0.2em 0.4em;
   font: 85% var(--mono);
   white-space: break-spaces;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-radius: 6px;
 }
 
@@ -138,7 +138,7 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  background: var(--subtle);
+  background: var(--background-muted);
   opacity: 0;
 }
 
@@ -159,7 +159,7 @@
   padding: 16px;
   overflow: auto;
   font: 85%/1.45 var(--mono);
-  background: var(--subtle);
+  background: var(--background-muted);
   border-radius: 6px;
 }
 
@@ -191,16 +191,16 @@
 }
 
 .markdown tr {
-  background: var(--canvas);
+  background: var(--background);
   border-top: 1px solid var(--border-muted);
 }
 
 .markdown tr:nth-child(2n) {
-  background: var(--subtle);
+  background: var(--background-muted);
 }
 
 .markdown del {
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .markdown .sr-only {
@@ -214,6 +214,6 @@
 
 .markdown .footnotes {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-muted);
   border-top: 1px solid var(--border);
 }

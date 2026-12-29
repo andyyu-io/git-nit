@@ -16,7 +16,7 @@
 
 .quoted {
   padding: 4px 0;
-  background: var(--inset);
+  background: var(--quote-background);
   border-bottom: 1px solid var(--border);
   font-family: var(--mono);
   font-size: 12px;
@@ -32,7 +32,7 @@
   width: 48px;
   padding-right: 12px;
   text-align: right;
-  color: var(--muted);
+  color: var(--text-muted);
   user-select: none;
 }
 
@@ -70,13 +70,13 @@
 
 .suggestion-head {
   padding: 4px 12px;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .suggestion pre {
   padding: 8px 12px;
-  background: var(--add-line);
+  background: var(--added-line);
 }

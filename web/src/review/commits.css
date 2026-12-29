@@ -23,14 +23,14 @@
   margin: 0 0 8px -40px;
   font-size: 14px;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--text-muted);
   position: relative;
 }
 
 .commit-day-head .event-badge {
   width: 32px;
   height: 32px;
-  background: var(--bg);
+  background: var(--background);
 }
 
 .commit-list {
@@ -52,7 +52,7 @@
 }
 
 .commit-list li:hover {
-  background: var(--subtle);
+  background: var(--background-muted);
 }
 
 .commit-main {
@@ -65,7 +65,7 @@
 }
 
 .commit-subject a {
-  color: var(--fg);
+  color: var(--text);
 }
 
 .commit-subject a:hover {
@@ -74,7 +74,7 @@
 
 .commit-body {
   margin: 8px 0 4px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .ellipsis {
@@ -82,7 +82,7 @@
   padding: 0 5px;
   border: none;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
   line-height: 14px;
   cursor: pointer;
 }

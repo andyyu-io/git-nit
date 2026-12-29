@@ -55,7 +55,7 @@
 }
 
 .comment-pending {
-  background: color-mix(in srgb, var(--addressed) 6%, transparent);
+  background: color-mix(in srgb, var(--attention) 6%, transparent);
 }
 
 .pending-change {

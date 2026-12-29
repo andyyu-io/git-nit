@@ -22,6 +22,6 @@ function variables(theme: string): string[] {
 test("every theme sets the same variables", () => {
   const [first, ...rest] = names;
   const expected = variables(first!);
-  assert.ok(expected.includes("--fg") && expected.includes("--syn-keyword") && expected.includes("color-scheme"));
+  assert.ok(expected.includes("--text") && expected.includes("--syntax-keyword") && expected.includes("color-scheme"));
   for (const name of rest) assert.deepEqual(variables(name), expected, name);
 });

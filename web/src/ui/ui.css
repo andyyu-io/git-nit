@@ -2,7 +2,7 @@
 
 .composer-error {
   padding: 0 8px 8px;
-  color: var(--closed);
+  color: var(--danger);
   font-size: 12px;
 }
 
@@ -13,12 +13,12 @@
   width: 26px;
   height: 26px;
   border-radius: 6px;
-  color: var(--muted);
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .collapse:hover {
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 15%, transparent);
 }
 
 .collapse .icon {
@@ -31,27 +31,27 @@
 
 .file-status-icon {
   flex: none;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .file-status-icon.status-added {
-  color: var(--open);
+  color: var(--success);
 }
 
 .file-status-icon.status-deleted {
-  color: var(--closed);
+  color: var(--danger);
 }
 
 .counter {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 2em;
-  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
   text-align: center;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .oid-link:hover {
@@ -89,7 +89,7 @@
 }
 
 .copy-button:hover {
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 15%, transparent);
 }
 
 .copy-button:focus-visible {
@@ -98,7 +98,7 @@
 
 .copy-done,
 .copy-done:hover {
-  color: var(--open);
+  color: var(--success);
 }
 
 /* Diff stats */
@@ -113,11 +113,11 @@
 }
 
 .added-count {
-  color: var(--open);
+  color: var(--success);
 }
 
 .deleted-count {
-  color: var(--closed);
+  color: var(--danger);
 }
 
 .squares {
@@ -129,13 +129,13 @@
   width: 8px;
   height: 8px;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--muted) 25%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
 .square-add {
-  background: var(--open);
+  background: var(--success);
 }
 
 .square-del {
-  background: var(--closed);
+  background: var(--danger);
 }
