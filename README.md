@@ -13,6 +13,8 @@ mkdir -p ~/.local
 curl -fL https://github.com/andyyu-io/git-nit/releases/latest/download/git-nit-macos-arm64.tar.gz | tar xz -C ~/.local --strip-components 1
 ```
 
+On macOS, use `curl` rather than a browser: macOS blocks the binaries when a browser downloaded them, as Apple hasn't notarized them. To allow a copy you have, run `xattr -dr com.apple.quarantine` on its directory.
+
 On Linux, take `git-nit-linux-x86_64.tar.gz` or `git-nit-linux-arm64.tar.gz` instead.
 
 The binaries need:
