@@ -337,7 +337,7 @@ On the command line these are `git nit <resource> <verb> <positional args> [--fl
 
 Everything done on a review from the command line (new threads, replies, changes of state) is a draft until `draft submit` publishes it as one batch, author and reviewer alike. So others see a coherent set of changes, and `review watch` prints a batch's events together. The author can start threads too, to ask for attention on particular areas, as on a GitHub issue. Only the author marks threads addressed; only a reviewer resolves, reopens, approves or requests changes. As on GitHub, the author can't approve or request changes on their own review, and the author or any reviewer can close it; since everyone but the author is a reviewer, anyone can close an open or approved review. Approving changes nothing but the review's state; the author sees it through `review watch` and decides what to do, e.g. open the PR.
 
-`git nit skill` prints a skill that teaches agents this loop. It is embedded in the binary, from `bin/skill/SKILL.md`, so that it matches the commands installed. It has no `-o`: it prints the file alone, to be redirected to where an agent reads its skills.
+`git nit skill` prints a skill that teaches agents this loop. It is embedded in the binary, from `bin/skill/SKILL.md`, so that it matches the commands installed. It has no `-o`: it prints the file alone, to be redirected to where an agent reads its skills. It has the agent run `serve` and `review watch` by itself once it has requested a review, the user's call, so that a person only has to ask for the review.
 
 ## Logs
 
