@@ -464,6 +464,13 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 - The page finds the character under the pointer from the browser's caret position, so names aren't elements of their own. A click that selects text, or with another modifier key, doesn't ask.
 - Left out: names from libraries, and what ocamllsp gives no token for, such as the `x` in `{ x; y }` as a use of the field.
 
+## Releases
+
+- A tag `v*` publishes a GitHub release with binaries for macOS on arm64 and Linux on x86_64 and arm64, the user's choice of platforms. The licence is MIT, also the user's call.
+- The binaries link the system's libraries: sqlite, and zstd for `cmt2scip`, as OCaml compresses `.cmt` files with it. The user's call, over static ones, which needed Alpine, a flag against a crash on x86_64 and zstd built from source. The Linux ones are built on the oldest Ubuntu GitHub has, so that they run with the most versions of glibc.
+- They are built with opam alone, not Nix, so each release also tests the opam build. A pull request that changes how they are built builds them too.
+- The opam build doesn't run `atdts`, as ours is patched and opam has only the original. It uses `web/src/api.ts` as committed, through dune's `--ignore-promoted-rules`: the user's call, over a fork of `atd` to pin. CI fails if a build changes a committed file.
+
 ## Prior art
 
 - **git-appraise** (Google, archived 2023). Reviews and comments are JSON lines in git notes on commits (`refs/notes/devtools/*`); identity is git config. Taken: no setup beyond git config. Left: notes on commits, which lose track of comments when a branch is rebased; no web UI you can write in (git-appraise-web is read-only).

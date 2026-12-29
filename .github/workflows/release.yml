@@ -1,0 +1,82 @@
+name: Release
+
+# Builds the binaries, with opam alone. A tag v* publishes them as a GitHub release; a pull
+# request that changes how they are built only builds them.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/release/**
+      - .github/workflows/release.yml
+      - dune
+      - dune-project
+      - git_nit.opam
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # What git nit version prints
+  GIT_NIT_REV: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest Ubuntu there is a runner for, as the binaries need its glibc or a newer one
+          - { runner: ubuntu-22.04, name: git-nit-linux-x86_64 }
+          - { runner: ubuntu-22.04-arm, name: git-nit-linux-arm64 }
+          - { runner: macos-15, name: git-nit-macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      NAME: ${{ matrix.name }}
+      OPAMCONFIRMLEVEL: unsafe-yes
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # OCaml compresses .cmt files with zstd, if it's there when OCaml is built
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgmp-dev libsqlite3-dev libzstd-dev
+      - if: runner.os == 'macOS'
+        run: brew install gmp zstd
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-base-compiler.5.5.2
+      - run: sh .github/release/package.sh "$NAME"
+      - name: Try the binaries
+        run: |
+          dist/"$NAME"/bin/git-nit version
+          dist/"$NAME"/bin/cmt2scip --output "$RUNNER_TEMP/ocaml.scip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tar.gz SHA256SUMS

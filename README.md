@@ -6,13 +6,28 @@ Review branches on your own machine, before they become pull requests. You use a
 
 ## Install
 
-With Nix:
+Download a [release](https://github.com/andyyu-io/git-nit/releases) into `~/.local`, and have `~/.local/bin` on your `PATH`:
+
+```
+mkdir -p ~/.local
+curl -fL https://github.com/andyyu-io/git-nit/releases/latest/download/git-nit-macos-arm64.tar.gz | tar xz -C ~/.local --strip-components 1
+```
+
+On Linux, take `git-nit-linux-x86_64.tar.gz` or `git-nit-linux-arm64.tar.gz` instead.
+
+The binaries need:
+
+- macOS: version 15 or later, on Apple silicon.
+- Linux: glibc 2.35 or later, as in Ubuntu 22.04, and sqlite (`libsqlite3-0` on Debian and Ubuntu).
+- `cmt2scip`, which indexes OCaml: zstd (`brew install zstd`, or `libzstd1`).
+
+Or install it with Nix:
 
 ```
 nix profile add github:andyyu-io/git-nit
 ```
 
-To build it yourself, see [BUILDING.md](BUILDING.md).
+To build it yourself, with Nix or [with opam alone](BUILDING.md#with-opam-without-nix), see [BUILDING.md](BUILDING.md).
 
 It runs as `git nit` in any repository, with nothing to set up. Reviews are kept in the repository's `.git`, and all its worktrees share them.
 
@@ -121,3 +136,7 @@ The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-d
 ## Contributing
 
 Start with [AGENTS.md](AGENTS.md). [DESIGN.md](DESIGN.md) says why git-nit is the way it is.
+
+## Licence
+
+[MIT](LICENSE)
