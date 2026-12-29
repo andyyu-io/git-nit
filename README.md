@@ -21,7 +21,7 @@ Or install it with Nix:
 nix profile add github:andyyu-io/git-nit
 ```
 
-To build it yourself, see [BUILDING.md](BUILDING.md).
+To build it yourself, with Nix or [with opam alone](BUILDING.md#with-opam-without-nix), see [BUILDING.md](BUILDING.md).
 
 It runs as `git nit` in any repository, with nothing to set up. Reviews are kept in the repository's `.git`, and all its worktrees share them.
 
