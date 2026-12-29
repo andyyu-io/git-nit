@@ -48,7 +48,7 @@ git tag -a v0.1.0 -m v0.1.0
 git push origin v0.1.0
 ```
 
-[release.yml](.github/workflows/release.yml) then builds the binaries with opam. To build an archive for your own machine, in `dist/`, run this in an opam switch:
+[release.yml](.github/workflows/release.yml) then builds the binaries with opam. The release's notes are the install instructions in [install.md](.github/release/install.md), then the changes since the last one. To build an archive for your own machine, in `dist/`, run this in an opam switch:
 
 ```
 env GIT_NIT_REV=v0.1.0 sh .github/release/package.sh git-nit-macos-arm64
