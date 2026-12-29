@@ -48,10 +48,8 @@ git tag -a v0.1.0 -m v0.1.0
 git push origin v0.1.0
 ```
 
-[release.yml](.github/workflows/release.yml) then builds the binaries with opam. The Linux ones are static, built in Alpine. To build one yourself, with Docker:
+[release.yml](.github/workflows/release.yml) then builds the binaries with opam. To build an archive for your own machine, in `dist/`, run this in an opam switch:
 
 ```
-docker run --rm -v "$PWD:/src" -w /src -e GIT_NIT_REV=v0.1.0 alpine:3.25 sh .github/release/alpine.sh git-nit-linux-x86_64
+env GIT_NIT_REV=v0.1.0 sh .github/release/package.sh git-nit-macos-arm64
 ```
-
-It writes `dist/git-nit-linux-x86_64.tar.gz`. The name doesn't choose the architecture: that is the one Docker runs.

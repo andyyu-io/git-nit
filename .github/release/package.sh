@@ -3,14 +3,13 @@
 set -eu
 
 name=$1
-profile=$2
 
 opam install . --deps-only --yes
 npm --prefix web ci
-opam exec -- dune build --root . --ignore-promoted-rules --profile "$profile" @install
+opam exec -- dune build --release
 
 rm -rf "dist/$name"
-opam exec -- dune install --root . --profile "$profile" --sections bin,man \
+opam exec -- dune install --release --sections bin,man \
   --prefix "dist/$name" --mandir "$PWD/dist/$name/share/man"
 chmod u+w "dist/$name"/bin/*
 strip "dist/$name"/bin/*

@@ -3,8 +3,3 @@
  (deps
   (alias_rec all)
   (alias_rec ocaml-index)))
-
-(env
- (static
-  (link_flags
-   (:standard -ccopt "-static -no-pie"))))

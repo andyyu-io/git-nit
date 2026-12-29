@@ -13,7 +13,13 @@ mkdir -p ~/.local
 curl -fL https://github.com/andyyu-io/git-nit/releases/latest/download/git-nit-macos-arm64.tar.gz | tar xz -C ~/.local --strip-components 1
 ```
 
-On Linux, take `git-nit-linux-x86_64.tar.gz` or `git-nit-linux-arm64.tar.gz` instead. They run on any distribution. The one for macOS needs macOS 15 or later on Apple silicon.
+On Linux, take `git-nit-linux-x86_64.tar.gz` or `git-nit-linux-arm64.tar.gz` instead.
+
+The binaries need:
+
+- macOS: version 15 or later, on Apple silicon.
+- Linux: glibc 2.35 or later, as in Ubuntu 22.04, and sqlite (`libsqlite3-0` on Debian and Ubuntu).
+- `cmt2scip`, which indexes OCaml: zstd (`brew install zstd`, or `libzstd1`).
 
 Or install it with Nix:
 

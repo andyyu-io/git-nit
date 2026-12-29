@@ -25,53 +25,45 @@ env:
   GIT_NIT_REV: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
 
 jobs:
-  linux:
+  build:
     strategy:
       matrix:
         include:
-          - { runner: ubuntu-24.04, name: git-nit-linux-x86_64 }
-          - { runner: ubuntu-24.04-arm, name: git-nit-linux-arm64 }
+          # The oldest Ubuntu there is a runner for, as the binaries need its glibc or a newer one
+          - { runner: ubuntu-22.04, name: git-nit-linux-x86_64 }
+          - { runner: ubuntu-22.04-arm, name: git-nit-linux-arm64 }
+          - { runner: macos-15, name: git-nit-macos-arm64 }
     runs-on: ${{ matrix.runner }}
+    env:
+      NAME: ${{ matrix.name }}
+      OPAMCONFIRMLEVEL: unsafe-yes
     steps:
       - uses: actions/checkout@v7
-      # Not a job container: GitHub's actions don't run in Alpine on arm64
-      - name: Build in Alpine
-        run: >
-          docker run --rm -v "$PWD:/src" -w /src -e GIT_NIT_REV alpine:3.25
-          sh .github/release/alpine.sh ${{ matrix.name }}
-      - name: Run it outside Alpine
-        run: dist/${{ matrix.name }}/bin/git-nit version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # OCaml compresses .cmt files with zstd, if it's there when OCaml is built
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgmp-dev libsqlite3-dev libzstd-dev
+      - if: runner.os == 'macOS'
+        run: brew install gmp zstd
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-base-compiler.5.5.2
+      - run: sh .github/release/package.sh "$NAME"
+      - name: Try the binaries
+        run: |
+          dist/"$NAME"/bin/git-nit version
+          dist/"$NAME"/bin/cmt2scip --output "$RUNNER_TEMP/ocaml.scip"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/${{ matrix.name }}.tar.gz
           if-no-files-found: error
 
-  macos:
-    runs-on: macos-15
-    env:
-      NAME: git-nit-macos-arm64
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: brew install gmp opam pkgconf
-      - name: Build
-        env:
-          CPATH: /opt/homebrew/include
-          LIBRARY_PATH: /opt/homebrew/lib
-        run: sh .github/release/macos.sh "$RUNNER_TEMP/release" "$NAME"
-      - run: dist/"$NAME"/bin/git-nit version
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.NAME }}
-          path: dist/${{ env.NAME }}.tar.gz
-          if-no-files-found: error
-
   publish:
     if: github.ref_type == 'tag'
-    needs: [linux, macos]
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
