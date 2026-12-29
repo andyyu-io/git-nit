@@ -577,13 +577,69 @@ type repository = {
   common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : path;
 }
 
-(* The colours the web UI is drawn in. Its name is the one git config sets. *)
-type theme = [
+(* A theme git-nit comes with. Its name is the one git config sets. *)
+type builtin_theme = [
   | Github_light <json name="github-light">
   | Github_dark <json name="github-dark">
   | Solarized_light <json name="solarized-light">
   | Solarized_dark <json name="solarized-dark">
 ]
+
+(* A colour of the web UI that a theme sets. Its name is the one git config sets
+   it by, as nit.theme.<theme>.<name>, and that of its CSS variable. *)
+type theme_colour = [
+  | Text <json name="text"> <doc text="Text, and icons drawn in its colour.">
+  | Text_muted <json name="text-muted"> <doc text="Text that matters less, such as dates and line numbers.">
+  | Background <json name="background"> <doc text="Behind the page and its panels, and code that did not change.">
+  | Background_muted <json name="background-muted"> <doc text="Behind headings, inline code and what the pointer is over.">
+  | Quote_background <json name="quote-background"> <doc text="Behind the lines of code a thread quotes.">
+  | Border <json name="border"> <doc text="Around panels, inputs and files.">
+  | Border_muted <json name="border-muted"> <doc text="Between the items of a list.">
+  | Accent <json name="accent"> <doc text="Links, the focus outline and what is selected.">
+  | Branch_background <json name="branch-background"> <doc text="Behind a branch's name.">
+  | Success <json name="success"> <doc text="Open threads, added files and counts of added lines.">
+  | Primary_button <json name="primary-button"> <doc text="Behind the label of the main button, which is white.">
+  | Attention <json name="attention"> <doc text="Addressed threads, drafts, modified files and warnings.">
+  | Done <json name="done"> <doc text="Resolved threads and approvals.">
+  | Danger <json name="danger"> <doc text="Errors, requests for changes, deleted files and counts of deleted lines.">
+  | Badge_open <json name="badge-open"> <doc text="Behind an open review's state, which is white.">
+  | Badge_approved <json name="badge-approved"> <doc text="Behind an approved review's state, which is white.">
+  | Badge_closed <json name="badge-closed"> <doc text="Behind a closed review's state, which is white.">
+  | Active_tab <json name="active-tab"> <doc text="The line above the tab shown.">
+  | Added_line <json name="added-line"> <doc text="Behind an added line.">
+  | Added_line_number <json name="added-line-number"> <doc text="Behind an added line's number.">
+  | Added_word <json name="added-word"> <doc text="Behind the words added to a line.">
+  | Deleted_line <json name="deleted-line"> <doc text="Behind a deleted line.">
+  | Deleted_line_number <json name="deleted-line-number"> <doc text="Behind a deleted line's number.">
+  | Deleted_word <json name="deleted-word"> <doc text="Behind the words deleted from a line.">
+  | Hunk_header_background <json name="hunk-header-background"> <doc text="Behind a hunk's header.">
+  | Hunk_header_text <json name="hunk-header-text"> <doc text="The text of a hunk's header.">
+  | App_bar_background <json name="app-bar-background"> <doc text="Behind the bar at the top of the page.">
+  | Highlighted_line <json name="highlighted-line"> <doc text="Behind the number of a line that is linked to or picked.">
+  | Syntax_keyword <json name="syntax-keyword"> <doc text="Keywords in code.">
+  | Syntax_string <json name="syntax-string"> <doc text="Strings in code.">
+  | Syntax_comment <json name="syntax-comment"> <doc text="Comments in code.">
+  | Syntax_function <json name="syntax-function"> <doc text="Names of functions in code.">
+  | Syntax_constant <json name="syntax-constant"> <doc text="Constants, numbers, properties and labels in code.">
+  | Syntax_type <json name="syntax-type"> <doc text="Names of types, modules and parameters in code.">
+  | Syntax_tag <json name="syntax-tag"> <doc text="Tags in markup.">
+]
+
+(* A colour as #rgb, #rrggbb or #rrggbbaa. *)
+type colour = string wrap <ocaml module="Ids.Colour">
+
+(* A colour a theme sets over its base's. *)
+type colour_override = {
+  name <doc text="Which colour of the page."> : theme_colour;
+  colour <doc text="What to draw it in."> : colour;
+}
+
+(* What the web UI is drawn in: a theme git-nit comes with, or one of the
+   user's own, made of another's colours and changes to them. *)
+type theme = {
+  base <doc text="The theme that gives every colour not overridden, and says whether the page is light or dark."> : builtin_theme;
+  overrides <doc text="The colours that differ from the base's; none for a theme git-nit comes with."> : colour_override list;
+}
 
 (* The web UI's themes, as git config sets them over the defaults. Either may be
    any theme: a dark one in both keeps the page dark. *)

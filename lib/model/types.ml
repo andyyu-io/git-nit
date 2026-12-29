@@ -109,15 +109,64 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
-(* The colours the web UI is drawn in. *)
-module Theme = struct
-  type t = theme
+(* The themes git-nit comes with. *)
+module Builtin_theme = struct
+  type t = builtin_theme
 
   let all : t list =
     [ `Github_light; `Github_dark; `Solarized_light; `Solarized_dark ]
 
-  let to_string = enum_name (fun x -> Api_j.string_of_theme x)
-  let of_string = enum_of_name (fun s -> Api_j.theme_of_string s)
+  let to_string = enum_name (fun x -> Api_j.string_of_builtin_theme x)
+  let of_string = enum_of_name (fun s -> Api_j.builtin_theme_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+(* The colours of the web UI that a theme sets. *)
+module Theme_colour = struct
+  type t = theme_colour
+
+  let all : t list =
+    [
+      `Text;
+      `Text_muted;
+      `Background;
+      `Background_muted;
+      `Quote_background;
+      `Border;
+      `Border_muted;
+      `Accent;
+      `Branch_background;
+      `Success;
+      `Primary_button;
+      `Attention;
+      `Done;
+      `Danger;
+      `Badge_open;
+      `Badge_approved;
+      `Badge_closed;
+      `Active_tab;
+      `Added_line;
+      `Added_line_number;
+      `Added_word;
+      `Deleted_line;
+      `Deleted_line_number;
+      `Deleted_word;
+      `Hunk_header_background;
+      `Hunk_header_text;
+      `App_bar_background;
+      `Highlighted_line;
+      `Syntax_keyword;
+      `Syntax_string;
+      `Syntax_comment;
+      `Syntax_function;
+      `Syntax_constant;
+      `Syntax_type;
+      `Syntax_tag;
+    ]
+
+  let to_string = enum_name (fun x -> Api_j.string_of_theme_colour x)
+  let of_string = enum_of_name (fun s -> Api_j.theme_colour_of_string s)
+  let equal (a : t) (b : t) = a = b
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
@@ -135,6 +184,30 @@ module Appearance = struct
 
   (* The git config variable that chooses the appearance's theme. *)
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
+end
+
+(* A theme of the user's own, which git config's section [nit.theme.<name>]
+   makes. *)
+module Custom_theme = struct
+  type variable = Base | Colour of Theme_colour.t
+
+  let variables =
+    Base :: List.map (fun colour -> Colour colour) Theme_colour.all
+
+  let pp_variable ppf = function
+    | Base -> Format.pp_print_string ppf "base"
+    | Colour colour -> Theme_colour.pp ppf colour
+
+  let variable_of_string = function
+    | "base" -> Some Base
+    | s -> Theme_colour.of_string s |> Option.map (fun colour -> Colour colour)
+
+  let pp_section ppf name =
+    Format.fprintf ppf "%s.%a" Appearance.section Theme_name.pp name
+
+  (* The git config variable that sets the theme's base or one of its colours. *)
+  let pp_setting name ppf variable =
+    Format.fprintf ppf "%a.%a" pp_section name pp_variable variable
 end
 
 (* A TCP port the web UI is served on. *)

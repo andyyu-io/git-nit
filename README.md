@@ -133,6 +133,16 @@ git config --global nit.theme.dark solarized-dark
 
 The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-dark`. Set `nit.theme.light` for when your system is in light mode.
 
+To make your own, name one of those as its base and set the colours to change:
+
+```
+git config --global nit.theme.mine.base solarized-dark
+git config --global nit.theme.mine.background '#1a1b26'
+git config --global nit.theme.dark mine
+```
+
+The colours are listed under `theme_colour` in [api.atd](lib/model/api.atd). In the config file itself, put them in double quotes, since `#` starts a comment.
+
 ## Contributing
 
 Start with [AGENTS.md](AGENTS.md). [DESIGN.md](DESIGN.md) says why git-nit is the way it is.

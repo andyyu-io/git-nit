@@ -5,10 +5,18 @@ open Fixtures
 
 let themes ?global dir = with_config ?global dir Settings.themes
 
+let pp_override ppf ({ name; colour } : colour_override) =
+  Format.fprintf ppf "+%a=%s" Theme_colour.pp name (Colour.to_string colour)
+
+let pp_theme ppf ({ base; overrides } : theme) =
+  Format.fprintf ppf "%a%a" Builtin_theme.pp base
+    (Format.pp_print_list ~pp_sep:(fun _ () -> ()) pp_override)
+    overrides
+
 let check_themes expected (t : themes) =
   Alcotest.(check string)
     "themes" expected
-    (Format.asprintf "%a %a" Theme.pp t.light Theme.pp t.dark)
+    (Format.asprintf "%a %a" pp_theme t.light pp_theme t.dark)
 
 let github_is_the_default () =
   with_repo (fun dir -> check_themes "github-light github-dark" (themes dir))
@@ -55,7 +63,7 @@ let an_unknown_theme_fails () =
   expect_error {|[nit "theme"]
 	dark = solarised
 |} @@ function
-  | Unknown_theme (Dark, Some "solarised") as e ->
+  | Unknown_theme { appearance = Dark; value = Some "solarised"; _ } as e ->
       check_message
         "git config's `nit.theme.dark` is `solarised`, which isn't a theme; \
          the themes are `github-light`, `github-dark`, `solarized-light`, \
@@ -67,7 +75,7 @@ let a_setting_without_a_value_fails () =
   expect_error {|[nit "theme"]
 	light
 |} @@ function
-  | Unknown_theme (Light, None) as e ->
+  | Unknown_theme { appearance = Light; value = None; _ } as e ->
       check_message
         "git config's `nit.theme.light` has no value; the themes are \
          `github-light`, `github-dark`, `solarized-light`, `solarized-dark`"
@@ -81,9 +89,136 @@ let an_unknown_setting_fails () =
   | Unknown_theme_setting "drak" as e ->
       check_message
         "git config sets `nit.theme.drak`, but the settings are \
-         `nit.theme.light`, `nit.theme.dark`"
+         `nit.theme.light`, `nit.theme.dark`, and those of a theme of your \
+         own, `nit.theme.<name>.<setting>`"
         e
   | e -> Alcotest.failf "got %s" (Error.kind e)
+
+let a_custom_theme_overrides_its_base () =
+  with_repo @@ fun dir ->
+  local dir
+    {|[nit "theme"]
+	dark = mine
+[nit "theme.mine"]
+	syntax-keyword = "#bb9af7"
+	base = solarized-dark
+	background = "#123"
+	accent = "#7AA2F780"
+|};
+  check_themes
+    "github-light \
+     solarized-dark+background=#123+accent=#7AA2F780+syntax-keyword=#bb9af7"
+    (themes dir)
+
+let a_custom_theme_may_have_dots_and_capitals () =
+  with_repo @@ fun dir ->
+  local dir
+    {|[nit "theme"]
+	light = Mine.v2
+[nit "theme.Mine.v2"]
+	base = github-light
+	text = "#000000"
+|};
+  check_themes "github-light+text=#000000 github-dark" (themes dir)
+
+let the_repository_overrides_one_colour () =
+  with_repo @@ fun dir ->
+  local dir {|[nit "theme.mine"]
+	text = "#222222"
+|};
+  check_themes "github-light github-dark+text=#222222+border=#333333"
+    (themes dir
+       ~global:
+         {|[nit "theme"]
+	dark = mine
+[nit "theme.mine"]
+	base = github-dark
+	text = "#111111"
+	border = "#333333"
+|})
+
+let expect_message text expected = expect_error text (check_message expected)
+
+let an_unknown_theme_lists_your_own () =
+  expect_message
+    {|[nit "theme"]
+	dark = mien
+[nit "theme.mine"]
+	base = github-dark
+|}
+    "git config's `nit.theme.dark` is `mien`, which isn't a theme; the themes \
+     are `github-light`, `github-dark`, `solarized-light`, `solarized-dark`, \
+     `mine`"
+
+let an_unknown_colour_fails () =
+  expect_error {|[nit "theme.mine"]
+	base = github-dark
+	txet = "#111111"
+|}
+  @@ function
+  | Unknown_theme_variable (theme, "txet") as e ->
+      Alcotest.(check string) "theme" "mine" (Theme_name.to_string theme);
+      let expected =
+        "git config sets `nit.theme.mine.txet`, but a theme has no `txet`; it \
+         has `base`, `text`, `text-muted`, "
+      in
+      Alcotest.(check bool)
+        "message" true
+        (String.starts_with ~prefix:expected (Error.message e))
+  | e -> Alcotest.failf "got %s" (Error.kind e)
+
+let a_theme_without_a_base_fails () =
+  expect_message {|[nit "theme.mine"]
+	text = "#111111"
+|}
+    "the theme `mine` has no base: set `nit.theme.mine.base` in git config to \
+     the theme that gives the colours it doesn't set, one of `github-light`, \
+     `github-dark`, `solarized-light`, `solarized-dark`"
+
+let a_base_is_a_builtin_theme () =
+  expect_message
+    {|[nit "theme.mine"]
+	base = other
+[nit "theme.other"]
+	base = github-dark
+|}
+    "git config's `nit.theme.mine.base` is `other`, which isn't a theme \
+     git-nit comes with; a base is one of `github-light`, `github-dark`, \
+     `solarized-light`, `solarized-dark`"
+
+let how_to_write_a_colour =
+  "write one as `#rgb`, `#rrggbb` or `#rrggbbaa`, in double quotes in the \
+   file, where `#` otherwise starts a comment"
+
+let a_value_that_is_no_colour_fails () =
+  [ "red"; "123456"; "#12"; "#12345"; "#12345g"; "#123;x" ]
+  |> List.iter @@ fun value ->
+     expect_message
+       (Format.asprintf {|[nit "theme.mine"]
+	base = github-dark
+	text = "%s"
+|}
+          value)
+       (Format.asprintf
+          "git config's `nit.theme.mine.text` is `%s`, which isn't a colour; %s"
+          value how_to_write_a_colour)
+
+let an_unquoted_colour_fails () =
+  expect_message {|[nit "theme.mine"]
+	base = github-dark
+	text = #111111
+|}
+    (Format.asprintf "git config's `nit.theme.mine.text` has no value; %s"
+       how_to_write_a_colour)
+
+let a_builtin_theme_cannot_be_changed () =
+  expect_message
+    {|[nit "theme.github-dark"]
+	base = github-dark
+	text = "#111111"
+|}
+    "git config changes the theme `github-dark`, which git-nit comes with; \
+     give yours another name, with `github-dark` as its `base`"
 
 let tests =
   [
@@ -95,4 +230,16 @@ let tests =
     case "an unknown theme fails" an_unknown_theme_fails;
     case "a setting without a value fails" a_setting_without_a_value_fails;
     case "an unknown setting fails" an_unknown_setting_fails;
+    case "a custom theme overrides its base" a_custom_theme_overrides_its_base;
+    case "a custom theme's name may have dots and capitals"
+      a_custom_theme_may_have_dots_and_capitals;
+    case "the repository overrides one colour"
+      the_repository_overrides_one_colour;
+    case "an unknown theme lists your own" an_unknown_theme_lists_your_own;
+    case "an unknown colour fails" an_unknown_colour_fails;
+    case "a theme without a base fails" a_theme_without_a_base_fails;
+    case "a base is a built-in theme" a_base_is_a_builtin_theme;
+    case "a value that is no colour fails" a_value_that_is_no_colour_fails;
+    case "an unquoted colour fails" an_unquoted_colour_fails;
+    case "a built-in theme can't be changed" a_builtin_theme_cannot_be_changed;
   ]

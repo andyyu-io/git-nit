@@ -237,3 +237,63 @@ end = struct
   let wrap = of_string
   let unwrap = to_string
 end
+
+(* The name a person gives a theme of their own in git config. *)
+module Theme_name : sig
+  type t
+
+  val of_string : string -> t
+  val to_string : t -> string
+  val equal : t -> t -> bool
+  val compare : t -> t -> int
+  val pp : Format.formatter -> t -> unit
+end = struct
+  type t = string
+
+  let of_string s = s
+  let to_string s = s
+  let equal = String.equal
+  let compare = String.compare
+  let pp = Format.pp_print_string
+end
+
+(* A colour in hex: [#rgb], [#rrggbb] or [#rrggbbaa]. *)
+module Colour : sig
+  type t
+
+  val of_string : string -> t option
+  (** [None] if it isn't written so. *)
+
+  val to_string : t -> string
+
+  val wrap : string -> t
+  (** Raises [Atdgen_runtime.Oj_run.Error] if it isn't written so. *)
+
+  val unwrap : t -> string
+end = struct
+  type t = string
+
+  let is_hex_digit = function
+    | '0' .. '9' | 'a' .. 'f' | 'A' .. 'F' -> true
+    | _ -> false
+
+  let of_string s =
+    match String.strip_prefix ~prefix:"#" s with
+    | Some digits
+      when List.mem (String.length digits) [ 3; 6; 8 ]
+           && String.for_all is_hex_digit digits ->
+        Some s
+    | Some _ | None -> None
+
+  let to_string s = s
+
+  let wrap s =
+    match of_string s with
+    | Some colour -> colour
+    | None ->
+        raise
+          (Atdgen_runtime.Oj_run.Error
+             (Format.asprintf "%s isn't a colour in hex" s))
+
+  let unwrap s = s
+end
