@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Highlights } from "../highlight/highlight.ts";
-import { linksIn } from "./text-links.ts";
+import { fileLink, linksIn } from "./text-links.ts";
 
 /** Highlights of a line in which each of the texts is a run captured as text.uri. */
 function captured(text: string, uris: string[]): Highlights {
@@ -31,6 +31,12 @@ test("a line has links to files and to the web", () => {
 
 test("only a markdown file's destinations name files", () => {
   assert.deepEqual(found("a.svelte", '<a href="about">', ["about"]), []);
+});
+
+test("a destination in rendered markdown goes to the file's page, and a URL doesn't", () => {
+  const from = { commit: "abc", path: "docs/a.md" };
+  assert.deepEqual(fileLink("../b%20c.md#L3", from), { kind: "file", href: "/commits/abc/files/b%20c.md#L3" });
+  assert.equal(fileLink("https://x.example/b.md", from), undefined);
 });
 
 test("a part of a destination isn't a link", () => {

@@ -82,6 +82,12 @@ export function byPath(path: string, attribute?: string): ByPath {
   return g ? { kind: "grammar", grammar: g } : { kind: "none" };
 }
 
+/** Whether a file is markdown, by its path. */
+export function isMarkdown(path: string): boolean {
+  const found = byPath(path);
+  return found.kind === "grammar" && found.grammar.name === "markdown";
+}
+
 /** By the interpreter a #! line runs, through env if it's used, without a
     trailing version: #!/usr/bin/env -S python3.12 -u is python. */
 export function byShebang(firstLine: string): Grammar | undefined {

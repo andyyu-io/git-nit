@@ -36,6 +36,8 @@ type DiffContext = {
   viewing: () => FileViewing | undefined;
   /** How many of a file's threads aren't resolved, drafted ones included. */
   threadsLeft: (file: number) => number;
+  /** The page of a file, as the diff leaves it or, deleted, as it was; absent for a submodule. */
+  pageOf: (file: number) => string | undefined;
   /** The commit, path and line that a line on one side of a file is. */
   spotOf: (file: number, side: A.Side, line: number) => Spot;
   /** Its name on the page. */

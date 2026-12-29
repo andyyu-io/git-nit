@@ -81,19 +81,53 @@
   min-width: 0;
 }
 
-.copy-button {
+.copy-button,
+.more-button {
   flex: none;
   align-self: center;
   width: 24px;
   height: 24px;
 }
 
-.copy-button:hover {
+.copy-button:hover,
+.more-button:hover {
   background: color-mix(in srgb, var(--text-muted) 15%, transparent);
 }
 
-.copy-button:focus-visible {
+.copy-button:focus-visible,
+.more-button:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+.more-menu {
+  min-width: 160px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--text);
+  box-shadow: var(--popover-shadow);
+}
+
+/* Without anchors, the browser centres the menu in the window. */
+@supports (position-area: bottom) {
+  .more-menu {
+    inset: auto;
+    margin: 4px 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+.more-menu a {
+  display: block;
+  padding: 6px 12px;
+  color: inherit;
+}
+
+.more-menu a:hover {
+  background: var(--background-muted);
+  text-decoration: none;
 }
 
 .copy-done,

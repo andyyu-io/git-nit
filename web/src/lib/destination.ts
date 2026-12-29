@@ -1,7 +1,10 @@
 /** A file of the repository, and a line of it. */
 export type FilePlace = { path: string; line: number | undefined };
 
-const hasScheme = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
+const scheme = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
+
+/** Whether a destination is a URL, not a path. */
+export const isUrl = (destination: string) => scheme.test(destination);
 
 function decoded(s: string): string | undefined {
   try {
@@ -28,7 +31,7 @@ function resolved(path: string): string | undefined {
     its `/`. */
 export function fileNamed(destination: string, from: string): FilePlace | undefined {
   const target = destination.replace(/^<(.*)>$/, "$1");
-  if (hasScheme.test(target)) return undefined;
+  if (isUrl(target)) return undefined;
   const [, written, line] = /^([^?#]*)(?:\?[^#]*)?(?:#(?:L([1-9]\d*)$)?.*)?$/.exec(target) ?? [];
   const path = written && decoded(written);
   if (!path || /(?:^|\/)\.{0,2}$/.test(path)) return undefined;

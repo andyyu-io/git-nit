@@ -8,7 +8,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { useLocation, useNavigate, useParams } from "@solidjs/router";
+import { A as Link, useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import { blobText } from "../lib/blobs";
 import * as client from "../lib/client";
@@ -17,9 +17,11 @@ import { createFlash } from "../lib/flash";
 import { readNames } from "../code/file-names";
 import { bringIntoView } from "../ui/bring-into-view";
 import { highlights } from "../highlight/highlight";
+import { isMarkdown } from "../lib/filetype";
 import * as links from "../lib/links";
 import { followIndex, isIndexed } from "../code/index-follower";
 import { IndexMark } from "../code/index-mark";
+import { Markdown } from "../code/markdown";
 import type { CodePage } from "../code/look-up";
 import { peekHeight, withAfter } from "../code/peek-layout";
 import { createPeek } from "../code/peek";
@@ -29,6 +31,7 @@ import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
 import { Text } from "../code/text";
 import { CopyableCommit, CopyButton, LoadError } from "../ui/ui";
+import { fileView, type FileView } from "./file-view";
 
 type Loaded = { version: A.FileVersion; text: string };
 
@@ -42,6 +45,8 @@ export function FilePage() {
       return { version, text: await blobText(version.blob) };
     },
   );
+  const location = useLocation();
+  const [search] = useSearchParams();
   const index = followIndex(() => params.oid!, "view");
   createEffect(() => {
     const f = file.error ? undefined : file();
@@ -61,14 +66,47 @@ export function FilePage() {
                 <CopyableCommit oid={params.oid!} />
               </span>
               <IndexMark heard={index()} />
+              <Show when={isMarkdown(f.version.path)}>
+                <ViewSwitch view={fileView(f.version.path, location.hash, search.view)} />
+              </Show>
             </header>
             <Show when={!f.text.includes("\0")} fallback={<p class="muted">Binary file not shown.</p>}>
-              <Lines commit={params.oid!} file={f} />
+              <Show
+                when={fileView(f.version.path, location.hash, search.view) === "rendered"}
+                fallback={<Lines commit={params.oid!} file={f} />}
+              >
+                <div class="file-rendered">
+                  <Markdown source={f.text} from={{ commit: params.oid!, path: f.version.path }} />
+                </div>
+              </Show>
             </Show>
           </>
         )}
       </Show>
     </main>
+  );
+}
+
+function ViewSwitch(props: { view: FileView }) {
+  const location = useLocation();
+  const href = (v: FileView) => {
+    switch (v) {
+      case "rendered":
+        return links.withParam(location, "view", undefined);
+      case "source":
+        return links.withParam(location, "view", "source");
+    }
+  };
+  const option = (v: FileView, label: string) => (
+    <Link href={href(v)} class={props.view === v ? "segment segment-active" : "segment"}>
+      {label}
+    </Link>
+  );
+  return (
+    <span class="segmented">
+      {option("rendered", "Rendered")}
+      {option("source", "Source")}
+    </span>
   );
 }
 

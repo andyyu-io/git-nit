@@ -36,7 +36,7 @@ import { createFlash } from "../lib/flash";
 import { listen } from "../lib/listen";
 import { createLineWidth } from "./line-width";
 import { useActions } from "../ui/keymap";
-import { anchor, parseAnchor, rangeParam, type LineName, type LineRef, type Range } from "../lib/links";
+import { anchor, file as fileUrl, parseAnchor, rangeParam, type LineName, type LineRef, type Range } from "../lib/links";
 import type { CodePage } from "../code/look-up";
 import { withAfter } from "../code/peek-layout";
 import type { Spot } from "../code/names";
@@ -58,6 +58,18 @@ function fileSpot(file: A.FileDiff, range: Range, side: A.Side, line: number): S
       return { commit: range.from, path: file.old!.path, line };
     case "New":
       return { commit: range.to, path: file.new_!.path, line };
+  }
+}
+
+function filePage(file: A.FileDiff, range: Range): string | undefined {
+  const version = file.new_ ?? file.old!;
+  switch (version.mode.kind) {
+    case "Regular":
+    case "Executable":
+    case "Symlink":
+      return fileUrl(file.new_ ? range.to : range.from, version.path);
+    case "Submodule":
+      return undefined;
   }
 }
 
@@ -316,6 +328,7 @@ export function DiffView(props: {
   });
   collapsed.start(() => viewed.ticks()?.viewed);
   const spotOf = (index: number, side: A.Side, line: number) => fileSpot(props.files[index]!.file, props.range, side, line);
+  const pageOf = (index: number) => filePage(props.files[index]!.file, props.range);
   const nameOf = (index: number, side: A.Side, line: number) =>
     anchor({ path: filePath(props.files[index]!.file), line: { side, line } });
   const target = createMemo(() => targetOf(location.hash), undefined, { equals: sameTarget });
@@ -391,7 +404,7 @@ export function DiffView(props: {
   });
   const threadsLeft = (index: number) => unresolved(notesOn(props.files[index]!, index)).length;
   return (
-    <DiffContext.Provider value={{ commenting, viewing: viewed.ticks, threadsLeft, spotOf, nameOf, peek }}>
+    <DiffContext.Provider value={{ commenting, viewing: viewed.ticks, threadsLeft, pageOf, spotOf, nameOf, peek }}>
       <div class="files">
         <FileTree files={props.files} order={order} active={active()} />
         <div class="diff-column">
