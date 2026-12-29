@@ -397,7 +397,9 @@ type review_summary = Api_t.review_summary = {
   latest_patchset: patchset_no
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
-  addressed_threads: int (** Threads waiting for a reviewer. *)
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *)
 }
 
 type review_state_kind = Api_t.review_state_kind
@@ -428,6 +430,26 @@ type review_patch = Api_t.review_patch = {
     *)
 }
 
+(**
+  Where a page of reviews ends, to ask for the next with. It holds for the
+  sort it came from.
+*)
+type review_cursor = Api_t.review_cursor
+
+type review_counts = Api_t.review_counts = {
+  open_: int;
+  approved: int;
+  closed: int
+}
+
+type review_page = Api_t.review_page = {
+  reviews: review_summary list (** In the order asked for. *);
+  next: review_cursor option
+    (** What to ask for the next page with; absent on the last. *);
+  counts: review_counts
+    (** Of all the repository's reviews, whichever are asked for. *)
+}
+
 type review_detail = Api_t.review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -440,6 +462,8 @@ type review_detail = Api_t.review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -468,6 +492,8 @@ type review = Api_t.review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -745,6 +771,9 @@ type commit = Api_t.commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+(** Where a page of branches ends, to ask for the next with. *)
+type branch_cursor = Api_t.branch_cursor
+
 type branch_comparison = Api_t.branch_comparison = {
   base: string
     (**
@@ -753,6 +782,24 @@ type branch_comparison = Api_t.branch_comparison = {
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
   behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch = Api_t.branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
+type branch_page = Api_t.branch_page = {
+  branches: branch list (** In the order asked for. *);
+  next: branch_cursor option
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type branch_detail = Api_t.branch_detail = {
@@ -770,18 +817,6 @@ type branch_detail = Api_t.branch_detail = {
       The commits on it that aren't on its base, oldest first; absent when
       the base branch doesn't exist.
     *)
-}
-
-type branch = Api_t.branch = {
-  name: string (** The branch's name, without refs/heads/. *);
-  head: commit (** The commit it points at. *);
-  compared: branch_comparison option
-    (**
-      How it compares with its base; absent when the base branch doesn't
-      exist.
-    *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
 }
 
 type batched = Api_t.batched = {
@@ -1902,6 +1937,66 @@ val review_patch_of_string :
   string -> review_patch
   (** Deserialize JSON data of type {!type:review_patch}. *)
 
+val write_review_cursor :
+  Buffer.t -> review_cursor -> unit
+  (** Output a JSON value of type {!type:review_cursor}. *)
+
+val string_of_review_cursor :
+  ?len:int -> review_cursor -> string
+  (** Serialize a value of type {!type:review_cursor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_cursor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_cursor
+  (** Input JSON data of type {!type:review_cursor}. *)
+
+val review_cursor_of_string :
+  string -> review_cursor
+  (** Deserialize JSON data of type {!type:review_cursor}. *)
+
+val write_review_counts :
+  Buffer.t -> review_counts -> unit
+  (** Output a JSON value of type {!type:review_counts}. *)
+
+val string_of_review_counts :
+  ?len:int -> review_counts -> string
+  (** Serialize a value of type {!type:review_counts}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_counts :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_counts
+  (** Input JSON data of type {!type:review_counts}. *)
+
+val review_counts_of_string :
+  string -> review_counts
+  (** Deserialize JSON data of type {!type:review_counts}. *)
+
+val write_review_page :
+  Buffer.t -> review_page -> unit
+  (** Output a JSON value of type {!type:review_page}. *)
+
+val string_of_review_page :
+  ?len:int -> review_page -> string
+  (** Serialize a value of type {!type:review_page}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_page :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_page
+  (** Input JSON data of type {!type:review_page}. *)
+
+val review_page_of_string :
+  string -> review_page
+  (** Deserialize JSON data of type {!type:review_page}. *)
+
 val write_review_detail :
   Buffer.t -> review_detail -> unit
   (** Output a JSON value of type {!type:review_detail}. *)
@@ -2782,6 +2877,26 @@ val commit_of_string :
   string -> commit
   (** Deserialize JSON data of type {!type:commit}. *)
 
+val write_branch_cursor :
+  Buffer.t -> branch_cursor -> unit
+  (** Output a JSON value of type {!type:branch_cursor}. *)
+
+val string_of_branch_cursor :
+  ?len:int -> branch_cursor -> string
+  (** Serialize a value of type {!type:branch_cursor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_cursor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_cursor
+  (** Input JSON data of type {!type:branch_cursor}. *)
+
+val branch_cursor_of_string :
+  string -> branch_cursor
+  (** Deserialize JSON data of type {!type:branch_cursor}. *)
+
 val write_branch_comparison :
   Buffer.t -> branch_comparison -> unit
   (** Output a JSON value of type {!type:branch_comparison}. *)
@@ -2802,26 +2917,6 @@ val branch_comparison_of_string :
   string -> branch_comparison
   (** Deserialize JSON data of type {!type:branch_comparison}. *)
 
-val write_branch_detail :
-  Buffer.t -> branch_detail -> unit
-  (** Output a JSON value of type {!type:branch_detail}. *)
-
-val string_of_branch_detail :
-  ?len:int -> branch_detail -> string
-  (** Serialize a value of type {!type:branch_detail}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_branch_detail :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_detail
-  (** Input JSON data of type {!type:branch_detail}. *)
-
-val branch_detail_of_string :
-  string -> branch_detail
-  (** Deserialize JSON data of type {!type:branch_detail}. *)
-
 val write_branch :
   Buffer.t -> branch -> unit
   (** Output a JSON value of type {!type:branch}. *)
@@ -2841,6 +2936,46 @@ val read_branch :
 val branch_of_string :
   string -> branch
   (** Deserialize JSON data of type {!type:branch}. *)
+
+val write_branch_page :
+  Buffer.t -> branch_page -> unit
+  (** Output a JSON value of type {!type:branch_page}. *)
+
+val string_of_branch_page :
+  ?len:int -> branch_page -> string
+  (** Serialize a value of type {!type:branch_page}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_page :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_page
+  (** Input JSON data of type {!type:branch_page}. *)
+
+val branch_page_of_string :
+  string -> branch_page
+  (** Deserialize JSON data of type {!type:branch_page}. *)
+
+val write_branch_detail :
+  Buffer.t -> branch_detail -> unit
+  (** Output a JSON value of type {!type:branch_detail}. *)
+
+val string_of_branch_detail :
+  ?len:int -> branch_detail -> string
+  (** Serialize a value of type {!type:branch_detail}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_detail :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_detail
+  (** Input JSON data of type {!type:branch_detail}. *)
+
+val branch_detail_of_string :
+  string -> branch_detail
+  (** Deserialize JSON data of type {!type:branch_detail}. *)
 
 val write_batched :
   Buffer.t -> batched -> unit

@@ -33,6 +33,11 @@ type event_seq <doc text="A position in the repository's event log: events are n
 type time <doc text="A moment, as RFC 3339 in UTC."> =
   string wrap <ocaml module="Ids.Time">
 
+type review_cursor <doc text="Where a page of reviews ends, to ask for the next with. It holds for the sort it came from."> =
+  string wrap <ocaml module="Ids.Review_cursor">
+type branch_cursor <doc text="Where a page of branches ends, to ask for the next with."> =
+  string wrap <ocaml module="Ids.Branch_cursor">
+
 (* Whether an author is a person or an agent. A name is one or the other: it
    keeps the kind it first acted as. *)
 type author_kind = [
@@ -145,6 +150,26 @@ type review_summary = {
     : int;
   addressed_threads <doc text="Threads waiting for a reviewer.">
     : int;
+  created_at <doc text="When it was requested.">
+    : time;
+  updated_at <doc text="When its last patchset, batch or closing was.">
+    : time;
+}
+
+(* How many reviews the repository has in each state. *)
+type review_counts = {
+  open_ <json name="open"> : int;
+  approved : int;
+  closed : int;
+}
+
+type review_page = {
+  reviews <doc text="In the order asked for.">
+    : review_summary list;
+  ?next <doc text="What to ask for the next page with; absent on the last.">
+    : review_cursor option;
+  counts <doc text="Of all the repository's reviews, whichever are asked for.">
+    : review_counts;
 }
 
 type review = {
@@ -440,6 +465,13 @@ type branch = {
     : branch_comparison option;
   ?review <doc text="The review open or approved on it, if there is one.">
     : review_id option;
+}
+
+type branch_page = {
+  branches <doc text="In the order asked for.">
+    : branch list;
+  ?next <doc text="What to ask for the next page with; absent on the last.">
+    : branch_cursor option;
 }
 
 (* A branch and the commits it would merge. *)

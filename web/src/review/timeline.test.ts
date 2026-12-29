@@ -28,6 +28,8 @@ const review = (closed?: A.Closure): A.ReviewDetail => ({
   latest_patchset: 2,
   open_threads: 0,
   addressed_threads: 0,
+  created_at: "2026-01-01T00:00:00.000000Z",
+  updated_at: "2026-01-01T00:00:00.000000Z",
   body: "",
   patchsets: [patchset(1, "2026-01-01T00:00:00.000000Z"), patchset(2, "2026-01-03T00:00:00.000000Z")],
   batches: [batch(1, "2026-01-02T00:00:00.000000Z"), batch(2, "2026-01-05T00:00:00.000000Z")],

@@ -52,6 +52,13 @@ module Review_state = struct
   let pp ppf x = Review_state_kind.pp ppf (kind x)
 end
 
+(* How a list of reviews is ordered. *)
+module Review_order = struct
+  type t = { sort : Review_sort.t; direction : Direction.t }
+
+  let default = { sort = Created; direction = Desc }
+end
+
 module Thread_state = struct
   type t = thread_state
 

@@ -67,6 +67,8 @@ let summary_of_review
        latest_patchset;
        open_threads;
        addressed_threads;
+       created_at;
+       updated_at;
        body = _;
        patchsets = _;
      } :
@@ -81,6 +83,8 @@ let summary_of_review
     latest_patchset;
     open_threads;
     addressed_threads;
+    created_at;
+    updated_at;
   }
 
 let patchset ppf ({ n; base; head; seen_at } : patchset) =
@@ -177,6 +181,8 @@ let review_of_detail
        latest_patchset;
        open_threads;
        addressed_threads;
+       created_at;
+       updated_at;
        body;
        patchsets;
        batches = _;
@@ -195,6 +201,8 @@ let review_of_detail
     latest_patchset;
     open_threads;
     addressed_threads;
+    created_at;
+    updated_at;
     body;
     patchsets;
   }

@@ -19,4 +19,13 @@ val refresh : Context.t -> Review_id.t -> Store.Reviews.row
 (** The review, after recording a new patchset if its branch has moved. Fails as
     {!find} does. *)
 
+val publish :
+  Store.tx ->
+  Review_id.t ->
+  Store.Events.kind ->
+  author:Author.t ->
+  at:Time.t ->
+  unit
+(** Log an event on the review, which updates it. *)
+
 val latest_patchset : Context.t -> Review_id.t -> patchset

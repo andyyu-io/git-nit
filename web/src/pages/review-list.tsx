@@ -1,33 +1,35 @@
 import { createResource, For, Show } from "solid-js";
-import { A as Link, useSearchParams } from "@solidjs/router";
+import { A as Link, useNavigate, useSearchParams } from "@solidjs/router";
 import * as A from "../api";
 import * as client from "../lib/client";
 import { CommentIcon } from "../ui/icons";
 import { lastEvent } from "../lib/live";
 import * as format from "../lib/format";
 import * as links from "../lib/links";
-import { AuthorName, BranchLink, LoadError, ReviewStateIcon } from "../ui/ui";
+import { orders, reviewsHref, shownReviews } from "./listing";
+import { Ago, AuthorName, BranchLink, LoadError, PageLinks, ReviewStateIcon } from "../ui/ui";
 
 const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
 
-const inState = (rs: A.ReviewSummary[], state: A.ReviewStateKind) => rs.filter((r) => r.state.kind === state.kind);
-
-/** The state the list shows, from `?state=`; open when it's absent or not a state. */
-function shownState(param: string | string[] | undefined): A.ReviewStateKind {
-  if (typeof param !== "string") return { kind: "Open" };
-  try {
-    return A.readReviewStateKind(param);
-  } catch {
-    return { kind: "Open" };
+function countIn(counts: A.ReviewCounts, state: A.ReviewStateKind): number {
+  switch (state.kind) {
+    case "Open":
+      return counts.open_;
+    case "Approved":
+      return counts.approved;
+    case "Closed":
+      return counts.closed;
   }
 }
 
+const total = (counts: A.ReviewCounts) => kinds.reduce((sum, k) => sum + countIn(counts, k), 0);
+
 export function ReviewList() {
   const [search] = useSearchParams();
-  const state = () => shownState(search.state);
-  const [reviews] = createResource(
-    () => ({ seq: lastEvent()?.seq }),
-    () => client.reviews(),
+  const shown = () => shownReviews(search);
+  const [page] = createResource(
+    () => ({ seq: lastEvent()?.seq, query: shown() }),
+    ({ query }) => client.reviews(query),
   );
   return (
     <main class="page">
@@ -37,53 +39,86 @@ export function ReviewList() {
           Request review
         </Link>
       </header>
-      <LoadError error={reviews.error} />
-      <Show when={reviews.latest}>
-        {(rs) => (
-          <section class="box">
-            <div class="box-head review-counts">
-              <For each={kinds}>
-                {(k) => (
-                  <Link
-                    href={`?state=${A.writeReviewStateKind(k)}`}
-                    classList={{ selected: k.kind === state().kind }}
-                  >
-                    <ReviewStateIcon state={k} /> {inState(rs(), k).length} {format.reviewState(k)}
-                  </Link>
-                )}
-              </For>
-            </div>
-            <Show
-              when={rs().length > 0}
-              fallback={
-                <div class="blank">
-                  <h2>No reviews yet</h2>
-                  <p class="muted">
-                    Request one from <Link href={links.branches}>a branch</Link>, yours or an agent's. An agent starts one with{" "}
-                    <code>git nit review request</code>.
-                  </p>
-                </div>
-              }
-            >
-              <ul class="review-list">
-                <For
-                  each={inState(rs(), state())}
-                  fallback={
-                    <li class="muted">No {format.reviewState(state()).toLowerCase()} reviews.</li>
-                  }
-                >
-                  {(r) => <ReviewRow review={r} />}
+      <LoadError error={page.error} />
+      <Show when={!page.error && page.latest}>
+        {(p) => (
+          <>
+            <section class="box">
+              <div class="box-head review-counts">
+                <For each={kinds}>
+                  {(k) => (
+                    <Link
+                      href={reviewsHref({ state: k, order: shown().order })}
+                      classList={{ selected: k.kind === shown().state.kind }}
+                    >
+                      <ReviewStateIcon state={k} /> {countIn(p().counts, k)} {format.reviewState(k)}
+                    </Link>
+                  )}
                 </For>
-              </ul>
-            </Show>
-          </section>
+                <OrderPicker shown={shown()} />
+              </div>
+              <Show
+                when={total(p().counts) > 0}
+                fallback={
+                  <div class="blank">
+                    <h2>No reviews yet</h2>
+                    <p class="muted">
+                      Request one from <Link href={links.branches}>a branch</Link>, yours or an agent's. An agent starts one with{" "}
+                      <code>git nit review request</code>.
+                    </p>
+                  </div>
+                }
+              >
+                <ul class="review-list">
+                  <For
+                    each={p().reviews}
+                    fallback={
+                      <li class="muted">No {format.reviewState(shown().state).toLowerCase()} reviews.</li>
+                    }
+                  >
+                    {(r) => <ReviewRow review={r} sort={shown().order.sort} />}
+                  </For>
+                </ul>
+              </Show>
+            </section>
+            <PageLinks
+              first={shown().after === undefined ? undefined : reviewsHref({ ...shown(), after: undefined })}
+              next={p().next === undefined ? undefined : reviewsHref({ ...shown(), after: p().next })}
+            />
+          </>
         )}
       </Show>
     </main>
   );
 }
 
-function ReviewRow(props: { review: A.ReviewSummary }) {
+function OrderPicker(props: { shown: client.ReviewQuery }) {
+  const navigate = useNavigate();
+  const isShown = (order: client.ReviewOrder) =>
+    order.sort === props.shown.order.sort && order.direction === props.shown.order.direction;
+  return (
+    <select
+      class="review-order"
+      aria-label="Order"
+      onChange={(e) =>
+        navigate(reviewsHref({ state: props.shown.state, order: orders[e.currentTarget.selectedIndex]!.order }))
+      }
+    >
+      <For each={orders}>{({ label, order }) => <option selected={isShown(order)}>{label}</option>}</For>
+    </select>
+  );
+}
+
+/** When what the list is ordered by happened. */
+function OrderedAt(props: { review: A.ReviewSummary; sort: client.ReviewOrder["sort"] }) {
+  return (
+    <Show when={props.sort === "updated"} fallback={<>requested <Ago time={props.review.created_at} /></>}>
+      updated <Ago time={props.review.updated_at} />
+    </Show>
+  );
+}
+
+function ReviewRow(props: { review: A.ReviewSummary; sort: client.ReviewOrder["sort"] }) {
   const r = () => props.review;
   return (
     <li>
@@ -94,7 +129,7 @@ function ReviewRow(props: { review: A.ReviewSummary }) {
         </Link>
         <div class="meta">
           #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · patchset{" "}
-          {r().latest_patchset}
+          {r().latest_patchset} · <OrderedAt review={r()} sort={props.sort} />
         </div>
       </div>
       <div class="counts">

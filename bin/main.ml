@@ -206,13 +206,52 @@ let request =
             ~base ())
       $ identity $ title $ optional_body $ base $ head)
 
+let positive =
+  let parse s =
+    match int_of_string_opt s with
+    | Some n when n >= 1 -> Ok n
+    | Some _ | None ->
+        Error (Format.asprintf "%S is not a whole number above 0" s)
+  in
+  Arg.conv' ~docv:"N" (parse, Format.pp_print_int)
+
+let limit =
+  Arg.(
+    value
+    & opt (some positive) None
+    & info [ "limit" ] ~docv:"N" ~doc:"Only the first $(docv), rather than all.")
+
+let review_order =
+  let default = Review_order.default in
+  let sort =
+    Arg.(
+      value
+      & opt (choice Review_sort.all Review_sort.to_string) default.sort
+      & info [ "sort" ] ~docv:"SORT"
+          ~doc:
+            "Order by when they were requested ($(b,created)) or by their last \
+             patchset, batch or closing ($(b,updated)).")
+  in
+  let direction =
+    Arg.(
+      value
+      & opt (choice Direction.all Direction.to_string) default.direction
+      & info [ "direction" ] ~docv:"DIRECTION"
+          ~doc:"Newest first ($(b,desc)) or oldest first ($(b,asc)).")
+  in
+  Term.(
+    const (fun sort direction : Review_order.t -> { sort; direction })
+    $ sort $ direction)
+
 let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
-      const (fun who state ->
-          run Output.reviews who (fun session -> Reviews.list session state))
+      const (fun who state order limit ->
+          run Output.reviews who @@ fun session ->
+          (Reviews.list session ?state ~order ?limit ()).reviews)
       $ identity
-      $ state_filter Review_state_kind.all Review_state_kind.to_string)
+      $ state_filter Review_state_kind.all Review_state_kind.to_string
+      $ review_order $ limit)
 
 let show_review =
   cmd "show" "Show a review with its batches and threads."

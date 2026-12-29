@@ -93,6 +93,18 @@ export function Ago(props: { time: A.Time; class?: string }) {
   );
 }
 
+/** Links below a page of a list: to the first page unless it's shown, and to the next if there is one. */
+export function PageLinks(props: { first?: string; next?: string }) {
+  return (
+    <Show when={props.first !== undefined || props.next !== undefined}>
+      <nav class="page-links" aria-label="Pages">
+        <Show when={props.first}>{(href) => <Link href={href()}>First page</Link>}</Show>
+        <Show when={props.next}>{(href) => <Link href={href()}>Next page</Link>}</Show>
+      </nav>
+    </Show>
+  );
+}
+
 /** A commit's short id, linking to its page. */
 export function CommitLink(props: { oid: A.Oid; title?: string }) {
   return (

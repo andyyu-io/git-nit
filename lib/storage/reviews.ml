@@ -12,6 +12,7 @@ type row = {
   base : string;
   state : Review_state.t;
   created_at : Time.t;
+  updated_at : Time.t;
 }
 
 (* Who closed it, their kind from the join [select] names [closer], and
@@ -49,10 +50,21 @@ let state_of id (kind : Review_state_kind.t) closed : (Review_state.t, _) result
 
 let row =
   Ty.(
-    product (fun id title body author branch base kind closed created_at ->
+    product
+      (fun id title body author branch base kind closed created_at updated_at ->
         Result.map
           (fun state ->
-            { id; title; body; author; branch; base; state; created_at })
+            {
+              id;
+              title;
+              body;
+              author;
+              branch;
+              base;
+              state;
+              created_at;
+              updated_at;
+            })
           (state_of id kind closed))
     @@ proj review_id (fun r -> r.id)
     @@ proj string (fun r -> r.title)
@@ -63,6 +75,7 @@ let row =
     @@ proj review_state_kind (fun r -> Review_state.kind r.state)
     @@ proj closure (fun r -> Review_state.closure r.state)
     @@ proj time (fun r -> r.created_at)
+    @@ proj time (fun r -> r.updated_at)
     @@ proj_end)
 
 let select =
@@ -80,7 +93,8 @@ let select =
         closed_by,
         closer.kind,
         closed_at,
-        created_at
+        created_at,
+        updated_at
       FROM reviews
       %s
       LEFT JOIN authors AS closer ON closer.name = reviews.closed_by
@@ -90,7 +104,7 @@ let select =
 let insert_sql =
   Db.Sql.v
     Ty.(
-      t7 string string author_name string string review_state_kind time
+      t8 string string author_name string string review_state_kind time time
       -->! review_id)
     {|
       INSERT INTO reviews (
@@ -100,14 +114,16 @@ let insert_sql =
         branch,
         base,
         state,
-        created_at
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     |}
 
 let insert db ~title ~body ~author ~branch ~base ~created_at =
-  Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
+  Db.find db insert_sql
+    (title, body, author, branch, base, `Open, created_at, created_at)
 
 let find_sql =
   Db.Sql.v
@@ -119,30 +135,90 @@ let find_sql =
 
 let find db rid = Db.find_opt db find_sql rid
 
-let all_sql =
-  Db.Sql.v
-    Ty.(unit -->* row)
-    (Format.asprintf
-       {|
-         %s
-         ORDER BY created_at, id
-       |}
-       select)
+type many = [ `Zero | `One | `Many ]
 
-let in_state_sql =
-  Db.Sql.v
-    Ty.(review_state_kind -->* row)
-    (Format.asprintf
-       {|
-         %s
-         WHERE state = ?
-         ORDER BY created_at, id
-       |}
-       select)
+(* The statements that list reviews in one order. Each page starts by seeking to
+   the cursor in the index on the time it is ordered by, which ends with the
+   id, as every index does. *)
+type listing = {
+  all : (int option, row, many) Db.Sql.t;
+  all_after : (Time.t * Review_id.t * int option, row, many) Db.Sql.t;
+  in_state : (Review_state_kind.t * int option, row, many) Db.Sql.t;
+  in_state_after :
+    ( Review_state_kind.t * Time.t * Review_id.t * int option,
+      row,
+      many )
+    Db.Sql.t;
+}
 
-let list db = function
-  | None -> Db.collect db all_sql ()
-  | Some s -> Db.collect db in_state_sql s
+let listing ({ sort; direction } : Review_order.t) =
+  let column =
+    match sort with Created -> "created_at" | Updated -> "updated_at"
+  in
+  let keyword, comparison =
+    match direction with Asc -> ("ASC", ">") | Desc -> ("DESC", "<")
+  in
+  let after = Format.asprintf "(%s, id) %s (?, ?)" column comparison in
+  let sql where =
+    Format.asprintf
+      {|
+        %s
+        %s
+        ORDER BY %s %s, id %s
+        LIMIT coalesce(?, -1)
+      |}
+      select where column keyword keyword
+  in
+  {
+    all = Db.Sql.v Ty.(option int -->* row) (sql "");
+    all_after =
+      Db.Sql.v
+        Ty.(t3 time review_id (option int) -->* row)
+        (sql (Format.asprintf "WHERE %s" after));
+    in_state =
+      Db.Sql.v
+        Ty.(t2 review_state_kind (option int) -->* row)
+        (sql "WHERE state = ?");
+    in_state_after =
+      Db.Sql.v
+        Ty.(t4 review_state_kind time review_id (option int) -->* row)
+        (sql (Format.asprintf "WHERE state = ? AND %s" after));
+  }
+
+let oldest = listing { sort = Created; direction = Asc }
+let newest = listing { sort = Created; direction = Desc }
+let least_recently_updated = listing { sort = Updated; direction = Asc }
+let most_recently_updated = listing { sort = Updated; direction = Desc }
+
+let listing_in ({ sort; direction } : Review_order.t) =
+  match (sort, direction) with
+  | Created, Asc -> oldest
+  | Created, Desc -> newest
+  | Updated, Asc -> least_recently_updated
+  | Updated, Desc -> most_recently_updated
+
+let list db state order ~(after : Review_cursor.t option) ~limit =
+  let listing = listing_in order in
+  match (state, after) with
+  | None, None -> Db.collect db listing.all limit
+  | None, Some { at; id; sort = _ } ->
+      Db.collect db listing.all_after (at, id, limit)
+  | Some state, None -> Db.collect db listing.in_state (state, limit)
+  | Some state, Some { at; id; sort = _ } ->
+      Db.collect db listing.in_state_after (state, at, id, limit)
+
+let count_sql =
+  Db.Sql.v
+    Ty.(review_state_kind -->! int)
+    {|
+      SELECT count(*)
+      FROM reviews
+      WHERE state = ?
+    |}
+
+let counts db : review_counts =
+  let count state = Db.find db count_sql state in
+  { open_ = count `Open; approved = count `Approved; closed = count `Closed }
 
 (* The condition is written as in [one_live_review_per_branch], so the
    query can use that index. *)
@@ -196,3 +272,14 @@ let close_sql =
 
 let close db rid (c : closure) =
   Db.exec db close_sql (`Closed, c.by.name, c.at, rid)
+
+let set_updated_at_sql =
+  Db.Sql.v
+    Ty.(t2 time review_id -->. unit)
+    {|
+      UPDATE reviews
+      SET updated_at = ?
+      WHERE id = ?
+    |}
+
+let set_updated_at db rid at = Db.exec db set_updated_at_sql (at, rid)

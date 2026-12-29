@@ -167,7 +167,7 @@ The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-d
 GET    /api/me                                Author                     // who the server acts as
 GET    /api/repository                        Repository                 // its git common dir
 GET    /api/authors                           Author[]                   // every name that has acted, by name
-GET    /api/reviews?state=                    ReviewSummary[]
+GET    /api/reviews?state=&sort=&direction=&after=&limit=   ReviewPage   // newest first
 POST   /api/reviews                           ReviewRequest -> Review    // request a review of a branch
 GET    /api/reviews/:id                       ReviewDetail
 PATCH  /api/reviews/:id                       ReviewPatch -> Review      // {"state": "closed"}, {"body": ...} or both
@@ -195,7 +195,7 @@ GET    /api/commits/:oid/declaration?path=&line=&character=      Location[]
 GET    /api/commits/:oid/references?path=&line=&character=       Location[]
 GET    /api/commits/:oid/implementation?path=&line=&character=   Location[]
 GET    /api/commits/:oid/hover?path=&line=&character=            SymbolDocs[]
-GET    /api/branches                          Branch[]                   // newest commit first
+GET    /api/branches?direction=&after=&limit= BranchPage                 // newest commit first
 GET    /api/branches/:name                    BranchDetail               // the name may hold slashes
 GET    /api/diff?from=&to=                    Diff
 GET    /api/diff/order?from=&to=              string[]                   // its files' paths by what they use, once `to` is indexed
@@ -209,6 +209,11 @@ GET    /api/themes                            Themes                     // read
 - A variant whose every case has a record (a draft entry's action, a draft request, an event) is that record's object with a `kind` field: `{"kind": "start_thread", "path": ...}`, as Serde's internally tagged enums are. The other variants with payloads keep one key, their kind, as `{"current": {...}}` or `{"added": "<blob>"}`, since some of their cases have no payload or one that isn't an object, which leaves no room for a `kind`. In `api.atd` the first are `<ts tag="kind">` with the `Kind_field` adapter for OCaml, and the others `<json repr="object">` with atdgen-runtime's `One_field`. atdts has no such `tag`: `nix/atdts-tag-field.patch` adds it, and refuses a variant with a case that isn't a record. If a new atd breaks the patch, the build of atdts fails. `web/src/api.test.ts` reads the real server's JSON with the generated TypeScript, so the two sides can't drift apart unnoticed.
 - Diffs are computed by the backend with `git diff` (renames found, three lines of context) and sent whole, for git's rename detection and diff algorithm. As in GitHub's API, each file's facts (status, paths, modes, blobs) are typed fields and its lines are the unified diff text from the first `@@`, which the page reads with `parse-diff`: the patch format is a structure of its own, and libraries read it. Commits, diffs and blobs are named by object ids rather than by review, so the page asks for any range it needs (a patchset, one commit, two patchsets), and their answers never change, so they're cached as immutable.
 - Branches are local branches, each compared with its base: the base of its open or approved review, or else `main`, the base `review request` defaults to. A commit on the base's upstream counts as on the base. A branch's detail lists its commits that aren't on its base. An unknown branch, like an unknown commit, is a 404.
+- Reviews and branches come in pages, 30 to a page unless `limit` says otherwise. The user's call, as is newest first; threads and commits come whole, oldest first, as the review page needs all of them. Reviews are ordered by when they were requested (`sort=created`) or by their last patchset, batch or closing (`sort=updated`), and `direction` is `desc` or `asc`. A page has a `next` cursor unless it's the last, to give as `after`.
+  - A cursor holds the time and id of the page's last review rather than a number of rows to skip, the user's call: the query seeks to it in an index however far down the list it is, and a review requested meanwhile doesn't shift the pages. It holds for the sort it came from, and another is an `invalid_query`. By `updated`, a review that changes between two pages moves, so it can come twice or not at all.
+  - `reviews.updated_at` is written with each event, so that an index can order by it.
+  - Branches are git's, so there is no index of them: every head is read to order them, but only the page's are compared with their bases. A cursor holds a head's time and the branch's name.
+  - A page of reviews also counts the repository's reviews in each state, for the page's tabs.
 - Live updates are polled: the page reads `/api/events/latest` before it loads anything, then asks for events after that position every second or two. Events are the whole repository's, yours included, and don't move `review watch`'s read cursor, so tabs don't take each other's events. Reading events also checks branches for new patchsets, at most every 2 s. Long polling or SSE could come later over the same positions.
 
 ## CLI
@@ -225,7 +230,7 @@ As JSON, a failure exits 1 and prints one object with a stable code, the facts a
 
 ### Commands
 
-Written as an OCaml interface: a value for each command, with `_` for the space in its name, returning what is printed. A labelled argument is a flag, and the others are positional. The types are in `lib/model/api.atd`, with a doc comment on every field, except those defined here and `lines`, `position`, `position_encoding` and `event_filter`, which are only arguments.
+Written as an OCaml interface: a value for each command, with `_` for the space in its name, returning what is printed. A labelled argument is a flag, and the others are positional. The types are in `lib/model/api.atd`, with a doc comment on every field, except those defined here and `review_sort`, `direction`, `lines`, `position`, `position_encoding` and `event_filter`, which are only arguments.
 
 ```ocaml
 val review_request :
@@ -233,7 +238,17 @@ val review_request :
 (** Takes the title. [base] is [main] by default, and [head] the current branch.
 *)
 
-val review_list : ?state:review_state_kind -> unit -> review_summary list
+val review_list :
+  ?state:review_state_kind ->
+  ?sort:review_sort ->
+  ?direction:direction ->
+  ?limit:int ->
+  unit ->
+  review_summary list
+(** [sort] is [created] by default, or [updated]; [direction] is [desc] by
+    default, or [asc]. Every review without [limit], so that an agent doesn't
+    miss one without knowing. *)
+
 val review_show : review_id -> review_detail
 
 val review_watch :

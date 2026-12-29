@@ -228,4 +228,24 @@ ALTER TABLE patchsets RENAME TO revisions;
 CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 |};
     };
+    (* Every patchset, batch and closing has an event. *)
+    {
+      version = 6;
+      name = "review updates";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN updated_at TEXT;
+UPDATE reviews SET updated_at = coalesce(
+  (SELECT max(occurred_at) FROM events WHERE events.review = reviews.id),
+  created_at);
+CREATE INDEX reviews_by_update ON reviews (updated_at);
+CREATE INDEX reviews_by_state_and_update ON reviews (state, updated_at);
+|};
+      down =
+        {|
+DROP INDEX reviews_by_state_and_update;
+DROP INDEX reviews_by_update;
+ALTER TABLE reviews DROP COLUMN updated_at;
+|};
+    };
   ]

@@ -332,6 +332,24 @@ let a_name_keeps_its_kind () =
   Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
   Alcotest.check string "claimed" {|"agent"|} (field "claimed" f)
 
+let reviews_are_listed_in_order () =
+  with_repo @@ fun dir ->
+  ignore (request ~as_:"claude" dir);
+  sh dir "git checkout -q -b other";
+  ignore (request ~as_:"claude" dir);
+  let listed args =
+    ok ~as_:"you" dir ("review" :: "list" :: args)
+    |> Yojson.Safe.from_string |> Yojson.Safe.Util.to_list
+    |> List.map (fun review -> Yojson.Safe.Util.(to_int (member "id" review)))
+  in
+  let ints = Alcotest.(list int) in
+  Alcotest.check ints "all, newest first" [ 2; 1 ] (listed []);
+  Alcotest.check ints "oldest first" [ 1; 2 ] (listed [ "--direction"; "asc" ]);
+  Alcotest.check ints "the last updated" [ 2 ]
+    (listed [ "--sort"; "updated"; "--limit"; "1" ]);
+  let r = cli ~as_:"you" dir [ "review"; "list"; "--limit"; "0" ] in
+  Alcotest.check int "a limit of none" 124 r.code
+
 let a_bad_agent_variable_fails () =
   with_repo @@ fun dir ->
   let r =
@@ -771,6 +789,7 @@ let tests =
     case "the environment says agent" the_environment_says_agent;
     case "a person by default" a_person_by_default;
     case "a name keeps its kind" a_name_keeps_its_kind;
+    case "reviews are listed in order" reviews_are_listed_in_order;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
     case "a bad --index-poll fails" a_bad_index_poll_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;

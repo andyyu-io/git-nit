@@ -25,8 +25,7 @@ let request cx ?head ~title ~body ~base () =
       { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }
     in
     Store.Patchsets.insert tx rid first;
-    Store.Events.insert tx rid (Patchset_published first.n) ~author
-      ~occurred_at:now;
+    Stored_review.publish tx rid (Patchset_published first.n) ~author ~at:now;
     rid
   in
   Log.info (fun m ->
@@ -35,12 +34,51 @@ let request cx ?head ~title ~body ~base () =
            [ Log.branch branch; Log.base base; Log.head head ]));
   Snapshot.review_view cx rid
 
-let list cx state =
-  Context.read cx (fun tx -> Store.Reviews.list tx state)
-  |> List.map @@ fun (row : Store.Reviews.row) ->
-     ignore (Stored_review.record_if_moved cx row);
-     let s = Snapshot.read cx row.id in
-     Views.summary row s.patchsets (Snapshot.thread_states s)
+let sync cx =
+  let live tx =
+    [ `Open; `Approved ]
+    |> List.concat_map @@ fun state ->
+       Store.Reviews.list tx (Some state) Review_order.default ~after:None
+         ~limit:None
+  in
+  Context.read cx live
+  |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row : bool))
+
+let cursor sort (row : Store.Reviews.row) : Review_cursor.t =
+  let at =
+    match (sort : Review_sort.t) with
+    | Created -> row.created_at
+    | Updated -> row.updated_at
+  in
+  { sort; at; id = row.id }
+
+let require_same_sort ({ sort; direction = _ } : Review_order.t)
+    (after : Review_cursor.t) =
+  if after.sort <> sort then
+    Format.kasprintf invalid_arg "a cursor by %s in a list by %s"
+      (Review_sort.to_string after.sort)
+      (Review_sort.to_string sort)
+
+let summary cx (row : Store.Reviews.row) =
+  let s = Snapshot.read cx row.id in
+  Views.summary row s.patchsets (Snapshot.thread_states s)
+
+let list cx ?state ?(order = Review_order.default) ?after ?limit () :
+    review_page =
+  Option.iter (require_same_sort order) after;
+  sync cx;
+  let rows, counts =
+    Context.read cx @@ fun tx ->
+    ( Store.Reviews.list tx state order ~after
+        ~limit:(Paging.with_one_more limit),
+      Store.Reviews.counts tx )
+  in
+  let page = Paging.first limit rows in
+  {
+    reviews = List.map (summary cx) page.items;
+    next = Option.map (cursor order.sort) page.last;
+    counts;
+  }
 
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
@@ -79,8 +117,8 @@ let close cx rid =
   let at = Time.now () in
   Context.act cx (fun tx ->
       Store.Reviews.close tx rid { by = Context.actor cx; at };
-      Store.Events.insert tx rid Review_closed ~author:(Context.actor_name cx)
-        ~occurred_at:at);
+      Stored_review.publish tx rid Review_closed ~author:(Context.actor_name cx)
+        ~at);
   Log.info (fun m -> m "closed the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
@@ -114,7 +152,3 @@ let unmark_viewed cx rid path =
   Log.debug (fun m ->
       m "unmarked a viewed file" (Context.done_to rid cx [ Log.path path ]));
   viewed_in cx rid
-
-let sync cx =
-  Context.read cx (fun tx -> Store.Reviews.list tx None)
-  |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row))

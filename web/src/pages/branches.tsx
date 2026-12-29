@@ -1,5 +1,5 @@
 import { createResource, For, Show } from "solid-js";
-import { A as Link, useParams } from "@solidjs/router";
+import { A as Link, useParams, useSearchParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { CommitList } from "../review/commits";
@@ -7,23 +7,35 @@ import { BranchIcon } from "../ui/icons";
 import { lastEvent } from "../lib/live";
 import * as links from "../lib/links";
 import { RequestReview } from "./request";
+import { shownAfter } from "./listing";
 import { requestable } from "./requestable";
-import { Ago, CopyableBranch, CopyableCommit, CopyButton, LoadError } from "../ui/ui";
+import { Ago, CopyableBranch, CopyableCommit, CopyButton, LoadError, PageLinks } from "../ui/ui";
 
 /** Reloads when anything happens in the repository, as a review's branch moving does. */
 const changed = () => ({ seq: lastEvent()?.seq });
 
 export function BranchesPage() {
-  const [branches] = createResource(changed, () => client.branches());
+  const [search] = useSearchParams();
+  const after = () => shownAfter(search.after);
+  const [page] = createResource(
+    () => ({ ...changed(), after: after() }),
+    ({ after }) => client.branches(after),
+  );
   return (
     <main class="page">
       <h1 class="page-title">Branches</h1>
-      <LoadError error={branches.error} />
-      <Show when={!branches.error && branches.latest}>
-        {(bs) => (
-          <ul class="box branch-list">
-            <For each={bs()}>{(b) => <BranchRow branch={b} />}</For>
-          </ul>
+      <LoadError error={page.error} />
+      <Show when={!page.error && page.latest}>
+        {(p) => (
+          <>
+            <ul class="box branch-list">
+              <For each={p().branches}>{(b) => <BranchRow branch={b} />}</For>
+            </ul>
+            <PageLinks
+              first={after() === undefined ? undefined : links.branches}
+              next={p().next === undefined ? undefined : `${links.branches}${client.queryOf({ after: p().next })}`}
+            />
+          </>
         )}
       </Show>
     </main>

@@ -92,6 +92,13 @@ a.button:hover {
   padding: 1px 8px;
 }
 
+.page-links {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
 .icon-button {
   all: unset;
   display: inline-grid;

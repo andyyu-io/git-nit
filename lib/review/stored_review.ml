@@ -10,6 +10,11 @@ let find cx rid =
   |> Error.or_fail (Review_not_found rid)
 
 let require cx rid = ignore (find cx rid : Store.Reviews.row)
+
+let publish tx rid kind ~author ~at =
+  Store.Events.insert tx rid kind ~author ~occurred_at:at;
+  Store.Reviews.set_updated_at tx rid at
+
 let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 
 (* Record [head] as the review's next patchset, unless another process has. *)
@@ -25,8 +30,8 @@ let record_patchset cx (review : Store.Reviews.row) head =
         { n = next_patchset_no current.n; base; head; seen_at }
       in
       Store.Patchsets.insert tx review.id next;
-      Store.Events.insert tx review.id (Patchset_published next.n)
-        ~author:review.author.name ~occurred_at:seen_at;
+      publish tx review.id (Patchset_published next.n)
+        ~author:review.author.name ~at:seen_at;
       Some next
     end
   in

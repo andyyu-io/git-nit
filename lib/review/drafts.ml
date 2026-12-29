@@ -221,8 +221,8 @@ let submit cx rid verdict ~body =
     let conflicts = List.filter_map (apply_entry a) entries in
     Store.Drafts.clear tx rid ~author:actor.name;
     Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
-    Store.Events.insert tx rid (Batch_published bn) ~author:actor.name
-      ~occurred_at:submitted_at;
+    Stored_review.publish tx rid (Batch_published bn) ~author:actor.name
+      ~at:submitted_at;
     (bn, List.length entries, conflicts)
   in
   Log.info (fun m ->
