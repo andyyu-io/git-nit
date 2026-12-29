@@ -7,4 +7,4 @@
 (env
  (static
   (link_flags
-   (:standard -ccopt -static))))
+   (:standard -ccopt "-static -no-pie"))))

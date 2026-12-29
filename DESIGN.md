@@ -467,7 +467,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
 ## Releases
 
 - A tag `v*` publishes a GitHub release with binaries for macOS on arm64 and Linux on x86_64 and arm64, the user's choice of platforms. The licence is MIT, also the user's call.
-- The Linux binaries are static, linked with musl in Alpine, so that one file runs on any distribution. The user's call, over linking with glibc, which would need sqlite installed and a glibc as new as the build machine's. The macOS one links the system's sqlite, and the workflow fails if it links anything else that isn't the system's.
+- The Linux binaries are static, linked with musl in Alpine, so that one file runs on any distribution. The user's call, over linking with glibc, which would need sqlite installed and a glibc as new as the build machine's. They aren't position independent (`-no-pie`): OCaml's static PIE binaries crash as they start in Alpine on x86_64. The macOS one links the system's sqlite, and the workflow fails if it links anything else that isn't the system's.
 - They are built with opam alone, not Nix, so each release also tests the opam build. A pull request that changes how they are built builds them too.
 - The opam build doesn't run `atdts`, as ours is patched and opam has only the original. It uses `web/src/api.ts` as committed, through dune's `--ignore-promoted-rules`: the user's call, over a fork of `atd` to pin. CI fails if a build changes a committed file.
 
