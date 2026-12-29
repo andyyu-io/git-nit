@@ -32,10 +32,11 @@ type server = {
 }
 
 (* A server acting as [serving], [you] unless given, on a repository with one
-   review by [agent], and an empty global git config. *)
-let with_server ?(serving = you) f =
+   review by [agent], [config] in its git config, and an empty global one. *)
+let with_server ?(serving = you) ?(config = "") f =
   with_global @@ fun () ->
   with_repo @@ fun dir ->
+  local dir config;
   Eio_main.run @@ fun stdenv ->
   let as_ (who : author) g =
     Session.with_open stdenv ~dir:(Path.of_string dir) ~actor:(Named who) g
@@ -655,9 +656,23 @@ let the_keymap_is_served () =
   | _ -> Alcotest.fail "expected next-file on j first"
 
 let the_themes_are_served () =
-  with_server @@ fun s ->
-  Alcotest.check string "themes"
-    {|{"light":"github-light","dark":"github-dark"}|} (get s "/api/themes")
+  with_server
+    ~config:
+      {|[nit "theme"]
+	dark = mine
+[nit "theme.mine"]
+	base = github-dark
+	text = "#eeeeee"
+|}
+  @@ fun s ->
+  let themes = Api_j.themes_of_string (get s "/api/themes") in
+  let check name appearance text (theme : theme) =
+    Alcotest.check string name appearance
+      (Appearance.to_string theme.appearance);
+    Alcotest.check string name text (Colour.to_string theme.colours.text)
+  in
+  check "light" "light" "#1f2328" themes.light;
+  check "dark" "dark" "#eeeeee" themes.dark
 
 let viewed_files () =
   with_server @@ fun s ->

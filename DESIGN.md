@@ -112,8 +112,24 @@ The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-d
 ```
 
 - The defaults are GitHub's. Either setting takes any theme, so a dark one in both keeps the page dark.
-- `git nit serve` reads them once at startup and serves them at `/api/themes`. A setting other than `light` and `dark`, or a value that names no theme, is an error, and `serve` refuses to start with it, as for keys. The page follows the system's setting as it changes.
-- A theme is a block of CSS variables in `web/src/ui/themes.css`, for the page and for highlighted code; a test checks that each sets the same ones.
+- `git nit serve` reads them once at startup and serves them at `/api/themes`. A setting that names no appearance, theme or colour, or a value that isn't one, is an error, and `serve` refuses to start with it, as for keys, even in a theme that isn't used. The page follows the system's setting as it changes.
+- The built-in themes are files in `lib/review/themes/`, built into the binary. Each has the same JSON as `/api/themes`, and git-nit fails as it starts, and so do its tests, if one leaves out a colour.
+- `/api/themes` gives each appearance's theme whole: whether it's light or dark, and every colour. The page sets them on the root element as CSS variables, for itself and for highlighted code. The user's call: the page doesn't know which themes are built in, or what a theme of your own is based on.
+- No colour is written in a stylesheet: each is a theme's, or mixed from a theme's, and a test checks it. An avatar's hue comes from the person's name, and the rest of its colour from the theme's accent.
+- You can make a theme of your own. The user's call: its colours are in git config, as the keys are, over a file of CSS or an import of VS Code's themes.
+
+  ```ini
+  [nit "theme"]
+      dark = mine
+  [nit "theme.mine"]
+      base = solarized-dark
+      background = "#1a1b26"
+      syntax-keyword = "#bb9af7"
+  ```
+
+  - `base` is a built-in theme. It gives the colours the theme doesn't set, and says whether the page is light or dark. Without one, it's the default of the setting that uses the theme: `github-light` for `light` and `github-dark` for `dark`. A theme can't have a built-in one's name.
+  - The colours are the fields of `theme_colours` in `lib/model/api.atd`, which says what each is for. They're named for what they colour rather than for the first thing that used them (`success`, not `open`), and the CSS variables have the same names. Renaming one breaks people's settings.
+  - A colour is written in hex: `#rgb`, `#rrggbb` or `#rrggbbaa`. Git takes an unquoted `#` in the file to start a comment, so it needs double quotes there; `git config` adds them itself.
 - The Solarized themes keep its backgrounds and hues but not its low contrast, which reads as flat and muddy in a diff: stronger body text and comments, accents darkened on light and orange and cyan lightened on dark, a darker green for buttons, and solid backgrounds for changed lines.
 
 - Todo: make as much as possible a link, so every button goes somewhere: a file, a line, a thread, a commit, a patchset or a comparison has a URL, and the page's state (a collapsed file, a filter) is in the URL where it makes sense.

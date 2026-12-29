@@ -41,7 +41,7 @@
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg);
+  background: var(--background);
 }
 
 .card::before {
@@ -51,7 +51,7 @@
   left: -8px;
   width: 14px;
   height: 14px;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-left: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   transform: rotate(45deg);
@@ -59,14 +59,14 @@
 
 .card-head {
   padding: 8px 16px;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-bottom: 1px solid var(--border);
   border-radius: 6px 6px 0 0;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .card-head b {
-  color: var(--fg);
+  color: var(--text);
 }
 
 .card.card-approve {
@@ -74,7 +74,7 @@
 }
 
 .card.card-request_changes {
-  border-color: color-mix(in srgb, var(--closed) 60%, var(--border));
+  border-color: color-mix(in srgb, var(--danger) 60%, var(--border));
 }
 
 .verdict-approve {
@@ -83,7 +83,7 @@
 }
 
 .verdict-request_changes {
-  color: var(--closed);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -104,11 +104,11 @@ p.body {
   align-items: center;
   gap: 12px;
   margin: 0 0 24px 56px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .timeline-event b {
-  color: var(--fg);
+  color: var(--text);
 }
 
 .review-close {
@@ -120,7 +120,7 @@ p.body {
   margin-left: 56px;
   padding-top: 16px;
   border-top: 2px solid var(--border-muted);
-  background: var(--bg);
+  background: var(--background);
 }
 
 .review-close .button {
@@ -142,14 +142,14 @@ p.body {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--subtle);
-  border: 2px solid var(--bg);
-  color: var(--muted);
+  background: var(--background-muted);
+  border: 2px solid var(--background);
+  color: var(--text-muted);
 }
 
 .event-badge.event-closed {
-  background: var(--closed);
-  color: #fff;
+  background: var(--badge-closed);
+  color: var(--badge-text);
 }
 
 .thread {
@@ -168,7 +168,7 @@ p.body {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-bottom: 1px solid var(--border);
 }
 
@@ -181,7 +181,7 @@ p.body {
 .sidebar h3 {
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text-muted);
   margin-bottom: 8px;
 }
 
@@ -189,7 +189,7 @@ p.body {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .side-into {
@@ -229,7 +229,7 @@ p.body {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--subtle);
+  background: var(--background-muted);
   border: 1px solid var(--border);
   font-size: 11px;
   font-weight: 600;
@@ -238,7 +238,7 @@ p.body {
 .patchset-latest {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .thread-path-link {

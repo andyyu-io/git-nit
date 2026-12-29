@@ -37,6 +37,6 @@
 @keyframes line-flash {
   from,
   35% {
-    background-color: color-mix(in srgb, var(--accent) 30%, var(--target-line));
+    background-color: color-mix(in srgb, var(--accent) 30%, var(--highlighted-line));
   }
 }

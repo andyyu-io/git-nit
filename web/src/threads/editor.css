@@ -30,8 +30,8 @@
   inset: 0;
   overflow: hidden;
   border-color: transparent;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--background);
+  color: var(--text);
   pointer-events: none;
 }
 
@@ -45,11 +45,11 @@
   overflow-y: auto;
   background: transparent;
   color: transparent;
-  caret-color: var(--fg);
+  caret-color: var(--text);
 }
 
 .editor-input::placeholder {
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .composer-text {

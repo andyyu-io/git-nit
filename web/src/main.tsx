@@ -21,7 +21,6 @@ import * as theme from "./ui/theme";
 import { KeyHelp } from "./ui/help";
 import { AuthorAvatar, AuthorName } from "./ui/ui";
 import "./style.css";
-import "./ui/themes.css";
 import "./highlight/highlight.css";
 
 await Promise.all([live.start(), loadMe(), loadRepository(), keymap.start(), theme.start()]);

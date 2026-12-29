@@ -10,7 +10,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--canvas);
+  background: var(--background);
   box-shadow: var(--popover-shadow);
   font-size: 13px;
 }
@@ -34,7 +34,7 @@
 .hover-symbol .code-block .copy-button {
   top: -4px;
   right: 0;
-  background: var(--canvas);
+  background: var(--background);
 }
 
 .hover-symbol .markdown pre {

@@ -6,7 +6,7 @@
   gap: 16px;
   height: 56px;
   padding: 0 24px;
-  background: var(--appbar);
+  background: var(--app-bar-background);
   border-bottom: 1px solid var(--border);
 }
 
@@ -16,7 +16,7 @@
   gap: 10px;
   font-weight: 600;
   font-size: 15px;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .brand:hover {
@@ -29,8 +29,8 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--text);
+  color: var(--background);
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
@@ -47,7 +47,7 @@
 .repository::before {
   content: "/";
   margin-right: 16px;
-  color: var(--muted);
+  color: var(--text-muted);
   font-weight: 400;
 }
 
@@ -60,12 +60,12 @@
 .appbar-nav a {
   padding: 4px 10px;
   border-radius: 6px;
-  color: var(--fg);
+  color: var(--text);
   font-size: 14px;
 }
 
 .appbar-nav a:hover {
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
   text-decoration: none;
 }
 
@@ -79,7 +79,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .live::before {
@@ -90,12 +90,12 @@
 }
 
 .live-on::before {
-  background: var(--open);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--open) 20%, transparent);
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
 }
 
 .live-off::before {
-  background: var(--closed);
+  background: var(--danger);
 }
 
 .me {

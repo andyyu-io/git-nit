@@ -13,7 +13,7 @@
 .submit-count {
   padding: 0 6px;
   border-radius: 2em;
-  background: rgba(255, 255, 255, 0.25);
+  background: color-mix(in srgb, var(--primary-button-text) 25%, transparent);
   font-size: 11px;
   line-height: 16px;
 }
@@ -32,8 +32,8 @@
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  background: var(--background);
+  box-shadow: var(--popover-shadow);
 }
 
 .submit-undrawn {
@@ -70,6 +70,6 @@
 .submit-conflicts {
   padding: 8px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--addressed) 12%, transparent);
+  background: color-mix(in srgb, var(--attention) 12%, transparent);
   font-size: 12px;
 }
