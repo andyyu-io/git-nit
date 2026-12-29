@@ -316,10 +316,12 @@ type theme_colours = {
   border: colour (** Around panels, inputs and files. *);
   border_muted: colour (** Between the items of a list. *);
   accent: colour (** Links, the focus outline and what is selected. *);
+  accent_text: colour
+    (** Text on the accent, such as the chosen half of a switch. *);
   branch_background: colour (** Behind a branch's name. *);
   success: colour (** Open threads, added files and counts of added lines. *);
-  primary_button: colour
-    (** Behind the label of the main button, which is white. *);
+  primary_button: colour (** Behind the label of the main button. *);
+  primary_button_text: colour (** The label of the main button. *);
   attention: colour
     (** Addressed threads, drafts, modified files and warnings. *);
   done_: colour (** Resolved threads and approvals. *);
@@ -328,10 +330,10 @@ type theme_colours = {
       Errors, requests for changes, deleted files and counts of deleted
       lines.
     *);
-  badge_open: colour (** Behind an open review's state, which is white. *);
-  badge_approved: colour
-    (** Behind an approved review's state, which is white. *);
-  badge_closed: colour (** Behind a closed review's state, which is white. *);
+  badge_open: colour (** Behind an open review's state. *);
+  badge_approved: colour (** Behind an approved review's state. *);
+  badge_closed: colour (** Behind a closed review's state. *);
+  badge_text: colour (** A review's state, on its badge. *);
   active_tab: colour (** The line above the tab shown. *);
   added_line: colour (** Behind an added line. *);
   added_line_number: colour (** Behind an added line's number. *);
@@ -344,6 +346,11 @@ type theme_colours = {
   app_bar_background: colour (** Behind the bar at the top of the page. *);
   highlighted_line: colour
     (** Behind the number of a line that is linked to or picked. *);
+  shadow: colour
+    (**
+      Shadows under panels, and what dims the page behind the list of keys.
+      Drawn mostly transparent.
+    *);
   syntax_keyword: colour (** Keywords in code. *);
   syntax_string: colour (** Strings in code. *);
   syntax_comment: colour (** Comments in code. *);

@@ -191,7 +191,7 @@
 .segment-active,
 .segment-active:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .segment:disabled {
@@ -442,7 +442,7 @@
 
 .expand:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .half {

@@ -74,12 +74,12 @@ a.button:hover {
 .button-primary {
   border-color: transparent;
   background: var(--primary-button);
-  color: #fff;
+  color: var(--primary-button-text);
 }
 
 .button-primary:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--primary-button) 85%, #fff);
+  background: color-mix(in srgb, var(--primary-button) 85%, var(--primary-button-text));
 }
 
 .button:disabled {

@@ -482,15 +482,18 @@ export type ThemeColours = {
   border: Colour;
   border_muted: Colour;
   accent: Colour;
+  accent_text: Colour;
   branch_background: Colour;
   success: Colour;
   primary_button: Colour;
+  primary_button_text: Colour;
   attention: Colour;
   done_: Colour;
   danger: Colour;
   badge_open: Colour;
   badge_approved: Colour;
   badge_closed: Colour;
+  badge_text: Colour;
   active_tab: Colour;
   added_line: Colour;
   added_line_number: Colour;
@@ -502,6 +505,7 @@ export type ThemeColours = {
   hunk_header_text: Colour;
   app_bar_background: Colour;
   highlighted_line: Colour;
+  shadow: Colour;
   syntax_keyword: Colour;
   syntax_string: Colour;
   syntax_comment: Colour;
@@ -2128,15 +2132,18 @@ export function writeThemeColours(x: ThemeColours, context: any = x): any {
     'border': _atd_write_required_field('ThemeColours', 'border', writeColour, x.border, x),
     'border-muted': _atd_write_required_field('ThemeColours', 'border_muted', writeColour, x.border_muted, x),
     'accent': _atd_write_required_field('ThemeColours', 'accent', writeColour, x.accent, x),
+    'accent-text': _atd_write_required_field('ThemeColours', 'accent_text', writeColour, x.accent_text, x),
     'branch-background': _atd_write_required_field('ThemeColours', 'branch_background', writeColour, x.branch_background, x),
     'success': _atd_write_required_field('ThemeColours', 'success', writeColour, x.success, x),
     'primary-button': _atd_write_required_field('ThemeColours', 'primary_button', writeColour, x.primary_button, x),
+    'primary-button-text': _atd_write_required_field('ThemeColours', 'primary_button_text', writeColour, x.primary_button_text, x),
     'attention': _atd_write_required_field('ThemeColours', 'attention', writeColour, x.attention, x),
     'done': _atd_write_required_field('ThemeColours', 'done_', writeColour, x.done_, x),
     'danger': _atd_write_required_field('ThemeColours', 'danger', writeColour, x.danger, x),
     'badge-open': _atd_write_required_field('ThemeColours', 'badge_open', writeColour, x.badge_open, x),
     'badge-approved': _atd_write_required_field('ThemeColours', 'badge_approved', writeColour, x.badge_approved, x),
     'badge-closed': _atd_write_required_field('ThemeColours', 'badge_closed', writeColour, x.badge_closed, x),
+    'badge-text': _atd_write_required_field('ThemeColours', 'badge_text', writeColour, x.badge_text, x),
     'active-tab': _atd_write_required_field('ThemeColours', 'active_tab', writeColour, x.active_tab, x),
     'added-line': _atd_write_required_field('ThemeColours', 'added_line', writeColour, x.added_line, x),
     'added-line-number': _atd_write_required_field('ThemeColours', 'added_line_number', writeColour, x.added_line_number, x),
@@ -2148,6 +2155,7 @@ export function writeThemeColours(x: ThemeColours, context: any = x): any {
     'hunk-header-text': _atd_write_required_field('ThemeColours', 'hunk_header_text', writeColour, x.hunk_header_text, x),
     'app-bar-background': _atd_write_required_field('ThemeColours', 'app_bar_background', writeColour, x.app_bar_background, x),
     'highlighted-line': _atd_write_required_field('ThemeColours', 'highlighted_line', writeColour, x.highlighted_line, x),
+    'shadow': _atd_write_required_field('ThemeColours', 'shadow', writeColour, x.shadow, x),
     'syntax-keyword': _atd_write_required_field('ThemeColours', 'syntax_keyword', writeColour, x.syntax_keyword, x),
     'syntax-string': _atd_write_required_field('ThemeColours', 'syntax_string', writeColour, x.syntax_string, x),
     'syntax-comment': _atd_write_required_field('ThemeColours', 'syntax_comment', writeColour, x.syntax_comment, x),
@@ -2168,15 +2176,18 @@ export function readThemeColours(x: any, context: any = x): ThemeColours {
     border: _atd_read_required_field('ThemeColours', 'border', readColour, x['border'], x),
     border_muted: _atd_read_required_field('ThemeColours', 'border-muted', readColour, x['border-muted'], x),
     accent: _atd_read_required_field('ThemeColours', 'accent', readColour, x['accent'], x),
+    accent_text: _atd_read_required_field('ThemeColours', 'accent-text', readColour, x['accent-text'], x),
     branch_background: _atd_read_required_field('ThemeColours', 'branch-background', readColour, x['branch-background'], x),
     success: _atd_read_required_field('ThemeColours', 'success', readColour, x['success'], x),
     primary_button: _atd_read_required_field('ThemeColours', 'primary-button', readColour, x['primary-button'], x),
+    primary_button_text: _atd_read_required_field('ThemeColours', 'primary-button-text', readColour, x['primary-button-text'], x),
     attention: _atd_read_required_field('ThemeColours', 'attention', readColour, x['attention'], x),
     done_: _atd_read_required_field('ThemeColours', 'done', readColour, x['done'], x),
     danger: _atd_read_required_field('ThemeColours', 'danger', readColour, x['danger'], x),
     badge_open: _atd_read_required_field('ThemeColours', 'badge-open', readColour, x['badge-open'], x),
     badge_approved: _atd_read_required_field('ThemeColours', 'badge-approved', readColour, x['badge-approved'], x),
     badge_closed: _atd_read_required_field('ThemeColours', 'badge-closed', readColour, x['badge-closed'], x),
+    badge_text: _atd_read_required_field('ThemeColours', 'badge-text', readColour, x['badge-text'], x),
     active_tab: _atd_read_required_field('ThemeColours', 'active-tab', readColour, x['active-tab'], x),
     added_line: _atd_read_required_field('ThemeColours', 'added-line', readColour, x['added-line'], x),
     added_line_number: _atd_read_required_field('ThemeColours', 'added-line-number', readColour, x['added-line-number'], x),
@@ -2188,6 +2199,7 @@ export function readThemeColours(x: any, context: any = x): ThemeColours {
     hunk_header_text: _atd_read_required_field('ThemeColours', 'hunk-header-text', readColour, x['hunk-header-text'], x),
     app_bar_background: _atd_read_required_field('ThemeColours', 'app-bar-background', readColour, x['app-bar-background'], x),
     highlighted_line: _atd_read_required_field('ThemeColours', 'highlighted-line', readColour, x['highlighted-line'], x),
+    shadow: _atd_read_required_field('ThemeColours', 'shadow', readColour, x['shadow'], x),
     syntax_keyword: _atd_read_required_field('ThemeColours', 'syntax-keyword', readColour, x['syntax-keyword'], x),
     syntax_string: _atd_read_required_field('ThemeColours', 'syntax-string', readColour, x['syntax-string'], x),
     syntax_comment: _atd_read_required_field('ThemeColours', 'syntax-comment', readColour, x['syntax-comment'], x),

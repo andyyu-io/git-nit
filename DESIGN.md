@@ -115,6 +115,7 @@ The themes are `github-light`, `github-dark`, `solarized-light` and `solarized-d
 - `git nit serve` reads them once at startup and serves them at `/api/themes`. A setting that names no appearance, theme or colour, or a value that isn't one, is an error, and `serve` refuses to start with it, as for keys, even in a theme that isn't used. The page follows the system's setting as it changes.
 - The built-in themes are files in `lib/review/themes/`, built into the binary. Each has the same JSON as `/api/themes`, and git-nit fails as it starts, and so do its tests, if one leaves out a colour.
 - `/api/themes` gives each appearance's theme whole: whether it's light or dark, and every colour. The page sets them on the root element as CSS variables, for itself and for highlighted code. The user's call: the page doesn't know which themes are built in, or what a theme of your own is based on.
+- No colour is written in a stylesheet: each is a theme's, or mixed from a theme's, and a test checks it. An avatar's hue comes from the person's name, and the rest of its colour from the theme's accent.
 - You can make a theme of your own. The user's call: its colours are in git config, as the keys are, over a file of CSS or an import of VS Code's themes.
 
   ```ini

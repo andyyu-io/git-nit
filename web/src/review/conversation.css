@@ -148,8 +148,8 @@ p.body {
 }
 
 .event-badge.event-closed {
-  background: var(--danger);
-  color: #fff;
+  background: var(--badge-closed);
+  color: var(--badge-text);
 }
 
 .thread {
@@ -238,7 +238,7 @@ p.body {
 .patchset-latest {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .thread-path-link {
