@@ -5,10 +5,38 @@ import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, R
 import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
+import { stretches } from "../lib/urls";
 
 /** A message for people, with what it has in backticks drawn as code. */
 export function Message(props: { text: string }) {
   return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
+}
+
+/** A URL in a text, as a link that opens in a new tab. Dragging over it selects its text. */
+export function UrlLink(props: ParentProps<{ url: string }>) {
+  return (
+    <a
+      class="url"
+      href={props.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      draggable="false"
+      onClick={(e) => {
+        if (getSelection()?.isCollapsed === false) e.preventDefault();
+      }}
+    >
+      {props.children}
+    </a>
+  );
+}
+
+/** The rest of a commit's message, after its subject. */
+export function CommitBody(props: { body: string }) {
+  return (
+    <pre class="commit-body">
+      <For each={stretches(props.body)}>{(s) => (s.isUrl ? <UrlLink url={s.text}>{s.text}</UrlLink> : s.text)}</For>
+    </pre>
+  );
 }
 
 /** Why something couldn't be read, once it has failed. */

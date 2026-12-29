@@ -109,6 +109,7 @@ export const pointing = (spot: () => Spot, clicked: (e: MouseEvent, at: Pointed)
     if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) look(undefined);
   },
   click: (e) => {
+    if (e.target instanceof Element && e.target.closest("a")) return;
     if (getSelection()?.isCollapsed === false) return;
     const at = pointedAt(e.currentTarget, e.clientX, e.clientY, spot());
     if (at) clicked(e, at);

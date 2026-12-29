@@ -139,3 +139,8 @@
 .square-del {
   background: var(--closed);
 }
+
+/* Without this, Chromium doesn't select the text of a link that is dragged over. */
+.url {
+  user-select: text;
+}
