@@ -141,6 +141,6 @@
 }
 
 /* Without this, Chromium doesn't select the text of a link that is dragged over. */
-.url {
+.text-link {
   user-select: text;
 }

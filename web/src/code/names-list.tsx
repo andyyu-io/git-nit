@@ -148,7 +148,6 @@ function EntryText(props: { entry: Entry; source: Source | undefined }) {
       {(s) => (
         <Text
           text={s().text}
-          urls="plain"
           segments={s().segments}
           highlights={{ names: s().captures, lines: [s().runs] }}
           line={1}

@@ -5,26 +5,14 @@ import { DrawnLine } from "./drawn-line";
 import type { Name, Spot } from "./names";
 import { pieces, piecesOf, type Piece } from "./pieces";
 import { hoveredOn, mark, markHovered, undrawn } from "./pointing";
-import { stretches, type Stretch } from "../lib/urls";
-import { UrlLink } from "../ui/ui";
+import { linksIn, type Linked } from "./text-links";
+import { TextLink } from "../ui/ui";
 import "./text.css";
 
 type MouseHandler = (e: MouseEvent & { currentTarget: HTMLElement }) => void;
 
 /** The line a text is of, and what the pointer does over it. */
 export type Pointing = { spot: () => Spot; move: MouseHandler; out: MouseHandler; click: MouseHandler };
-
-/** Whether the URLs in a text are links: "plain" where the text is itself in a link. */
-type Urls = "linked" | "plain";
-
-function stretchesOf(text: string, urls: Urls): Stretch[] {
-  switch (urls) {
-    case "linked":
-      return stretches(text);
-    case "plain":
-      return [{ text, isUrl: false }];
-  }
-}
 
 function PieceView(props: { piece: Piece }) {
   const p = props.piece;
@@ -35,17 +23,19 @@ function PieceView(props: { piece: Piece }) {
 /** A line's text, coloured, with its changed words or a name in it marked. */
 export function Text(props: {
   text: string;
-  urls: Urls;
   segments?: Segment[];
   highlights?: Highlights;
   line?: number;
+  /** Without it, as where the text is itself in a link, it has no links either. */
   pointing?: Pointing;
   /** The name in it that a peek is open for. */
   open?: Name;
 }) {
   let element!: HTMLSpanElement;
   const drawnStretches = () => {
-    const cut = stretchesOf(props.text, props.urls);
+    const cut: Linked[] = props.pointing
+      ? linksIn(props.text, props.pointing.spot(), props.highlights)
+      : [{ text: props.text, to: undefined }];
     const line = pieces(props.text, runs(), props.highlights?.names ?? [], props.segments);
     const inside = piecesOf(cut.map((s) => s.text), line);
     return cut.map((s, i) => ({ ...s, pieces: inside[i]! }));
@@ -79,7 +69,7 @@ export function Text(props: {
       <For each={drawnStretches()}>
         {(s) => {
           const inner = <For each={s.pieces}>{(p) => <PieceView piece={p} />}</For>;
-          return s.isUrl ? <UrlLink url={s.text}>{inner}</UrlLink> : inner;
+          return s.to ? <TextLink to={s.to}>{inner}</TextLink> : inner;
         }}
       </For>
     </span>

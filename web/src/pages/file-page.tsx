@@ -147,7 +147,6 @@ function Lines(props: { commit: A.Oid; file: Loaded }) {
       </a>
       <Text
         text={lines()[line - 1]!}
-        urls="linked"
         highlights={colours()}
         line={line}
         open={peek.nameIn(links.fileLine(line))}
