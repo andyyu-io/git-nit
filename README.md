@@ -38,15 +38,17 @@ Do this again after updating git-nit.
 
 ## Review an agent's work
 
-1. Ask the agent to request a review of its branch.
-2. Open the page, comment on lines and submit your review:
+1. Tell the agent, once its work is done:
 
-   ```
-   git nit serve
-   ```
+   > Request a review with git-nit.
 
-3. Ask the agent to address the review. It fixes the code, commits, and marks each thread addressed. New commits show up by themselves.
-4. Resolve or reopen each thread, and approve.
+   It opens the page in your browser and waits for you.
+
+2. Comment on lines and submit your review.
+3. The agent sees it by itself. It fixes the code, commits, marks each thread addressed and waits again. The page updates as it does.
+4. Resolve or reopen each thread, and approve when you're happy.
+
+To open the page yourself, run `git nit serve`.
 
 ![A thread that the agent has addressed](docs/images/addressed.png)
 
@@ -58,8 +60,8 @@ Do this again after updating git-nit.
    git nit review request "Retry failed uploads" -m "Three tries, then gives up."
    ```
 
-2. Ask the agent to review it.
-3. Reply to its comments and mark threads addressed on the page.
+2. Ask the agent to review it. It comments, then waits for your replies.
+3. Reply and mark threads addressed on the page.
 
 ## Click through the code
 
