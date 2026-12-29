@@ -70,6 +70,7 @@ function Code(props: { line: Line; file: number; side: A.Side; colours?: FileCol
   return (
     <Text
       text={props.line.text}
+      urls="linked"
       segments={props.line.type === "normal" ? undefined : props.line.segments}
       highlights={highlights()}
       line={no()}

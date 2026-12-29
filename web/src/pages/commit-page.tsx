@@ -5,7 +5,7 @@ import * as client from "../lib/client";
 import { parse } from "../code/diffs";
 import { DiffView } from "../diff/diff-view";
 import * as links from "../lib/links";
-import { Ago, Avatar, CopyableCommit, CopyButton, LoadError } from "../ui/ui";
+import { Ago, Avatar, CommitBody, CopyableCommit, CopyButton, LoadError } from "../ui/ui";
 
 /** A commit of the repository: its message, author, parents and changes. */
 export function CommitPage() {
@@ -33,7 +33,7 @@ function Loaded(props: { commit: A.Commit }) {
         <div class="commit-header-message">
           <h1>{c().subject}</h1>
           <Show when={c().body}>
-            <pre class="commit-body">{c().body}</pre>
+            <CommitBody body={c().body} />
           </Show>
         </div>
         <div class="box-foot commit-header-meta">
