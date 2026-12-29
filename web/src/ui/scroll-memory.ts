@@ -33,14 +33,14 @@ type Page<Folds> = {
 };
 
 /** How long scrolling and folding have stopped before the place is kept, in ms: browsers limit how often history changes. */
-const stillFor = 100;
+export const stillFor = 100;
 
 /** How long rows that come in late are allowed for, in ms, unless the page is scrolled first. */
-const holdFor = 3000;
+export const holdFor = 3000;
 
 const field = "codePlace";
 
-const scrolls = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+export const scrolls = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 /** Keeps a page's place, and goes back to it when the page is come back to.
     `stay` holds the page at a place while its rows change. */

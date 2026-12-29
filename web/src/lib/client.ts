@@ -109,6 +109,12 @@ export async function blob(b: A.BlobId): Promise<string> {
   return response.text();
 }
 
+/** A file's contents as they are, for the browser to read. */
+export async function blobBytes(b: A.BlobId): Promise<Blob> {
+  const response = await send(`/api/blobs/${b}`);
+  return response.blob();
+}
+
 export const keymap = () => call("GET", "/api/keymap", A.readKeymap);
 
 export const themes = () => call("GET", "/api/themes", A.readThemes);
