@@ -1,5 +1,5 @@
 /* A colour for each tree-sitter capture, by class. A capture named function.builtin
-   is drawn with hl-function and hl-function-builtin. The colours are in themes.css. */
+   is drawn with hl-function and hl-function-builtin. The colours are the theme's. */
 
 .hl-keyword,
 .hl-conditional,

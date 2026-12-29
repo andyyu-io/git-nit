@@ -352,26 +352,20 @@ type theme_colour = [
 
 type colour = Ids.Colour.t
 
-type colour_override = {
+type colour_setting = {
   name: theme_colour (** Which colour of the page. *);
   colour: colour (** What to draw it in. *)
 }
 
-type builtin_theme = [
-    `Github_light | `Github_dark | `Solarized_light | `Solarized_dark
-]
+type appearance = [ `Light | `Dark ]
 
 type theme = {
-  base: builtin_theme
+  appearance: appearance
     (**
-      The theme that gives every colour not overridden, and says whether the
-      page is light or dark.
+      Whether the page is light or dark, for what the browser draws itself,
+      such as scrollbars.
     *);
-  overrides: colour_override list
-    (**
-      The colours that differ from the base's; none for a theme git-nit comes
-      with.
-    *)
+  colours: colour_setting list (** Every colour, each once. *)
 }
 
 type themes = {

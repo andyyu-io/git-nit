@@ -5,21 +5,29 @@ open Fixtures
 
 let themes ?global dir = with_config ?global dir Settings.themes
 
-let pp_override ppf ({ name; colour } : colour_override) =
-  Format.fprintf ppf "+%a=%s" Theme_colour.pp name (Colour.to_string colour)
+(* A theme git-nit comes with, with some of its colours changed. *)
+let theme ?(changes = []) name : theme =
+  let theme = List.assoc (Theme_name.of_string name) Themes.builtin in
+  let change (setting : colour_setting) =
+    match List.assoc_opt setting.name changes with
+    | Some colour -> { setting with colour = Colour.wrap colour }
+    | None -> setting
+  in
+  { theme with colours = List.map change theme.colours }
 
-let pp_theme ppf ({ base; overrides } : theme) =
-  Format.fprintf ppf "%a%a" Builtin_theme.pp base
-    (Format.pp_print_list ~pp_sep:(fun _ () -> ()) pp_override)
-    overrides
-
-let check_themes expected (t : themes) =
-  Alcotest.(check string)
-    "themes" expected
-    (Format.asprintf "%a %a" pp_theme t.light pp_theme t.dark)
+let check_themes light dark (t : themes) =
+  let check name expected actual =
+    Alcotest.(check string)
+      name
+      (Api_j.string_of_theme expected)
+      (Api_j.string_of_theme actual)
+  in
+  check "light" light t.light;
+  check "dark" dark t.dark
 
 let github_is_the_default () =
-  with_repo (fun dir -> check_themes "github-light github-dark" (themes dir))
+  with_repo (fun dir ->
+      check_themes (theme "github-light") (theme "github-dark") (themes dir))
 
 let git_config_sets_each () =
   with_repo @@ fun dir ->
@@ -27,21 +35,21 @@ let git_config_sets_each () =
 	light = solarized-light
 	dark = solarized-dark
 |};
-  check_themes "solarized-light solarized-dark" (themes dir)
+  check_themes (theme "solarized-light") (theme "solarized-dark") (themes dir)
 
 let one_can_be_set_alone () =
   with_repo @@ fun dir ->
   local dir {|[nit "theme"]
 	light = solarized-dark
 |};
-  check_themes "solarized-dark github-dark" (themes dir)
+  check_themes (theme "solarized-dark") (theme "github-dark") (themes dir)
 
 let the_repository_overrides_global_config () =
   with_repo @@ fun dir ->
   local dir {|[nit "theme"]
 	light = github-light
 |};
-  check_themes "github-light solarized-dark"
+  check_themes (theme "github-light") (theme "solarized-dark")
     (themes dir
        ~global:
          {|[nit "theme"]
@@ -63,11 +71,11 @@ let an_unknown_theme_fails () =
   expect_error {|[nit "theme"]
 	dark = solarised
 |} @@ function
-  | Unknown_theme { appearance = Dark; value = Some "solarised"; _ } as e ->
+  | Unknown_theme { appearance = `Dark; value = Some "solarised"; _ } as e ->
       check_message
         "git config's `nit.theme.dark` is `solarised`, which isn't a theme; \
-         the themes are `github-light`, `github-dark`, `solarized-light`, \
-         `solarized-dark`"
+         the themes are `github-dark`, `github-light`, `solarized-dark`, \
+         `solarized-light`"
         e
   | e -> Alcotest.failf "got %s" (Error.kind e)
 
@@ -75,10 +83,10 @@ let a_setting_without_a_value_fails () =
   expect_error {|[nit "theme"]
 	light
 |} @@ function
-  | Unknown_theme { appearance = Light; value = None; _ } as e ->
+  | Unknown_theme { appearance = `Light; value = None; _ } as e ->
       check_message
         "git config's `nit.theme.light` has no value; the themes are \
-         `github-light`, `github-dark`, `solarized-light`, `solarized-dark`"
+         `github-dark`, `github-light`, `solarized-dark`, `solarized-light`"
         e
   | e -> Alcotest.failf "got %s" (Error.kind e)
 
@@ -105,9 +113,14 @@ let a_custom_theme_overrides_its_base () =
 	background = "#123"
 	accent = "#7AA2F780"
 |};
-  check_themes
-    "github-light \
-     solarized-dark+background=#123+accent=#7AA2F780+syntax-keyword=#bb9af7"
+  check_themes (theme "github-light")
+    (theme "solarized-dark"
+       ~changes:
+         [
+           (`Background, "#123");
+           (`Accent, "#7AA2F780");
+           (`Syntax_keyword, "#bb9af7");
+         ])
     (themes dir)
 
 let a_custom_theme_may_have_dots_and_capitals () =
@@ -119,14 +132,17 @@ let a_custom_theme_may_have_dots_and_capitals () =
 	base = github-light
 	text = "#000000"
 |};
-  check_themes "github-light+text=#000000 github-dark" (themes dir)
+  check_themes
+    (theme "github-light" ~changes:[ (`Text, "#000000") ])
+    (theme "github-dark") (themes dir)
 
 let the_repository_overrides_one_colour () =
   with_repo @@ fun dir ->
   local dir {|[nit "theme.mine"]
 	text = "#222222"
 |};
-  check_themes "github-light github-dark+text=#222222+border=#333333"
+  check_themes (theme "github-light")
+    (theme "github-dark" ~changes:[ (`Text, "#222222"); (`Border, "#333333") ])
     (themes dir
        ~global:
          {|[nit "theme"]
@@ -147,7 +163,7 @@ let an_unknown_theme_lists_your_own () =
 	base = github-dark
 |}
     "git config's `nit.theme.dark` is `mien`, which isn't a theme; the themes \
-     are `github-light`, `github-dark`, `solarized-light`, `solarized-dark`, \
+     are `github-dark`, `github-light`, `solarized-dark`, `solarized-light`, \
      `mine`"
 
 let an_unknown_colour_fails () =
@@ -172,8 +188,8 @@ let a_theme_without_a_base_fails () =
 	text = "#111111"
 |}
     "the theme `mine` has no base: set `nit.theme.mine.base` in git config to \
-     the theme that gives the colours it doesn't set, one of `github-light`, \
-     `github-dark`, `solarized-light`, `solarized-dark`"
+     the theme that gives the colours it doesn't set, one of `github-dark`, \
+     `github-light`, `solarized-dark`, `solarized-light`"
 
 let a_base_is_a_builtin_theme () =
   expect_message
@@ -183,8 +199,8 @@ let a_base_is_a_builtin_theme () =
 	base = github-dark
 |}
     "git config's `nit.theme.mine.base` is `other`, which isn't a theme \
-     git-nit comes with; a base is one of `github-light`, `github-dark`, \
-     `solarized-light`, `solarized-dark`"
+     git-nit comes with; a base is one of `github-dark`, `github-light`, \
+     `solarized-dark`, `solarized-light`"
 
 let how_to_write_a_colour =
   "write one as `#rgb`, `#rrggbb` or `#rrggbbaa`, in double quotes in the \

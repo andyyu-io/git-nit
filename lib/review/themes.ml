@@ -1,10 +1,18 @@
 open Model
 open Types
 
-let builtin base : theme = { base; overrides = [] }
+let builtin = Builtin_themes.all
+let names themes = List.map (fun (name, _) -> name) themes
+
+let find themes value =
+  themes
+  |> List.find_map @@ fun (name, theme) ->
+     if Theme_name.equal name (Theme_name.of_string value) then Some theme
+     else None
 
 let default : themes =
-  { light = builtin `Github_light; dark = builtin `Github_dark }
+  let theme name = find builtin name |> Option.get in
+  { light = theme "github-light"; dark = theme "github-dark" }
 
 (* A variable of the section [nit.theme.<theme>]. *)
 type custom_setting = {
@@ -36,13 +44,13 @@ let setting ({ name; value } : Git.config_entry) =
       | None -> Error.fail (Unknown_theme_setting name))
 
 let require_own_name name =
-  match Builtin_theme.of_string (Theme_name.to_string name) with
-  | Some theme -> Error.fail (Builtin_theme_redefined theme)
+  match find builtin (Theme_name.to_string name) with
+  | Some _ -> Error.fail (Builtin_theme_redefined name)
   | None -> ()
 
-let base_of name value =
-  Option.bind value Builtin_theme.of_string
-  |> Error.or_fail (Unknown_theme_base (name, value))
+let base_of theme value =
+  Option.bind value (find builtin)
+  |> Error.or_fail (Unknown_theme_base { theme; value; bases = names builtin })
 
 let colour_of theme colour value =
   Option.bind value Colour.of_string
@@ -57,17 +65,18 @@ let custom name settings : theme =
         match s.variable with
         | Base -> Some (base_of name s.value)
         | Colour _ -> None)
-    |> Error.or_fail (No_theme_base name)
+    |> Error.or_fail (No_theme_base { theme = name; bases = names builtin })
   in
-  let override colour : colour_override option =
+  let colour_over (default : colour_setting) =
     settings
-    |> List.find_map @@ fun s ->
-       match s.variable with
-       | Colour set when Theme_colour.equal set colour ->
-           Some { name = colour; colour = colour_of name colour s.value }
-       | Colour _ | Base -> None
+    |> List.find_map (fun s ->
+        match s.variable with
+        | Colour set when Theme_colour.equal set default.name ->
+            Some { default with colour = colour_of name set s.value }
+        | Colour _ | Base -> None)
+    |> Option.value ~default
   in
-  { base; overrides = List.filter_map override Theme_colour.all }
+  { base with colours = List.map colour_over base.colours }
 
 (* The user's own themes, by name. *)
 let customs settings =
@@ -83,34 +92,20 @@ let customs settings =
      let own = List.filter (fun s -> Theme_name.equal s.theme name) settings in
      (name, custom name own)
 
-let find customs name =
-  match Builtin_theme.of_string name with
-  | Some theme -> Some (builtin theme)
-  | None ->
-      customs
-      |> List.find_map @@ fun (custom, theme) ->
-         if Theme_name.equal custom (Theme_name.of_string name) then Some theme
-         else None
-
-let choose customs (themes : themes) appearance value : themes =
+let choose available (themes : themes) appearance value : themes =
   let theme =
-    Option.bind value (find customs)
+    Option.bind value (find available)
     |> Error.or_fail
-         (Unknown_theme
-            {
-              appearance;
-              value;
-              custom = List.map (fun (name, _) -> name) customs;
-            })
+         (Unknown_theme { appearance; value; themes = names available })
   in
   match appearance with
-  | Appearance.Light -> { themes with light = theme }
-  | Appearance.Dark -> { themes with dark = theme }
+  | `Light -> { themes with light = theme }
+  | `Dark -> { themes with dark = theme }
 
 let themes entries =
   let settings = List.map setting entries in
-  let customs = customs settings in
+  let available = builtin @ customs settings in
   settings
   |> List.fold ~init:default @@ fun themes -> function
-     | Chosen (appearance, value) -> choose customs themes appearance value
+     | Chosen (appearance, value) -> choose available themes appearance value
      | Custom _ -> themes

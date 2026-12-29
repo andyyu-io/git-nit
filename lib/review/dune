@@ -15,3 +15,10 @@
   stdx
   storage
   yojson))
+
+(rule
+ (targets theme_files.ml)
+ (deps
+  (source_tree themes))
+ (action
+  (run ocaml-crunch --mode=plain --output=%{targets} themes)))

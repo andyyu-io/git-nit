@@ -467,11 +467,9 @@ export type Repository = {
   common_dir: Path;
 }
 
-export type BuiltinTheme =
-| { kind: 'Github_light' /* JSON: "github-light" */ }
-| { kind: 'Github_dark' /* JSON: "github-dark" */ }
-| { kind: 'Solarized_light' /* JSON: "solarized-light" */ }
-| { kind: 'Solarized_dark' /* JSON: "solarized-dark" */ }
+export type Appearance =
+| { kind: 'Light' /* JSON: "light" */ }
+| { kind: 'Dark' /* JSON: "dark" */ }
 
 export type ThemeColour =
 | { kind: 'Text' /* JSON: "text" */ }
@@ -512,14 +510,14 @@ export type ThemeColour =
 
 export type Colour = string
 
-export type ColourOverride = {
+export type ColourSetting = {
   name: ThemeColour;
   colour: Colour;
 }
 
 export type Theme = {
-  base: BuiltinTheme;
-  overrides: ColourOverride[];
+  appearance: Appearance;
+  colours: ColourSetting[];
 }
 
 export type Themes = {
@@ -2095,31 +2093,23 @@ export function readRepository(x: any, context: any = x): Repository {
   };
 }
 
-export function writeBuiltinTheme(x: BuiltinTheme, context: any = x): any {
+export function writeAppearance(x: Appearance, context: any = x): any {
   switch (x.kind) {
-    case 'Github_light':
-      return 'github-light'
-    case 'Github_dark':
-      return 'github-dark'
-    case 'Solarized_light':
-      return 'solarized-light'
-    case 'Solarized_dark':
-      return 'solarized-dark'
+    case 'Light':
+      return 'light'
+    case 'Dark':
+      return 'dark'
   }
 }
 
-export function readBuiltinTheme(x: any, context: any = x): BuiltinTheme {
+export function readAppearance(x: any, context: any = x): Appearance {
   switch (x) {
-    case 'github-light':
-      return { kind: 'Github_light' }
-    case 'github-dark':
-      return { kind: 'Github_dark' }
-    case 'solarized-light':
-      return { kind: 'Solarized_light' }
-    case 'solarized-dark':
-      return { kind: 'Solarized_dark' }
+    case 'light':
+      return { kind: 'Light' }
+    case 'dark':
+      return { kind: 'Dark' }
     default:
-      _atd_bad_json('BuiltinTheme', x, context)
+      _atd_bad_json('Appearance', x, context)
       throw new Error('impossible')
   }
 }
@@ -2285,31 +2275,31 @@ export function readColour(x: any, context: any = x): Colour {
   return _atd_read_string(x, context);
 }
 
-export function writeColourOverride(x: ColourOverride, context: any = x): any {
+export function writeColourSetting(x: ColourSetting, context: any = x): any {
   return {
-    'name': _atd_write_required_field('ColourOverride', 'name', writeThemeColour, x.name, x),
-    'colour': _atd_write_required_field('ColourOverride', 'colour', writeColour, x.colour, x),
+    'name': _atd_write_required_field('ColourSetting', 'name', writeThemeColour, x.name, x),
+    'colour': _atd_write_required_field('ColourSetting', 'colour', writeColour, x.colour, x),
   };
 }
 
-export function readColourOverride(x: any, context: any = x): ColourOverride {
+export function readColourSetting(x: any, context: any = x): ColourSetting {
   return {
-    name: _atd_read_required_field('ColourOverride', 'name', readThemeColour, x['name'], x),
-    colour: _atd_read_required_field('ColourOverride', 'colour', readColour, x['colour'], x),
+    name: _atd_read_required_field('ColourSetting', 'name', readThemeColour, x['name'], x),
+    colour: _atd_read_required_field('ColourSetting', 'colour', readColour, x['colour'], x),
   };
 }
 
 export function writeTheme(x: Theme, context: any = x): any {
   return {
-    'base': _atd_write_required_field('Theme', 'base', writeBuiltinTheme, x.base, x),
-    'overrides': _atd_write_required_field('Theme', 'overrides', _atd_write_array(writeColourOverride), x.overrides, x),
+    'appearance': _atd_write_required_field('Theme', 'appearance', writeAppearance, x.appearance, x),
+    'colours': _atd_write_required_field('Theme', 'colours', _atd_write_array(writeColourSetting), x.colours, x),
   };
 }
 
 export function readTheme(x: any, context: any = x): Theme {
   return {
-    base: _atd_read_required_field('Theme', 'base', readBuiltinTheme, x['base'], x),
-    overrides: _atd_read_required_field('Theme', 'overrides', _atd_read_array(readColourOverride), x['overrides'], x),
+    appearance: _atd_read_required_field('Theme', 'appearance', readAppearance, x['appearance'], x),
+    colours: _atd_read_required_field('Theme', 'colours', _atd_read_array(readColourSetting), x['colours'], x),
   };
 }
 

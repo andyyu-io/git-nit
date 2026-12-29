@@ -109,18 +109,6 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
-(* The themes git-nit comes with. *)
-module Builtin_theme = struct
-  type t = builtin_theme
-
-  let all : t list =
-    [ `Github_light; `Github_dark; `Solarized_light; `Solarized_dark ]
-
-  let to_string = enum_name (fun x -> Api_j.string_of_builtin_theme x)
-  let of_string = enum_of_name (fun s -> Api_j.builtin_theme_of_string s)
-  let pp ppf x = Format.pp_print_string ppf (to_string x)
-end
-
 (* The colours of the web UI that a theme sets. *)
 module Theme_colour = struct
   type t = theme_colour
@@ -172,11 +160,11 @@ end
 
 (* What the system is set to, which a theme is chosen for. *)
 module Appearance = struct
-  type t = Light | Dark
+  type t = appearance
 
-  let all = [ Light; Dark ]
-  let to_string = function Light -> "light" | Dark -> "dark"
-  let of_string s = List.find_opt (fun x -> String.equal (to_string x) s) all
+  let all : t list = [ `Light; `Dark ]
+  let to_string = enum_name (fun x -> Api_j.string_of_appearance x)
+  let of_string = enum_of_name (fun s -> Api_j.appearance_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 
   (* The git config section whose variables choose the themes. *)

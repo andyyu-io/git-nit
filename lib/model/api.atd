@@ -577,12 +577,10 @@ type repository = {
   common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : path;
 }
 
-(* A theme git-nit comes with. Its name is the one git config sets. *)
-type builtin_theme = [
-  | Github_light <json name="github-light">
-  | Github_dark <json name="github-dark">
-  | Solarized_light <json name="solarized-light">
-  | Solarized_dark <json name="solarized-dark">
+(* What the system is set to, and what a theme is made for. *)
+type appearance = [
+  | Light <json name="light">
+  | Dark <json name="dark">
 ]
 
 (* A colour of the web UI that a theme sets. Its name is the one git config sets
@@ -628,17 +626,16 @@ type theme_colour = [
 (* A colour as #rgb, #rrggbb or #rrggbbaa. *)
 type colour = string wrap <ocaml module="Ids.Colour">
 
-(* A colour a theme sets over its base's. *)
-type colour_override = {
+(* What a theme draws one of its colours in. *)
+type colour_setting = {
   name <doc text="Which colour of the page."> : theme_colour;
   colour <doc text="What to draw it in."> : colour;
 }
 
-(* What the web UI is drawn in: a theme git-nit comes with, or one of the
-   user's own, made of another's colours and changes to them. *)
+(* What the web UI is drawn in. *)
 type theme = {
-  base <doc text="The theme that gives every colour not overridden, and says whether the page is light or dark."> : builtin_theme;
-  overrides <doc text="The colours that differ from the base's; none for a theme git-nit comes with."> : colour_override list;
+  appearance <doc text="Whether the page is light or dark, for what the browser draws itself, such as scrollbars."> : appearance;
+  colours <doc text="Every colour, each once."> : colour_setting list;
 }
 
 (* The web UI's themes, as git config sets them over the defaults. Either may be

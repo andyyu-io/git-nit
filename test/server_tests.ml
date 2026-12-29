@@ -665,9 +665,20 @@ let the_themes_are_served () =
 	text = "#eeeeee"
 |}
   @@ fun s ->
-  Alcotest.check string "themes"
-    {|{"light":{"base":"github-light","overrides":[]},"dark":{"base":"github-dark","overrides":[{"name":"text","colour":"#eeeeee"}]}}|}
-    (get s "/api/themes")
+  let themes = Api_j.themes_of_string (get s "/api/themes") in
+  let served (theme : theme) =
+    ( Appearance.to_string theme.appearance,
+      List.length theme.colours,
+      theme.colours |> List.hd |> Api_j.string_of_colour_setting )
+  in
+  let check = Alcotest.(check (triple string int string)) in
+  let every = List.length Theme_colour.all in
+  check "light"
+    ("light", every, {|{"name":"text","colour":"#1f2328"}|})
+    (served themes.light);
+  check "dark"
+    ("dark", every, {|{"name":"text","colour":"#eeeeee"}|})
+    (served themes.dark)
 
 let viewed_files () =
   with_server @@ fun s ->

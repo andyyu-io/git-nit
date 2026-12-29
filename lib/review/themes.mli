@@ -4,6 +4,9 @@
 open Model
 open Types
 
+val builtin : (Theme_name.t * theme) list
+(** The themes git-nit comes with, by name. *)
+
 val default : themes
 
 val themes : Git.config_entry list -> themes

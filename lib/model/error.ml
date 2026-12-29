@@ -96,22 +96,25 @@ type t =
   | Unknown_theme of {
       appearance : Appearance.t;
       value : string option;  (** The value set, if any. *)
-      custom : Theme_name.t list;  (** The user's own themes. *)
+      themes : Theme_name.t list;  (** Those there are. *)
     }  (** An appearance set to what names no theme. *)
   | Unknown_theme_variable of Theme_name.t * string
       (** A variable of a theme of the user's own that is neither [base] nor a
           colour. *)
-  | No_theme_base of Theme_name.t
-      (** A theme of the user's own that doesn't set [base]. *)
-  | Unknown_theme_base of Theme_name.t * string option
-      (** The value of the theme's [base], if any, which names no theme git-nit
-          comes with. *)
+  | No_theme_base of { theme : Theme_name.t; bases : Theme_name.t list }
+      (** A theme of the user's own that doesn't set [base], and what it could
+          be. *)
+  | Unknown_theme_base of {
+      theme : Theme_name.t;
+      value : string option;  (** The value set, if any. *)
+      bases : Theme_name.t list;  (** What it could be. *)
+    }  (** A theme's [base] set to what names no theme git-nit comes with. *)
   | Invalid_colour of {
       theme : Theme_name.t;
       colour : Theme_colour.t;
       value : string option;  (** The value set, if any. *)
     }  (** A theme's colour set to what isn't one in hex. *)
-  | Builtin_theme_redefined of Builtin_theme.t
+  | Builtin_theme_redefined of Theme_name.t
       (** A theme of the user's own with the name of one git-nit comes with. *)
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
@@ -458,7 +461,7 @@ let describe = function
         Code.string setting
         (pp_list (Code.pp Appearance.pp_setting))
         Appearance.all Appearance.section
-  | Unknown_theme { appearance; value; custom } ->
+  | Unknown_theme { appearance; value; themes } ->
       describe_as "unknown_theme"
         [
           text "setting" (Format.asprintf "%a" Appearance.pp_setting appearance);
@@ -466,9 +469,9 @@ let describe = function
         ]
         "git config's %a %a; the themes are %a"
         (Code.pp Appearance.pp_setting)
-        appearance (pp_not "a theme") value (pp_list Code.string)
-        (List.map Builtin_theme.to_string Builtin_theme.all
-        @ List.map Theme_name.to_string custom)
+        appearance (pp_not "a theme") value
+        (pp_list (Code.pp Theme_name.pp))
+        themes
   | Unknown_theme_variable (theme, name) ->
       let setting =
         Format.asprintf "%a.%s" Custom_theme.pp_section theme name
@@ -479,7 +482,7 @@ let describe = function
         setting Code.string name
         (pp_list (Code.pp Custom_theme.pp_variable))
         Custom_theme.variables
-  | No_theme_base theme ->
+  | No_theme_base { theme; bases } ->
       describe_as "no_theme_base"
         [ text "theme" (Theme_name.to_string theme) ]
         "the theme %a has no base: set %a in git config to the theme that \
@@ -487,9 +490,9 @@ let describe = function
         (Code.pp Theme_name.pp) theme
         (Code.pp (Custom_theme.pp_setting theme))
         Base
-        (pp_list (Code.pp Builtin_theme.pp))
-        Builtin_theme.all
-  | Unknown_theme_base (theme, value) ->
+        (pp_list (Code.pp Theme_name.pp))
+        bases
+  | Unknown_theme_base { theme; value; bases } ->
       let pp_setting = Custom_theme.pp_setting theme in
       describe_as "unknown_theme_base"
         [
@@ -499,8 +502,8 @@ let describe = function
         "git config's %a %a; a base is one of %a" (Code.pp pp_setting) Base
         (pp_not "a theme git-nit comes with")
         value
-        (pp_list (Code.pp Builtin_theme.pp))
-        Builtin_theme.all
+        (pp_list (Code.pp Theme_name.pp))
+        bases
   | Invalid_colour { theme; colour; value } ->
       let pp_setting = Custom_theme.pp_setting theme in
       describe_as "invalid_colour"
@@ -513,10 +516,10 @@ let describe = function
         (Code.pp pp_setting) (Colour colour) (pp_not "a colour") value
   | Builtin_theme_redefined theme ->
       describe_as "builtin_theme_redefined"
-        [ text "theme" (Builtin_theme.to_string theme) ]
+        [ text "theme" (Theme_name.to_string theme) ]
         "git config changes the theme %a, which git-nit comes with; give yours \
          another name, with %a as its `base`"
-        (Code.pp Builtin_theme.pp) theme (Code.pp Builtin_theme.pp) theme
+        (Code.pp Theme_name.pp) theme (Code.pp Theme_name.pp) theme
   | Invalid_port value ->
       describe_as "invalid_port"
         [ text "setting" Port.setting; text "value" value ]

@@ -243,24 +243,20 @@ type theme_colour = Api_t.theme_colour
 
 type colour = Api_t.colour
 
-type colour_override = Api_t.colour_override = {
+type colour_setting = Api_t.colour_setting = {
   name: theme_colour (** Which colour of the page. *);
   colour: colour (** What to draw it in. *)
 }
 
-type builtin_theme = Api_t.builtin_theme
+type appearance = Api_t.appearance
 
 type theme = Api_t.theme = {
-  base: builtin_theme
+  appearance: appearance
     (**
-      The theme that gives every colour not overridden, and says whether the
-      page is light or dark.
+      Whether the page is light or dark, for what the browser draws itself,
+      such as scrollbars.
     *);
-  overrides: colour_override list
-    (**
-      The colours that differ from the base's; none for a theme git-nit comes
-      with.
-    *)
+  colours: colour_setting list (** Every colour, each once. *)
 }
 
 type themes = Api_t.themes = {
@@ -1496,45 +1492,45 @@ val colour_of_string :
   string -> colour
   (** Deserialize JSON data of type {!type:colour}. *)
 
-val write_colour_override :
-  Buffer.t -> colour_override -> unit
-  (** Output a JSON value of type {!type:colour_override}. *)
+val write_colour_setting :
+  Buffer.t -> colour_setting -> unit
+  (** Output a JSON value of type {!type:colour_setting}. *)
 
-val string_of_colour_override :
-  ?len:int -> colour_override -> string
-  (** Serialize a value of type {!type:colour_override}
+val string_of_colour_setting :
+  ?len:int -> colour_setting -> string
+  (** Serialize a value of type {!type:colour_setting}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_colour_override :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> colour_override
-  (** Input JSON data of type {!type:colour_override}. *)
+val read_colour_setting :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> colour_setting
+  (** Input JSON data of type {!type:colour_setting}. *)
 
-val colour_override_of_string :
-  string -> colour_override
-  (** Deserialize JSON data of type {!type:colour_override}. *)
+val colour_setting_of_string :
+  string -> colour_setting
+  (** Deserialize JSON data of type {!type:colour_setting}. *)
 
-val write_builtin_theme :
-  Buffer.t -> builtin_theme -> unit
-  (** Output a JSON value of type {!type:builtin_theme}. *)
+val write_appearance :
+  Buffer.t -> appearance -> unit
+  (** Output a JSON value of type {!type:appearance}. *)
 
-val string_of_builtin_theme :
-  ?len:int -> builtin_theme -> string
-  (** Serialize a value of type {!type:builtin_theme}
+val string_of_appearance :
+  ?len:int -> appearance -> string
+  (** Serialize a value of type {!type:appearance}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_builtin_theme :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> builtin_theme
-  (** Input JSON data of type {!type:builtin_theme}. *)
+val read_appearance :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> appearance
+  (** Input JSON data of type {!type:appearance}. *)
 
-val builtin_theme_of_string :
-  string -> builtin_theme
-  (** Deserialize JSON data of type {!type:builtin_theme}. *)
+val appearance_of_string :
+  string -> appearance
+  (** Deserialize JSON data of type {!type:appearance}. *)
 
 val write_theme :
   Buffer.t -> theme -> unit
