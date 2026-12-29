@@ -3,7 +3,7 @@
 set -eu
 
 apk add --no-cache bash build-base curl git gmp-dev linux-headers nodejs npm opam \
-  patch pkgconf rsync sqlite-dev sqlite-static tar zlib-static
+  patch pkgconf rsync sqlite-dev sqlite-static tar zlib-static zstd-dev zstd-static
 
 export OPAMROOT=/opam OPAMYES=1
 opam init --bare --no-setup --disable-sandboxing

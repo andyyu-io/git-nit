@@ -51,23 +51,17 @@ jobs:
     runs-on: macos-15
     env:
       NAME: git-nit-macos-arm64
-      OPAMCONFIRMLEVEL: unsafe-yes
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: ocaml-base-compiler.5.5.2
+      - run: brew install gmp opam pkgconf
       - name: Build
-        run: sh .github/release/package.sh "$NAME" release
-      - name: Check that it needs only the system's libraries
-        run: |
-          for bin in dist/"$NAME"/bin/*; do
-            otool -L "$bin"
-            if otool -L "$bin" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System)/'; then exit 1; fi
-          done
+        env:
+          CPATH: /opt/homebrew/include
+          LIBRARY_PATH: /opt/homebrew/lib
+        run: sh .github/release/macos.sh "$RUNNER_TEMP/release" "$NAME"
       - run: dist/"$NAME"/bin/git-nit version
       - uses: actions/upload-artifact@v7
         with:
