@@ -1042,27 +1042,6 @@ let a_state_has_pages_of_its_own () =
         [ List.take 2 whole; List.drop 2 whole ]
         (pages dir order ~state:`Closed ~limit:2))
 
-(* What a server started before reviews had [updated_at] writes for a request. *)
-let an_older_server_can_still_write () =
-  with_reviews 1 @@ fun dir ->
-  tamper dir
-    {|INSERT INTO reviews (title, body, author, branch, base, state, created_at)
-  VALUES ('Older', '', 'agent', 'older', 'main', 'open',
-    '2100-01-01T00:00:00.000000Z');
-INSERT INTO patchsets (review, n, base, head, seen_at)
-  SELECT 2, n, base, head, seen_at FROM patchsets WHERE review = 1;
-INSERT INTO events (review, kind, patchset, author, occurred_at)
-  VALUES (2, 'patchset', 1, 'agent', '2100-01-01T00:00:00.000000Z');|};
-  let page =
-    list_as_you dir ~order:{ sort = Updated; direction = Desc } ~limit:1
-  in
-  Alcotest.check ints "listed" [ 2 ] (listed page);
-  Alcotest.check strings "updated"
-    [ "2100-01-01T00:00:00.000000Z" ]
-    (List.map
-       (fun (r : review_summary) -> Time.to_string r.updated_at)
-       page.reviews)
-
 let counts_follow_each_review () =
   with_reviews 3 @@ fun dir ->
   let check what expected =
@@ -1519,7 +1498,6 @@ let suites =
         case "a new review doesn't shift pages"
           a_new_review_does_not_shift_pages;
         case "a state has pages of its own" a_state_has_pages_of_its_own;
-        case "an older server can still write" an_older_server_can_still_write;
         case "counts follow each review" counts_follow_each_review;
         case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;

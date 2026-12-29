@@ -229,8 +229,7 @@ CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 |};
     };
     (* Every patchset, batch and closing has an event, and a trigger updates the
-       review with it: a server started before the migration goes on writing
-       events, and knows nothing of the column. *)
+       review with it. *)
     {
       version = 6;
       name = "review updates";
