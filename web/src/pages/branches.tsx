@@ -17,6 +17,7 @@ const changed = () => ({ seq: lastEvent()?.seq });
 export function BranchesPage() {
   const [search] = useSearchParams();
   const after = () => shownAfter(search.after);
+  const firstPage = () => (after() === undefined ? undefined : links.branches);
   const [page] = createResource(
     () => ({ ...changed(), after: after() }),
     ({ after }) => client.branches(after),
@@ -25,6 +26,9 @@ export function BranchesPage() {
     <main class="page">
       <h1 class="page-title">Branches</h1>
       <LoadError error={page.error} />
+      <Show when={page.error}>
+        <PageLinks first={firstPage()} />
+      </Show>
       <Show when={!page.error && page.latest}>
         {(p) => (
           <>
@@ -32,7 +36,7 @@ export function BranchesPage() {
               <For each={p().branches}>{(b) => <BranchRow branch={b} />}</For>
             </ul>
             <PageLinks
-              first={after() === undefined ? undefined : links.branches}
+              first={firstPage()}
               next={p().next === undefined ? undefined : `${links.branches}${client.queryOf({ after: p().next })}`}
             />
           </>

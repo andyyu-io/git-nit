@@ -35,6 +35,8 @@ export function ReviewList() {
     () => ({ seq: lastEvent()?.seq }),
     () => client.reviewCounts(),
   );
+  const firstPage = () =>
+    shown().after === undefined ? undefined : reviewsHref({ ...shown(), after: undefined });
   const loadedCounts = () => (counts.error ? undefined : counts.latest);
   const noneYet = () => {
     const c = loadedCounts();
@@ -50,6 +52,9 @@ export function ReviewList() {
       </header>
       <LoadError error={page.error} />
       <LoadError error={counts.error} />
+      <Show when={page.error}>
+        <PageLinks first={firstPage()} />
+      </Show>
       <Show when={!page.error && page.latest}>
         {(p) => (
           <>
@@ -93,7 +98,7 @@ export function ReviewList() {
               </Show>
             </section>
             <PageLinks
-              first={shown().after === undefined ? undefined : reviewsHref({ ...shown(), after: undefined })}
+              first={firstPage()}
               next={p().next === undefined ? undefined : reviewsHref({ ...shown(), after: p().next })}
             />
           </>

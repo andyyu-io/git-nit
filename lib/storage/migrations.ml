@@ -228,7 +228,9 @@ ALTER TABLE patchsets RENAME TO revisions;
 CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 |};
     };
-    (* Every patchset, batch and closing has an event. *)
+    (* Every patchset, batch and closing has an event, and a trigger updates the
+       review with it: a server started before the migration goes on writing
+       events, and knows nothing of the column. *)
     {
       version = 6;
       name = "review updates";
@@ -240,9 +242,14 @@ UPDATE reviews SET updated_at = coalesce(
   created_at);
 CREATE INDEX reviews_by_update ON reviews (updated_at);
 CREATE INDEX reviews_by_state_and_update ON reviews (state, updated_at);
+CREATE TRIGGER update_review AFTER INSERT ON events
+BEGIN
+  UPDATE reviews SET updated_at = NEW.occurred_at WHERE id = NEW.review;
+END;
 |};
       down =
         {|
+DROP TRIGGER update_review;
 DROP INDEX reviews_by_state_and_update;
 DROP INDEX reviews_by_update;
 ALTER TABLE reviews DROP COLUMN updated_at;

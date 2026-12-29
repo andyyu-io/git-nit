@@ -69,7 +69,7 @@ module Reviews : sig
     base:string ->
     created_at:Time.t ->
     Review_id.t
-  (** Updated when it is created. *)
+  (** It can't be read until it has an event, which updates it. *)
 
   val find : tx -> Review_id.t -> row option
 
@@ -93,8 +93,6 @@ module Reviews : sig
 
   val close : tx -> Review_id.t -> closure -> unit
   (** Set the review closed, by whom and when. *)
-
-  val set_updated_at : tx -> Review_id.t -> Time.t -> unit
 end
 
 module Patchsets : sig

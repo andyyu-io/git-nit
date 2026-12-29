@@ -104,7 +104,7 @@ let select =
 let insert_sql =
   Db.Sql.v
     Ty.(
-      t8 string string author_name string string review_state_kind time time
+      t7 string string author_name string string review_state_kind time
       -->! review_id)
     {|
       INSERT INTO reviews (
@@ -114,16 +114,14 @@ let insert_sql =
         branch,
         base,
         state,
-        created_at,
-        updated_at
+        created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     |}
 
 let insert db ~title ~body ~author ~branch ~base ~created_at =
-  Db.find db insert_sql
-    (title, body, author, branch, base, `Open, created_at, created_at)
+  Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
 
 let find_sql =
   Db.Sql.v
@@ -272,14 +270,3 @@ let close_sql =
 
 let close db rid (c : closure) =
   Db.exec db close_sql (`Closed, c.by.name, c.at, rid)
-
-let set_updated_at_sql =
-  Db.Sql.v
-    Ty.(t2 time review_id -->. unit)
-    {|
-      UPDATE reviews
-      SET updated_at = ?
-      WHERE id = ?
-    |}
-
-let set_updated_at db rid at = Db.exec db set_updated_at_sql (at, rid)

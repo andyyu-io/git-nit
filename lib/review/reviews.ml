@@ -25,7 +25,8 @@ let request cx ?head ~title ~body ~base () =
       { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }
     in
     Store.Patchsets.insert tx rid first;
-    Stored_review.publish tx rid (Patchset_published first.n) ~author ~at:now;
+    Store.Events.insert tx rid (Patchset_published first.n) ~author
+      ~occurred_at:now;
     rid
   in
   Log.info (fun m ->
@@ -116,8 +117,8 @@ let close cx rid =
   let at = Time.now () in
   Context.act cx (fun tx ->
       Store.Reviews.close tx rid { by = Context.actor cx; at };
-      Stored_review.publish tx rid Review_closed ~author:(Context.actor_name cx)
-        ~at);
+      Store.Events.insert tx rid Review_closed ~author:(Context.actor_name cx)
+        ~occurred_at:at);
   Log.info (fun m -> m "closed the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
