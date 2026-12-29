@@ -367,6 +367,7 @@ Done in the frontend with tree-sitter (web-tree-sitter, in a web worker), not Te
 - Colours are by capture name (`@function`, `@type`) in `web/src/highlight/highlight.css`, from the theme's variables (see Themes).
 - Files with no grammar are shown as plain text.
 - An `http://` or `https://` URL in code or in a commit's message is a link, in any language, as it is found in the text and not by the grammar. A plain click opens it in a new tab, the user's call, over cmd or ctrl and a click as in VS Code. In code it keeps the colours it has and is underlined only under the pointer. One with a placeholder in it (`https://${host}/`, `http://%s`) isn't a link. In the peek's list a line is itself a link, so its URLs aren't.
+- In a markdown file, a link's destination that names a file, such as `[Building](BUILDING.md)`, is a link to that file's page at the same commit, in the same tab, as Back returns to the place. It is read as GitHub reads it: from the file's directory, or from the root after a `/`, and `#L12` names a line. A heading's fragment is dropped, as a file's page has only lines. The destinations are the grammar's `text.uri` captures, so those in code aren't links; nor are those in tables, which the grammar doesn't parse. Whether the file exists isn't checked: its page says if it doesn't.
 - Later, the syntax tree can also give: the enclosing function as a hunk header, comments anchored to a function rather than lines, and diffs that ignore reformatting.
 
 ## Code navigation

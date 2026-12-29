@@ -83,7 +83,6 @@ export function Preview(props: {
                 <span class="no">{line}</span>
                 <Text
                   text={text()}
-                  urls="linked"
                   segments={isEntry() ? markNames(text(), props.entry.names) : undefined}
                   highlights={props.source.colours}
                   line={line}

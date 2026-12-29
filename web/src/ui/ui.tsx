@@ -12,14 +12,22 @@ export function Message(props: { text: string }) {
   return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
 }
 
-/** A URL in a text, as a link that opens in a new tab. Dragging over it selects its text. */
-export function UrlLink(props: ParentProps<{ url: string }>) {
+function targetOf(to: links.LinkTo): { target?: string; rel?: string } {
+  switch (to.kind) {
+    case "url":
+      return { target: "_blank", rel: "noopener noreferrer" };
+    case "file":
+      return {};
+  }
+}
+
+/** A link in a text. One to the web opens in a new tab. Dragging over it selects its text. */
+export function TextLink(props: ParentProps<{ to: links.LinkTo }>) {
   return (
     <a
-      class="url"
-      href={props.url}
-      target="_blank"
-      rel="noopener noreferrer"
+      class="text-link"
+      href={props.to.href}
+      {...targetOf(props.to)}
       draggable="false"
       onClick={(e) => {
         if (getSelection()?.isCollapsed === false) e.preventDefault();
@@ -34,7 +42,7 @@ export function UrlLink(props: ParentProps<{ url: string }>) {
 export function CommitBody(props: { body: string }) {
   return (
     <pre class="commit-body">
-      <For each={stretches(props.body)}>{(s) => (s.isUrl ? <UrlLink url={s.text}>{s.text}</UrlLink> : s.text)}</For>
+      <For each={stretches(props.body)}>{(s) => (s.isUrl ? <TextLink to={{ kind: "url", href: s.text }}>{s.text}</TextLink> : s.text)}</For>
     </pre>
   );
 }

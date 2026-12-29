@@ -103,6 +103,13 @@ test("a markdown fence is highlighted in its language, and the text around it as
   assert.ok(lines[5]!.some((r) => r.endsWith(":1") && r.startsWith("number")), String(lines[5]));
 });
 
+test("a markdown link's destination is one run, but not in code", async () => {
+  const text = ["[a](b.md#c) [d](<e f.md> \"t\") `[g](h.md)`", "", "[ref]: ./i.md", "", "```", "[j](k.md)", "```", ""].join("\n");
+  const lines = draw(text, await highlightText(text, grammar("markdown"), load));
+  const uris = lines.flat().filter((r) => r.startsWith("text.uri:"));
+  assert.deepEqual(uris, ["text.uri:b.md#c", "text.uri:<e f.md>", "text.uri:./i.md"]);
+});
+
 test("a fence in a language no grammar has stays plain", async () => {
   const text = ["```brainfuck", "+++[>+<-]", "```", ""].join("\n");
   const lines = draw(text, await highlightText(text, grammar("markdown"), load));
