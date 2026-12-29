@@ -1,12 +1,13 @@
-/** A file of the repository, and a line of it. */
-export type FilePlace = { path: string; line: number | undefined };
+/** A file of the repository, and the line or the heading of it that a
+    fragment names. The heading is as written, so escapes stay. */
+export type FilePlace = { path: string; line: number | undefined; heading: string | undefined };
 
 const scheme = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 
 /** Whether a destination is a URL, not a path. */
 export const isUrl = (destination: string) => scheme.test(destination);
 
-function decoded(s: string): string | undefined {
+export function decoded(s: string): string | undefined {
   try {
     return decodeURIComponent(s);
   } catch {
@@ -32,10 +33,13 @@ function resolved(path: string): string | undefined {
 export function fileNamed(destination: string, from: string): FilePlace | undefined {
   const target = destination.replace(/^<(.*)>$/, "$1");
   if (isUrl(target)) return undefined;
-  const [, written, line] = /^([^?#]*)(?:\?[^#]*)?(?:#(?:L([1-9]\d*)$)?.*)?$/.exec(target) ?? [];
+  const [, written, fragment] = /^([^?#]*)(?:\?[^#]*)?(?:#(.*))?$/.exec(target) ?? [];
   const path = written && decoded(written);
   if (!path || /(?:^|\/)\.{0,2}$/.test(path)) return undefined;
   const directory = path.startsWith("/") ? "" : from.slice(0, from.lastIndexOf("/") + 1);
   const file = resolved(directory + path);
-  return file === undefined ? undefined : { path: file, line: line === undefined ? undefined : Number(line) };
+  if (file === undefined) return undefined;
+  const line = /^L([1-9]\d*)$/.exec(fragment ?? "")?.[1];
+  const heading = fragment && !/^L\d/.test(fragment) ? fragment : undefined;
+  return { path: file, line: line === undefined ? undefined : Number(line), heading };
 }

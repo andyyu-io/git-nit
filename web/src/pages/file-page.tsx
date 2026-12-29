@@ -17,11 +17,13 @@ import { createFlash } from "../lib/flash";
 import { readNames } from "../code/file-names";
 import { bringIntoView } from "../ui/bring-into-view";
 import { highlights } from "../highlight/highlight";
+import { decoded } from "../lib/destination";
 import { isMarkdown } from "../lib/filetype";
 import * as links from "../lib/links";
 import { followIndex, isIndexed } from "../code/index-follower";
 import { IndexMark } from "../code/index-mark";
 import { Markdown } from "../code/markdown";
+import { idPrefix } from "../code/safe-html";
 import type { CodePage } from "../code/look-up";
 import { peekHeight, withAfter } from "../code/peek-layout";
 import { createPeek } from "../code/peek";
@@ -29,6 +31,7 @@ import { PeekView } from "../code/peek-view";
 import { pointing } from "../code/pointing";
 import { createRowVirtualizer } from "../ui/row-virtualizer";
 import { useScrollMemory } from "../ui/scroll-memory";
+import { useTextScroll } from "../ui/text-scroll";
 import { Text } from "../code/text";
 import { CopyableCommit, CopyButton, LoadError } from "../ui/ui";
 import { fileView, type FileView } from "./file-view";
@@ -75,15 +78,31 @@ export function FilePage() {
                 when={fileView(f.version.path, location.hash, search.view) === "rendered"}
                 fallback={<Lines commit={params.oid!} file={f} />}
               >
-                <div class="file-rendered">
-                  <Markdown source={f.text} from={{ commit: params.oid!, path: f.version.path }} />
-                </div>
+                <Rendered commit={params.oid!} file={f} />
               </Show>
             </Show>
           </>
         )}
       </Show>
     </main>
+  );
+}
+
+function Rendered(props: { commit: A.Oid; file: Loaded }) {
+  let element!: HTMLDivElement;
+  useTextScroll({
+    element: () => element,
+    named: (hash) => {
+      const name = decoded(hash.slice(1));
+      if (!name) return undefined;
+      const id = CSS.escape(idPrefix + name);
+      return element.querySelector(`#${id}, [name="${id}"]`) ?? undefined;
+    },
+  });
+  return (
+    <div ref={element} class="file-rendered">
+      <Markdown source={props.file.text} from={{ commit: props.commit, path: props.file.version.path }} />
+    </div>
   );
 }
 

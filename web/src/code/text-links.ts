@@ -14,7 +14,9 @@ const destination = "text.uri";
 /** The page of the file that a destination in a markdown file names, at the same commit. */
 export function fileLink(destination: string, from: Pick<Spot, "commit" | "path">): LinkTo | undefined {
   const named = fileNamed(destination, from.path);
-  return named && { kind: "file", href: file(from.commit, named.path, named.line) };
+  if (!named) return undefined;
+  const page = file(from.commit, named.path, named.line);
+  return { kind: "file", href: named.heading === undefined ? page : `${page}#${named.heading}` };
 }
 
 /** Whether a run is all of a destination: an escape in one cuts it into several. */

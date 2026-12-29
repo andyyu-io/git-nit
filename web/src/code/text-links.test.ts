@@ -36,6 +36,7 @@ test("only a markdown file's destinations name files", () => {
 test("a destination in rendered markdown goes to the file's page, and a URL doesn't", () => {
   const from = { commit: "abc", path: "docs/a.md" };
   assert.deepEqual(fileLink("../b%20c.md#L3", from), { kind: "file", href: "/commits/abc/files/b%20c.md#L3" });
+  assert.deepEqual(fileLink("b.md#set-up", from), { kind: "file", href: "/commits/abc/files/docs/b.md#set-up" });
   assert.equal(fileLink("https://x.example/b.md", from), undefined);
 });
 
