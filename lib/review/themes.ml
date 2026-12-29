@@ -56,47 +56,62 @@ let colour_of theme colour value =
   Option.bind value Colour.of_string
   |> Error.or_fail (Invalid_colour { theme; colour; value })
 
-(* The theme its settings make, the last of each variable first. *)
-let custom name settings : theme =
+(* A theme of the user's own. *)
+type custom = {
+  base : theme option;  (** [None] for the default of what it's used for. *)
+  changes : (Theme_colour.t * Colour.t) list;  (** In the order set. *)
+}
+
+let default_for : Appearance.t -> theme = function
+  | `Light -> default.light
+  | `Dark -> default.dark
+
+let theme_of_custom appearance { base; changes } : theme =
+  let base = Option.value base ~default:(default_for appearance) in
+  let colours =
+    changes
+    |> List.fold ~init:base.colours @@ fun colours (name, colour) ->
+       Theme_colour.set name colour colours
+  in
+  { base with colours }
+
+(* A theme that can be chosen. *)
+type available = Builtin of theme | Custom_theme of custom
+
+let theme_for appearance = function
+  | Builtin theme -> theme
+  | Custom_theme custom -> theme_of_custom appearance custom
+
+let add_setting custom { theme; variable; value } =
+  match variable with
+  | Custom_theme.Base -> { custom with base = Some (base_of theme value) }
+  | Colour name ->
+      let change = (name, colour_of theme name value) in
+      { custom with changes = custom.changes @ [ change ] }
+
+let custom name settings =
   require_own_name name;
-  let base =
-    settings
-    |> List.find_map (fun s ->
-        match s.variable with
-        | Base -> Some (base_of name s.value)
-        | Colour _ -> None)
-    |> Error.or_fail (No_theme_base { theme = name; bases = names builtin })
-  in
-  let colour_over (default : colour_setting) =
-    settings
-    |> List.find_map (fun s ->
-        match s.variable with
-        | Colour set when Theme_colour.equal set default.name ->
-            Some { default with colour = colour_of name set s.value }
-        | Colour _ | Base -> None)
-    |> Option.value ~default
-  in
-  { base with colours = List.map colour_over base.colours }
+  settings |> List.fold ~init:{ base = None; changes = [] } add_setting
 
 (* The user's own themes, by name. *)
 let customs settings =
   let settings =
     settings
-    |> List.filter_map (function Custom s -> Some s | Chosen _ -> None)
-    |> List.rev
+    |> List.filter_map @@ function Custom s -> Some s | Chosen _ -> None
   in
   settings
   |> List.map (fun s -> s.theme)
   |> List.sort_uniq Theme_name.compare
   |> List.map @@ fun name ->
      let own = List.filter (fun s -> Theme_name.equal s.theme name) settings in
-     (name, custom name own)
+     (name, Custom_theme (custom name own))
 
 let choose available (themes : themes) appearance value : themes =
   let theme =
     Option.bind value (find available)
     |> Error.or_fail
          (Unknown_theme { appearance; value; themes = names available })
+    |> theme_for appearance
   in
   match appearance with
   | `Light -> { themes with light = theme }
@@ -104,7 +119,10 @@ let choose available (themes : themes) appearance value : themes =
 
 let themes entries =
   let settings = List.map setting entries in
-  let available = builtin @ customs settings in
+  let available =
+    List.map (fun (name, theme) -> (name, Builtin theme)) builtin
+    @ customs settings
+  in
   settings
   |> List.fold ~init:default @@ fun themes -> function
      | Chosen (appearance, value) -> choose available themes appearance value

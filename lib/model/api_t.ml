@@ -302,59 +302,56 @@ type thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
-type theme_colour = [
-    `Text (** Text, and icons drawn in its colour. *)
-  | `Text_muted
-      (** Text that matters less, such as dates and line numbers. *)
-  | `Background
-      (** Behind the page and its panels, and code that did not change. *)
-  | `Background_muted
-      (** Behind headings, inline code and what the pointer is over. *)
-  | `Quote_background (** Behind the lines of code a thread quotes. *)
-  | `Border (** Around panels, inputs and files. *)
-  | `Border_muted (** Between the items of a list. *)
-  | `Accent (** Links, the focus outline and what is selected. *)
-  | `Branch_background (** Behind a branch's name. *)
-  | `Success (** Open threads, added files and counts of added lines. *)
-  | `Primary_button
-      (** Behind the label of the main button, which is white. *)
-  | `Attention (** Addressed threads, drafts, modified files and warnings. *)
-  | `Done (** Resolved threads and approvals. *)
-  | `Danger
-      (**
-        Errors, requests for changes, deleted files and counts of deleted
-        lines.
-      *)
-  | `Badge_open (** Behind an open review's state, which is white. *)
-  | `Badge_approved (** Behind an approved review's state, which is white. *)
-  | `Badge_closed (** Behind a closed review's state, which is white. *)
-  | `Active_tab (** The line above the tab shown. *)
-  | `Added_line (** Behind an added line. *)
-  | `Added_line_number (** Behind an added line's number. *)
-  | `Added_word (** Behind the words added to a line. *)
-  | `Deleted_line (** Behind a deleted line. *)
-  | `Deleted_line_number (** Behind a deleted line's number. *)
-  | `Deleted_word (** Behind the words deleted from a line. *)
-  | `Hunk_header_background (** Behind a hunk's header. *)
-  | `Hunk_header_text (** The text of a hunk's header. *)
-  | `App_bar_background (** Behind the bar at the top of the page. *)
-  | `Highlighted_line
-      (** Behind the number of a line that is linked to or picked. *)
-  | `Syntax_keyword (** Keywords in code. *)
-  | `Syntax_string (** Strings in code. *)
-  | `Syntax_comment (** Comments in code. *)
-  | `Syntax_function (** Names of functions in code. *)
-  | `Syntax_constant
-      (** Constants, numbers, properties and labels in code. *)
-  | `Syntax_type (** Names of types, modules and parameters in code. *)
-  | `Syntax_tag (** Tags in markup. *)
-]
-
 type colour = Ids.Colour.t
 
-type colour_setting = {
-  name: theme_colour (** Which colour of the page. *);
-  colour: colour (** What to draw it in. *)
+type theme_colours = {
+  text: colour (** Text, and icons drawn in its colour. *);
+  text_muted: colour
+    (** Text that matters less, such as dates and line numbers. *);
+  background: colour
+    (** Behind the page and its panels, and code that did not change. *);
+  background_muted: colour
+    (** Behind headings, inline code and what the pointer is over. *);
+  quote_background: colour (** Behind the lines of code a thread quotes. *);
+  border: colour (** Around panels, inputs and files. *);
+  border_muted: colour (** Between the items of a list. *);
+  accent: colour (** Links, the focus outline and what is selected. *);
+  branch_background: colour (** Behind a branch's name. *);
+  success: colour (** Open threads, added files and counts of added lines. *);
+  primary_button: colour
+    (** Behind the label of the main button, which is white. *);
+  attention: colour
+    (** Addressed threads, drafts, modified files and warnings. *);
+  done_: colour (** Resolved threads and approvals. *);
+  danger: colour
+    (**
+      Errors, requests for changes, deleted files and counts of deleted
+      lines.
+    *);
+  badge_open: colour (** Behind an open review's state, which is white. *);
+  badge_approved: colour
+    (** Behind an approved review's state, which is white. *);
+  badge_closed: colour (** Behind a closed review's state, which is white. *);
+  active_tab: colour (** The line above the tab shown. *);
+  added_line: colour (** Behind an added line. *);
+  added_line_number: colour (** Behind an added line's number. *);
+  added_word: colour (** Behind the words added to a line. *);
+  deleted_line: colour (** Behind a deleted line. *);
+  deleted_line_number: colour (** Behind a deleted line's number. *);
+  deleted_word: colour (** Behind the words deleted from a line. *);
+  hunk_header_background: colour (** Behind a hunk's header. *);
+  hunk_header_text: colour (** The text of a hunk's header. *);
+  app_bar_background: colour (** Behind the bar at the top of the page. *);
+  highlighted_line: colour
+    (** Behind the number of a line that is linked to or picked. *);
+  syntax_keyword: colour (** Keywords in code. *);
+  syntax_string: colour (** Strings in code. *);
+  syntax_comment: colour (** Comments in code. *);
+  syntax_function: colour (** Names of functions in code. *);
+  syntax_constant: colour
+    (** Constants, numbers, properties and labels in code. *);
+  syntax_type: colour (** Names of types, modules and parameters in code. *);
+  syntax_tag: colour (** Tags in markup. *)
 }
 
 type appearance = [ `Light | `Dark ]
@@ -365,7 +362,7 @@ type theme = {
       Whether the page is light or dark, for what the browser draws itself,
       such as scrollbars.
     *);
-  colours: colour_setting list (** Every colour, each once. *)
+  colours: theme_colours
 }
 
 type themes = {

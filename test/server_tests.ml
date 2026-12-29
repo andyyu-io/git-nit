@@ -666,19 +666,13 @@ let the_themes_are_served () =
 |}
   @@ fun s ->
   let themes = Api_j.themes_of_string (get s "/api/themes") in
-  let served (theme : theme) =
-    ( Appearance.to_string theme.appearance,
-      List.length theme.colours,
-      theme.colours |> List.hd |> Api_j.string_of_colour_setting )
+  let check name appearance text (theme : theme) =
+    Alcotest.check string name appearance
+      (Appearance.to_string theme.appearance);
+    Alcotest.check string name text (Colour.to_string theme.colours.text)
   in
-  let check = Alcotest.(check (triple string int string)) in
-  let every = List.length Theme_colour.all in
-  check "light"
-    ("light", every, {|{"name":"text","colour":"#1f2328"}|})
-    (served themes.light);
-  check "dark"
-    ("dark", every, {|{"name":"text","colour":"#eeeeee"}|})
-    (served themes.dark)
+  check "light" "light" "#1f2328" themes.light;
+  check "dark" "dark" "#eeeeee" themes.dark
 
 let viewed_files () =
   with_server @@ fun s ->

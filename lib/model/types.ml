@@ -109,53 +109,79 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
-(* The colours of the web UI that a theme sets. *)
-module Theme_colour = struct
-  type t = theme_colour
+(* The name of a colour of the web UI: a field of [theme_colours], as [api.atd]
+   writes it. *)
+module Theme_colour : sig
+  type t
 
-  let all : t list =
-    [
-      `Text;
-      `Text_muted;
-      `Background;
-      `Background_muted;
-      `Quote_background;
-      `Border;
-      `Border_muted;
-      `Accent;
-      `Branch_background;
-      `Success;
-      `Primary_button;
-      `Attention;
-      `Done;
-      `Danger;
-      `Badge_open;
-      `Badge_approved;
-      `Badge_closed;
-      `Active_tab;
-      `Added_line;
-      `Added_line_number;
-      `Added_word;
-      `Deleted_line;
-      `Deleted_line_number;
-      `Deleted_word;
-      `Hunk_header_background;
-      `Hunk_header_text;
-      `App_bar_background;
-      `Highlighted_line;
-      `Syntax_keyword;
-      `Syntax_string;
-      `Syntax_comment;
-      `Syntax_function;
-      `Syntax_constant;
-      `Syntax_type;
-      `Syntax_tag;
-    ]
+  val all : t list
+  val of_string : string -> t option
+  val equal : t -> t -> bool
+  val pp : Format.formatter -> t -> unit
 
-  let to_string = enum_name (fun x -> Api_j.string_of_theme_colour x)
-  let of_string = enum_of_name (fun s -> Api_j.theme_colour_of_string s)
-  let equal (a : t) (b : t) = a = b
-  let pp ppf x = Format.pp_print_string ppf (to_string x)
+  val set : t -> Colour.t -> theme_colours -> theme_colours
+  (** The colours with one changed. *)
+end = struct
+  type t = string
+
+  let fields colours =
+    match Yojson.Safe.from_string (Api_j.string_of_theme_colours colours) with
+    | `Assoc fields -> fields
+    | _ -> invalid_arg "theme_colours isn't a JSON object"
+
+  let every colour : theme_colours =
+    {
+      text = colour;
+      text_muted = colour;
+      background = colour;
+      background_muted = colour;
+      quote_background = colour;
+      border = colour;
+      border_muted = colour;
+      accent = colour;
+      branch_background = colour;
+      success = colour;
+      primary_button = colour;
+      attention = colour;
+      done_ = colour;
+      danger = colour;
+      badge_open = colour;
+      badge_approved = colour;
+      badge_closed = colour;
+      active_tab = colour;
+      added_line = colour;
+      added_line_number = colour;
+      added_word = colour;
+      deleted_line = colour;
+      deleted_line_number = colour;
+      deleted_word = colour;
+      hunk_header_background = colour;
+      hunk_header_text = colour;
+      app_bar_background = colour;
+      highlighted_line = colour;
+      syntax_keyword = colour;
+      syntax_string = colour;
+      syntax_comment = colour;
+      syntax_function = colour;
+      syntax_constant = colour;
+      syntax_type = colour;
+      syntax_tag = colour;
+    }
+
+  let all =
+    fields (every (Colour.wrap "#000")) |> List.map (fun (name, _) -> name)
+
+  let equal = String.equal
+  let of_string s = List.find_opt (equal s) all
+  let pp = Format.pp_print_string
+
+  let set name colour colours =
+    let change (field, value) =
+      if equal field name then (field, `String (Colour.to_string colour))
+      else (field, value)
+    in
+    `Assoc (fields colours |> List.map change)
+    |> Yojson.Safe.to_string |> Api_j.theme_colours_of_string
 end
 
 (* What the system is set to, which a theme is chosen for. *)

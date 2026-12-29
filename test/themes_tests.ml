@@ -8,12 +8,12 @@ let themes ?global dir = with_config ?global dir Settings.themes
 (* A theme git-nit comes with, with some of its colours changed. *)
 let theme ?(changes = []) name : theme =
   let theme = List.assoc (Theme_name.of_string name) Themes.builtin in
-  let change (setting : colour_setting) =
-    match List.assoc_opt setting.name changes with
-    | Some colour -> { setting with colour = Colour.wrap colour }
-    | None -> setting
+  let change colours (name, colour) =
+    Theme_colour.set
+      (Theme_colour.of_string name |> Option.get)
+      (Colour.wrap colour) colours
   in
-  { theme with colours = List.map change theme.colours }
+  { theme with colours = List.fold ~init:theme.colours change changes }
 
 let check_themes light dark (t : themes) =
   let check name expected actual =
@@ -117,9 +117,9 @@ let a_custom_theme_overrides_its_base () =
     (theme "solarized-dark"
        ~changes:
          [
-           (`Background, "#123");
-           (`Accent, "#7AA2F780");
-           (`Syntax_keyword, "#bb9af7");
+           ("background", "#123");
+           ("accent", "#7AA2F780");
+           ("syntax-keyword", "#bb9af7");
          ])
     (themes dir)
 
@@ -133,7 +133,7 @@ let a_custom_theme_may_have_dots_and_capitals () =
 	text = "#000000"
 |};
   check_themes
-    (theme "github-light" ~changes:[ (`Text, "#000000") ])
+    (theme "github-light" ~changes:[ ("text", "#000000") ])
     (theme "github-dark") (themes dir)
 
 let the_repository_overrides_one_colour () =
@@ -142,7 +142,8 @@ let the_repository_overrides_one_colour () =
 	text = "#222222"
 |};
   check_themes (theme "github-light")
-    (theme "github-dark" ~changes:[ (`Text, "#222222"); (`Border, "#333333") ])
+    (theme "github-dark"
+       ~changes:[ ("text", "#222222"); ("border", "#333333") ])
     (themes dir
        ~global:
          {|[nit "theme"]
@@ -183,13 +184,20 @@ let an_unknown_colour_fails () =
         (String.starts_with ~prefix:expected (Error.message e))
   | e -> Alcotest.failf "got %s" (Error.kind e)
 
-let a_theme_without_a_base_fails () =
-  expect_message {|[nit "theme.mine"]
-	text = "#111111"
-|}
-    "the theme `mine` has no base: set `nit.theme.mine.base` in git config to \
-     the theme that gives the colours it doesn't set, one of `github-dark`, \
-     `github-light`, `solarized-dark`, `solarized-light`"
+let without_a_base_a_theme_changes_the_default () =
+  with_repo @@ fun dir ->
+  local dir
+    {|[nit "theme"]
+	light = mine
+	dark = mine
+[nit "theme.mine"]
+	accent = "#111111"
+|};
+  let changes = [ ("accent", "#111111") ] in
+  check_themes
+    (theme "github-light" ~changes)
+    (theme "github-dark" ~changes)
+    (themes dir)
 
 let a_base_is_a_builtin_theme () =
   expect_message
@@ -253,7 +261,8 @@ let tests =
       the_repository_overrides_one_colour;
     case "an unknown theme lists your own" an_unknown_theme_lists_your_own;
     case "an unknown colour fails" an_unknown_colour_fails;
-    case "a theme without a base fails" a_theme_without_a_base_fails;
+    case "without a base, a theme changes the default"
+      without_a_base_a_theme_changes_the_default;
     case "a base is a built-in theme" a_base_is_a_builtin_theme;
     case "a value that is no colour fails" a_value_that_is_no_colour_fails;
     case "an unquoted colour fails" an_unquoted_colour_fails;

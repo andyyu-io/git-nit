@@ -239,13 +239,56 @@ type thread = Api_t.thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
-type theme_colour = Api_t.theme_colour
-
 type colour = Api_t.colour
 
-type colour_setting = Api_t.colour_setting = {
-  name: theme_colour (** Which colour of the page. *);
-  colour: colour (** What to draw it in. *)
+type theme_colours = Api_t.theme_colours = {
+  text: colour (** Text, and icons drawn in its colour. *);
+  text_muted: colour
+    (** Text that matters less, such as dates and line numbers. *);
+  background: colour
+    (** Behind the page and its panels, and code that did not change. *);
+  background_muted: colour
+    (** Behind headings, inline code and what the pointer is over. *);
+  quote_background: colour (** Behind the lines of code a thread quotes. *);
+  border: colour (** Around panels, inputs and files. *);
+  border_muted: colour (** Between the items of a list. *);
+  accent: colour (** Links, the focus outline and what is selected. *);
+  branch_background: colour (** Behind a branch's name. *);
+  success: colour (** Open threads, added files and counts of added lines. *);
+  primary_button: colour
+    (** Behind the label of the main button, which is white. *);
+  attention: colour
+    (** Addressed threads, drafts, modified files and warnings. *);
+  done_: colour (** Resolved threads and approvals. *);
+  danger: colour
+    (**
+      Errors, requests for changes, deleted files and counts of deleted
+      lines.
+    *);
+  badge_open: colour (** Behind an open review's state, which is white. *);
+  badge_approved: colour
+    (** Behind an approved review's state, which is white. *);
+  badge_closed: colour (** Behind a closed review's state, which is white. *);
+  active_tab: colour (** The line above the tab shown. *);
+  added_line: colour (** Behind an added line. *);
+  added_line_number: colour (** Behind an added line's number. *);
+  added_word: colour (** Behind the words added to a line. *);
+  deleted_line: colour (** Behind a deleted line. *);
+  deleted_line_number: colour (** Behind a deleted line's number. *);
+  deleted_word: colour (** Behind the words deleted from a line. *);
+  hunk_header_background: colour (** Behind a hunk's header. *);
+  hunk_header_text: colour (** The text of a hunk's header. *);
+  app_bar_background: colour (** Behind the bar at the top of the page. *);
+  highlighted_line: colour
+    (** Behind the number of a line that is linked to or picked. *);
+  syntax_keyword: colour (** Keywords in code. *);
+  syntax_string: colour (** Strings in code. *);
+  syntax_comment: colour (** Comments in code. *);
+  syntax_function: colour (** Names of functions in code. *);
+  syntax_constant: colour
+    (** Constants, numbers, properties and labels in code. *);
+  syntax_type: colour (** Names of types, modules and parameters in code. *);
+  syntax_tag: colour (** Tags in markup. *)
 }
 
 type appearance = Api_t.appearance
@@ -256,7 +299,7 @@ type theme = Api_t.theme = {
       Whether the page is light or dark, for what the browser draws itself,
       such as scrollbars.
     *);
-  colours: colour_setting list (** Every colour, each once. *)
+  colours: theme_colours
 }
 
 type themes = Api_t.themes = {
@@ -1452,26 +1495,6 @@ val thread_of_string :
   string -> thread
   (** Deserialize JSON data of type {!type:thread}. *)
 
-val write_theme_colour :
-  Buffer.t -> theme_colour -> unit
-  (** Output a JSON value of type {!type:theme_colour}. *)
-
-val string_of_theme_colour :
-  ?len:int -> theme_colour -> string
-  (** Serialize a value of type {!type:theme_colour}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_theme_colour :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> theme_colour
-  (** Input JSON data of type {!type:theme_colour}. *)
-
-val theme_colour_of_string :
-  string -> theme_colour
-  (** Deserialize JSON data of type {!type:theme_colour}. *)
-
 val write_colour :
   Buffer.t -> colour -> unit
   (** Output a JSON value of type {!type:colour}. *)
@@ -1492,25 +1515,25 @@ val colour_of_string :
   string -> colour
   (** Deserialize JSON data of type {!type:colour}. *)
 
-val write_colour_setting :
-  Buffer.t -> colour_setting -> unit
-  (** Output a JSON value of type {!type:colour_setting}. *)
+val write_theme_colours :
+  Buffer.t -> theme_colours -> unit
+  (** Output a JSON value of type {!type:theme_colours}. *)
 
-val string_of_colour_setting :
-  ?len:int -> colour_setting -> string
-  (** Serialize a value of type {!type:colour_setting}
+val string_of_theme_colours :
+  ?len:int -> theme_colours -> string
+  (** Serialize a value of type {!type:theme_colours}
       into a JSON string.
       @param len specifies the initial length
                  of the buffer used internally.
                  Default: 1024. *)
 
-val read_colour_setting :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> colour_setting
-  (** Input JSON data of type {!type:colour_setting}. *)
+val read_theme_colours :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> theme_colours
+  (** Input JSON data of type {!type:theme_colours}. *)
 
-val colour_setting_of_string :
-  string -> colour_setting
-  (** Deserialize JSON data of type {!type:colour_setting}. *)
+val theme_colours_of_string :
+  string -> theme_colours
+  (** Deserialize JSON data of type {!type:theme_colours}. *)
 
 val write_appearance :
   Buffer.t -> appearance -> unit

@@ -471,53 +471,49 @@ export type Appearance =
 | { kind: 'Light' /* JSON: "light" */ }
 | { kind: 'Dark' /* JSON: "dark" */ }
 
-export type ThemeColour =
-| { kind: 'Text' /* JSON: "text" */ }
-| { kind: 'Text_muted' /* JSON: "text-muted" */ }
-| { kind: 'Background' /* JSON: "background" */ }
-| { kind: 'Background_muted' /* JSON: "background-muted" */ }
-| { kind: 'Quote_background' /* JSON: "quote-background" */ }
-| { kind: 'Border' /* JSON: "border" */ }
-| { kind: 'Border_muted' /* JSON: "border-muted" */ }
-| { kind: 'Accent' /* JSON: "accent" */ }
-| { kind: 'Branch_background' /* JSON: "branch-background" */ }
-| { kind: 'Success' /* JSON: "success" */ }
-| { kind: 'Primary_button' /* JSON: "primary-button" */ }
-| { kind: 'Attention' /* JSON: "attention" */ }
-| { kind: 'Done' /* JSON: "done" */ }
-| { kind: 'Danger' /* JSON: "danger" */ }
-| { kind: 'Badge_open' /* JSON: "badge-open" */ }
-| { kind: 'Badge_approved' /* JSON: "badge-approved" */ }
-| { kind: 'Badge_closed' /* JSON: "badge-closed" */ }
-| { kind: 'Active_tab' /* JSON: "active-tab" */ }
-| { kind: 'Added_line' /* JSON: "added-line" */ }
-| { kind: 'Added_line_number' /* JSON: "added-line-number" */ }
-| { kind: 'Added_word' /* JSON: "added-word" */ }
-| { kind: 'Deleted_line' /* JSON: "deleted-line" */ }
-| { kind: 'Deleted_line_number' /* JSON: "deleted-line-number" */ }
-| { kind: 'Deleted_word' /* JSON: "deleted-word" */ }
-| { kind: 'Hunk_header_background' /* JSON: "hunk-header-background" */ }
-| { kind: 'Hunk_header_text' /* JSON: "hunk-header-text" */ }
-| { kind: 'App_bar_background' /* JSON: "app-bar-background" */ }
-| { kind: 'Highlighted_line' /* JSON: "highlighted-line" */ }
-| { kind: 'Syntax_keyword' /* JSON: "syntax-keyword" */ }
-| { kind: 'Syntax_string' /* JSON: "syntax-string" */ }
-| { kind: 'Syntax_comment' /* JSON: "syntax-comment" */ }
-| { kind: 'Syntax_function' /* JSON: "syntax-function" */ }
-| { kind: 'Syntax_constant' /* JSON: "syntax-constant" */ }
-| { kind: 'Syntax_type' /* JSON: "syntax-type" */ }
-| { kind: 'Syntax_tag' /* JSON: "syntax-tag" */ }
-
 export type Colour = string
 
-export type ColourSetting = {
-  name: ThemeColour;
-  colour: Colour;
+export type ThemeColours = {
+  text: Colour;
+  text_muted: Colour;
+  background: Colour;
+  background_muted: Colour;
+  quote_background: Colour;
+  border: Colour;
+  border_muted: Colour;
+  accent: Colour;
+  branch_background: Colour;
+  success: Colour;
+  primary_button: Colour;
+  attention: Colour;
+  done_: Colour;
+  danger: Colour;
+  badge_open: Colour;
+  badge_approved: Colour;
+  badge_closed: Colour;
+  active_tab: Colour;
+  added_line: Colour;
+  added_line_number: Colour;
+  added_word: Colour;
+  deleted_line: Colour;
+  deleted_line_number: Colour;
+  deleted_word: Colour;
+  hunk_header_background: Colour;
+  hunk_header_text: Colour;
+  app_bar_background: Colour;
+  highlighted_line: Colour;
+  syntax_keyword: Colour;
+  syntax_string: Colour;
+  syntax_comment: Colour;
+  syntax_function: Colour;
+  syntax_constant: Colour;
+  syntax_type: Colour;
+  syntax_tag: Colour;
 }
 
 export type Theme = {
   appearance: Appearance;
-  colours: ColourSetting[];
+  colours: ThemeColours;
 }
 
 export type Themes = {
@@ -2114,159 +2110,6 @@ export function readAppearance(x: any, context: any = x): Appearance {
   }
 }
 
-export function writeThemeColour(x: ThemeColour, context: any = x): any {
-  switch (x.kind) {
-    case 'Text':
-      return 'text'
-    case 'Text_muted':
-      return 'text-muted'
-    case 'Background':
-      return 'background'
-    case 'Background_muted':
-      return 'background-muted'
-    case 'Quote_background':
-      return 'quote-background'
-    case 'Border':
-      return 'border'
-    case 'Border_muted':
-      return 'border-muted'
-    case 'Accent':
-      return 'accent'
-    case 'Branch_background':
-      return 'branch-background'
-    case 'Success':
-      return 'success'
-    case 'Primary_button':
-      return 'primary-button'
-    case 'Attention':
-      return 'attention'
-    case 'Done':
-      return 'done'
-    case 'Danger':
-      return 'danger'
-    case 'Badge_open':
-      return 'badge-open'
-    case 'Badge_approved':
-      return 'badge-approved'
-    case 'Badge_closed':
-      return 'badge-closed'
-    case 'Active_tab':
-      return 'active-tab'
-    case 'Added_line':
-      return 'added-line'
-    case 'Added_line_number':
-      return 'added-line-number'
-    case 'Added_word':
-      return 'added-word'
-    case 'Deleted_line':
-      return 'deleted-line'
-    case 'Deleted_line_number':
-      return 'deleted-line-number'
-    case 'Deleted_word':
-      return 'deleted-word'
-    case 'Hunk_header_background':
-      return 'hunk-header-background'
-    case 'Hunk_header_text':
-      return 'hunk-header-text'
-    case 'App_bar_background':
-      return 'app-bar-background'
-    case 'Highlighted_line':
-      return 'highlighted-line'
-    case 'Syntax_keyword':
-      return 'syntax-keyword'
-    case 'Syntax_string':
-      return 'syntax-string'
-    case 'Syntax_comment':
-      return 'syntax-comment'
-    case 'Syntax_function':
-      return 'syntax-function'
-    case 'Syntax_constant':
-      return 'syntax-constant'
-    case 'Syntax_type':
-      return 'syntax-type'
-    case 'Syntax_tag':
-      return 'syntax-tag'
-  }
-}
-
-export function readThemeColour(x: any, context: any = x): ThemeColour {
-  switch (x) {
-    case 'text':
-      return { kind: 'Text' }
-    case 'text-muted':
-      return { kind: 'Text_muted' }
-    case 'background':
-      return { kind: 'Background' }
-    case 'background-muted':
-      return { kind: 'Background_muted' }
-    case 'quote-background':
-      return { kind: 'Quote_background' }
-    case 'border':
-      return { kind: 'Border' }
-    case 'border-muted':
-      return { kind: 'Border_muted' }
-    case 'accent':
-      return { kind: 'Accent' }
-    case 'branch-background':
-      return { kind: 'Branch_background' }
-    case 'success':
-      return { kind: 'Success' }
-    case 'primary-button':
-      return { kind: 'Primary_button' }
-    case 'attention':
-      return { kind: 'Attention' }
-    case 'done':
-      return { kind: 'Done' }
-    case 'danger':
-      return { kind: 'Danger' }
-    case 'badge-open':
-      return { kind: 'Badge_open' }
-    case 'badge-approved':
-      return { kind: 'Badge_approved' }
-    case 'badge-closed':
-      return { kind: 'Badge_closed' }
-    case 'active-tab':
-      return { kind: 'Active_tab' }
-    case 'added-line':
-      return { kind: 'Added_line' }
-    case 'added-line-number':
-      return { kind: 'Added_line_number' }
-    case 'added-word':
-      return { kind: 'Added_word' }
-    case 'deleted-line':
-      return { kind: 'Deleted_line' }
-    case 'deleted-line-number':
-      return { kind: 'Deleted_line_number' }
-    case 'deleted-word':
-      return { kind: 'Deleted_word' }
-    case 'hunk-header-background':
-      return { kind: 'Hunk_header_background' }
-    case 'hunk-header-text':
-      return { kind: 'Hunk_header_text' }
-    case 'app-bar-background':
-      return { kind: 'App_bar_background' }
-    case 'highlighted-line':
-      return { kind: 'Highlighted_line' }
-    case 'syntax-keyword':
-      return { kind: 'Syntax_keyword' }
-    case 'syntax-string':
-      return { kind: 'Syntax_string' }
-    case 'syntax-comment':
-      return { kind: 'Syntax_comment' }
-    case 'syntax-function':
-      return { kind: 'Syntax_function' }
-    case 'syntax-constant':
-      return { kind: 'Syntax_constant' }
-    case 'syntax-type':
-      return { kind: 'Syntax_type' }
-    case 'syntax-tag':
-      return { kind: 'Syntax_tag' }
-    default:
-      _atd_bad_json('ThemeColour', x, context)
-      throw new Error('impossible')
-  }
-}
-
 export function writeColour(x: Colour, context: any = x): any {
   return _atd_write_string(x, context);
 }
@@ -2275,31 +2118,97 @@ export function readColour(x: any, context: any = x): Colour {
   return _atd_read_string(x, context);
 }
 
-export function writeColourSetting(x: ColourSetting, context: any = x): any {
+export function writeThemeColours(x: ThemeColours, context: any = x): any {
   return {
-    'name': _atd_write_required_field('ColourSetting', 'name', writeThemeColour, x.name, x),
-    'colour': _atd_write_required_field('ColourSetting', 'colour', writeColour, x.colour, x),
+    'text': _atd_write_required_field('ThemeColours', 'text', writeColour, x.text, x),
+    'text-muted': _atd_write_required_field('ThemeColours', 'text_muted', writeColour, x.text_muted, x),
+    'background': _atd_write_required_field('ThemeColours', 'background', writeColour, x.background, x),
+    'background-muted': _atd_write_required_field('ThemeColours', 'background_muted', writeColour, x.background_muted, x),
+    'quote-background': _atd_write_required_field('ThemeColours', 'quote_background', writeColour, x.quote_background, x),
+    'border': _atd_write_required_field('ThemeColours', 'border', writeColour, x.border, x),
+    'border-muted': _atd_write_required_field('ThemeColours', 'border_muted', writeColour, x.border_muted, x),
+    'accent': _atd_write_required_field('ThemeColours', 'accent', writeColour, x.accent, x),
+    'branch-background': _atd_write_required_field('ThemeColours', 'branch_background', writeColour, x.branch_background, x),
+    'success': _atd_write_required_field('ThemeColours', 'success', writeColour, x.success, x),
+    'primary-button': _atd_write_required_field('ThemeColours', 'primary_button', writeColour, x.primary_button, x),
+    'attention': _atd_write_required_field('ThemeColours', 'attention', writeColour, x.attention, x),
+    'done': _atd_write_required_field('ThemeColours', 'done_', writeColour, x.done_, x),
+    'danger': _atd_write_required_field('ThemeColours', 'danger', writeColour, x.danger, x),
+    'badge-open': _atd_write_required_field('ThemeColours', 'badge_open', writeColour, x.badge_open, x),
+    'badge-approved': _atd_write_required_field('ThemeColours', 'badge_approved', writeColour, x.badge_approved, x),
+    'badge-closed': _atd_write_required_field('ThemeColours', 'badge_closed', writeColour, x.badge_closed, x),
+    'active-tab': _atd_write_required_field('ThemeColours', 'active_tab', writeColour, x.active_tab, x),
+    'added-line': _atd_write_required_field('ThemeColours', 'added_line', writeColour, x.added_line, x),
+    'added-line-number': _atd_write_required_field('ThemeColours', 'added_line_number', writeColour, x.added_line_number, x),
+    'added-word': _atd_write_required_field('ThemeColours', 'added_word', writeColour, x.added_word, x),
+    'deleted-line': _atd_write_required_field('ThemeColours', 'deleted_line', writeColour, x.deleted_line, x),
+    'deleted-line-number': _atd_write_required_field('ThemeColours', 'deleted_line_number', writeColour, x.deleted_line_number, x),
+    'deleted-word': _atd_write_required_field('ThemeColours', 'deleted_word', writeColour, x.deleted_word, x),
+    'hunk-header-background': _atd_write_required_field('ThemeColours', 'hunk_header_background', writeColour, x.hunk_header_background, x),
+    'hunk-header-text': _atd_write_required_field('ThemeColours', 'hunk_header_text', writeColour, x.hunk_header_text, x),
+    'app-bar-background': _atd_write_required_field('ThemeColours', 'app_bar_background', writeColour, x.app_bar_background, x),
+    'highlighted-line': _atd_write_required_field('ThemeColours', 'highlighted_line', writeColour, x.highlighted_line, x),
+    'syntax-keyword': _atd_write_required_field('ThemeColours', 'syntax_keyword', writeColour, x.syntax_keyword, x),
+    'syntax-string': _atd_write_required_field('ThemeColours', 'syntax_string', writeColour, x.syntax_string, x),
+    'syntax-comment': _atd_write_required_field('ThemeColours', 'syntax_comment', writeColour, x.syntax_comment, x),
+    'syntax-function': _atd_write_required_field('ThemeColours', 'syntax_function', writeColour, x.syntax_function, x),
+    'syntax-constant': _atd_write_required_field('ThemeColours', 'syntax_constant', writeColour, x.syntax_constant, x),
+    'syntax-type': _atd_write_required_field('ThemeColours', 'syntax_type', writeColour, x.syntax_type, x),
+    'syntax-tag': _atd_write_required_field('ThemeColours', 'syntax_tag', writeColour, x.syntax_tag, x),
   };
 }
 
-export function readColourSetting(x: any, context: any = x): ColourSetting {
+export function readThemeColours(x: any, context: any = x): ThemeColours {
   return {
-    name: _atd_read_required_field('ColourSetting', 'name', readThemeColour, x['name'], x),
-    colour: _atd_read_required_field('ColourSetting', 'colour', readColour, x['colour'], x),
+    text: _atd_read_required_field('ThemeColours', 'text', readColour, x['text'], x),
+    text_muted: _atd_read_required_field('ThemeColours', 'text-muted', readColour, x['text-muted'], x),
+    background: _atd_read_required_field('ThemeColours', 'background', readColour, x['background'], x),
+    background_muted: _atd_read_required_field('ThemeColours', 'background-muted', readColour, x['background-muted'], x),
+    quote_background: _atd_read_required_field('ThemeColours', 'quote-background', readColour, x['quote-background'], x),
+    border: _atd_read_required_field('ThemeColours', 'border', readColour, x['border'], x),
+    border_muted: _atd_read_required_field('ThemeColours', 'border-muted', readColour, x['border-muted'], x),
+    accent: _atd_read_required_field('ThemeColours', 'accent', readColour, x['accent'], x),
+    branch_background: _atd_read_required_field('ThemeColours', 'branch-background', readColour, x['branch-background'], x),
+    success: _atd_read_required_field('ThemeColours', 'success', readColour, x['success'], x),
+    primary_button: _atd_read_required_field('ThemeColours', 'primary-button', readColour, x['primary-button'], x),
+    attention: _atd_read_required_field('ThemeColours', 'attention', readColour, x['attention'], x),
+    done_: _atd_read_required_field('ThemeColours', 'done', readColour, x['done'], x),
+    danger: _atd_read_required_field('ThemeColours', 'danger', readColour, x['danger'], x),
+    badge_open: _atd_read_required_field('ThemeColours', 'badge-open', readColour, x['badge-open'], x),
+    badge_approved: _atd_read_required_field('ThemeColours', 'badge-approved', readColour, x['badge-approved'], x),
+    badge_closed: _atd_read_required_field('ThemeColours', 'badge-closed', readColour, x['badge-closed'], x),
+    active_tab: _atd_read_required_field('ThemeColours', 'active-tab', readColour, x['active-tab'], x),
+    added_line: _atd_read_required_field('ThemeColours', 'added-line', readColour, x['added-line'], x),
+    added_line_number: _atd_read_required_field('ThemeColours', 'added-line-number', readColour, x['added-line-number'], x),
+    added_word: _atd_read_required_field('ThemeColours', 'added-word', readColour, x['added-word'], x),
+    deleted_line: _atd_read_required_field('ThemeColours', 'deleted-line', readColour, x['deleted-line'], x),
+    deleted_line_number: _atd_read_required_field('ThemeColours', 'deleted-line-number', readColour, x['deleted-line-number'], x),
+    deleted_word: _atd_read_required_field('ThemeColours', 'deleted-word', readColour, x['deleted-word'], x),
+    hunk_header_background: _atd_read_required_field('ThemeColours', 'hunk-header-background', readColour, x['hunk-header-background'], x),
+    hunk_header_text: _atd_read_required_field('ThemeColours', 'hunk-header-text', readColour, x['hunk-header-text'], x),
+    app_bar_background: _atd_read_required_field('ThemeColours', 'app-bar-background', readColour, x['app-bar-background'], x),
+    highlighted_line: _atd_read_required_field('ThemeColours', 'highlighted-line', readColour, x['highlighted-line'], x),
+    syntax_keyword: _atd_read_required_field('ThemeColours', 'syntax-keyword', readColour, x['syntax-keyword'], x),
+    syntax_string: _atd_read_required_field('ThemeColours', 'syntax-string', readColour, x['syntax-string'], x),
+    syntax_comment: _atd_read_required_field('ThemeColours', 'syntax-comment', readColour, x['syntax-comment'], x),
+    syntax_function: _atd_read_required_field('ThemeColours', 'syntax-function', readColour, x['syntax-function'], x),
+    syntax_constant: _atd_read_required_field('ThemeColours', 'syntax-constant', readColour, x['syntax-constant'], x),
+    syntax_type: _atd_read_required_field('ThemeColours', 'syntax-type', readColour, x['syntax-type'], x),
+    syntax_tag: _atd_read_required_field('ThemeColours', 'syntax-tag', readColour, x['syntax-tag'], x),
   };
 }
 
 export function writeTheme(x: Theme, context: any = x): any {
   return {
     'appearance': _atd_write_required_field('Theme', 'appearance', writeAppearance, x.appearance, x),
-    'colours': _atd_write_required_field('Theme', 'colours', _atd_write_array(writeColourSetting), x.colours, x),
+    'colours': _atd_write_required_field('Theme', 'colours', writeThemeColours, x.colours, x),
   };
 }
 
 export function readTheme(x: any, context: any = x): Theme {
   return {
     appearance: _atd_read_required_field('Theme', 'appearance', readAppearance, x['appearance'], x),
-    colours: _atd_read_required_field('Theme', 'colours', _atd_read_array(readColourSetting), x['colours'], x),
+    colours: _atd_read_required_field('Theme', 'colours', readThemeColours, x['colours'], x),
   };
 }
 

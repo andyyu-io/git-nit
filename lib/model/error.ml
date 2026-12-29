@@ -101,9 +101,6 @@ type t =
   | Unknown_theme_variable of Theme_name.t * string
       (** A variable of a theme of the user's own that is neither [base] nor a
           colour. *)
-  | No_theme_base of { theme : Theme_name.t; bases : Theme_name.t list }
-      (** A theme of the user's own that doesn't set [base], and what it could
-          be. *)
   | Unknown_theme_base of {
       theme : Theme_name.t;
       value : string option;  (** The value set, if any. *)
@@ -482,16 +479,6 @@ let describe = function
         setting Code.string name
         (pp_list (Code.pp Custom_theme.pp_variable))
         Custom_theme.variables
-  | No_theme_base { theme; bases } ->
-      describe_as "no_theme_base"
-        [ text "theme" (Theme_name.to_string theme) ]
-        "the theme %a has no base: set %a in git config to the theme that \
-         gives the colours it doesn't set, one of %a"
-        (Code.pp Theme_name.pp) theme
-        (Code.pp (Custom_theme.pp_setting theme))
-        Base
-        (pp_list (Code.pp Theme_name.pp))
-        bases
   | Unknown_theme_base { theme; value; bases } ->
       let pp_setting = Custom_theme.pp_setting theme in
       describe_as "unknown_theme_base"

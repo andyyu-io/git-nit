@@ -2,7 +2,7 @@ import * as A from "../api";
 import * as client from "../lib/client";
 
 function draw(theme: A.Theme) {
-  const colours = theme.colours.map(({ name, colour }) => `--${A.writeThemeColour(name)}: ${colour};`);
+  const colours = Object.entries(A.writeThemeColours(theme.colours)).map(([name, colour]) => `--${name}: ${colour};`);
   document.documentElement.style.cssText = [
     `color-scheme: ${A.writeAppearance(theme.appearance)};`,
     ...colours,
