@@ -16,6 +16,17 @@
   }
 }
 
+.file-page-header .segmented {
+  margin-left: auto;
+}
+
+.file-rendered {
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+}
+
 .file-lines {
   position: relative;
   box-sizing: content-box;

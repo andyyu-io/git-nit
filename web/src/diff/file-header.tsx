@@ -2,12 +2,12 @@ import { Show } from "solid-js";
 import { filePath, type ParsedFile } from "../code/diffs";
 import { statusLabel } from "../lib/format";
 import { anchor } from "../lib/links";
-import { CollapseButton, CopyButton, DiffStat } from "../ui/ui";
+import { CollapseButton, CopyButton, DiffStat, MoreMenu } from "../ui/ui";
 import { useDiff } from "./diff-context";
 
 export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed: boolean; toggle: () => void }) {
   const f = () => props.parsed.file;
-  const { viewing, threadsLeft } = useDiff();
+  const { viewing, threadsLeft, pageOf } = useDiff();
   /** The threads that collapsing the file hides. */
   const hidden = () => (props.collapsed ? threadsLeft(props.index) : 0);
   const renamed = () => f().status.kind === "Renamed" || f().status.kind === "Copied";
@@ -42,6 +42,13 @@ export function FileHeader(props: { parsed: ParsedFile; index: number; collapsed
               />
               Viewed
             </label>
+          )}
+        </Show>
+        <Show when={pageOf(props.index)}>
+          {(page) => (
+            <MoreMenu title="More for this file">
+              <a href={page()}>View file</a>
+            </MoreMenu>
           )}
         </Show>
       </span>

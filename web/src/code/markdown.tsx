@@ -4,13 +4,19 @@ import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { drawCode } from "./draw-code";
 import { fenceLanguage } from "./fences";
 import { highlightCode } from "../highlight/highlight";
+import { isUrl } from "../lib/destination";
+import type { Spot } from "./names";
+import { fileLink } from "./text-links";
 import { CopyButton } from "../ui/ui";
 import "./markdown.css";
 
+/** The markdown file that a text is, which its links to other files start from. */
+type From = Pick<Spot, "commit" | "path">;
+
 /** Markdown with GitHub's extensions. Raw HTML in the source is shown as text, as micromark does by default. */
-export function Markdown(props: { source: string }) {
+export function Markdown(props: { source: string; from?: From }) {
   const prefix = `md${createUniqueId()}-`;
-  const nodes = createMemo(() => render(props.source, prefix));
+  const nodes = createMemo(() => render(props.source, prefix, props.from));
   return <div class="markdown">{nodes()}</div>;
 }
 
@@ -33,23 +39,31 @@ export function CodeBlock(props: { text: string; language: string }) {
 }
 
 /** `prefix` keeps each one's footnote ids apart from the others' on the page. */
-function render(source: string, prefix: string): Node[] {
+function render(source: string, prefix: string, from: From | undefined): Node[] {
   const t = document.createElement("template");
   t.innerHTML = micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml({ clobberPrefix: prefix })] });
-  for (const a of t.content.querySelectorAll("a[href]")) {
-    const href = a.getAttribute("href");
-    if (href === "") a.removeAttribute("href");
-    if (href === "" || href?.startsWith("#")) continue;
-    a.setAttribute("target", "_blank");
-    a.setAttribute("rel", "noopener noreferrer");
-  }
   for (const img of t.content.querySelectorAll("img")) img.replaceWith(imageLink(img));
+  for (const a of t.content.querySelectorAll("a[href]")) aim(a, from);
   for (const code of t.content.querySelectorAll("pre > code")) {
     const language = fenceLanguage(code.classList);
     if (language !== undefined) highlightBlock(code, language);
     addCopyButton(code.parentElement!, code.textContent.replace(/\n$/, ""));
   }
   return Array.from(t.content.childNodes);
+}
+
+/** Points a link where it goes: to the page of a file that `from` names, or
+    out to the web in a new tab. A path that names no file goes nowhere. */
+function aim(a: Element, from: From | undefined) {
+  const href = a.getAttribute("href")!;
+  if (href.startsWith("#")) return;
+  const to = from && fileLink(href, from);
+  if (to) a.setAttribute("href", to.href);
+  else if (href === "" || (from && !isUrl(href))) a.removeAttribute("href");
+  else {
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+  }
 }
 
 function addCopyButton(pre: Element, text: string) {
@@ -76,8 +90,6 @@ function imageLink(img: HTMLImageElement): Node {
   if (src === "") return document.createTextNode(img.alt);
   const a = document.createElement("a");
   a.href = src;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
   a.textContent = img.alt || src;
   return a;
 }

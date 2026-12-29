@@ -1,6 +1,6 @@
 import type { Highlights, Run } from "../highlight/highlight.ts";
 import { fileNamed } from "../lib/destination.ts";
-import { byPath } from "../lib/filetype.ts";
+import { isMarkdown } from "../lib/filetype.ts";
 import { file, type LinkTo } from "../lib/links.ts";
 import { stretches } from "../lib/urls.ts";
 import type { Spot } from "./names.ts";
@@ -11,9 +11,10 @@ export type Linked = { text: string; to: LinkTo | undefined };
 /** What the markdown grammars capture a link's destination as. */
 const destination = "text.uri";
 
-function isMarkdown(path: string): boolean {
-  const found = byPath(path);
-  return found.kind === "grammar" && found.grammar.name === "markdown";
+/** The page of the file that a destination in a markdown file names, at the same commit. */
+export function fileLink(destination: string, from: Pick<Spot, "commit" | "path">): LinkTo | undefined {
+  const named = fileNamed(destination, from.path);
+  return named && { kind: "file", href: file(from.commit, named.path, named.line) };
 }
 
 /** Whether a run is all of a destination: an escape in one cuts it into several. */
@@ -32,11 +33,11 @@ export function linksIn(text: string, spot: Spot, highlights: Highlights | undef
   for (const run of runs) {
     const [start, end, capture] = run;
     if (highlights!.names[capture] !== destination || !isWhole(text, run)) continue;
-    const named = fileNamed(text.slice(start, end), spot.path);
-    if (!named) continue;
+    const to = fileLink(text.slice(start, end), spot);
+    if (!to) continue;
     out.push(...webLinks(text.slice(at, start)), {
       text: text.slice(start, end),
-      to: { kind: "file", href: file(spot.commit, named.path, named.line) },
+      to,
     });
     at = end;
   }

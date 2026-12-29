@@ -1,7 +1,7 @@
-import { createSignal, For, Show, type JSX, type ParentProps } from "solid-js";
+import { createSignal, createUniqueId, For, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
-import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
+import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, MoreIcon, OpenIcon, RobotIcon } from "./icons";
 import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
@@ -123,6 +123,21 @@ export function CopyButton(props: { text: string; title: string }) {
         <CheckIcon />
       </Show>
     </button>
+  );
+}
+
+/** A button with three dots that opens a menu of links. */
+export function MoreMenu(props: ParentProps<{ title: string }>) {
+  const id = createUniqueId();
+  return (
+    <>
+      <button type="button" class="icon-button more-button" popovertarget={id} title={props.title} aria-label={props.title}>
+        <MoreIcon />
+      </button>
+      <div id={id} popover="auto" class="more-menu">
+        {props.children}
+      </div>
+    </>
   );
 }
 
