@@ -19,6 +19,9 @@ type t = {
 let sync_seconds = 2.0
 let default_limit = 100
 
+(* How many items a page of a list has, unless the query says. *)
+let default_page = 30
+
 let request_field =
   Logging.int "request" ~doc:"The request being answered, by number."
 
@@ -104,6 +107,39 @@ let events t uri =
     query uri "limit" positive |> Option.value ~default:default_limit
   in
   Events.since t.session after ~limit
+
+let page_limit uri =
+  query uri "limit" positive |> Option.value ~default:default_page
+
+let direction uri = query uri "direction" Direction.of_string
+
+let review_order uri : Review_order.t =
+  let default = Review_order.default in
+  {
+    sort =
+      query uri "sort" Review_sort.of_string
+      |> Option.value ~default:default.sort;
+    direction = direction uri |> Option.value ~default:default.direction;
+  }
+
+(* A cursor from a list with another sort isn't a place in this one. *)
+let review_cursor sort s =
+  match Review_cursor.of_string s with
+  | Some cursor when cursor.sort = sort -> Some cursor
+  | Some _ | None -> None
+
+let list_reviews session uri =
+  let order = review_order uri in
+  Reviews.list session
+    ?state:(query uri "state" Review_state_kind.of_string)
+    ~order
+    ?after:(query uri "after" (review_cursor order.sort))
+    ~limit:(page_limit uri) ()
+
+let list_branches session uri =
+  Branches.list session ?direction:(direction uri)
+    ?after:(query uri "after" Branch_cursor.of_string)
+    ~limit:(page_limit uri) ()
 
 let required uri name of_string =
   query uri name of_string |> Error.or_fail (Missing_query name)
@@ -260,9 +296,9 @@ let api ({ session; _ } as t) (meth : Http.Method.t) path uri body =
   | `POST, [ "reviews" ] ->
       create_review session body |> json Api_j.string_of_review
   | `GET, [ "reviews" ] ->
-      query uri "state" Review_state_kind.of_string
-      |> Reviews.list session
-      |> json_list Api_j.write_review_summary
+      list_reviews session uri |> json Api_j.string_of_review_page
+  | `GET, [ "reviews"; "counts" ] ->
+      Reviews.counts session |> json Api_j.string_of_review_counts
   | _, "reviews" :: r :: path ->
       let* rid = num Review_id.of_int r in
       review_api t rid meth path uri body
@@ -278,7 +314,7 @@ let api ({ session; _ } as t) (meth : Http.Method.t) path uri body =
       let* commit = Oid.of_hex c in
       commit_api t commit meth path uri
   | `GET, [ "branches" ] ->
-      Branches.list session |> json_list Api_j.write_branch
+      list_branches session uri |> json Api_j.string_of_branch_page
   | `GET, "branches" :: (_ :: _ as name) ->
       Branches.show session (String.concat "/" name)
       |> json Api_j.string_of_branch_detail

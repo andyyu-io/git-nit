@@ -56,6 +56,8 @@ module Reviews : sig
     base : string;
     state : Review_state.t;
     created_at : Time.t;
+    updated_at : Time.t;
+        (** When its last event was: a patchset, a batch or its closing. *)
   }
 
   val insert :
@@ -67,9 +69,21 @@ module Reviews : sig
     base:string ->
     created_at:Time.t ->
     Review_id.t
+  (** It can't be read until it has an event, which updates it. *)
 
   val find : tx -> Review_id.t -> row option
-  val list : tx -> Review_state_kind.t option -> row list
+
+  val list :
+    tx ->
+    Review_state_kind.t option ->
+    Review_order.t ->
+    after:Review_cursor.t option ->
+    limit:int option ->
+    row list
+  (** The reviews after a cursor, which must be of the order's sort. *)
+
+  val counts : tx -> review_counts
+  (** Kept as reviews change, so reading them doesn't read the reviews. *)
 
   val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)

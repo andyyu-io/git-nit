@@ -115,7 +115,7 @@ let the_list_counts_threads_by_state () =
   let counts =
     List.map
       (fun (r : review_summary) -> (r.open_threads, r.addressed_threads))
-      (as_ you dir (fun session -> Reviews.list session None))
+      (as_ you dir (fun session -> (Reviews.list session ()).reviews))
   in
   Alcotest.(check (list (pair int int))) "open and addressed" [ (2, 1) ] counts
 
@@ -929,6 +929,148 @@ let tamper dir sql =
   Db.write db (fun tx -> Db.exec_script tx sql);
   Db.close db
 
+let request_on dir branch =
+  sh dir (Format.asprintf "git branch %s feature" branch);
+  as_ agent dir @@ fun session ->
+  (Reviews.request session ~head:branch ~title:branch ~body:"" ~base:"main" ())
+    .id
+
+(* Reviews 1 to [n], in the order they were requested. *)
+let with_reviews n f =
+  with_repo @@ fun dir ->
+  List.init n (fun i -> Format.asprintf "topic-%d" (i + 1))
+  |> List.iter (fun branch -> ignore (request_on dir branch : Review_id.t));
+  f dir
+
+let listed (page : review_page) =
+  List.map (fun (r : review_summary) -> Review_id.to_int r.id) page.reviews
+
+let list_as_you ?state ?order ?after ?limit dir =
+  as_ you dir (fun session ->
+      Reviews.list session ?state ?order ?after ?limit ())
+
+let ints = Alcotest.(list int)
+
+let orders : Review_order.t list =
+  Review_sort.all
+  |> List.concat_map (fun sort ->
+      Direction.all
+      |> List.map (fun direction : Review_order.t -> { sort; direction }))
+
+(* Every page of a list, following its cursors. *)
+let pages ?state dir order ~limit =
+  as_ you dir @@ fun session ->
+  let rec from after =
+    let page = Reviews.list session ?state ~order ?after ~limit () in
+    listed page
+    :: (match page.next with None -> [] | Some _ as next -> from next)
+  in
+  from None
+
+let the_newest_review_comes_first () =
+  with_reviews 3 @@ fun dir ->
+  Alcotest.check ints "by default" [ 3; 2; 1 ] (listed (list_as_you dir));
+  Alcotest.check ints "oldest first" [ 1; 2; 3 ]
+    (listed (list_as_you dir ~order:{ sort = Created; direction = Asc }))
+
+let events_update_a_review () =
+  with_reviews 3 @@ fun dir ->
+  let updated () =
+    listed (list_as_you dir ~order:{ sort = Updated; direction = Desc })
+  in
+  Alcotest.check ints "requested" [ 3; 2; 1 ] (updated ());
+  as_ you dir (fun session ->
+      ignore
+        (Drafts.comment session (Review_id.of_int 1) (new_thread (lines 2 2))));
+  Alcotest.check ints "a draft isn't an update" [ 3; 2; 1 ] (updated ());
+  ignore (submit you dir (Review_id.of_int 1));
+  Alcotest.check ints "a batch" [ 1; 3; 2 ] (updated ());
+  sh dir "git checkout -q topic-2 && git commit -q --allow-empty -m more";
+  Alcotest.check ints "a push the list itself finds" [ 2; 1; 3 ] (updated ());
+  ignore (as_ you dir (fun s -> Reviews.close s (Review_id.of_int 3)));
+  Alcotest.check ints "a closing" [ 3; 2; 1 ] (updated ());
+  Alcotest.check ints "the order of requests stays" [ 3; 2; 1 ]
+    (listed (list_as_you dir))
+
+let pages_hold_every_review_once () =
+  with_reviews 5 @@ fun dir ->
+  let check what =
+    orders
+    |> List.iter @@ fun order ->
+       let whole = listed (list_as_you dir ~order) in
+       Alcotest.(check (list ints))
+         what
+         [
+           List.take 2 whole; List.take 2 (List.drop 2 whole); List.drop 4 whole;
+         ]
+         (pages dir order ~limit:2)
+  in
+  check "different times";
+  tamper dir
+    "UPDATE reviews SET created_at = '2026-01-01T00:00:00.000000Z', updated_at \
+     = '2026-01-01T00:00:00.000000Z'";
+  check "the same time"
+
+let a_full_last_page_has_no_next () =
+  with_reviews 4 @@ fun dir ->
+  Alcotest.(check (list ints))
+    "pages"
+    [ [ 4; 3 ]; [ 2; 1 ] ]
+    (pages dir Review_order.default ~limit:2)
+
+let a_new_review_does_not_shift_pages () =
+  with_reviews 4 @@ fun dir ->
+  let first = list_as_you dir ~limit:2 in
+  ignore (request_on dir "later");
+  Alcotest.check ints "first" [ 4; 3 ] (listed first);
+  Alcotest.check ints "second" [ 2; 1 ]
+    (listed (list_as_you dir ?after:first.next ~limit:2))
+
+let a_state_has_pages_of_its_own () =
+  with_reviews 5 @@ fun dir ->
+  as_ you dir (fun session ->
+      [ 1; 3; 5 ]
+      |> List.iter @@ fun n ->
+         ignore (Reviews.close session (Review_id.of_int n)));
+  orders
+  |> List.iter (fun order ->
+      let whole = listed (list_as_you dir ~state:`Closed ~order) in
+      Alcotest.check ints "only closed" [ 1; 3; 5 ]
+        (List.sort Int.compare whole);
+      Alcotest.(check (list ints))
+        "pages"
+        [ List.take 2 whole; List.drop 2 whole ]
+        (pages dir order ~state:`Closed ~limit:2))
+
+let counts_follow_each_review () =
+  with_reviews 3 @@ fun dir ->
+  let check what expected =
+    let { open_; approved; closed } : review_counts =
+      as_ you dir Reviews.counts
+    in
+    Alcotest.check ints what expected [ open_; approved; closed ]
+  in
+  let first = Review_id.of_int 1 in
+  check "requested" [ 3; 0; 0 ];
+  ignore (submit ~verdict:`Approve you dir first);
+  check "approved" [ 2; 1; 0 ];
+  ignore (submit ~verdict:`Approve you dir first);
+  check "approved again" [ 2; 1; 0 ];
+  ignore (submit ~verdict:`Request_changes you dir first);
+  check "changes requested" [ 3; 0; 0 ];
+  ignore (as_ you dir (fun session -> Reviews.close session first));
+  check "closed" [ 2; 0; 1 ]
+
+let a_cursor_is_for_its_own_sort () =
+  with_reviews 2 @@ fun dir ->
+  let first = list_as_you dir ~limit:1 in
+  match
+    list_as_you dir ?after:first.next
+      ~order:{ sort = Updated; direction = Desc }
+  with
+  | _ -> Alcotest.fail "expected the cursor to be refused"
+  | exception Invalid_argument _ -> ()
+
 let expect_broken_row what f =
   match f () with
   | _ -> Alcotest.failf "expected reading %s to fail" what
@@ -1349,6 +1491,15 @@ let suites =
         case "request records the first patchset"
           request_records_the_first_patchset;
         case "the list counts threads by state" the_list_counts_threads_by_state;
+        case "the newest review comes first" the_newest_review_comes_first;
+        case "events update a review" events_update_a_review;
+        case "pages hold every review once" pages_hold_every_review_once;
+        case "a full last page has no next" a_full_last_page_has_no_next;
+        case "a new review doesn't shift pages"
+          a_new_review_does_not_shift_pages;
+        case "a state has pages of its own" a_state_has_pages_of_its_own;
+        case "counts follow each review" counts_follow_each_review;
+        case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
         case "a batch keeps the patchset it was submitted on"
           a_batch_keeps_the_patchset_it_was_submitted_on;

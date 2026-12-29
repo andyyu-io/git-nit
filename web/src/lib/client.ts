@@ -29,12 +29,30 @@ export const repository = () => call("GET", "/api/repository", A.readRepository)
 
 export const authors = () => call("GET", "/api/authors", list(A.readAuthor));
 
-export const reviews = (state?: A.ReviewStateKind) =>
+/** A query of the parameters that are set, with its `?`; empty if none is. */
+export function queryOf(params: Record<string, string | undefined>): string {
+  const set = Object.entries(params).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]));
+  return set.length === 0 ? "" : `?${new URLSearchParams(set)}`;
+}
+
+/** Which end of an order a list starts from. */
+export type Direction = "asc" | "desc";
+
+/** How reviews are ordered: by when they were requested, or by their last patchset, batch or closing. */
+export type ReviewOrder = { sort: "created" | "updated"; direction: Direction };
+
+export type ReviewQuery = { state: A.ReviewStateKind; order: ReviewOrder; after?: A.ReviewCursor };
+
+/** A page of the reviews in a state. */
+export const reviews = ({ state, order, after }: ReviewQuery) =>
   call(
     "GET",
-    state ? `/api/reviews?state=${A.writeReviewStateKind(state)}` : "/api/reviews",
-    list(A.readReviewSummary),
+    `/api/reviews${queryOf({ state: A.writeReviewStateKind(state), ...order, after })}`,
+    A.readReviewPage,
   );
+
+/** How many reviews there are in each state. */
+export const reviewCounts = () => call("GET", "/api/reviews/counts", A.readReviewCounts);
 
 export const requestReview = (request: A.ReviewRequest) =>
   call("POST", "/api/reviews", A.readReview, A.writeReviewRequest(request));
@@ -47,7 +65,21 @@ const range = (from: A.Oid, to: A.Oid) => `from=${from}&to=${to}`;
 export const commits = (from: A.Oid, to: A.Oid) =>
   call("GET", `/api/commits?${range(from, to)}`, list(A.readCommit));
 
-export const branches = () => call("GET", "/api/branches", list(A.readBranch));
+/** A page of the branches, the newest first. */
+export const branches = (after?: A.BranchCursor) =>
+  call("GET", `/api/branches${queryOf({ after })}`, A.readBranchPage);
+
+/** Every branch, a page at a time. */
+export async function allBranches(): Promise<A.Branch[]> {
+  const all: A.Branch[] = [];
+  let after: A.BranchCursor | undefined;
+  do {
+    const page = await branches(after);
+    all.push(...page.branches);
+    after = page.next;
+  } while (after !== undefined);
+  return all;
+}
 
 export const branch = (name: string) =>
   call("GET", `/api/branches/${encodePath(name)}`, A.readBranchDetail);

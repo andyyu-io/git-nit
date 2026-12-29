@@ -129,10 +129,8 @@ let page s path = Api_j.event_page_of_string (get s path)
 
 let reviews_are_listed () =
   with_server @@ fun s ->
-  let reviews =
-    Yojson.Safe.Util.to_list (Yojson.Safe.from_string (get s "/api/reviews"))
-  in
-  Alcotest.check int "one review" 1 (List.length reviews)
+  let page = Api_j.review_page_of_string (get s "/api/reviews") in
+  Alcotest.check int "one review" 1 (List.length page.reviews)
 
 let drafting_and_submitting () =
   with_server @@ fun s ->
@@ -319,10 +317,8 @@ let closer_of state =
 
 let ids_of body =
   List.map
-    (fun j ->
-      Review_id.to_int
-        (Api_j.review_summary_of_string (Yojson.Safe.to_string j)).id)
-    (Yojson.Safe.Util.to_list (Yojson.Safe.from_string body))
+    (fun (r : review_summary) -> Review_id.to_int r.id)
+    (Api_j.review_page_of_string body).reviews
 
 let patching_a_review () =
   with_server @@ fun s ->
@@ -386,7 +382,8 @@ let the_state_carries_the_closer () =
     (field "name" (json_object (field "by" closure)));
   Alcotest.check string "listed the same" (field "state" r)
     (match
-       Yojson.Safe.Util.to_list (Yojson.Safe.from_string (get s "/api/reviews"))
+       get s "/api/reviews" |> json_object |> field "reviews"
+       |> Yojson.Safe.from_string |> Yojson.Safe.Util.to_list
      with
     | [ `Assoc summary ] -> field "state" summary
     | _ -> Alcotest.fail "expected one review")
@@ -536,14 +533,52 @@ let a_file_at_a_commit () =
     (s.call `GET
        (Format.asprintf "/api/commits/%s/files/a.txt" (String.make 40 'd')))
 
+let lists_come_in_pages () =
+  with_server @@ fun s ->
+  sh s.dir "git branch topic main";
+  ignore
+    (post s "/api/reviews" {|{"title": "Two", "body": "", "branch": "topic"}|});
+  let reviews query =
+    Api_j.review_page_of_string
+      (get s (Format.asprintf "/api/reviews?limit=1%s" query))
+  in
+  let ids (page : review_page) =
+    List.map (fun (r : review_summary) -> Review_id.to_int r.id) page.reviews
+  in
+  let ints = Alcotest.(list int) in
+  let first = reviews "" in
+  Alcotest.check ints "newest" [ 2 ] (ids first);
+  let after = Review_cursor.to_string (Option.get first.next) in
+  let second = reviews (Format.asprintf "&after=%s" (Uri.pct_encode after)) in
+  Alcotest.check ints "then the other" [ 1 ] (ids second);
+  Alcotest.(check bool) "the last page" true (Option.is_none second.next);
+  Alcotest.check ints "oldest" [ 1 ]
+    (ids (reviews "&sort=updated&direction=asc"));
+  let branches =
+    Api_j.branch_page_of_string (get s "/api/branches?limit=2&direction=asc")
+  in
+  Alcotest.check int "branches" 2 (List.length branches.branches);
+  Alcotest.(check bool) "more branches" true (Option.is_some branches.next);
+  Alcotest.check string "counts" {|{"open":2,"approved":0,"closed":0}|}
+    (get s "/api/reviews/counts");
+  let refused query = fails 400 "invalid_query" (s.call `GET query) in
+  refused "/api/reviews?sort=size";
+  refused "/api/reviews?direction=up";
+  refused "/api/reviews?limit=0";
+  refused "/api/reviews?after=2";
+  refused
+    (Format.asprintf "/api/reviews?sort=updated&after=%s" (Uri.pct_encode after));
+  refused "/api/branches?direction=up";
+  refused "/api/branches?limit=0";
+  refused "/api/branches?after=main"
+
 let branches_by_name () =
   with_server @@ fun s ->
   sh s.dir "git branch topic/x main";
   let names =
     List.map
-      (fun j -> (Api_j.branch_of_string (Yojson.Safe.to_string j)).name)
-      (Yojson.Safe.Util.to_list
-         (Yojson.Safe.from_string (get s "/api/branches")))
+      (fun (b : branch) -> b.name)
+      (Api_j.branch_page_of_string (get s "/api/branches")).branches
   in
   Alcotest.check
     Alcotest.(list string)
@@ -618,10 +653,8 @@ let requesting_errors () =
   fails 404 "branch_not_found"
     (request {|{"title": "T", "branch": "topic", "base": "nope"}|});
   fails 400 "invalid_body" (request {|{"branch": "topic"}|});
-  let reviews =
-    Yojson.Safe.Util.to_list (Yojson.Safe.from_string (get s "/api/reviews"))
-  in
-  Alcotest.check int "none was opened" 1 (List.length reviews)
+  let page = Api_j.review_page_of_string (get s "/api/reviews") in
+  Alcotest.check int "none was opened" 1 (List.length page.reviews)
 
 let authors_are_listed () =
   with_server @@ fun s ->
@@ -744,6 +777,7 @@ let tests =
     case "acting as another kind conflicts" acting_as_another_kind_conflicts;
     case "a commit by id" a_commit_by_id;
     case "a file at a commit" a_file_at_a_commit;
+    case "lists come in pages" lists_come_in_pages;
     case "branches by name" branches_by_name;
     case "the keymap is served" the_keymap_is_served;
     case "the themes are served" the_themes_are_served;

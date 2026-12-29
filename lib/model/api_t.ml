@@ -472,7 +472,9 @@ type review_summary = {
   latest_patchset: patchset_no
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
-  addressed_threads: int (** Threads waiting for a reviewer. *)
+  addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *)
 }
 
 type review_state_kind = [
@@ -507,6 +509,18 @@ type review_patch = {
     *)
 }
 
+(**
+  Where a page of reviews ends, to ask for the next with. It holds for the
+  sort it came from.
+*)
+type review_cursor = Ids.Review_cursor.t
+
+type review_page = {
+  reviews: review_summary list (** In the order asked for. *);
+  next: review_cursor option
+    (** What to ask for the next page with; absent on the last. *)
+}
+
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -519,6 +533,8 @@ type review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -535,6 +551,8 @@ type review_detail = {
     *)
 }
 
+type review_counts = { open_: int; approved: int; closed: int }
+
 type review = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -547,6 +565,8 @@ type review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -930,6 +950,9 @@ type commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+(** Where a page of branches ends, to ask for the next with. *)
+type branch_cursor = Ids.Branch_cursor.t
+
 type branch_comparison = {
   base: string
     (**
@@ -938,6 +961,24 @@ type branch_comparison = {
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
   behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
+type branch_page = {
+  branches: branch list (** In the order asked for. *);
+  next: branch_cursor option
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type branch_detail = {
@@ -955,18 +996,6 @@ type branch_detail = {
       The commits on it that aren't on its base, oldest first; absent when
       the base branch doesn't exist.
     *)
-}
-
-type branch = {
-  name: string (** The branch's name, without refs/heads/. *);
-  head: commit (** The commit it points at. *);
-  compared: branch_comparison option
-    (**
-      How it compares with its base; absent when the base branch doesn't
-      exist.
-    *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
 }
 
 type batched = {

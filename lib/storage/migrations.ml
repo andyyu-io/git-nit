@@ -228,4 +228,62 @@ ALTER TABLE patchsets RENAME TO revisions;
 CREATE INDEX revisions_by_time ON revisions (review, seen_at);
 |};
     };
+    (* Every patchset, batch and closing has an event, and a trigger updates the
+       review with it. *)
+    {
+      version = 6;
+      name = "review updates";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN updated_at TEXT;
+UPDATE reviews SET updated_at = coalesce(
+  (SELECT max(occurred_at) FROM events WHERE events.review = reviews.id),
+  created_at);
+CREATE INDEX reviews_by_update ON reviews (updated_at);
+CREATE INDEX reviews_by_state_and_update ON reviews (state, updated_at);
+CREATE TRIGGER update_review AFTER INSERT ON events
+BEGIN
+  UPDATE reviews SET updated_at = NEW.occurred_at WHERE id = NEW.review;
+END;
+|};
+      down =
+        {|
+DROP TRIGGER update_review;
+DROP INDEX reviews_by_state_and_update;
+DROP INDEX reviews_by_update;
+ALTER TABLE reviews DROP COLUMN updated_at;
+|};
+    };
+    (* Triggers keep the counts, so that nothing can change a review's state
+       without them. A state no review has been in has no row. *)
+    {
+      version = 7;
+      name = "review counts";
+      up =
+        {|
+CREATE TABLE review_counts (
+  state TEXT PRIMARY KEY,
+  reviews INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+INSERT INTO review_counts (state, reviews)
+  SELECT state, count(*) FROM reviews GROUP BY state;
+CREATE TRIGGER count_new_review AFTER INSERT ON reviews
+BEGIN
+  INSERT INTO review_counts (state, reviews) VALUES (NEW.state, 1)
+    ON CONFLICT (state) DO UPDATE SET reviews = reviews + 1;
+END;
+CREATE TRIGGER count_changed_review AFTER UPDATE OF state ON reviews
+WHEN OLD.state <> NEW.state
+BEGIN
+  UPDATE review_counts SET reviews = reviews - 1 WHERE state = OLD.state;
+  INSERT INTO review_counts (state, reviews) VALUES (NEW.state, 1)
+    ON CONFLICT (state) DO UPDATE SET reviews = reviews + 1;
+END;
+|};
+      down =
+        {|
+DROP TRIGGER count_changed_review;
+DROP TRIGGER count_new_review;
+DROP TABLE review_counts;
+|};
+    };
   ]

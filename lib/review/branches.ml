@@ -24,11 +24,6 @@ let find_commit (commits : commit list) oid =
   | Some c -> c
   | None -> Format.kasprintf failwith "no commit %a among the heads" Oid.pp oid
 
-let newest_first (a : branch) (b : branch) =
-  match Time.compare b.head.authored_at a.head.authored_at with
-  | 0 -> String.compare a.name b.name
-  | n -> n
-
 let head_commits cx (heads : Git.branch_head list) =
   heads
   |> List.map (fun (h : Git.branch_head) -> h.head)
@@ -70,20 +65,58 @@ let compare_all cx heads =
      |> List.filter (fun (_, { base_name; _ }) -> String.equal base_name base)
      |> compare_with cx base
 
-let list cx =
+(* A branch with its place in the list. *)
+type placed = {
+  branch : Git.branch_head;
+  commit : commit;
+  place : Branch_cursor.t;
+}
+
+let place commits (branch : Git.branch_head) =
+  let commit = find_commit commits branch.head in
+  { branch; commit; place = { at = commit.authored_at; name = branch.name } }
+
+let in_order : Direction.t -> Branch_cursor.t -> Branch_cursor.t -> int =
+  function
+  | Desc -> Branch_cursor.newest_first
+  | Asc -> fun a b -> Branch_cursor.newest_first b a
+
+let comparison_of compared (branch : Git.branch_head) =
+  match
+    compared
+    |> List.find_opt (fun (c : compared) ->
+        String.equal c.branch.name branch.name)
+  with
+  | Some c -> c
+  | None -> Format.kasprintf failwith "branch %s isn't compared" branch.name
+
+let list cx ?(direction = Direction.Desc) ?after ?limit () : branch_page =
+  let in_order = in_order direction in
   let heads = Git.branches (Context.repo cx) in
-  let open Concurrently in
-  let+ commits = fun () -> head_commits cx heads
-  and+ compared = fun () -> compare_all cx heads in
-  compared
-  |> List.map (fun { branch; review; comparison } : branch ->
-      {
-        name = branch.name;
-        head = find_commit commits branch.head;
-        compared = comparison;
-        review;
-      })
-  |> List.sort newest_first
+  let commits = head_commits cx heads in
+  let is_after { place; _ } =
+    match after with Some cursor -> in_order place cursor > 0 | None -> true
+  in
+  let page =
+    heads
+    |> List.map (place commits)
+    |> List.filter is_after
+    |> List.sort (fun a b -> in_order a.place b.place)
+    |> Paging.first limit
+  in
+  let compared =
+    page.items |> List.map (fun { branch; _ } -> branch) |> compare_all cx
+  in
+  let view { branch; commit; place = _ } : branch =
+    let ({ review; comparison; branch = _ } : compared) =
+      comparison_of compared branch
+    in
+    { name = branch.name; head = commit; compared = comparison; review }
+  in
+  {
+    branches = List.map view page.items;
+    next = Option.map (fun { place; _ } -> place) page.last;
+  }
 
 let show cx name : branch_detail =
   let repo = Context.repo cx in

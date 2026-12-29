@@ -118,13 +118,22 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.equal(patched.status, 200, await patched.clone().text());
     const closed = A.readReview(await patched.json());
     assert.equal(closed.state.kind === "Closed" && closed.state.value.by.name, "reviewer");
-    const listed = (
-      (await (await fetch(new URL(`/api/reviews?state=${A.writeReviewStateKind({ kind: "Closed" })}`, server.url))).json()) as unknown[]
-    ).map(A.readReviewSummary);
+    const pageOf = async (query: string) =>
+      A.readReviewPage(await (await fetch(new URL(`/api/reviews?${query}`, server.url))).json());
+    const listed = await pageOf(`state=${A.writeReviewStateKind({ kind: "Closed" })}`);
     assert.deepEqual(
-      listed.map((r) => [r.id, r.state]),
+      listed.reviews.map((r) => [r.id, r.state]),
       [[requested.id, closed.state]],
     );
+    const counts = A.readReviewCounts(await (await fetch(new URL("/api/reviews/counts", server.url))).json());
+    assert.deepEqual(counts, { open_: 1, approved: 0, closed: 1 });
+    const first = await pageOf("limit=1");
+    assert.deepEqual(first.reviews.map((r) => r.id), [requested.id]);
+    const second = await pageOf(`limit=1&after=${encodeURIComponent(first.next!)}`);
+    assert.deepEqual([second.reviews.map((r) => r.id), second.next], [[review.id], undefined]);
+    const branches = A.readBranchPage(await (await fetch(new URL("/api/branches?limit=1", server.url))).json());
+    assert.equal(branches.branches.length, 1);
+    assert.ok(branches.next);
     const authors = ((await (await fetch(new URL("/api/authors", server.url))).json()) as unknown[]).map(A.readAuthor);
     assert.deepEqual(
       authors.map((a) => `${a.name} ${a.kind.kind}`),

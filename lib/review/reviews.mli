@@ -14,7 +14,20 @@ val request :
 (** Open a review of [head], by default the branch checked out in the
     repository's working tree. *)
 
-val list : Session.t -> Review_state_kind.t option -> review_summary list
+val list :
+  Session.t ->
+  ?state:Review_state_kind.t ->
+  ?order:Review_order.t ->
+  ?after:Review_cursor.t ->
+  ?limit:int ->
+  unit ->
+  review_page
+(** Up to [limit] reviews, or all of them, after a cursor from an earlier page.
+    The newest come first unless [order] says otherwise. [limit] must be at
+    least 1. Raises [Invalid_argument] if [after] is from a list with another
+    sort. *)
+
+val counts : Session.t -> review_counts
 val show : Session.t -> Review_id.t -> review_detail
 val threads : Session.t -> Review_id.t -> Thread_state.t option -> thread list
 
