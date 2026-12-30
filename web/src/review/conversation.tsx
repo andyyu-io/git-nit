@@ -9,7 +9,7 @@ import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
 import { ownRange, pushedRange, patchset } from "./patchsets";
 import { useAction } from "../lib/action";
-import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadPath } from "../threads/comments";
+import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
 import { ThreadFooter } from "../threads/thread-footer";
 import { timeline, type Item } from "./timeline";
 import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
@@ -182,6 +182,7 @@ function ThreadView(props: { thread: A.Thread }) {
           <ThreadPath of={t} />
         </Link>
         <span class="thread-head-end">
+          <ThreadNumber n={t.n} />
           <AnchorPill anchor={t.anchor} />
           <ThreadStatePill state={t.state} />
         </span>
