@@ -103,12 +103,12 @@ let threads cx rid state =
   | None -> all
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
-let edit cx rid ~body =
+let edit cx ?title ?body rid =
   let review = Stored_review.refresh cx rid in
-  Rules.require_role As_author Edit_description ~review (Context.actor_name cx);
+  Rules.require_role As_author Edit_review ~review (Context.actor_name cx);
   Rules.require_live review;
-  Context.act cx (fun tx -> Store.Reviews.set_body tx rid body);
-  Log.info (fun m -> m "edited the description" (Context.done_to rid cx []));
+  Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
+  Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
 let close cx rid =

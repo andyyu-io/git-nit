@@ -363,12 +363,29 @@ let submit =
       $ identity $ review $ verdict $ optional_body)
 
 let edit_review =
-  cmd "edit" "Replace a review's description. Author only."
+  let title =
+    Arg.(
+      value
+      & opt (some string) None
+      & info [ "title" ] ~docv:"TITLE" ~doc:"The new title.")
+  in
+  let changes =
     Term.(
-      const (fun who rid body ->
-          run_reading Output.review who body @@ fun session body ->
-          Reviews.edit session rid ~body)
-      $ identity $ review $ required_body)
+      ret
+        (const (fun title body ->
+             match (title, body) with
+             | None, None ->
+                 `Error (true, "nothing to change: give --title, -m or -F")
+             | Some _, _ | None, Some _ -> `Ok (title, body))
+        $ title $ body))
+  in
+  cmd "edit" "Replace a review's title, description or both. Author only."
+    Term.(
+      const (fun who rid (title, body) ->
+          let read stdenv = Option.map (fun read -> read stdenv) body in
+          run_reading Output.review who read @@ fun session body ->
+          Reviews.edit session ?title ?body rid)
+      $ identity $ review $ changes)
 
 let close =
   cmd "close" "Close a review, as its author or a reviewer."

@@ -236,28 +236,26 @@ let live_on_branch db branch =
   | [] -> None
   | _ -> Format.kasprintf failwith "several live reviews on branch %s" branch
 
-let set_state_sql =
+let update_sql =
   Db.Sql.v
-    Ty.(t2 review_state_kind review_id -->. unit)
+    Ty.(
+      t4 (option review_state_kind) (option string) (option string) review_id
+      -->. unit)
     {|
       UPDATE reviews
-      SET state = ?
+      SET
+        state = coalesce(?, state),
+        title = coalesce(?, title),
+        body = coalesce(?, body)
       WHERE id = ?
     |}
 
-let set_state db rid (s : Review_state.live) =
-  Db.exec db set_state_sql ((s :> Review_state_kind.t), rid)
-
-let set_body_sql =
-  Db.Sql.v
-    Ty.(t2 string review_id -->. unit)
-    {|
-      UPDATE reviews
-      SET body = ?
-      WHERE id = ?
-    |}
-
-let set_body db rid body = Db.exec db set_body_sql (body, rid)
+let update db ?state ?title ?body rid =
+  let state =
+    state
+    |> Option.map (fun (s : Review_state.live) -> (s :> Review_state_kind.t))
+  in
+  Db.exec db update_sql (state, title, body, rid)
 
 let close_sql =
   Db.Sql.v

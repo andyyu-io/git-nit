@@ -126,18 +126,32 @@ let show_says_who_closed () =
        (fun (c : closure) -> Author.to_string c.by.name)
        (Review_state.closure detail.state))
 
-let editing_a_description () =
+let editing_a_review () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   let edited =
     Api_j.review_of_string
       (ok ~as_:"agent" dir [ "review"; "edit"; rid; "-m"; "Why" ])
   in
+  let title = edited.title in
   Alcotest.check string "body" "Why" edited.body;
-  let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "-m"; "No" ] in
-  Alcotest.check string "action" {|"edit_description"|} (field "action" f);
+  let edit args =
+    Api_j.review_of_string
+      (ok ~as_:"agent" dir ([ "review"; "edit"; rid ] @ args))
+  in
+  let edited = edit [ "--title"; "New" ] in
+  Alcotest.(check bool) "the title was another" false (title = "New");
+  Alcotest.check string "title" "New" edited.title;
+  Alcotest.check string "body kept" "Why" edited.body;
+  let edited = edit [ "-m"; "Because" ] in
+  Alcotest.check string "title kept" "New" edited.title;
+  let edited = edit [ "--title"; "Newer"; "-m"; "Both" ] in
+  Alcotest.check string "both, the title" "Newer" edited.title;
+  Alcotest.check string "both, the body" "Both" edited.body;
+  let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "--title"; "No" ] in
+  Alcotest.check string "action" {|"edit_review"|} (field "action" f);
   let r = cli ~as_:"agent" dir [ "review"; "edit"; rid ] in
-  Alcotest.check int "without text" 124 r.code
+  Alcotest.check int "without a change" 124 r.code
 
 let a_range_of_lines () =
   with_repo @@ fun dir ->
@@ -765,7 +779,7 @@ let tests =
     case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
-    case "editing a description" editing_a_description;
+    case "editing a review" editing_a_review;
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers from 1 fail"
