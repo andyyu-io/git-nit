@@ -239,23 +239,25 @@ let live_on_branch db branch =
 let update_sql =
   Db.Sql.v
     Ty.(
-      t4 (option review_state_kind) (option string) (option string) review_id
+      t5 (option review_state_kind) (option string) (option string)
+        (option string) review_id
       -->. unit)
     {|
       UPDATE reviews
       SET
         state = coalesce(?, state),
         title = coalesce(?, title),
-        body = coalesce(?, body)
+        body = coalesce(?, body),
+        base = coalesce(?, base)
       WHERE id = ?
     |}
 
-let update db ?state ?title ?body rid =
+let update db ?state ?title ?body ?base rid =
   let state =
     state
     |> Option.map (fun (s : Review_state.live) -> (s :> Review_state_kind.t))
   in
-  Db.exec db update_sql (state, title, body, rid)
+  Db.exec db update_sql (state, title, body, base, rid)
 
 let close_sql =
   Db.Sql.v

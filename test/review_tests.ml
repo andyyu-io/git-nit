@@ -193,6 +193,58 @@ let a_rebase_records_the_moved_base () =
         (oids second)
   | vs -> Alcotest.failf "expected 2 patchsets, got %d" (List.length vs)
 
+(* A review of [child], whose base is [feature]. *)
+let request_stacked dir =
+  sh dir "git checkout -q -b child && git commit -q --allow-empty -m child";
+  as_ agent dir @@ fun session ->
+  (Reviews.request session ~title:"t" ~body:"" ~base:"feature" ()).id
+
+let a_review_whose_base_is_gone_moves_to_main () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  sh dir "git branch -D feature && git commit -q --allow-empty -m more";
+  as_ you dir @@ fun session ->
+  let bases =
+    (Reviews.list session ()).reviews
+    |> List.map (fun (r : review_summary) -> r.base)
+  in
+  Alcotest.check strings "bases listed" [ "main" ] bases;
+  let shown = Reviews.show session rid in
+  Alcotest.check string "base" "main" shown.base;
+  Alcotest.check strings "patchsets' bases"
+    [
+      git_out dir [ "rev-parse"; "child~2" ];
+      git_out dir [ "rev-parse"; "main" ];
+    ]
+    (List.map (fun (p : patchset) -> Oid.to_string p.base) shown.patchsets)
+
+(* The review can still be listed, shown and closed, at its first patchset. *)
+let check_stays_at_its_first_patchset dir rid =
+  as_ you dir @@ fun session ->
+  let listed =
+    (Reviews.list session ()).reviews
+    |> List.map (fun (r : review_summary) -> r.id)
+  in
+  Alcotest.(check bool) "listed" true (List.mem rid listed);
+  let shown = Reviews.show session rid in
+  Alcotest.check int "patchsets" 1 (List.length shown.patchsets);
+  let closed = Reviews.close session rid in
+  Alcotest.check string "state" "closed" (state_name closed.state)
+
+let a_review_with_no_base_or_main_stays_as_it_was () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  sh dir "git branch -D feature main && git commit -q --allow-empty -m more";
+  check_stays_at_its_first_patchset dir rid
+
+let a_branch_without_shared_history_records_no_patchset () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  sh dir
+    "git checkout -q --orphan fresh && git commit -q -m fresh && git branch -f \
+     feature fresh";
+  check_stays_at_its_first_patchset dir rid
+
 let request_twice_on_a_branch_fails () =
   with_repo @@ fun dir ->
   ignore (request dir);
@@ -1504,6 +1556,12 @@ let suites =
         case "a batch keeps the patchset it was submitted on"
           a_batch_keeps_the_patchset_it_was_submitted_on;
         case "a rebase records the moved base" a_rebase_records_the_moved_base;
+        case "a review whose base is gone moves to main"
+          a_review_whose_base_is_gone_moves_to_main;
+        case "a review with no base or main stays as it was"
+          a_review_with_no_base_or_main_stays_as_it_was;
+        case "a branch without shared history records no patchset"
+          a_branch_without_shared_history_records_no_patchset;
         case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
         case "unpushed base commits are not reviewed"
           unpushed_base_commits_are_not_reviewed;
