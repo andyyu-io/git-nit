@@ -89,6 +89,7 @@ module Reviews : sig
   (** The branch's review that isn't closed, if any. *)
 
   val set_state : tx -> Review_id.t -> Review_state.live -> unit
+  val set_title : tx -> Review_id.t -> string -> unit
   val set_body : tx -> Review_id.t -> string -> unit
 
   val close : tx -> Review_id.t -> closure -> unit

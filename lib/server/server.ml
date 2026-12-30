@@ -185,9 +185,9 @@ let patch_review session rid body =
   | { state = Some `Closed; body } ->
       body
       |> Option.iter (fun body ->
-          ignore (Reviews.edit session rid ~body : review));
+          ignore (Reviews.edit session ~body rid : review));
       Reviews.close session rid
-  | { state = None; body = Some body } -> Reviews.edit session rid ~body
+  | { state = None; body = Some body } -> Reviews.edit session ~body rid
   | { state = None; body = None } ->
       Error.fail (Invalid_body "it has neither `state` nor `body`")
 

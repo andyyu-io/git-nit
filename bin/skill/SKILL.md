@@ -38,10 +38,10 @@ Then, without being asked, unless the user said not to:
 1. [Open the web page](#open-the-web-page) for the user, and give them the link to the review.
 2. [Wait for their review](#wait-for-a-review), and address it when it comes.
 
-To replace the description of a review you requested, such as when later commits make it out of date:
+To replace the title (`--title`) or description (`-m`) of a review you requested, or both, such as when later commits make them out of date:
 
 ```
-git nit review edit 1 -m "Three tries, a second apart, then gives up." --as claude --agent
+git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a second apart, then gives up." --as claude --agent
 ```
 
 ## Address comments
