@@ -61,6 +61,13 @@ export function ThreadPath(props: { of: OnLines }) {
   );
 }
 
+/** A thread's number in its review, as the CLI takes it. */
+export const ThreadNumber = (props: { n: A.ThreadNo }) => (
+  <span class="thread-number muted" title={`Thread ${props.n}`}>
+    #{props.n}
+  </span>
+);
+
 /** Says that a thread's lines changed since it was started, if they did. */
 export function AnchorPill(props: { anchor: A.Anchor }) {
   const changed = () => {
