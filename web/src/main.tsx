@@ -29,13 +29,9 @@ function Shell(props: ParentProps) {
   return (
     <>
       <header class="appbar">
-        <Link href="/" class="brand" end>
-          <span class="brand-mark">nit</span>
-          git-nit
-        </Link>
-        <span class="repository" title={repository().path}>
+        <Link href="/" class="repository" title={repository().path} end>
           {repository().name}
-        </span>
+        </Link>
         <nav class="appbar-nav">
           <Link href="/" end activeClass="active">
             Reviews
