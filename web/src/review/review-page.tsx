@@ -3,7 +3,9 @@ import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { eventReview, lastEvent } from "../lib/live";
+import { QuotedFromContext } from "../threads/quoted";
 import { LoadError } from "../ui/ui";
+import { createQuotedFrom } from "./quoted-from";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
 import { PushNotice } from "./push-notice";
@@ -37,9 +39,11 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
   const data = createReviewData(props.review, () => props.refresh());
   return (
     <ReviewContext.Provider value={data}>
-      <Header />
-      {props.children}
-      <PushNotice />
+      <QuotedFromContext.Provider value={createQuotedFrom(props.review)}>
+        <Header />
+        {props.children}
+        <PushNotice />
+      </QuotedFromContext.Provider>
     </ReviewContext.Provider>
   );
 }

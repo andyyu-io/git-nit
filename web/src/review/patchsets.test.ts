@@ -14,6 +14,7 @@ import {
   ownRange,
   pushed,
   pushedRange,
+  quotedCommit,
   touched,
 } from "./patchsets.ts";
 import { cli, git, serve, tempRepo } from "../lib/testing.ts";
@@ -55,6 +56,14 @@ const review = (patchsets: A.Patchset[], batches: A.Batch[] = []): A.ReviewDetai
 });
 
 const three = [patchset(1), patchset(2), patchset(3, "b2")];
+
+test("a quote is from its patchset's base on the old side and its head on the new", () => {
+  const r = review(three);
+  assert.equal(quotedCommit(r, 1, { kind: "Old" }), "b");
+  assert.equal(quotedCommit(r, 1, { kind: "New" }), "h1");
+  assert.equal(quotedCommit(r, 3, { kind: "Old" }), "b2");
+  assert.equal(quotedCommit(r, 4, { kind: "New" }), undefined);
+});
 
 test("a patchset's own range is base to head, and between two is head to head", () => {
   assert.deepEqual(ownRange(three[2]!), { from: "b2", to: "h3" });

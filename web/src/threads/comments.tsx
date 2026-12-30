@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type * as A from "../api";
 import { currentLines } from "./anchors";
 import { isCollapsed, toggleCollapsed } from "./collapsed-threads";
+import { Quoted, type Quote } from "./quoted";
 import { Markdown } from "../code/markdown";
 import { Ago, AuthorAvatar, AuthorName, CollapseButton } from "../ui/ui";
 
@@ -83,10 +84,10 @@ export function AnchorPill(props: { anchor: A.Anchor }) {
 }
 
 /** The lines a thread was started on, where the diff no longer shows them as they were. */
-export function QuotedIfModified(props: { on: { anchor: A.Anchor; quoted: string; line_start: number } }) {
+export function QuotedIfModified(props: { on: Quote & { anchor: A.Anchor }; patchset: A.PatchsetNo }) {
   return (
     <Show when={props.on.anchor.kind === "Modified"}>
-      <Quoted quoted={props.on.quoted} from={props.on.line_start} />
+      <Quoted of={props.on} patchset={props.patchset} />
     </Show>
   );
 }
@@ -94,20 +95,3 @@ export function QuotedIfModified(props: { on: { anchor: A.Anchor; quoted: string
 export const ThreadCollapseButton = (props: { thread: A.Thread }) => (
   <CollapseButton collapsed={isCollapsed(props.thread)} toggle={() => toggleCollapsed(props.thread)} />
 );
-
-/** The lines a thread was started on, as they were then. */
-export function Quoted(props: { quoted: string; from: number }) {
-  const lines = () => props.quoted.replace(/\n$/, "").split("\n");
-  return (
-    <div class="quoted">
-      <For each={lines()}>
-        {(l, i) => (
-          <div class="quoted-line">
-            <span class="no">{props.from + i()}</span>
-            <span class="text">{l}</span>
-          </div>
-        )}
-      </For>
-    </div>
-  );
-}

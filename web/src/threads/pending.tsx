@@ -7,8 +7,9 @@ import { keptSignals } from "../lib/kept-signals";
 import { Markdown } from "../code/markdown";
 import { me } from "../lib/me";
 import { ActionError, AuthorAvatar, AuthorName } from "../ui/ui";
-import { AnchorPill, currentLabel, Quoted, QuotedIfModified, ThreadPath } from "./comments";
+import { AnchorPill, currentLabel, QuotedIfModified, ThreadPath } from "./comments";
 import { type PendingThread, type Drafting, written } from "./draft";
+import { Quoted } from "./quoted";
 
 /** The new text of each draft entry being edited; undefined while it isn't being
     edited. An id can be used again once its entry is gone, so the key has when
@@ -140,7 +141,7 @@ export function PendingThreadView(props: { pending: PendingThread; drafting: Dra
           <span class="pill pill-pending">Pending</span>
         </span>
       </div>
-      <QuotedIfModified on={s()} />
+      <QuotedIfModified on={s()} patchset={props.pending.entry.patchset} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );
@@ -155,7 +156,7 @@ export function UndrawnThreadView(props: { pending: PendingThread; drafting: Dra
         <ThreadPath of={s()} />
         <AnchorPill anchor={s().anchor} />
       </div>
-      <Quoted quoted={s().quoted} from={s().line_start} />
+      <Quoted of={s()} patchset={props.pending.entry.patchset} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );

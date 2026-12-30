@@ -14,6 +14,18 @@ export const latestPatchset = (r: A.ReviewDetail): A.Patchset => patchset(r, r.l
 /** A patchset's own changes, from its base to its head. */
 export const ownRange = (v: A.Patchset): Range => ({ from: v.base, to: v.head });
 
+/** The commit that threads on one side of a patchset quote. Undefined when the
+    review hasn't the patchset yet, as your draft can be read before it. */
+export function quotedCommit(r: A.ReviewDetail, n: A.PatchsetNo, side: A.Side): A.Oid | undefined {
+  const found = r.patchsets.find((v) => v.n === n);
+  switch (side.kind) {
+    case "Old":
+      return found?.base;
+    case "New":
+      return found?.head;
+  }
+}
+
 /** What changed from one patchset's head to another's. */
 export const betweenRange = (from: A.Patchset, to: A.Patchset): Range => ({ from: from.head, to: to.head });
 
