@@ -93,6 +93,7 @@ module Reviews : sig
     ?state:Review_state.live ->
     ?title:string ->
     ?body:string ->
+    ?base:string ->
     Review_id.t ->
     unit
   (** Set the fields given, and leave the others as they are. *)
