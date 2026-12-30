@@ -157,6 +157,12 @@ let current_branch repo =
   |> Error.or_fail Detached_head
   |> String.trim
 
+let default_branch repo =
+  Option.bind
+    (git_opt repo [ "symbolic-ref"; "-q"; "refs/remotes/origin/HEAD" ])
+  @@ fun ref ->
+  String.trim ref |> String.strip_prefix ~prefix:"refs/remotes/origin/"
+
 let resolve_ref repo ref =
   git_opt repo
     [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]

@@ -445,7 +445,7 @@ type commit = {
 
 (* How far a branch has moved from the branch it would merge into. *)
 type branch_comparison = {
-  base <doc text="The branch compared with: the base of the branch's live review, or else main.">
+  base <doc text="The branch compared with: the base of the branch's live review, or else the default base.">
     : string;
   ahead <doc text="Commits on the branch that aren't on the base.">
     : int;
@@ -592,7 +592,7 @@ type review_request = {
   title : string;
   ~body <ocaml default="\"\""> <ts default="''"> <doc text="The description, in markdown; empty if left out."> : string;
   branch <doc text="The branch to review."> : string;
-  ?base <doc text="The branch it would merge into; main if left out."> : string option;
+  ?base <doc text="The branch it would merge into; if left out, the default branch of origin, or main if git doesn't know one."> : string option;
   ?author <doc text="Who requests it; the author the server acts as if left out. The page names an agent here to request a review on its behalf."> : author option;
 }
 

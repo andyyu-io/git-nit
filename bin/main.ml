@@ -187,8 +187,12 @@ let request =
   let base =
     Arg.(
       value
-      & opt string Repository.default_base
-      & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
+      & opt (some string) None
+      & info [ "base" ] ~docv:"BRANCH"
+          ~doc:
+            "The branch it would merge into: by default the one \
+             $(b,refs/remotes/origin/HEAD) names, or $(b,main) if it isn't \
+             set.")
   in
   let head =
     Arg.(
@@ -201,9 +205,9 @@ let request =
     Term.(
       const (fun who title body base head ->
           run_reading Output.review who body @@ fun session body ->
-          Reviews.request session ?head ~title
+          Reviews.request session ?head ?base ~title
             ~body:(Option.value body ~default:"")
-            ~base ())
+            ())
       $ identity $ title $ optional_body $ base $ head)
 
 let positive =

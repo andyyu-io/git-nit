@@ -17,7 +17,7 @@ let next_patchset_no n = Patchset_no.of_int (Patchset_no.to_int n + 1)
 let next_base cx (review : Store.Reviews.row) =
   match Git.resolve_branch (Context.repo cx) review.base with
   | Some _ -> review.base
-  | None -> Repository.default_base
+  | None -> Repository.default_base cx
 
 (* Where [head] forked from [base], or [None] if there is nothing to compare it
    with. *)

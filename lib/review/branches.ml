@@ -5,7 +5,7 @@ open Types
 (* The live review on a branch and the name of the base it compares with. *)
 type reviewed = { review : Review_id.t option; base_name : string }
 
-let reviewed cx name =
+let reviewed cx ~default_base name =
   let review =
     Context.read cx @@ fun tx ->
     Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
@@ -13,7 +13,7 @@ let reviewed cx name =
   in
   match review with
   | Some (r : Store.Reviews.row) -> { review = Some r.id; base_name = r.base }
-  | None -> { review = None; base_name = Repository.default_base }
+  | None -> { review = None; base_name = default_base }
 
 let comparison base ({ ahead; behind; head = _ } : Git.distance) :
     branch_comparison =
@@ -54,8 +54,11 @@ let compare_with cx base_name branches =
            branches
 
 let compare_all cx heads =
+  let default_base = Repository.default_base cx in
   let branches =
-    heads |> List.map (fun (h : Git.branch_head) -> (h, reviewed cx h.name))
+    heads
+    |> List.map (fun (h : Git.branch_head) ->
+        (h, reviewed cx ~default_base h.name))
   in
   branches
   |> List.map (fun (_, { base_name; _ }) -> base_name)
@@ -123,7 +126,9 @@ let show cx name : branch_detail =
   let head =
     Git.resolve_branch repo name |> Error.or_fail (Branch_not_found name)
   in
-  let { review; base_name } = reviewed cx name in
+  let { review; base_name } =
+    reviewed cx ~default_base:(Repository.default_base cx) name
+  in
   let base = Git.base_heads repo base_name in
   let open Concurrently in
   let+ commit = fun () -> Repository.commit cx head

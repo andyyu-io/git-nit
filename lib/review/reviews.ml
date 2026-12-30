@@ -2,7 +2,7 @@ open Model
 open Storage
 open Types
 
-let request cx ?head ~title ~body ~base () =
+let request cx ?head ?base ~title ~body () =
   let repo = Context.repo cx in
   let author = Context.actor_name cx in
   let branch =
@@ -10,6 +10,9 @@ let request cx ?head ~title ~body ~base () =
   in
   let head =
     Git.resolve_branch repo branch |> Error.or_fail (Branch_not_found branch)
+  in
+  let base =
+    match base with Some b -> b | None -> Repository.default_base cx
   in
   let fork = Git.merge_base repo ~base head in
   let now = Time.now () in

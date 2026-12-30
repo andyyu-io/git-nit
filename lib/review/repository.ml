@@ -32,7 +32,8 @@ let file cx oid path =
 
 (* Branches *)
 
-let default_base = "main"
+let default_base cx =
+  Git.default_branch (Context.repo cx) |> Option.value ~default:"main"
 
 let branch_at cx commit =
   Git.branches (Context.repo cx)

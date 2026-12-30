@@ -6,13 +6,14 @@ open Types
 val request :
   Session.t ->
   ?head:string ->
+  ?base:string ->
   title:string ->
   body:string ->
-  base:string ->
   unit ->
   review
 (** Open a review of [head], by default the branch checked out in the
-    repository's working tree. *)
+    repository's working tree, onto [base], by default
+    {!Repository.default_base}. *)
 
 val list :
   Session.t ->

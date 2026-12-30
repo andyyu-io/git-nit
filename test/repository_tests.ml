@@ -113,6 +113,40 @@ let without_a_base_there_is_no_comparison () =
   Alcotest.check (Alcotest.option strings) "commits" None
     (Option.map subjects b.commits)
 
+(* [main] is renamed [trunk], which [origin/HEAD] names. *)
+let with_trunk f =
+  with_repo @@ fun dir ->
+  sh dir
+    "git branch -m main trunk && git update-ref refs/remotes/origin/trunk \
+     trunk && git symbolic-ref refs/remotes/origin/HEAD \
+     refs/remotes/origin/trunk";
+  f dir
+
+let origins_default_branch_is_the_default_base () =
+  with_trunk @@ fun dir ->
+  Alcotest.check strings "listed"
+    [ "feature trunk +1 -0"; "trunk trunk +0 -0" ]
+    (List.sort String.compare (List.map summary (branches dir)));
+  as_you dir @@ fun session ->
+  let shown = Branches.show session "feature" in
+  Alcotest.check (Alcotest.option string) "shown" (Some "trunk")
+    (Option.map (fun (c : branch_comparison) -> c.base) shown.compared);
+  let review = Reviews.request session ~title:"t" ~body:"" () in
+  Alcotest.check string "requested" "trunk" review.base
+
+let a_review_whose_base_is_gone_moves_to_the_default_branch () =
+  with_trunk @@ fun dir ->
+  sh dir "git checkout -q -b child";
+  let rid =
+    as_you dir @@ fun session ->
+    (Reviews.request session ~title:"t" ~body:"" ~base:"feature" ()).id
+  in
+  sh dir "git branch -D feature && git commit -q --allow-empty -m more";
+  as_you dir @@ fun session ->
+  let shown = Reviews.show session rid in
+  Alcotest.check string "base" "trunk" shown.base;
+  Alcotest.check int "patchsets" 2 (List.length shown.patchsets)
+
 let branch_named dir name =
   List.find (fun (b : branch) -> b.name = name) (branches dir)
 
@@ -174,6 +208,10 @@ let tests =
     case "an unknown branch fails" an_unknown_branch_fails;
     case "without a base there is no comparison"
       without_a_base_there_is_no_comparison;
+    case "origin's default branch is the default base"
+      origins_default_branch_is_the_default_base;
+    case "a review whose base is gone moves to the default branch"
+      a_review_whose_base_is_gone_moves_to_the_default_branch;
     case "a stale base counts its upstream" a_stale_base_counts_its_upstream;
     case "unpushed commits are on the base" unpushed_commits_are_on_the_base;
     case "a diverged base counts both sides" a_diverged_base_counts_both_sides;

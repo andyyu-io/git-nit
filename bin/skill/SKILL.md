@@ -31,7 +31,7 @@ Commit first: only commits are reviewed. Then, on the branch:
 git nit review request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
 ```
 
-Add `--base BRANCH` if it wouldn't merge into `main`. A branch has one open or approved review at a time, and later commits join it by themselves.
+Add `--base BRANCH` if it wouldn't merge into the default branch of `origin` (`main` if git doesn't know one). A branch has one open or approved review at a time, and later commits join it by themselves.
 
 Then, without being asked, unless the user said not to:
 

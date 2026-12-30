@@ -488,7 +488,10 @@ type review_request = {
   body: string (** The description, in markdown; empty if left out. *);
   branch: string (** The branch to review. *);
   base: string option
-    (** The branch it would merge into; main if left out. *);
+    (**
+      The branch it would merge into; if left out, the default branch of
+      origin, or main if git doesn't know one.
+    *);
   author: author option
     (**
       Who requests it; the author the server acts as if left out. The page
@@ -957,7 +960,7 @@ type branch_comparison = {
   base: string
     (**
       The branch compared with: the base of the branch's live review, or else
-      main.
+      the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
   behind: int (** Commits on the base that aren't on the branch. *)

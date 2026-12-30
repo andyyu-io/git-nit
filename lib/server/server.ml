@@ -174,9 +174,8 @@ let create_review session body =
     | Some a -> Session.acting_as session a
     | None -> session
   in
-  Reviews.request session ~head:r.branch ~title:r.title ~body:r.body
-    ~base:(Option.value r.base ~default:Repository.default_base)
-    ()
+  Reviews.request session ~head:r.branch ?base:r.base ~title:r.title
+    ~body:r.body ()
 
 let patch_review session rid body =
   match parse Api_j.review_patch_of_string body with
