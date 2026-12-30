@@ -44,6 +44,10 @@ val config_section : repo -> string -> config_entry list
 val current_branch : repo -> string
 (** The branch checked out in the repo's working tree. *)
 
+val default_branch : repo -> string option
+(** The default branch of the remote [origin], from [refs/remotes/origin/HEAD],
+    which [git clone] sets. [None] when that isn't set. *)
+
 val resolve_branch : repo -> string -> Oid.t option
 (** The commit a local branch points at, if the branch exists. *)
 
