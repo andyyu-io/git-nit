@@ -9,7 +9,8 @@ import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
 import { ownRange, pushedRange, patchset } from "./patchsets";
 import { useAction } from "../lib/action";
-import { AnchorPill, Comments, Quoted, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
+import { AnchorPill, Comments, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
+import { Quoted } from "../threads/quoted";
 import { ThreadFooter } from "../threads/thread-footer";
 import { timeline, type Item } from "./timeline";
 import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
@@ -188,7 +189,7 @@ function ThreadView(props: { thread: A.Thread }) {
         </span>
       </div>
       <Show when={!isCollapsed(t)}>
-        <Quoted quoted={t.quoted} from={t.line_start} />
+        <Quoted of={t} patchset={t.patchset} />
         <Comments comments={t.comments} />
         <ThreadFooter thread={t} drafting={drafting()} />
       </Show>
