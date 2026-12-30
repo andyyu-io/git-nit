@@ -88,9 +88,14 @@ module Reviews : sig
   val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)
 
-  val set_state : tx -> Review_id.t -> Review_state.live -> unit
-  val set_title : tx -> Review_id.t -> string -> unit
-  val set_body : tx -> Review_id.t -> string -> unit
+  val update :
+    tx ->
+    ?state:Review_state.live ->
+    ?title:string ->
+    ?body:string ->
+    Review_id.t ->
+    unit
+  (** Set the fields given, and leave the others as they are. *)
 
   val close : tx -> Review_id.t -> closure -> unit
   (** Set the review closed, by whom and when. *)

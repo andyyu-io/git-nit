@@ -107,9 +107,7 @@ let edit cx ?title ?body rid =
   let review = Stored_review.refresh cx rid in
   Rules.require_role As_author Edit_review ~review (Context.actor_name cx);
   Rules.require_live review;
-  Context.act cx (fun tx ->
-      Option.iter (Store.Reviews.set_title tx rid) title;
-      Option.iter (Store.Reviews.set_body tx rid) body);
+  Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
