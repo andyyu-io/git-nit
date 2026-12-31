@@ -40,7 +40,7 @@ let write_all sink text =
   Eio.Flow.close sink
 
 (* Where a command runs, and the options that say so. *)
-type place = { proc : proc; options : string list }
+type scope = { proc : proc; options : string list }
 
 let in_directory proc dir = { proc; options = [ "-C"; Path.to_string dir ] }
 
@@ -86,8 +86,8 @@ let run ?stdin { proc; options } args =
 let failed args (o : output) = Error.fail (Git_failed (args, o.err))
 
 (* What git prints, which must succeed. *)
-let git ?stdin place args =
-  let o = run ?stdin place args in
+let git ?stdin scope args =
+  let o = run ?stdin scope args in
   match o.code with Some 0 -> o.out | _ -> failed args o
 
 (* The same, or [None] if git exits with 1. Git gives that code no general
@@ -95,8 +95,8 @@ let git ?stdin place args =
    thing: [config --get] and [--get-regexp], [rev-parse --verify -q],
    [merge-base] and [symbolic-ref -q]. With any other command it would hide a
    failure as [None]. *)
-let git_opt place args =
-  let o = run place args in
+let git_opt scope args =
+  let o = run scope args in
   match o.code with
   | Some 0 -> Some o.out
   | Some 1 -> None
@@ -119,13 +119,13 @@ let discover ~sw proc dir =
 type config_source = Config | File of Path.t | Blob of Blob_id.t
 
 let config_value ?(source = Config) repo name =
-  let place, from =
+  let scope, from =
     match source with
     | Config -> (repository repo, [])
     | File path -> (worktree repo, [ "--file"; Path.to_string path ])
     | Blob blob -> (repository repo, [ "--blob"; Blob_id.to_string blob ])
   in
-  git_opt place (("config" :: from) @ [ "--get"; name ])
+  git_opt scope (("config" :: from) @ [ "--get"; name ])
   |> Option.map String.trim
 
 let set_local_config repo name value =
