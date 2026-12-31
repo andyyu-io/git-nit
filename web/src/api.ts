@@ -22,6 +22,8 @@ export type PatchsetNo = number /*int*/
 
 export type BatchNo = number /*int*/
 
+export type ReviewCommentNo = number /*int*/
+
 export type CommentId = number /*int*/
 
 export type DraftEntryId = number /*int*/
@@ -226,11 +228,19 @@ export type ThreadChange = {
   state?: ThreadState;
 }
 
+export type ReviewComment = {
+  n: ReviewCommentNo;
+  author: Author;
+  body: string;
+  batch?: BatchNo;
+  created_at: Time;
+}
+
 export type Batch = {
   n: BatchNo;
   author: Author;
   verdict: Verdict;
-  body?: string;
+  comment?: ReviewComment;
   patchset: PatchsetNo;
   threads: ThreadChange[];
   submitted_at: Time;
@@ -256,6 +266,7 @@ export type ReviewDetail = {
   body: string;
   patchsets: Patchset[];
   batches: Batch[];
+  comments: ReviewComment[];
   threads: Thread[];
   verdicts: Verdict[];
   valid_transitions: ReviewStateKind[];
@@ -272,6 +283,11 @@ export type BatchEvent = {
   threads: Thread[];
 }
 
+export type ReviewCommentPublishedEvent = {
+  review: ReviewId;
+  comment: ReviewComment;
+}
+
 export type ClosedEvent = {
   review: ReviewId;
   closed: Closure;
@@ -280,6 +296,7 @@ export type ClosedEvent = {
 export type Event =
 | { kind: 'Patchset' /* JSON: "patchset" */; value: PatchsetEvent }
 | { kind: 'Batch' /* JSON: "batch" */; value: BatchEvent }
+| { kind: 'Review_comment' /* JSON: "review_comment" */; value: ReviewCommentPublishedEvent }
 | { kind: 'Closed' /* JSON: "closed" */; value: ClosedEvent }
 
 export type Batched = {
@@ -312,9 +329,9 @@ export type ThreadEvent = {
   thread: ThreadNo;
 }
 
-export type NoteEvent = {
+export type ReviewCommentEvent = {
   review: ReviewId;
-  batch: BatchNo;
+  batch?: BatchNo;
   author: Author;
   at: Time;
   body: string;
@@ -339,7 +356,7 @@ export type WatchEvent =
 | { kind: 'Addressed' /* JSON: "addressed" */; value: ThreadEvent }
 | { kind: 'Resolved' /* JSON: "resolved" */; value: ThreadEvent }
 | { kind: 'Reopened' /* JSON: "reopened" */; value: ThreadEvent }
-| { kind: 'Note' /* JSON: "note" */; value: NoteEvent }
+| { kind: 'Review_comment' /* JSON: "review_comment" */; value: ReviewCommentEvent }
 | { kind: 'Approved' /* JSON: "approved" */; value: VerdictEvent }
 | { kind: 'Changes_requested' /* JSON: "changes_requested" */; value: VerdictEvent }
 | { kind: 'Closed' /* JSON: "closed" */; value: ReviewClosedEvent }
@@ -470,6 +487,10 @@ export type DraftEntryPatch = {
 export type BatchRequest = {
   verdict: Verdict;
   body?: string;
+}
+
+export type ReviewCommentRequest = {
+  body: string;
 }
 
 export type ReviewPatch = {
@@ -720,6 +741,14 @@ export function writeBatchNo(x: BatchNo, context: any = x): any {
 }
 
 export function readBatchNo(x: any, context: any = x): BatchNo {
+  return _atd_read_int(x, context);
+}
+
+export function writeReviewCommentNo(x: ReviewCommentNo, context: any = x): any {
+  return _atd_write_int(x, context);
+}
+
+export function readReviewCommentNo(x: any, context: any = x): ReviewCommentNo {
   return _atd_read_int(x, context);
 }
 
@@ -1388,12 +1417,32 @@ export function readThreadChange(x: any, context: any = x): ThreadChange {
   };
 }
 
+export function writeReviewComment(x: ReviewComment, context: any = x): any {
+  return {
+    'n': _atd_write_required_field('ReviewComment', 'n', writeReviewCommentNo, x.n, x),
+    'author': _atd_write_required_field('ReviewComment', 'author', writeAuthor, x.author, x),
+    'body': _atd_write_required_field('ReviewComment', 'body', _atd_write_string, x.body, x),
+    'batch': _atd_write_optional_field(writeBatchNo, x.batch, x),
+    'created_at': _atd_write_required_field('ReviewComment', 'created_at', writeTime, x.created_at, x),
+  };
+}
+
+export function readReviewComment(x: any, context: any = x): ReviewComment {
+  return {
+    n: _atd_read_required_field('ReviewComment', 'n', readReviewCommentNo, x['n'], x),
+    author: _atd_read_required_field('ReviewComment', 'author', readAuthor, x['author'], x),
+    body: _atd_read_required_field('ReviewComment', 'body', _atd_read_string, x['body'], x),
+    batch: _atd_read_optional_field(readBatchNo, x['batch'], x),
+    created_at: _atd_read_required_field('ReviewComment', 'created_at', readTime, x['created_at'], x),
+  };
+}
+
 export function writeBatch(x: Batch, context: any = x): any {
   return {
     'n': _atd_write_required_field('Batch', 'n', writeBatchNo, x.n, x),
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
-    'body': _atd_write_optional_field(_atd_write_string, x.body, x),
+    'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
     'patchset': _atd_write_required_field('Batch', 'patchset', writePatchsetNo, x.patchset, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
     'submitted_at': _atd_write_required_field('Batch', 'submitted_at', writeTime, x.submitted_at, x),
@@ -1405,7 +1454,7 @@ export function readBatch(x: any, context: any = x): Batch {
     n: _atd_read_required_field('Batch', 'n', readBatchNo, x['n'], x),
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
-    body: _atd_read_optional_field(_atd_read_string, x['body'], x),
+    comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
     patchset: _atd_read_required_field('Batch', 'patchset', readPatchsetNo, x['patchset'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
     submitted_at: _atd_read_required_field('Batch', 'submitted_at', readTime, x['submitted_at'], x),
@@ -1442,6 +1491,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('ReviewDetail', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
+    'comments': _atd_write_required_field('ReviewDetail', 'comments', _atd_write_array(writeReviewComment), x.comments, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
     'verdicts': _atd_write_required_field('ReviewDetail', 'verdicts', _atd_write_array(writeVerdict), x.verdicts, x),
     'valid_transitions': _atd_write_required_field('ReviewDetail', 'valid_transitions', _atd_write_array(writeReviewStateKind), x.valid_transitions, x),
@@ -1464,6 +1514,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('ReviewDetail', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
+    comments: _atd_read_required_field('ReviewDetail', 'comments', _atd_read_array(readReviewComment), x['comments'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
     verdicts: _atd_read_required_field('ReviewDetail', 'verdicts', _atd_read_array(readVerdict), x['verdicts'], x),
     valid_transitions: _atd_read_required_field('ReviewDetail', 'valid_transitions', _atd_read_array(readReviewStateKind), x['valid_transitions'], x),
@@ -1500,6 +1551,20 @@ export function readBatchEvent(x: any, context: any = x): BatchEvent {
   };
 }
 
+export function writeReviewCommentPublishedEvent(x: ReviewCommentPublishedEvent, context: any = x): any {
+  return {
+    'review': _atd_write_required_field('ReviewCommentPublishedEvent', 'review', writeReviewId, x.review, x),
+    'comment': _atd_write_required_field('ReviewCommentPublishedEvent', 'comment', writeReviewComment, x.comment, x),
+  };
+}
+
+export function readReviewCommentPublishedEvent(x: any, context: any = x): ReviewCommentPublishedEvent {
+  return {
+    review: _atd_read_required_field('ReviewCommentPublishedEvent', 'review', readReviewId, x['review'], x),
+    comment: _atd_read_required_field('ReviewCommentPublishedEvent', 'comment', readReviewComment, x['comment'], x),
+  };
+}
+
 export function writeClosedEvent(x: ClosedEvent, context: any = x): any {
   return {
     'review': _atd_write_required_field('ClosedEvent', 'review', writeReviewId, x.review, x),
@@ -1520,6 +1585,8 @@ export function writeEvent(x: Event, context: any = x): any {
       return { 'kind': 'patchset', ...writePatchsetEvent(x.value, x) }
     case 'Batch':
       return { 'kind': 'batch', ...writeBatchEvent(x.value, x) }
+    case 'Review_comment':
+      return { 'kind': 'review_comment', ...writeReviewCommentPublishedEvent(x.value, x) }
     case 'Closed':
       return { 'kind': 'closed', ...writeClosedEvent(x.value, x) }
   }
@@ -1532,6 +1599,8 @@ export function readEvent(x: any, context: any = x): Event {
       return { kind: 'Patchset', value: readPatchsetEvent(x, x) }
     case 'batch':
       return { kind: 'Batch', value: readBatchEvent(x, x) }
+    case 'review_comment':
+      return { kind: 'Review_comment', value: readReviewCommentPublishedEvent(x, x) }
     case 'closed':
       return { kind: 'Closed', value: readClosedEvent(x, x) }
     default:
@@ -1616,23 +1685,23 @@ export function readThreadEvent(x: any, context: any = x): ThreadEvent {
   };
 }
 
-export function writeNoteEvent(x: NoteEvent, context: any = x): any {
+export function writeReviewCommentEvent(x: ReviewCommentEvent, context: any = x): any {
   return {
-    'review': _atd_write_required_field('NoteEvent', 'review', writeReviewId, x.review, x),
-    'batch': _atd_write_required_field('NoteEvent', 'batch', writeBatchNo, x.batch, x),
-    'author': _atd_write_required_field('NoteEvent', 'author', writeAuthor, x.author, x),
-    'at': _atd_write_required_field('NoteEvent', 'at', writeTime, x.at, x),
-    'body': _atd_write_required_field('NoteEvent', 'body', _atd_write_string, x.body, x),
+    'review': _atd_write_required_field('ReviewCommentEvent', 'review', writeReviewId, x.review, x),
+    'batch': _atd_write_optional_field(writeBatchNo, x.batch, x),
+    'author': _atd_write_required_field('ReviewCommentEvent', 'author', writeAuthor, x.author, x),
+    'at': _atd_write_required_field('ReviewCommentEvent', 'at', writeTime, x.at, x),
+    'body': _atd_write_required_field('ReviewCommentEvent', 'body', _atd_write_string, x.body, x),
   };
 }
 
-export function readNoteEvent(x: any, context: any = x): NoteEvent {
+export function readReviewCommentEvent(x: any, context: any = x): ReviewCommentEvent {
   return {
-    review: _atd_read_required_field('NoteEvent', 'review', readReviewId, x['review'], x),
-    batch: _atd_read_required_field('NoteEvent', 'batch', readBatchNo, x['batch'], x),
-    author: _atd_read_required_field('NoteEvent', 'author', readAuthor, x['author'], x),
-    at: _atd_read_required_field('NoteEvent', 'at', readTime, x['at'], x),
-    body: _atd_read_required_field('NoteEvent', 'body', _atd_read_string, x['body'], x),
+    review: _atd_read_required_field('ReviewCommentEvent', 'review', readReviewId, x['review'], x),
+    batch: _atd_read_optional_field(readBatchNo, x['batch'], x),
+    author: _atd_read_required_field('ReviewCommentEvent', 'author', readAuthor, x['author'], x),
+    at: _atd_read_required_field('ReviewCommentEvent', 'at', readTime, x['at'], x),
+    body: _atd_read_required_field('ReviewCommentEvent', 'body', _atd_read_string, x['body'], x),
   };
 }
 
@@ -1682,8 +1751,8 @@ export function writeWatchEvent(x: WatchEvent, context: any = x): any {
       return { 'kind': 'resolved', ...writeThreadEvent(x.value, x) }
     case 'Reopened':
       return { 'kind': 'reopened', ...writeThreadEvent(x.value, x) }
-    case 'Note':
-      return { 'kind': 'note', ...writeNoteEvent(x.value, x) }
+    case 'Review_comment':
+      return { 'kind': 'review_comment', ...writeReviewCommentEvent(x.value, x) }
     case 'Approved':
       return { 'kind': 'approved', ...writeVerdictEvent(x.value, x) }
     case 'Changes_requested':
@@ -1706,8 +1775,8 @@ export function readWatchEvent(x: any, context: any = x): WatchEvent {
       return { kind: 'Resolved', value: readThreadEvent(x, x) }
     case 'reopened':
       return { kind: 'Reopened', value: readThreadEvent(x, x) }
-    case 'note':
-      return { kind: 'Note', value: readNoteEvent(x, x) }
+    case 'review_comment':
+      return { kind: 'Review_comment', value: readReviewCommentEvent(x, x) }
     case 'approved':
       return { kind: 'Approved', value: readVerdictEvent(x, x) }
     case 'changes_requested':
@@ -2130,6 +2199,18 @@ export function readBatchRequest(x: any, context: any = x): BatchRequest {
   return {
     verdict: _atd_read_field_with_default(readVerdict, {kind: 'Comment'}, x['verdict'], x),
     body: _atd_read_optional_field(_atd_read_string, x['body'], x),
+  };
+}
+
+export function writeReviewCommentRequest(x: ReviewCommentRequest, context: any = x): any {
+  return {
+    'body': _atd_write_required_field('ReviewCommentRequest', 'body', _atd_write_string, x.body, x),
+  };
+}
+
+export function readReviewCommentRequest(x: any, context: any = x): ReviewCommentRequest {
+  return {
+    body: _atd_read_required_field('ReviewCommentRequest', 'body', _atd_read_string, x['body'], x),
   };
 }
 

@@ -54,6 +54,17 @@ type thread_event = {
   thread: thread_no (** The thread that was moved. *)
 }
 
+type review_comment_event = {
+  review: review_id (** The review it is on. *);
+  batch: batch_no option
+    (**
+      The batch it was submitted in; absent if it was published by itself.
+    *);
+  author: author (** Who wrote it. *);
+  at: time (** When it was published. *);
+  body: string (** A comment on the review as a whole, as markdown. *)
+}
+
 type review_closed_event = {
   review: review_id (** The review that was closed. *);
   author: author (** Who closed it: its author or a reviewer. *);
@@ -85,18 +96,7 @@ type patchset_event = {
   patchset: patchset (** The new patchset. *)
 }
 
-type note_event = {
-  review: review_id (** The review it was submitted on. *);
-  batch: batch_no
-    (**
-      The batch it was submitted in: the events of one batch come together.
-    *);
-  author: author (** Who submitted it. *);
-  at: time (** When it was submitted. *);
-  body: string (** A note on the review as a whole, as markdown. *)
-}
-
-(** A comment, unique in the repository. *)
+(** A comment on a thread, unique in the repository. *)
 type comment_id = Ids.Comment_id.t
 
 type new_comment = {
@@ -123,11 +123,17 @@ type comment_event = {
 type watch_event = [
     `Patchset of patchset_event (** The branch moved. *)
   | `Comment of comment_event
-      (** A comment was added, which may have started its thread. *)
+      (**
+        A comment was added to a thread, which may have started its thread.
+      *)
   | `Addressed of thread_event (** The author marked a thread dealt with. *)
   | `Resolved of thread_event (** A reviewer resolved a thread. *)
   | `Reopened of thread_event (** A reviewer reopened a thread. *)
-  | `Note of note_event (** A batch had a note on the review as a whole. *)
+  | `Review_comment of review_comment_event
+      (**
+        A comment on the review as a whole was published, in a batch or by
+        itself.
+      *)
   | `Approved of verdict_event (** A reviewer approved the review. *)
   | `Changes_requested of verdict_event (** A reviewer requested changes. *)
   | `Closed of review_closed_event
@@ -175,7 +181,10 @@ type viewed_files = {
 }
 
 type verdict = [
-    `Comment (** Nothing; the batch only publishes drafts or a note. *)
+    `Comment
+      (**
+        Nothing; the batch only publishes drafts or a comment on the review.
+      *)
   | `Approve (** Reviewer only; marks the review approved. *)
   | `Request_changes
       (** Reviewer only; takes an approved review back to open. *)
@@ -398,6 +407,23 @@ type symbol_docs = {
   documentation: string option (** In Markdown. *)
 }
 
+(**
+  A comment on a review as a whole, within its review; numbered from 1 in
+  each review.
+*)
+type review_comment_no = Ids.Review_comment_no.t
+
+type review_comment = {
+  n: review_comment_no (** The comment's number in its review. *);
+  author: author (** Who wrote it. *);
+  body: string (** The text, as markdown. *);
+  batch: batch_no option
+    (**
+      The batch it was submitted in; absent if it was published by itself.
+    *);
+  created_at: time (** When it was published. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 
@@ -416,7 +442,7 @@ type batch = {
   n: batch_no (** The batch's number in its review. *);
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
-  body: string option (** A note on the review as a whole. *);
+  comment: review_comment option (** Its comment on the review as a whole. *);
   patchset: patchset_no (** The latest patchset when it was submitted. *);
   threads: thread_change list
     (**
@@ -474,7 +500,8 @@ type review_summary = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *)
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *)
 }
 
 type review_state_kind = [
@@ -537,10 +564,16 @@ type review_detail = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *);
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
+  comments: review_comment list
+    (**
+      Every comment on the review as a whole, in a batch or published by
+      itself, oldest first.
+    *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
     (**
@@ -556,6 +589,15 @@ type review_detail = {
 
 type review_counts = { open_: int; approved: int; closed: int }
 
+type review_comment_request = {
+  body: string (** A comment on the review as a whole, as markdown. *)
+}
+
+type review_comment_published_event = {
+  review: review_id (** The review it is on. *);
+  comment: review_comment (** The comment. *)
+}
+
 type review = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -569,7 +611,8 @@ type review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *);
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -636,6 +679,8 @@ type batch_event = {
 type event = [
     `Patchset of patchset_event (** The branch moved. *)
   | `Batch of batch_event (** A batch was submitted. *)
+  | `Review_comment of review_comment_published_event
+      (** A comment on the review as a whole was published by itself. *)
   | `Closed of closed_event
       (** The author or a reviewer closed the review. *)
 ]
@@ -1016,5 +1061,5 @@ type batch_request = {
     (**
       What the batch says about the review as a whole; comment if left out.
     *);
-  body: string option (** A note on the review as a whole. *)
+  body: string option (** A comment on the review as a whole. *)
 }

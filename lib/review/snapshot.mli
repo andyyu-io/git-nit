@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Store.Batches.row list;
+  review_comments : review_comment list;
 }
 
 val read_in : Store.tx -> Review_id.t -> t

@@ -32,7 +32,7 @@ const setState = entry(9, { kind: "Set_state", value: { thread: 4, state: { kind
 
 const drafting = (entries: A.DraftEntry[]): Drafting => {
   const unused = () => Promise.reject(new Error("only the entries are read"));
-  return { review: 1, entries, add: unused, publish: unused, edit: unused, discard: unused, submit: unused };
+  return { review: 1, entries, add: unused, publish: unused, edit: unused, discard: unused, submit: unused, commentOnReview: unused };
 };
 
 const files = parse({

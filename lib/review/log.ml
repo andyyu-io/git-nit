@@ -28,6 +28,10 @@ let batch =
   Logging.field "batch" ~doc:"A batch of the review." @@ fun n ->
   `Int (Batch_no.to_int n)
 
+let review_comment =
+  Logging.field "comment" ~doc:"A comment on the review as a whole." @@ fun n ->
+  `Int (Review_comment_no.to_int n)
+
 let verdict =
   Logging.field "verdict" ~doc:"What the batch says of the review." @@ fun v ->
   `String (Verdict.to_string v)

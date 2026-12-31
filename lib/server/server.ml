@@ -198,6 +198,10 @@ let create_batch session rid body =
   let r = parse Api_j.batch_request_of_string body in
   Drafts.submit session rid r.verdict ~body:r.body
 
+let create_review_comment session rid body =
+  let r = parse Api_j.review_comment_request_of_string body in
+  Reviews.comment session rid ~body:r.body
+
 let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
 
 let position_in uri : code_position =
@@ -245,6 +249,9 @@ let review_api { session; _ } rid (meth : Http.Method.t) path uri body =
       Drafts.discard session rid entry |> json Api_j.string_of_draft
   | `POST, [ "batches" ] ->
       create_batch session rid body |> json Api_j.string_of_submitted
+  | `POST, [ "comments" ] ->
+      create_review_comment session rid body
+      |> json Api_j.string_of_review_comment
   | `GET, [ "viewed" ] ->
       Reviews.viewed session rid |> json Api_j.string_of_viewed_files
   | `PUT, "viewed" :: (_ :: _ as segments) ->

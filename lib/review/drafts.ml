@@ -194,6 +194,16 @@ let apply_entry a (e : Store.Drafts.row) =
       None
   | `Set_state c -> apply_set_state a e c
 
+let comment_on_review a body =
+  Store.Review_comments.insert a.tx a.rid
+    {
+      n = Store.Review_comments.next_no a.tx a.rid;
+      author = a.author;
+      body;
+      batch = Some a.bn;
+      created_at = a.submitted_at;
+    }
+
 let submit cx rid verdict ~body =
   let actor = Context.actor cx in
   let review = Stored_review.refresh cx rid in
@@ -209,15 +219,9 @@ let submit cx rid verdict ~body =
     Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
     let bn = Store.Batches.next_no tx rid in
     Store.Batches.insert tx rid
-      {
-        n = bn;
-        author = actor;
-        verdict;
-        body;
-        patchset = latest.n;
-        submitted_at;
-      };
+      { n = bn; author = actor; verdict; patchset = latest.n; submitted_at };
     let a = { tx; rid; author = actor; bn; submitted_at } in
+    Option.iter (comment_on_review a) body;
     let conflicts = List.filter_map (apply_entry a) entries in
     Store.Drafts.clear tx rid ~author:actor.name;
     Store.Reviews.update tx ?state:(Rules.verdict_state verdict) rid;

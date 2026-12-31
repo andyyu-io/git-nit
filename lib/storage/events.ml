@@ -6,23 +6,29 @@ open Columns
 type kind =
   | Patchset_published of Patchset_no.t
   | Batch_published of Batch_no.t
+  | Review_comment_published of Review_comment_no.t
   | Review_closed
 
 type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
 let encode = function
-  | Patchset_published n -> Ok ("patchset", Some n, None)
-  | Batch_published n -> Ok ("batch", None, Some n)
-  | Review_closed -> Ok ("closed", None, None)
+  | Patchset_published n -> Ok ("patchset", Some n, None, None)
+  | Batch_published n -> Ok ("batch", None, Some n, None)
+  | Review_comment_published n -> Ok ("review_comment", None, None, Some n)
+  | Review_closed -> Ok ("closed", None, None, None)
 
 let decode = function
-  | "patchset", Some n, None -> Ok (Patchset_published n)
-  | "batch", None, Some n -> Ok (Batch_published n)
-  | "closed", None, None -> Ok Review_closed
-  | name, _, _ -> Error (Format.asprintf "a malformed %s event" name)
+  | "patchset", Some n, None, None -> Ok (Patchset_published n)
+  | "batch", None, Some n, None -> Ok (Batch_published n)
+  | "review_comment", None, None, Some n -> Ok (Review_comment_published n)
+  | "closed", None, None, None -> Ok Review_closed
+  | name, _, _, _ -> Error (Format.asprintf "a malformed %s event" name)
 
 let kind =
-  Ty.(custom ~encode ~decode (t3 string (option patchset_no) (option batch_no)))
+  Ty.(
+    custom ~encode ~decode
+      (t4 string (option patchset_no) (option batch_no)
+         (option review_comment_no)))
 
 let insert_sql =
   Db.Sql.v
@@ -33,10 +39,11 @@ let insert_sql =
         kind,
         patchset,
         batch,
+        review_comment,
         author,
         occurred_at
       )
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     |}
 
 let insert db rid kind ~author ~occurred_at =
@@ -56,7 +63,7 @@ let after_sql =
   Db.Sql.v
     Ty.(t3 review_id event_seq author_name -->* row)
     {|
-      SELECT seq, review, kind, patchset, batch
+      SELECT seq, review, kind, patchset, batch, review_comment
       FROM events
       WHERE review = ?
         AND seq > ?
@@ -70,7 +77,7 @@ let since_sql =
   Db.Sql.v
     Ty.(t2 event_seq int -->* row)
     {|
-      SELECT seq, review, kind, patchset, batch
+      SELECT seq, review, kind, patchset, batch, review_comment
       FROM events
       WHERE seq > ?
       ORDER BY seq
