@@ -6,7 +6,11 @@ open Types
 type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 
 type repo
-(** A working tree and the git directory shared by all its worktrees. *)
+(** A working tree and the git directory shared by all its worktrees. What is
+    the same from every worktree, such as refs, objects and config, is read from
+    the git directory, so it can still be read once the working tree is removed;
+    only {!current_branch}, {!head}, {!has_changes}, {!tracked_files} and
+    [config_value ~source:(File _)] need the working tree. *)
 
 val discover : sw:Eio.Switch.t -> proc -> Path.t -> repo
 (** The repository a directory is in. The git process that reads its objects,
