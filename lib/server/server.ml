@@ -57,8 +57,8 @@ let status : Error.t -> Http.Status.t = function
   | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
-  | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
-  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
+  | Git_failed _ | Schema_mismatch _ | Sqlite_too_old _ | No_author
+  | Agent_needs_name | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
   | Unknown_theme_setting _ | Unknown_theme _ | Unknown_theme_variable _
   | Unknown_theme_base _ | Invalid_colour _ | Builtin_theme_redefined _
   | Invalid_port _ | Port_in_use _ | Language_server_failed _

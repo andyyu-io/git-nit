@@ -6,8 +6,21 @@ type tx = Db.tx
 
 let path ~common_dir = Path.(common_dir / "git-nit.db")
 
+(* Version numbers, compared part by part. *)
+let version_parts version =
+  version |> String.split_on_char '.' |> List.map int_of_string
+
+let require_sqlite db =
+  let found = Db.read db Db.sqlite_version in
+  let needed = Migrations.sqlite_needed in
+  if compare (version_parts found) (version_parts needed) < 0 then begin
+    Db.close db;
+    Error.fail (Sqlite_too_old { found; needed })
+  end
+
 let open_ ~sw ~stdenv path last =
   let db = Db.open_ ~sw ~stdenv path in
+  require_sqlite db;
   let target = List.length Migrations.all in
   match Migrator.run db last ~target Migrations.all with
   | Ok () -> db

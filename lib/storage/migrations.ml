@@ -3,6 +3,10 @@
    a fixed number of digits, so ordering them as text orders them in time;
    rows with the same time keep the order they were written in. *)
 
+(* The oldest SQLite that runs every migration: 3.53.0 added [ALTER COLUMN ...
+   SET NOT NULL]. *)
+let sqlite_needed = "3.53.0"
+
 let all : Database.Migrator.migration list =
   [
     {
