@@ -40,15 +40,12 @@ export interface BaseChange {
   to: string;
 }
 
-/** What made a snapshot: the review's request, a push, which may come with a
-    new base branch, or a new base branch alone. */
-export type SnapshotChange =
-  | { kind: "started" }
-  | { kind: "pushed"; base: BaseChange | undefined }
-  | { kind: "rebased"; base: BaseChange };
+/** What made a snapshot after the first: a push, which may come with a new
+    base branch, or a new base branch alone. */
+export type SnapshotChange = { kind: "pushed"; base: BaseChange | undefined } | { kind: "rebased"; base: BaseChange };
 
 export function snapshotChange(r: A.ReviewDetail, v: A.Snapshot): SnapshotChange {
-  if (v.n === 1) return { kind: "started" };
+  if (v.n === 1) throw new Error(`snapshot 1 of review ${r.id} is its request, not a change`);
   const before = snapshot(r, v.n - 1);
   const base = before.base_branch === v.base_branch ? undefined : { from: before.base_branch, to: v.base_branch };
   if (before.head !== v.head) return { kind: "pushed", base };

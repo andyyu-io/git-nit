@@ -87,7 +87,7 @@ test("a pushed snapshot shows what its push changed, and the first its own chang
 test("a snapshot says whether it was pushed, given a new base branch, or both", () => {
   const ps = [snapshot(1, "b", "feature"), snapshot(2, "b", "feature"), snapshot(3, "m", "main", "h2"), snapshot(4, "n", "other")];
   const r = review(ps);
-  assert.deepEqual(snapshotChange(r, ps[0]!), { kind: "started" });
+  assert.throws(() => snapshotChange(r, ps[0]!));
   assert.deepEqual(snapshotChange(r, ps[1]!), { kind: "pushed", base: undefined });
   assert.deepEqual(snapshotChange(r, ps[2]!), { kind: "rebased", base: { from: "feature", to: "main" } });
   assert.deepEqual(snapshotChange(r, ps[3]!), { kind: "pushed", base: { from: "main", to: "other" } });

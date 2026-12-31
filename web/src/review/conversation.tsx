@@ -29,7 +29,7 @@ export function Conversation() {
   return (
     <div class="conversation">
       <div class="timeline">
-        <TimelineCard author={r().author} head={<>opened this review</>} at={r().snapshots[0]?.seen_at}>
+        <TimelineCard author={r().author} head={<Opened review={r()} />} at={r().snapshots[0]?.seen_at}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
             {(body) => (
               <div class="body">
@@ -167,6 +167,16 @@ function ClosedItem(props: { closed: A.Closure }) {
   );
 }
 
+/** The opening card's head: the review was opened on its first snapshot. */
+function Opened(props: { review: A.ReviewDetail }) {
+  const first = () => snapshot(props.review, 1);
+  return (
+    <>
+      opened this review on <Link href={links.files(props.review.id, ownRange(first()))}>snapshot 1</Link>
+    </>
+  );
+}
+
 function BaseChanged(props: { base: BaseChange }) {
   return (
     <>
@@ -180,7 +190,6 @@ function changeRange(r: A.ReviewDetail, v: A.Snapshot, change: SnapshotChange) {
   switch (change.kind) {
     case "pushed":
       return pushedRange(r, v);
-    case "started":
     case "rebased":
       return ownRange(v);
   }
@@ -194,8 +203,6 @@ function SnapshotItem(props: { snapshot: A.Snapshot; author: A.Author }) {
   const what = (): JSX.Element => {
     const c = change();
     switch (c.kind) {
-      case "started":
-        return <>started <Link href={href()}>snapshot {v.n}</Link></>;
       case "pushed":
         return (
           <>
