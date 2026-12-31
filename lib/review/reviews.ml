@@ -43,7 +43,7 @@ let request cx ?head ?base ~title ~body () =
       m "requested a review"
         (Context.done_to rid cx
            [ Log.branch branch; Log.base base; Log.head head ]));
-  Snapshot.review_view cx rid
+  Published.review_view cx rid
 
 let sync cx =
   let live tx =
@@ -71,8 +71,8 @@ let require_same_sort ({ sort; direction = _ } : Review_order.t)
       (Review_sort.to_string sort)
 
 let summary cx (row : Store.Reviews.row) =
-  let s = Snapshot.read cx row.id in
-  Views.summary row s.patchsets (Snapshot.thread_states s)
+  let s = Published.read cx row.id in
+  Views.summary row s.patchsets (Published.thread_states s)
 
 let list cx ?state ?(order = Review_order.default) ?after ?limit () :
     review_page =
@@ -92,23 +92,23 @@ let counts cx = Context.read cx Store.Reviews.counts
 
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
-  let s = Snapshot.read cx rid in
+  let s = Published.read cx rid in
   Views.detail
     ~verdicts:(Rules.verdicts ~review:s.review (Context.actor_name cx))
     ~valid_transitions:(Rules.valid_review_transitions s.review)
     s.review s.patchsets
-    (Snapshot.thread_views cx s)
-    (Snapshot.batch_views s) s.review_comments
+    (Published.thread_views cx s)
+    (Published.batch_views s) s.review_comments
 
 let thread cx rid tn =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
-  Snapshot.read cx rid |> Snapshot.thread_views cx
+  Published.read cx rid |> Published.thread_views cx
   |> List.find_opt (fun (t : thread) -> Thread_no.equal t.n tn)
   |> Error.or_fail (Thread_not_found (rid, tn))
 
 let threads cx rid state =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
-  let all = Snapshot.read cx rid |> Snapshot.thread_views cx in
+  let all = Published.read cx rid |> Published.thread_views cx in
   match state with
   | None -> all
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
@@ -128,7 +128,7 @@ let edit cx ?title ?body ?base rid =
   Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body ?base rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
-  Snapshot.review_view cx rid
+  Published.review_view cx rid
 
 let comment cx rid ~body =
   let review = Stored_review.refresh cx rid in
@@ -164,7 +164,7 @@ let close cx rid =
       Store.Events.insert tx rid Review_closed ~author:(Context.actor_name cx)
         ~occurred_at:at);
   Log.info (fun m -> m "closed the review" (Context.done_to rid cx []));
-  Snapshot.review_view cx rid
+  Published.review_view cx rid
 
 (* Viewed files *)
 

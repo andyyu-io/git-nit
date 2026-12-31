@@ -4,7 +4,7 @@ open Types
 
 let entry_view cx rid =
   let patchsets = Context.read cx (fun tx -> Store.Patchsets.all tx rid) in
-  Views.draft_entry ~anchor:(Snapshot.anchors cx patchsets)
+  Views.draft_entry ~anchor:(Published.anchors cx patchsets)
 
 let draft_view cx rid entries : draft =
   let view = entry_view cx rid in
@@ -55,7 +55,7 @@ let add_entry cx rid ?(check = fun _ -> ()) action =
   entry_view cx rid entry
 
 let quoted_lines cx rid (nt : New_thread.t) =
-  let oid = Snapshot.side_oid nt.side (Stored_review.latest_patchset cx rid) in
+  let oid = Published.side_oid nt.side (Stored_review.latest_patchset cx rid) in
   match Git.file_lines (Context.repo cx) oid nt.path with
   | Some lines -> Rules.quote nt.lines ~path:nt.path lines
   | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
@@ -238,5 +238,5 @@ let submit cx rid verdict ~body =
              Log.entries entries;
              Log.conflicts (List.length conflicts);
            ]));
-  let batch = Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find bn in
+  let batch = Published.read cx rid |> Published.batch_views |> Batch.find bn in
   ({ batch; conflicts } : submitted)
