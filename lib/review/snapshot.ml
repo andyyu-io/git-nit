@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Store.Batches.row list;
+  review_comments : review_comment list;
 }
 
 let read_in tx rid =
@@ -22,6 +23,7 @@ let read_in tx rid =
     comments = Store.Comments.all tx rid;
     states = Store.State_changes.all tx rid;
     batches = Store.Batches.all tx rid;
+    review_comments = Store.Review_comments.all tx rid;
   }
 
 let read cx rid = Context.read cx (fun tx -> read_in tx rid)
@@ -79,7 +81,10 @@ let thread_views cx (s : t) =
 let batch_views (s : t) =
   s.batches
   |> List.map @@ fun (b : Store.Batches.row) ->
-     Views.batch ~threads:(Views.thread_changes s.comments s.states b.n) b
+     Views.batch
+       ~threads:(Views.thread_changes s.comments s.states b.n)
+       ~comment:(Store.Review_comments.in_batch b.n s.review_comments)
+       b
 
 let review_view cx rid =
   let s = read cx rid in

@@ -10,7 +10,9 @@ type patchset_no <doc text="A patchset within its review: 1 is the branch when t
   int wrap <ocaml module="Ids.Patchset_no">
 type batch_no <doc text="A batch within its review; numbered from 1 in each review, in the order they were submitted."> =
   int wrap <ocaml module="Ids.Batch_no">
-type comment_id <doc text="A comment, unique in the repository."> =
+type review_comment_no <doc text="A comment on a review as a whole, within its review; numbered from 1 in each review."> =
+  int wrap <ocaml module="Ids.Review_comment_no">
+type comment_id <doc text="A comment on a thread, unique in the repository."> =
   int wrap <ocaml module="Ids.Comment_id">
 type draft_entry_id <doc text="An entry in someone's draft, unique in the repository."> =
   int wrap <ocaml module="Ids.Draft_entry_id">
@@ -78,7 +80,7 @@ type thread_state = [
 (* What a batch says about the review as a whole. *)
 type verdict = [
   | Comment <json name="comment">
-      <doc text="Nothing; the batch only publishes drafts or a note.">
+      <doc text="Nothing; the batch only publishes drafts or a comment on the review.">
   | Approve <json name="approve"> <doc text="Reviewer only; marks the review approved.">
   | Request_changes <json name="request_changes">
       <doc text="Reviewer only; takes an approved review back to open.">
@@ -152,7 +154,7 @@ type review_summary = {
     : int;
   created_at <doc text="When it was requested.">
     : time;
-  updated_at <doc text="When its last patchset, batch or closing was.">
+  updated_at <doc text="When its last patchset, batch, review comment or closing was.">
     : time;
 }
 
@@ -296,6 +298,21 @@ type thread_change = {
     : thread_state option;
 }
 
+(* A comment on the review as a whole. One published by itself has no batch, so
+   it isn't a review. *)
+type review_comment = {
+  n <doc text="The comment's number in its review.">
+    : review_comment_no;
+  author <doc text="Who wrote it.">
+    : author;
+  body <doc text="The text, as markdown.">
+    : string;
+  ?batch <doc text="The batch it was submitted in; absent if it was published by itself.">
+    : batch_no option;
+  created_at <doc text="When it was published.">
+    : time;
+}
+
 (* Drafts one person published together, with an optional verdict. *)
 type batch = {
   n <doc text="The batch's number in its review.">
@@ -304,8 +321,8 @@ type batch = {
     : author;
   verdict <doc text="What it says about the review as a whole.">
     : verdict;
-  ?body <doc text="A note on the review as a whole.">
-    : string option;
+  ?comment <doc text="Its comment on the review as a whole.">
+    : review_comment option;
   patchset <doc text="The latest patchset when it was submitted.">
     : patchset_no;
   threads <doc text="What it did to each thread it has comments or state changes on, by number.">
@@ -323,6 +340,8 @@ type review_detail = {
   inherit review;
   batches <doc text="Every submitted batch, oldest first.">
     : batch list;
+  comments <doc text="Every comment on the review as a whole, in a batch or published by itself, oldest first.">
+    : review_comment list;
   threads <doc text="Every thread the viewer can see, by number.">
     : thread list;
   verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
@@ -347,6 +366,13 @@ type batch_event = {
     : thread list;
 }
 
+type review_comment_published_event = {
+  review <doc text="The review it is on.">
+    : review_id;
+  comment <doc text="The comment.">
+    : review_comment;
+}
+
 type closed_event = {
   review <doc text="The review that was closed.">
     : review_id;
@@ -358,10 +384,11 @@ type closed_event = {
 type event = [
   | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
+  | Review_comment <json name="review_comment"> <doc text="A comment on the review as a whole was published by itself."> of review_comment_published_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
 ] <json adapter.ocaml="Kind_field"> <ts tag="kind">
 
-(* What every [watch] event that comes from a batch says of it. *)
+(* What every [watch] event that always comes from a batch says of it. *)
 type batched = {
   review <doc text="The review it was submitted on."> : review_id;
   batch <doc text="The batch it was submitted in: the events of one batch come together."> : batch_no;
@@ -388,9 +415,12 @@ type thread_event = {
   thread <doc text="The thread that was moved."> : thread_no;
 }
 
-type note_event = {
-  inherit batched;
-  body <doc text="A note on the review as a whole, as markdown."> : string;
+type review_comment_event = {
+  review <doc text="The review it is on."> : review_id;
+  ?batch <doc text="The batch it was submitted in; absent if it was published by itself."> : batch_no option;
+  author <doc text="Who wrote it."> : author;
+  at <doc text="When it was published."> : time;
+  body <doc text="A comment on the review as a whole, as markdown."> : string;
 }
 
 type verdict_event = {
@@ -407,11 +437,11 @@ type review_closed_event = {
    one of these for each thing it did. *)
 type watch_event = [
   | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
-  | Comment <json name="comment"> <doc text="A comment was added, which may have started its thread."> of comment_event
+  | Comment <json name="comment"> <doc text="A comment was added to a thread, which may have started its thread."> of comment_event
   | Addressed <json name="addressed"> <doc text="The author marked a thread dealt with."> of thread_event
   | Resolved <json name="resolved"> <doc text="A reviewer resolved a thread."> of thread_event
   | Reopened <json name="reopened"> <doc text="A reviewer reopened a thread."> of thread_event
-  | Note <json name="note"> <doc text="A batch had a note on the review as a whole."> of note_event
+  | Review_comment <json name="review_comment"> <doc text="A comment on the review as a whole was published, in a batch or by itself."> of review_comment_event
   | Approved <json name="approved"> <doc text="A reviewer approved the review."> of verdict_event
   | Changes_requested <json name="changes_requested"> <doc text="A reviewer requested changes."> of verdict_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of review_closed_event
@@ -578,7 +608,12 @@ type draft_entry_patch = {
 (* What the web API takes to submit a draft as a batch. *)
 type batch_request = {
   ~verdict <ocaml default="`Comment"> <ts default="{kind: 'Comment'}"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
-  ?body <doc text="A note on the review as a whole."> : string option;
+  ?body <doc text="A comment on the review as a whole."> : string option;
+}
+
+(* What the web API takes to comment on a review as a whole. *)
+type review_comment_request = {
+  body <doc text="A comment on the review as a whole, as markdown."> : string;
 }
 
 (* What the web API takes to change a review. *)

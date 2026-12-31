@@ -4,6 +4,7 @@ import type * as A from "../api";
 export type Item =
   | { kind: "patchset"; at: A.Time; patchset: A.Patchset }
   | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] }
+  | { kind: "comment"; at: A.Time; comment: A.ReviewComment }
   | { kind: "closed"; at: A.Time; closed: A.Closure };
 
 /** The review's closing, if it is closed. */
@@ -24,14 +25,15 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
   for (const b of r.batches) for (const { thread } of b.threads) if (!firstBatch.has(thread)) firstBatch.set(thread, b.n);
   return r.batches
     .map((batch) => ({ batch, started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n) }))
-    .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.body !== undefined || started.length > 0);
+    .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.comment !== undefined || started.length > 0);
 }
 
-/** A review's patchsets, batches with the threads each started, and its closing, in time order. */
+/** A review's patchsets, batches with the threads each started, comments on the review published by themselves and its closing, in time order. */
 export function timeline(r: A.ReviewDetail): Item[] {
   const items: Item[] = [
     ...r.patchsets.map((patchset): Item => ({ kind: "patchset", at: patchset.seen_at, patchset })),
     ...reviews(r).map((v): Item => ({ kind: "batch", at: v.batch.submitted_at, ...v })),
+    ...r.comments.filter((c) => c.batch === undefined).map((comment): Item => ({ kind: "comment", at: comment.created_at, comment })),
     ...closing(r.state),
   ];
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

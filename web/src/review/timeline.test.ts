@@ -12,7 +12,7 @@ const batch = (n: number, submitted_at: string): A.Batch => ({
   n,
   author: you,
   verdict: { kind: "Comment" },
-  body: "note",
+  comment: { n, author: you, body: "Nice", batch: n, created_at: submitted_at },
   patchset: 1,
   threads: [],
   submitted_at,
@@ -33,6 +33,7 @@ const review = (closed?: A.Closure): A.ReviewDetail => ({
   body: "",
   patchsets: [patchset(1, "2026-01-01T00:00:00.000000Z"), patchset(2, "2026-01-03T00:00:00.000000Z")],
   batches: [batch(1, "2026-01-02T00:00:00.000000Z"), batch(2, "2026-01-05T00:00:00.000000Z")],
+  comments: [],
   threads: [],
   verdicts: [],
   valid_transitions: [],
@@ -45,12 +46,20 @@ test("an open review's timeline has no closing", () => {
 });
 
 test("a batch of only replies or state changes isn't on the timeline", () => {
-  const replied = { ...batch(3, "2026-01-06T00:00:00.000000Z"), body: undefined };
+  const replied = { ...batch(3, "2026-01-06T00:00:00.000000Z"), comment: undefined };
   const r = review();
   const kept = kinds(r);
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, replied] }), kept);
   const approved: A.Batch = { ...replied, verdict: { kind: "Approve" } };
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, approved] }), [...kept, "batch 2026-01-06"]);
+});
+
+test("a review comment is on the timeline, in time order, unless its batch is", () => {
+  const comment: A.ReviewComment = { n: 1, author: you, body: "Nice", created_at: "2026-01-04T00:00:00.000000Z" };
+  const r = { ...review(), comments: [comment, { ...comment, n: 2, batch: 1 }] };
+  const item = timeline(r)[3];
+  assert.deepEqual(item, { kind: "comment", at: comment.created_at, comment });
+  assert.equal(timeline(r).filter((i) => i.kind === "comment").length, 1);
 });
 
 test("the closing is in time order among the other items", () => {

@@ -36,7 +36,7 @@ let kind : watch_event -> string = function
   | `Addressed _ -> "addressed"
   | `Resolved _ -> "resolved"
   | `Reopened _ -> "reopened"
-  | `Note _ -> "note"
+  | `Review_comment _ -> "review_comment"
   | `Approved _ -> "approved"
   | `Changes_requested _ -> "changes_requested"
   | `Closed _ -> "closed"
@@ -406,7 +406,10 @@ let watch_prints_each_thing_a_batch_did () =
     | `Addressed t | `Resolved t | `Reopened t ->
         Format.asprintf "%a %s %a" Batch_no.pp t.batch (kind e) Thread_no.pp
           t.thread
-    | `Note n -> Format.asprintf "%a note: %s" Batch_no.pp n.batch n.body
+    | `Review_comment n ->
+        Format.asprintf "%a on the review: %s"
+          (Format.pp_print_option Batch_no.pp)
+          n.batch n.body
     | `Approved v | `Changes_requested v ->
         Format.asprintf "%a %s by %a" Batch_no.pp v.batch (kind e) Author.pp
           v.author.name
@@ -417,7 +420,7 @@ let watch_prints_each_thing_a_batch_did () =
       "3 comment on 1: still broken";
       "3 reopened 1";
       "3 comment on 2: new";
-      "3 note: two left";
+      "3 on the review: two left";
       "3 changes_requested by you";
       "4 resolved 1";
       "4 approved by you";
@@ -496,6 +499,64 @@ let a_body_alone_can_be_submitted () =
   as_ you dir @@ fun session ->
   let s = Drafts.submit session rid `Comment ~body:(Some "looks reasonable") in
   Alcotest.check int "threads" 0 (List.length s.batch.threads)
+
+let a_review_comment_leaves_the_draft () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  as_ you dir (fun session ->
+      ignore (Drafts.comment session rid (new_thread (lines 1 1)));
+      ignore (Reviews.comment session rid ~body:"looks reasonable");
+      Alcotest.check int "still drafted" 1
+        (List.length (Drafts.show session rid).entries);
+      Alcotest.check int "threads published" 0
+        (List.length (Reviews.threads session rid None)));
+  as_ agent dir @@ fun session ->
+  match Events.pending session rid with
+  | [ `Review_comment { batch = None; body; _ } ] ->
+      Alcotest.check string "body" "looks reasonable" body
+  | events ->
+      Alcotest.failf "expected a review comment by itself, got %s"
+        (String.concat ", " (kinds events))
+
+let a_review_comment_is_not_a_batch () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  as_ you dir @@ fun session ->
+  ignore (Reviews.comment session rid ~body:"first");
+  ignore (Drafts.submit session rid `Comment ~body:(Some "a review"));
+  ignore (Reviews.comment session rid ~body:"second");
+  let r = Reviews.show session rid in
+  Alcotest.check strings "comments"
+    [ "1 first"; "2 a review, batch 1"; "3 second" ]
+    (r.comments
+    |> List.map @@ fun (c : review_comment) ->
+       Format.asprintf "%a %s%a" Review_comment_no.pp c.n c.body
+         (Format.pp_print_option (fun ppf ->
+              Format.fprintf ppf ", batch %a" Batch_no.pp))
+         c.batch);
+  Alcotest.(check (list (option string)))
+    "batches" [ Some "a review" ]
+    (List.map
+       (fun (b : batch) ->
+         Option.map (fun (c : review_comment) -> c.body) b.comment)
+       r.batches)
+
+let a_review_comment_keeps_an_approval () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  ignore (submit ~verdict:`Approve you dir rid);
+  as_ agent dir @@ fun session ->
+  ignore (Reviews.comment session rid ~body:"thanks");
+  match (Reviews.show session rid).state with
+  | `Approved -> ()
+  | `Open | `Closed _ -> Alcotest.fail "expected it to stay approved"
+
+let a_review_comment_on_a_closed_review_fails () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  expect_error "review_closed" @@ fun () ->
+  as_ you dir (fun session -> Reviews.comment session rid ~body:"too late")
 
 let discarding_an_entry () =
   with_repo @@ fun dir ->
@@ -1594,6 +1655,13 @@ let suites =
         case "own events are not reported" own_events_are_not_reported;
         case "nothing to submit fails" nothing_to_submit_fails;
         case "a body alone can be submitted" a_body_alone_can_be_submitted;
+        case "a review comment leaves the draft"
+          a_review_comment_leaves_the_draft;
+        case "a review comment is not a batch" a_review_comment_is_not_a_batch;
+        case "a review comment keeps an approval"
+          a_review_comment_keeps_an_approval;
+        case "a review comment on a closed review fails"
+          a_review_comment_on_a_closed_review_fails;
         case "discarding an entry" discarding_an_entry;
         case "discarding an unknown entry fails"
           discarding_an_unknown_entry_fails;

@@ -36,7 +36,7 @@ function conflictText(c: A.ConflictingChange): string {
   return `Thread ${c.thread}: ${c.conflicted_with.name} moved it to ${threadState(c.found).toLowerCase()}, so it wasn't made ${threadState(c.wanted).toLowerCase()}. Its comment was posted.`;
 }
 
-/** The "Submit review" button and its panel: a note, a verdict, and your draft
+/** The "Submit review" button and its panel: a comment, a verdict, and your draft
     published as one batch. The panel lists the drafted threads that the latest
     patchset's diff, of `files`, doesn't draw. */
 export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | undefined; verdicts: A.Verdict[] }) {

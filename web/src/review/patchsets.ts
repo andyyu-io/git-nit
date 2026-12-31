@@ -101,8 +101,8 @@ export function label(r: A.ReviewDetail, c: Compared): string {
 
 /** The patchset the viewer's last review was submitted on, which "since your
     last review" compares the latest with; undefined when they have submitted
-    none or their last was on the latest patchset. Replying to a thread or
-    moving it isn't a review. */
+    none or their last was on the latest patchset. Replying to a thread,
+    moving it or commenting on the review as a whole isn't a review. */
 export function lastReviewed(r: A.ReviewDetail, viewer: A.Author): A.Patchset | undefined {
   const last = findLast(reviews(r), (v) => v.batch.author.name === viewer.name)?.batch;
   return last && last.patchset !== r.latest_patchset ? patchset(r, last.patchset) : undefined;

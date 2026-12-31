@@ -36,7 +36,8 @@ let events : watch_event list =
     `Addressed moved;
     `Resolved moved;
     `Reopened moved;
-    `Note { review; batch; author = andy; at; body = "Thanks" };
+    `Review_comment
+      { review; batch = Some batch; author = andy; at; body = "Thanks" };
     `Approved verdict;
     `Changes_requested verdict;
     `Closed { review; author = andy; at };
@@ -70,7 +71,8 @@ let events_are_filtered_by_their_json () =
     (fun kind -> check (Format.asprintf {|.kind == "%s"|} kind) [ kind ])
     all;
   check {|.kind != "resolved"|} (without "resolved");
-  check {|.kind == "comment" or .kind == "note"|} [ "comment"; "note" ];
+  check {|.kind == "comment" or .kind == "review_comment"|}
+    [ "comment"; "review_comment" ];
   check {|.author?.name? == "Andy Yu"|} (without "patchset");
   check {|.comment?.body? == "why?"|} [ "comment" ];
   check {|select(.kind == "comment")|} [ "comment" ];

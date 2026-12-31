@@ -27,6 +27,7 @@ module Threads = Threads
 module Comments = Comments
 module State_changes = State_changes
 module Batches = Batches
+module Review_comments = Review_comments
 module Drafts = Drafts
 module Events = Events
 module Cursors = Cursors

@@ -55,6 +55,10 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
         refresh();
         return submitted;
       },
+      commentOnReview: async (body) => {
+        await client.addReviewComment(id, { body });
+        refresh();
+      },
     };
   });
 }

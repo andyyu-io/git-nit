@@ -133,7 +133,7 @@ let events_as_text () =
   has "comment" printed "#1 you commented on thread 1, ";
   has "its text" printed "  why?";
   has "resolved" printed "#1 you resolved thread 1, ";
-  has "note" printed "#1 you left a note, ";
+  has "review comment" printed "#1 you commented on the review, ";
   has "its text" printed "  Thanks";
   has "verdict" printed "#1 you approved, ";
   has "closed" printed "#1 you closed the review, "

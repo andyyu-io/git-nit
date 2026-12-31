@@ -117,7 +117,13 @@ let batch ppf (b : batch) =
   Format.fprintf ppf "Batch %a, %a: %a %a on patchset %a%a" Batch_no.pp b.n
     Time.pp_minute b.submitted_at author b.author verdict b.verdict
     Patchset_no.pp b.patchset batch_threads b.threads;
-  below_if_any lines ppf (Option.bind b.body written)
+  below_if_any lines ppf
+    (Option.bind b.comment (fun (c : review_comment) -> written c.body))
+
+let review_comment ppf (c : review_comment) =
+  Format.fprintf ppf "Comment %a, %a: %a" Review_comment_no.pp c.n
+    Time.pp_minute c.created_at author c.author;
+  below lines ppf c.body
 
 let line_range ppf ({ first; last } : Line_range.t) =
   if Line.equal first last then Line.pp ppf first
@@ -186,6 +192,7 @@ let review_of_detail
        body;
        patchsets;
        batches = _;
+       comments = _;
        threads = _;
        verdicts = _;
        valid_transitions = _;
@@ -210,6 +217,9 @@ let review_of_detail
 let review_detail ppf (r : review_detail) =
   review ppf (review_of_detail r);
   sections batch ppf r.batches;
+  r.comments
+  |> List.filter (fun (c : review_comment) -> Option.is_none c.batch)
+  |> sections review_comment ppf;
   sections thread ppf r.threads
 
 let thread_start ppf (s : thread_start) =
@@ -282,8 +292,8 @@ let watch_event ppf : watch_event -> unit =
   | `Addressed e -> moved "addressed" e
   | `Resolved e -> moved "resolved" e
   | `Reopened e -> moved "reopened" e
-  | `Note e ->
-      did ~review:e.review ~at:e.at e.author "left a note";
+  | `Review_comment e ->
+      did ~review:e.review ~at:e.at e.author "commented on the review";
       below lines ppf e.body
   | `Approved e -> judged "approved" e
   | `Changes_requested e -> judged "requested changes" e
