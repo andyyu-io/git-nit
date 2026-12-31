@@ -335,4 +335,17 @@ ALTER TABLE events DROP COLUMN review_comment;
 DROP TABLE review_comments;
 |};
     };
+    (* A review is updated when it is made, so it always has a time. *)
+    {
+      version = 9;
+      name = "review updated at not null";
+      up =
+        {|
+UPDATE reviews SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE reviews ALTER COLUMN updated_at SET NOT NULL;
+|};
+      down = {|
+ALTER TABLE reviews ALTER COLUMN updated_at DROP NOT NULL;
+|};
+    };
   ]
