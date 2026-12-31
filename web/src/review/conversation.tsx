@@ -8,7 +8,7 @@ import { ClosedIcon, CommitIcon } from "../ui/icons";
 import { keptSignals } from "../lib/kept-signals";
 import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
-import { ownRange, pushedRange, patchset, patchsetChange, type BaseChange, type PatchsetChange } from "./patchsets";
+import { ownRange, pushedRange, snapshot, snapshotChange, type BaseChange, type SnapshotChange } from "./snapshots";
 import { useAction } from "../lib/action";
 import { AnchorPill, Comments, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
 import { reviewing, written, type Drafting } from "../threads/draft";
@@ -29,7 +29,7 @@ export function Conversation() {
   return (
     <div class="conversation">
       <div class="timeline">
-        <TimelineCard author={r().author} head={<>opened this review</>} at={r().patchsets[0]?.seen_at}>
+        <TimelineCard author={r().author} head={<>opened this review</>} at={r().snapshots[0]?.seen_at}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
             {(body) => (
               <div class="body">
@@ -138,8 +138,8 @@ function TimelineCard(props: ParentProps<{ author: A.Author; head: JSX.Element; 
 function TimelineItem(props: { item: Item; author: A.Author }) {
   const item = props.item;
   switch (item.kind) {
-    case "patchset":
-      return <PatchsetItem patchset={item.patchset} author={props.author} />;
+    case "snapshot":
+      return <SnapshotItem snapshot={item.snapshot} author={props.author} />;
     case "batch":
       return <BatchItem batch={item.batch} started={item.started} />;
     case "comment":
@@ -175,8 +175,8 @@ function BaseChanged(props: { base: BaseChange }) {
   );
 }
 
-/** What a patchset's link shows: what its push changed, or its own changes. */
-function changeRange(r: A.ReviewDetail, v: A.Patchset, change: PatchsetChange) {
+/** What a snapshot's link shows: what its push changed, or its own changes. */
+function changeRange(r: A.ReviewDetail, v: A.Snapshot, change: SnapshotChange) {
   switch (change.kind) {
     case "pushed":
       return pushedRange(r, v);
@@ -186,27 +186,27 @@ function changeRange(r: A.ReviewDetail, v: A.Patchset, change: PatchsetChange) {
   }
 }
 
-function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
+function SnapshotItem(props: { snapshot: A.Snapshot; author: A.Author }) {
   const { review } = useReview();
-  const v = props.patchset;
-  const change = () => patchsetChange(review(), v);
+  const v = props.snapshot;
+  const change = () => snapshotChange(review(), v);
   const href = () => links.files(review().id, changeRange(review(), v, change()));
   const what = (): JSX.Element => {
     const c = change();
     switch (c.kind) {
       case "started":
-        return <>started <Link href={href()}>patchset {v.n}</Link></>;
+        return <>started <Link href={href()}>snapshot {v.n}</Link></>;
       case "pushed":
         return (
           <>
-            pushed <Link href={href()}>patchset {v.n}</Link>
+            pushed <Link href={href()}>snapshot {v.n}</Link>
             <Show when={c.base}>{(base) => <> and <BaseChanged base={base()} /></>}</Show>
           </>
         );
       case "rebased":
         return (
           <>
-            <BaseChanged base={c.base} /> in <Link href={href()}>patchset {v.n}</Link>
+            <BaseChanged base={c.base} /> in <Link href={href()}>snapshot {v.n}</Link>
           </>
         );
     }
@@ -227,11 +227,11 @@ function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
   );
 }
 
-/** A link to a patchset's diff, by its number. */
-function PatchsetLink(props: { n: A.PatchsetNo }) {
+/** A link to a snapshot's diff, by its number. */
+function SnapshotLink(props: { n: A.SnapshotNo }) {
   const { review } = useReview();
-  const href = () => links.files(review().id, ownRange(patchset(review(), props.n)));
-  return <Link href={href()}>patchset {props.n}</Link>;
+  const href = () => links.files(review().id, ownRange(snapshot(review(), props.n)));
+  return <Link href={href()}>snapshot {props.n}</Link>;
 }
 
 function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
@@ -243,7 +243,7 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       head={
         <>
           <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
-          <PatchsetLink n={b.patchset} />
+          <SnapshotLink n={b.snapshot} />
         </>
       }
       at={b.submitted_at}
@@ -274,7 +274,7 @@ function ThreadView(props: { thread: A.Thread }) {
   const { review, drafting } = useReview();
   const t = props.thread;
   const href = () =>
-    links.files(review().id, ownRange(patchset(review(), t.patchset))) +
+    links.files(review().id, ownRange(snapshot(review(), t.snapshot))) +
     links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
   return (
     <div class="thread" classList={{ "thread-collapsed": isCollapsed(t) }}>
@@ -290,7 +290,7 @@ function ThreadView(props: { thread: A.Thread }) {
         </span>
       </div>
       <Show when={!isCollapsed(t)}>
-        <Quoted of={t} patchset={t.patchset} />
+        <Quoted of={t} snapshot={t.snapshot} />
         <Comments comments={t.comments} />
         <ThreadFooter thread={t} drafting={drafting()} />
       </Show>

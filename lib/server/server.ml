@@ -11,11 +11,11 @@ type t = {
   keymap : keymap;  (** Read from git config when the server started. *)
   themes : themes;  (** Read from git config when the server started. *)
   mutable synced_at : float option;
-      (** When branches were last checked for new patchsets. *)
+      (** When branches were last checked for new snapshots. *)
   mutable requests : int;  (** How many have come in, which numbers them. *)
 }
 
-(* How often reading events also checks branches for new patchsets. *)
+(* How often reading events also checks branches for new snapshots. *)
 let sync_seconds = 2.0
 let default_limit = 100
 
@@ -53,7 +53,7 @@ let status : Error.t -> Http.Status.t = function
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
   | Nothing_to_submit _ ->
       `Conflict
-  | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_patchset _
+  | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_snapshot _
   | Review_state_not_settable _ | Base_is_branch _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request

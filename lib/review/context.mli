@@ -36,7 +36,7 @@ val act : t -> (Store.tx -> 'a) -> 'a
 
 val write : t -> (Store.tx -> 'a) -> 'a
 (** Write only what happens as a side effect of reading, where the actor asked
-    for no change: recording a patchset when the branch is found to have moved,
+    for no change: recording a snapshot when the branch is found to have moved,
     and moving the event cursor. Use {!act} for the rest.
 
     It doesn't check the actor's kind. If it did, reading could fail with

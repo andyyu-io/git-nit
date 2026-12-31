@@ -7,25 +7,25 @@ type row = {
   thread : Thread_no.t;
   author : author;
   state : Thread_state.t;
-  patchset : Patchset_no.t;
+  snapshot : Snapshot_no.t;
   batch : Batch_no.t;
 }
 
 let row =
   Ty.(
-    product (fun thread author state patchset batch ->
-        Ok { thread; author; state; patchset; batch })
+    product (fun thread author state snapshot batch ->
+        Ok { thread; author; state; snapshot; batch })
     @@ proj thread_no (fun r -> r.thread)
     @@ proj author (fun r -> r.author)
     @@ proj thread_state (fun r -> r.state)
-    @@ proj patchset_no (fun r -> r.patchset)
+    @@ proj snapshot_no (fun r -> r.snapshot)
     @@ proj batch_no (fun r -> r.batch)
     @@ proj_end)
 
 let insert_sql =
   Db.Sql.v
     Ty.(
-      t7 review_id thread_no author_name thread_state patchset_no batch_no time
+      t7 review_id thread_no author_name thread_state snapshot_no batch_no time
       -->. unit)
     {|
       INSERT INTO state_changes (
@@ -33,20 +33,20 @@ let insert_sql =
         thread,
         author,
         state,
-        patchset,
+        snapshot,
         batch,
         changed_at
       )
       VALUES (?, ?, ?, ?, ?, ?, ?)
     |}
 
-let insert db rid tn ~author ~state ~patchset ~batch ~changed_at =
-  Db.exec db insert_sql (rid, tn, author, state, patchset, batch, changed_at)
+let insert db rid tn ~author ~state ~snapshot ~batch ~changed_at =
+  Db.exec db insert_sql (rid, tn, author, state, snapshot, batch, changed_at)
 
 let select =
   Format.asprintf
     {|
-      SELECT thread, author, authors.kind, state, patchset, batch
+      SELECT thread, author, authors.kind, state, snapshot, batch
       FROM state_changes
       %s
     |}

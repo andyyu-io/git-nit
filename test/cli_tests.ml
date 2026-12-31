@@ -82,8 +82,8 @@ let the_review_loop () =
     Api_j.draft_entry_of_string
       (ok ~as_:"you" dir [ "thread"; "start"; rid; "a.txt"; "2"; "-m"; "why?" ])
   in
-  Alcotest.check int "drafted on patchset 1" 1
-    (Patchset_no.to_int entry.patchset);
+  Alcotest.check int "drafted on snapshot 1" 1
+    (Snapshot_no.to_int entry.snapshot);
   let submitted =
     Api_j.submitted_of_string (ok ~as_:"you" dir [ "draft"; "submit"; rid ])
   in
@@ -95,7 +95,7 @@ let the_review_loop () =
   | [ line ] -> (
       match Api_j.watch_event_of_string line with
       | `Comment e -> Alcotest.check string "comment" "why?" e.comment.body
-      | `Patchset _ | `Addressed _ | `Resolved _ | `Reopened _
+      | `Snapshot _ | `Addressed _ | `Resolved _ | `Reopened _
       | `Review_comment _ | `Approved _ | `Changes_requested _ | `Closed _ ->
           Alcotest.fail "expected a comment")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
@@ -239,7 +239,7 @@ let watch_takes_a_filter () =
   | [ line ] -> (
       match Api_j.watch_event_of_string line with
       | `Closed _ -> ()
-      | `Patchset _ | `Comment _ | `Addressed _ | `Resolved _ | `Reopened _
+      | `Snapshot _ | `Comment _ | `Addressed _ | `Resolved _ | `Reopened _
       | `Review_comment _ | `Approved _ | `Changes_requested _ ->
           Alcotest.fail "expected the closing")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines)

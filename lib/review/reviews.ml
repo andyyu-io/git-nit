@@ -25,17 +25,17 @@ let request cx ?head ?base ~title ~body () =
     let rid =
       Store.Reviews.insert tx ~title ~body ~author ~branch ~base ~created_at:now
     in
-    let first : patchset =
+    let first : snapshot =
       {
-        n = Patchset_no.of_int 1;
+        n = Snapshot_no.of_int 1;
         base_branch = base;
         base = fork;
         head;
         seen_at = now;
       }
     in
-    Store.Patchsets.insert tx rid first;
-    Store.Events.insert tx rid (Patchset_published first.n) ~author
+    Store.Snapshots.insert tx rid first;
+    Store.Events.insert tx rid (Snapshot_published first.n) ~author
       ~occurred_at:now;
     rid
   in
@@ -72,7 +72,7 @@ let require_same_sort ({ sort; direction = _ } : Review_order.t)
 
 let summary cx (row : Store.Reviews.row) =
   let s = Published.read cx row.id in
-  Views.summary row s.patchsets (Published.thread_states s)
+  Views.summary row s.snapshots (Published.thread_states s)
 
 let list cx ?state ?(order = Review_order.default) ?after ?limit () :
     review_page =
@@ -96,7 +96,7 @@ let show cx rid =
   Views.detail
     ~verdicts:(Rules.verdicts ~review:s.review (Context.actor_name cx))
     ~valid_transitions:(Rules.valid_review_transitions s.review)
-    s.review s.patchsets
+    s.review s.snapshots
     (Published.thread_views cx s)
     (Published.batch_views s) s.review_comments
 
@@ -114,10 +114,10 @@ let threads cx rid state =
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
 (* Fails unless the review can compare with [base]: another branch, which
-   shares history with the review's latest patchset. *)
+   shares history with the review's latest snapshot. *)
 let require_base cx (review : Store.Reviews.row) base =
   Rules.require_other_base ~branch:review.branch ~base;
-  let head = (Stored_review.latest_patchset cx review.id).head in
+  let head = (Stored_review.latest_snapshot cx review.id).head in
   ignore (Git.merge_base (Context.repo cx) ~base head : Oid.t)
 
 let edit cx ?title ?body ?base rid =

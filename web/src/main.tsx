@@ -3,7 +3,7 @@ import { A as Link, Route, Router } from "@solidjs/router";
 import type { ParentProps } from "solid-js";
 import { ReviewList } from "./pages/review-list";
 import { Conversation } from "./review/conversation";
-import { PatchsetBar } from "./review/patchset-bar";
+import { SnapshotBar } from "./review/snapshot-bar";
 import { ReviewPage } from "./review/review-page";
 import { Commits } from "./review/commits";
 import { Files } from "./review/files";
@@ -71,7 +71,7 @@ render(
           path="/files/:range?"
           component={() => (
             <>
-              <PatchsetBar />
+              <SnapshotBar />
               <Files />
             </>
           )}

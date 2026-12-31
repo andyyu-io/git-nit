@@ -18,7 +18,7 @@ export type ReviewId = number /*int*/
 
 export type ThreadNo = number /*int*/
 
-export type PatchsetNo = number /*int*/
+export type SnapshotNo = number /*int*/
 
 export type BatchNo = number /*int*/
 
@@ -89,8 +89,8 @@ export type Anchor =
 | { kind: 'Modified' /* JSON: "modified" */; value: CurrentLines }
 | { kind: 'Outdated' /* JSON: "outdated" */ }
 
-export type Patchset = {
-  n: PatchsetNo;
+export type Snapshot = {
+  n: SnapshotNo;
   base_branch: string;
   base: Oid;
   head: Oid;
@@ -114,7 +114,7 @@ export type ReviewSummary = {
   branch: string;
   base: string;
   state: ReviewState;
-  latest_patchset: PatchsetNo;
+  latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
   created_at: Time;
@@ -139,13 +139,13 @@ export type Review = {
   branch: string;
   base: string;
   state: ReviewState;
-  latest_patchset: PatchsetNo;
+  latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
   created_at: Time;
   updated_at: Time;
   body: string;
-  patchsets: Patchset[];
+  snapshots: Snapshot[];
 }
 
 export type Comment = {
@@ -159,7 +159,7 @@ export type Comment = {
 export type Thread = {
   review: ReviewId;
   n: ThreadNo;
-  patchset: PatchsetNo;
+  snapshot: SnapshotNo;
   path: Path;
   side: Side;
   line_start: Line;
@@ -170,7 +170,7 @@ export type Thread = {
   anchor: Anchor;
   state: ThreadState;
   valid_transitions: ThreadState[];
-  addressed_in?: PatchsetNo;
+  addressed_in?: SnapshotNo;
   comments: Comment[];
 }
 
@@ -204,7 +204,7 @@ export type DraftAction =
 
 export type DraftEntry = {
   id: DraftEntryId;
-  patchset: PatchsetNo;
+  snapshot: SnapshotNo;
   drafted_at: Time;
   action: DraftAction;
 }
@@ -242,7 +242,7 @@ export type Batch = {
   author: Author;
   verdict: Verdict;
   comment?: ReviewComment;
-  patchset: PatchsetNo;
+  snapshot: SnapshotNo;
   threads: ThreadChange[];
   submitted_at: Time;
 }
@@ -259,13 +259,13 @@ export type ReviewDetail = {
   branch: string;
   base: string;
   state: ReviewState;
-  latest_patchset: PatchsetNo;
+  latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
   created_at: Time;
   updated_at: Time;
   body: string;
-  patchsets: Patchset[];
+  snapshots: Snapshot[];
   batches: Batch[];
   comments: ReviewComment[];
   threads: Thread[];
@@ -273,9 +273,9 @@ export type ReviewDetail = {
   valid_transitions: ReviewStateKind[];
 }
 
-export type PatchsetEvent = {
+export type SnapshotEvent = {
   review: ReviewId;
-  patchset: Patchset;
+  snapshot: Snapshot;
 }
 
 export type BatchEvent = {
@@ -295,7 +295,7 @@ export type ClosedEvent = {
 }
 
 export type Event =
-| { kind: 'Patchset' /* JSON: "patchset" */; value: PatchsetEvent }
+| { kind: 'Snapshot' /* JSON: "snapshot" */; value: SnapshotEvent }
 | { kind: 'Batch' /* JSON: "batch" */; value: BatchEvent }
 | { kind: 'Review_comment' /* JSON: "review_comment" */; value: ReviewCommentPublishedEvent }
 | { kind: 'Closed' /* JSON: "closed" */; value: ClosedEvent }
@@ -352,7 +352,7 @@ export type ReviewClosedEvent = {
 }
 
 export type WatchEvent =
-| { kind: 'Patchset' /* JSON: "patchset" */; value: PatchsetEvent }
+| { kind: 'Snapshot' /* JSON: "snapshot" */; value: SnapshotEvent }
 | { kind: 'Comment' /* JSON: "comment" */; value: CommentEvent }
 | { kind: 'Addressed' /* JSON: "addressed" */; value: ThreadEvent }
 | { kind: 'Resolved' /* JSON: "resolved" */; value: ThreadEvent }
@@ -729,11 +729,11 @@ export function readThreadNo(x: any, context: any = x): ThreadNo {
   return _atd_read_int(x, context);
 }
 
-export function writePatchsetNo(x: PatchsetNo, context: any = x): any {
+export function writeSnapshotNo(x: SnapshotNo, context: any = x): any {
   return _atd_write_int(x, context);
 }
 
-export function readPatchsetNo(x: any, context: any = x): PatchsetNo {
+export function readSnapshotNo(x: any, context: any = x): SnapshotNo {
   return _atd_read_int(x, context);
 }
 
@@ -1039,23 +1039,23 @@ export function readAnchor(x: any, context: any = x): Anchor {
   }
 }
 
-export function writePatchset(x: Patchset, context: any = x): any {
+export function writeSnapshot(x: Snapshot, context: any = x): any {
   return {
-    'n': _atd_write_required_field('Patchset', 'n', writePatchsetNo, x.n, x),
-    'base_branch': _atd_write_required_field('Patchset', 'base_branch', _atd_write_string, x.base_branch, x),
-    'base': _atd_write_required_field('Patchset', 'base', writeOid, x.base, x),
-    'head': _atd_write_required_field('Patchset', 'head', writeOid, x.head, x),
-    'seen_at': _atd_write_required_field('Patchset', 'seen_at', writeTime, x.seen_at, x),
+    'n': _atd_write_required_field('Snapshot', 'n', writeSnapshotNo, x.n, x),
+    'base_branch': _atd_write_required_field('Snapshot', 'base_branch', _atd_write_string, x.base_branch, x),
+    'base': _atd_write_required_field('Snapshot', 'base', writeOid, x.base, x),
+    'head': _atd_write_required_field('Snapshot', 'head', writeOid, x.head, x),
+    'seen_at': _atd_write_required_field('Snapshot', 'seen_at', writeTime, x.seen_at, x),
   };
 }
 
-export function readPatchset(x: any, context: any = x): Patchset {
+export function readSnapshot(x: any, context: any = x): Snapshot {
   return {
-    n: _atd_read_required_field('Patchset', 'n', readPatchsetNo, x['n'], x),
-    base_branch: _atd_read_required_field('Patchset', 'base_branch', _atd_read_string, x['base_branch'], x),
-    base: _atd_read_required_field('Patchset', 'base', readOid, x['base'], x),
-    head: _atd_read_required_field('Patchset', 'head', readOid, x['head'], x),
-    seen_at: _atd_read_required_field('Patchset', 'seen_at', readTime, x['seen_at'], x),
+    n: _atd_read_required_field('Snapshot', 'n', readSnapshotNo, x['n'], x),
+    base_branch: _atd_read_required_field('Snapshot', 'base_branch', _atd_read_string, x['base_branch'], x),
+    base: _atd_read_required_field('Snapshot', 'base', readOid, x['base'], x),
+    head: _atd_read_required_field('Snapshot', 'head', readOid, x['head'], x),
+    seen_at: _atd_read_required_field('Snapshot', 'seen_at', readTime, x['seen_at'], x),
   };
 }
 
@@ -1116,7 +1116,7 @@ export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
     'branch': _atd_write_required_field('ReviewSummary', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('ReviewSummary', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('ReviewSummary', 'state', writeReviewState, x.state, x),
-    'latest_patchset': _atd_write_required_field('ReviewSummary', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
+    'latest_snapshot': _atd_write_required_field('ReviewSummary', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('ReviewSummary', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewSummary', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('ReviewSummary', 'created_at', writeTime, x.created_at, x),
@@ -1132,7 +1132,7 @@ export function readReviewSummary(x: any, context: any = x): ReviewSummary {
     branch: _atd_read_required_field('ReviewSummary', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('ReviewSummary', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('ReviewSummary', 'state', readReviewState, x['state'], x),
-    latest_patchset: _atd_read_required_field('ReviewSummary', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
+    latest_snapshot: _atd_read_required_field('ReviewSummary', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('ReviewSummary', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewSummary', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('ReviewSummary', 'created_at', readTime, x['created_at'], x),
@@ -1178,13 +1178,13 @@ export function writeReview(x: Review, context: any = x): any {
     'branch': _atd_write_required_field('Review', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('Review', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('Review', 'state', writeReviewState, x.state, x),
-    'latest_patchset': _atd_write_required_field('Review', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
+    'latest_snapshot': _atd_write_required_field('Review', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('Review', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('Review', 'created_at', writeTime, x.created_at, x),
     'updated_at': _atd_write_required_field('Review', 'updated_at', writeTime, x.updated_at, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
-    'patchsets': _atd_write_required_field('Review', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
+    'snapshots': _atd_write_required_field('Review', 'snapshots', _atd_write_array(writeSnapshot), x.snapshots, x),
   };
 }
 
@@ -1196,13 +1196,13 @@ export function readReview(x: any, context: any = x): Review {
     branch: _atd_read_required_field('Review', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('Review', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('Review', 'state', readReviewState, x['state'], x),
-    latest_patchset: _atd_read_required_field('Review', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
+    latest_snapshot: _atd_read_required_field('Review', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('Review', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('Review', 'created_at', readTime, x['created_at'], x),
     updated_at: _atd_read_required_field('Review', 'updated_at', readTime, x['updated_at'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
-    patchsets: _atd_read_required_field('Review', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
+    snapshots: _atd_read_required_field('Review', 'snapshots', _atd_read_array(readSnapshot), x['snapshots'], x),
   };
 }
 
@@ -1230,7 +1230,7 @@ export function writeThread(x: Thread, context: any = x): any {
   return {
     'review': _atd_write_required_field('Thread', 'review', writeReviewId, x.review, x),
     'n': _atd_write_required_field('Thread', 'n', writeThreadNo, x.n, x),
-    'patchset': _atd_write_required_field('Thread', 'patchset', writePatchsetNo, x.patchset, x),
+    'snapshot': _atd_write_required_field('Thread', 'snapshot', writeSnapshotNo, x.snapshot, x),
     'path': _atd_write_required_field('Thread', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
     'line_start': _atd_write_required_field('Thread', 'line_start', writeLine, x.line_start, x),
@@ -1241,7 +1241,7 @@ export function writeThread(x: Thread, context: any = x): any {
     'anchor': _atd_write_required_field('Thread', 'anchor', writeAnchor, x.anchor, x),
     'state': _atd_write_required_field('Thread', 'state', writeThreadState, x.state, x),
     'valid_transitions': _atd_write_required_field('Thread', 'valid_transitions', _atd_write_array(writeThreadState), x.valid_transitions, x),
-    'addressed_in': _atd_write_optional_field(writePatchsetNo, x.addressed_in, x),
+    'addressed_in': _atd_write_optional_field(writeSnapshotNo, x.addressed_in, x),
     'comments': _atd_write_required_field('Thread', 'comments', _atd_write_array(writeComment), x.comments, x),
   };
 }
@@ -1250,7 +1250,7 @@ export function readThread(x: any, context: any = x): Thread {
   return {
     review: _atd_read_required_field('Thread', 'review', readReviewId, x['review'], x),
     n: _atd_read_required_field('Thread', 'n', readThreadNo, x['n'], x),
-    patchset: _atd_read_required_field('Thread', 'patchset', readPatchsetNo, x['patchset'], x),
+    snapshot: _atd_read_required_field('Thread', 'snapshot', readSnapshotNo, x['snapshot'], x),
     path: _atd_read_required_field('Thread', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
     line_start: _atd_read_required_field('Thread', 'line_start', readLine, x['line_start'], x),
@@ -1261,7 +1261,7 @@ export function readThread(x: any, context: any = x): Thread {
     anchor: _atd_read_required_field('Thread', 'anchor', readAnchor, x['anchor'], x),
     state: _atd_read_required_field('Thread', 'state', readThreadState, x['state'], x),
     valid_transitions: _atd_read_required_field('Thread', 'valid_transitions', _atd_read_array(readThreadState), x['valid_transitions'], x),
-    addressed_in: _atd_read_optional_field(readPatchsetNo, x['addressed_in'], x),
+    addressed_in: _atd_read_optional_field(readSnapshotNo, x['addressed_in'], x),
     comments: _atd_read_required_field('Thread', 'comments', _atd_read_array(readComment), x['comments'], x),
   };
 }
@@ -1353,7 +1353,7 @@ export function readDraftAction(x: any, context: any = x): DraftAction {
 export function writeDraftEntry(x: DraftEntry, context: any = x): any {
   return {
     'id': _atd_write_required_field('DraftEntry', 'id', writeDraftEntryId, x.id, x),
-    'patchset': _atd_write_required_field('DraftEntry', 'patchset', writePatchsetNo, x.patchset, x),
+    'snapshot': _atd_write_required_field('DraftEntry', 'snapshot', writeSnapshotNo, x.snapshot, x),
     'drafted_at': _atd_write_required_field('DraftEntry', 'drafted_at', writeTime, x.drafted_at, x),
     'action': _atd_write_required_field('DraftEntry', 'action', writeDraftAction, x.action, x),
   };
@@ -1362,7 +1362,7 @@ export function writeDraftEntry(x: DraftEntry, context: any = x): any {
 export function readDraftEntry(x: any, context: any = x): DraftEntry {
   return {
     id: _atd_read_required_field('DraftEntry', 'id', readDraftEntryId, x['id'], x),
-    patchset: _atd_read_required_field('DraftEntry', 'patchset', readPatchsetNo, x['patchset'], x),
+    snapshot: _atd_read_required_field('DraftEntry', 'snapshot', readSnapshotNo, x['snapshot'], x),
     drafted_at: _atd_read_required_field('DraftEntry', 'drafted_at', readTime, x['drafted_at'], x),
     action: _atd_read_required_field('DraftEntry', 'action', readDraftAction, x['action'], x),
   };
@@ -1446,7 +1446,7 @@ export function writeBatch(x: Batch, context: any = x): any {
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
     'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
-    'patchset': _atd_write_required_field('Batch', 'patchset', writePatchsetNo, x.patchset, x),
+    'snapshot': _atd_write_required_field('Batch', 'snapshot', writeSnapshotNo, x.snapshot, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
     'submitted_at': _atd_write_required_field('Batch', 'submitted_at', writeTime, x.submitted_at, x),
   };
@@ -1458,7 +1458,7 @@ export function readBatch(x: any, context: any = x): Batch {
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
     comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
-    patchset: _atd_read_required_field('Batch', 'patchset', readPatchsetNo, x['patchset'], x),
+    snapshot: _atd_read_required_field('Batch', 'snapshot', readSnapshotNo, x['snapshot'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
     submitted_at: _atd_read_required_field('Batch', 'submitted_at', readTime, x['submitted_at'], x),
   };
@@ -1486,13 +1486,13 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'branch': _atd_write_required_field('ReviewDetail', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('ReviewDetail', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('ReviewDetail', 'state', writeReviewState, x.state, x),
-    'latest_patchset': _atd_write_required_field('ReviewDetail', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
+    'latest_snapshot': _atd_write_required_field('ReviewDetail', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('ReviewDetail', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('ReviewDetail', 'created_at', writeTime, x.created_at, x),
     'updated_at': _atd_write_required_field('ReviewDetail', 'updated_at', writeTime, x.updated_at, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
-    'patchsets': _atd_write_required_field('ReviewDetail', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
+    'snapshots': _atd_write_required_field('ReviewDetail', 'snapshots', _atd_write_array(writeSnapshot), x.snapshots, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
     'comments': _atd_write_required_field('ReviewDetail', 'comments', _atd_write_array(writeReviewComment), x.comments, x),
     'threads': _atd_write_required_field('ReviewDetail', 'threads', _atd_write_array(writeThread), x.threads, x),
@@ -1509,13 +1509,13 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     branch: _atd_read_required_field('ReviewDetail', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('ReviewDetail', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('ReviewDetail', 'state', readReviewState, x['state'], x),
-    latest_patchset: _atd_read_required_field('ReviewDetail', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
+    latest_snapshot: _atd_read_required_field('ReviewDetail', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('ReviewDetail', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('ReviewDetail', 'created_at', readTime, x['created_at'], x),
     updated_at: _atd_read_required_field('ReviewDetail', 'updated_at', readTime, x['updated_at'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
-    patchsets: _atd_read_required_field('ReviewDetail', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
+    snapshots: _atd_read_required_field('ReviewDetail', 'snapshots', _atd_read_array(readSnapshot), x['snapshots'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
     comments: _atd_read_required_field('ReviewDetail', 'comments', _atd_read_array(readReviewComment), x['comments'], x),
     threads: _atd_read_required_field('ReviewDetail', 'threads', _atd_read_array(readThread), x['threads'], x),
@@ -1524,17 +1524,17 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
   };
 }
 
-export function writePatchsetEvent(x: PatchsetEvent, context: any = x): any {
+export function writeSnapshotEvent(x: SnapshotEvent, context: any = x): any {
   return {
-    'review': _atd_write_required_field('PatchsetEvent', 'review', writeReviewId, x.review, x),
-    'patchset': _atd_write_required_field('PatchsetEvent', 'patchset', writePatchset, x.patchset, x),
+    'review': _atd_write_required_field('SnapshotEvent', 'review', writeReviewId, x.review, x),
+    'snapshot': _atd_write_required_field('SnapshotEvent', 'snapshot', writeSnapshot, x.snapshot, x),
   };
 }
 
-export function readPatchsetEvent(x: any, context: any = x): PatchsetEvent {
+export function readSnapshotEvent(x: any, context: any = x): SnapshotEvent {
   return {
-    review: _atd_read_required_field('PatchsetEvent', 'review', readReviewId, x['review'], x),
-    patchset: _atd_read_required_field('PatchsetEvent', 'patchset', readPatchset, x['patchset'], x),
+    review: _atd_read_required_field('SnapshotEvent', 'review', readReviewId, x['review'], x),
+    snapshot: _atd_read_required_field('SnapshotEvent', 'snapshot', readSnapshot, x['snapshot'], x),
   };
 }
 
@@ -1584,8 +1584,8 @@ export function readClosedEvent(x: any, context: any = x): ClosedEvent {
 
 export function writeEvent(x: Event, context: any = x): any {
   switch (x.kind) {
-    case 'Patchset':
-      return { 'kind': 'patchset', ...writePatchsetEvent(x.value, x) }
+    case 'Snapshot':
+      return { 'kind': 'snapshot', ...writeSnapshotEvent(x.value, x) }
     case 'Batch':
       return { 'kind': 'batch', ...writeBatchEvent(x.value, x) }
     case 'Review_comment':
@@ -1598,8 +1598,8 @@ export function writeEvent(x: Event, context: any = x): any {
 export function readEvent(x: any, context: any = x): Event {
   const key = x['kind'];
   switch (key) {
-    case 'patchset':
-      return { kind: 'Patchset', value: readPatchsetEvent(x, x) }
+    case 'snapshot':
+      return { kind: 'Snapshot', value: readSnapshotEvent(x, x) }
     case 'batch':
       return { kind: 'Batch', value: readBatchEvent(x, x) }
     case 'review_comment':
@@ -1744,8 +1744,8 @@ export function readReviewClosedEvent(x: any, context: any = x): ReviewClosedEve
 
 export function writeWatchEvent(x: WatchEvent, context: any = x): any {
   switch (x.kind) {
-    case 'Patchset':
-      return { 'kind': 'patchset', ...writePatchsetEvent(x.value, x) }
+    case 'Snapshot':
+      return { 'kind': 'snapshot', ...writeSnapshotEvent(x.value, x) }
     case 'Comment':
       return { 'kind': 'comment', ...writeCommentEvent(x.value, x) }
     case 'Addressed':
@@ -1768,8 +1768,8 @@ export function writeWatchEvent(x: WatchEvent, context: any = x): any {
 export function readWatchEvent(x: any, context: any = x): WatchEvent {
   const key = x['kind'];
   switch (key) {
-    case 'patchset':
-      return { kind: 'Patchset', value: readPatchsetEvent(x, x) }
+    case 'snapshot':
+      return { kind: 'Snapshot', value: readSnapshotEvent(x, x) }
     case 'comment':
       return { kind: 'Comment', value: readCommentEvent(x, x) }
     case 'addressed':

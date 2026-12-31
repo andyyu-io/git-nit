@@ -367,4 +367,33 @@ ALTER TABLE patchsets ALTER COLUMN base_branch SET NOT NULL;
 ALTER TABLE patchsets DROP COLUMN base_branch;
 |};
     };
+    (* As version 5 renamed revisions to patchsets. *)
+    {
+      version = 11;
+      name = "snapshots";
+      up =
+        {|
+ALTER TABLE patchsets RENAME TO snapshots;
+DROP INDEX patchsets_by_time;
+CREATE INDEX snapshots_by_time ON snapshots (review, seen_at);
+ALTER TABLE batches RENAME COLUMN patchset TO snapshot;
+ALTER TABLE threads RENAME COLUMN patchset TO snapshot;
+ALTER TABLE state_changes RENAME COLUMN patchset TO snapshot;
+ALTER TABLE draft_entries RENAME COLUMN patchset TO snapshot;
+ALTER TABLE events RENAME COLUMN patchset TO snapshot;
+UPDATE events SET kind = 'snapshot' WHERE kind = 'patchset';
+|};
+      down =
+        {|
+UPDATE events SET kind = 'patchset' WHERE kind = 'snapshot';
+ALTER TABLE events RENAME COLUMN snapshot TO patchset;
+ALTER TABLE draft_entries RENAME COLUMN snapshot TO patchset;
+ALTER TABLE state_changes RENAME COLUMN snapshot TO patchset;
+ALTER TABLE threads RENAME COLUMN snapshot TO patchset;
+ALTER TABLE batches RENAME COLUMN snapshot TO patchset;
+DROP INDEX snapshots_by_time;
+ALTER TABLE snapshots RENAME TO patchsets;
+CREATE INDEX patchsets_by_time ON patchsets (review, seen_at);
+|};
+    };
   ]

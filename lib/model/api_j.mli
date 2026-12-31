@@ -47,6 +47,36 @@ type thread_event = Api_t.thread_event = {
   thread: thread_no (** The thread that was moved. *)
 }
 
+(**
+  A snapshot within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type snapshot_no = Api_t.snapshot_no
+
+(** A git commit id, in full. *)
+type oid = Api_t.oid
+
+type snapshot = Api_t.snapshot = {
+  n: snapshot_no (** Which snapshot this is. *);
+  base_branch: string
+    (**
+      The review's base branch at this snapshot: where base is taken from. It
+      differs from the snapshot before when the base branch was changed.
+    *);
+  base: oid
+    (**
+      The merge base of the branch and base_branch at this snapshot: what the
+      Old side shows.
+    *);
+  head: oid (** The branch head at this snapshot: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
+type snapshot_event = Api_t.snapshot_event = {
+  review: review_id (** The review whose branch moved. *);
+  snapshot: snapshot (** The new snapshot. *)
+}
+
 type review_comment_event = Api_t.review_comment_event = {
   review: review_id (** The review it is on. *);
   batch: batch_no option
@@ -62,36 +92,6 @@ type review_closed_event = Api_t.review_closed_event = {
   review: review_id (** The review that was closed. *);
   author: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
-}
-
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Api_t.patchset_no
-
-(** A git commit id, in full. *)
-type oid = Api_t.oid
-
-type patchset = Api_t.patchset = {
-  n: patchset_no (** Which patchset this is. *);
-  base_branch: string
-    (**
-      The review's base branch at this patchset: where base is taken from. It
-      differs from the patchset before when the base branch was changed.
-    *);
-  base: oid
-    (**
-      The merge base of the branch and base_branch at this patchset: what the
-      Old side shows.
-    *);
-  head: oid (** The branch head at this patchset: what the New side shows. *);
-  seen_at: time (** When git-nit saw the branch move here. *)
-}
-
-type patchset_event = Api_t.patchset_event = {
-  review: review_id (** The review whose branch moved. *);
-  patchset: patchset (** The new patchset. *)
 }
 
 (** A comment on a thread, unique in the repository. *)
@@ -184,7 +184,7 @@ type thread_start = Api_t.thread_start = {
     (** Replacement text for the lines, if the comment proposes one. *);
   anchor: anchor
     (**
-      Where the lines are in the latest patchset, which may be later than the
+      Where the lines are in the latest snapshot, which may be later than the
       one it was drafted on.
     *)
 }
@@ -215,8 +215,8 @@ type thread_change = Api_t.thread_change = {
 type thread = Api_t.thread = {
   review: review_id (** The review it is on. *);
   n: thread_no (** The thread's number in its review. *);
-  patchset: patchset_no
-    (** The patchset it was started on; its lines refer to that patchset. *);
+  snapshot: snapshot_no
+    (** The snapshot it was started on; its lines refer to that snapshot. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: line (** The first line. *);
@@ -229,7 +229,7 @@ type thread = Api_t.thread = {
     *);
   anchor: anchor
     (**
-      Where the quoted lines are in the latest patchset, and whether they
+      Where the quoted lines are in the latest snapshot, and whether they
       changed.
     *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
@@ -238,8 +238,8 @@ type thread = Api_t.thread = {
       The states the viewer may move the thread to with a drafted change: by
       its role and the thread's state, none once the review is closed.
     *);
-  addressed_in: patchset_no option
-    (** When addressed: the patchset the author says deals with it. *);
+  addressed_in: snapshot_no option
+    (** When addressed: the snapshot the author says deals with it. *);
   comments: comment list
     (** The comments the viewer can see, oldest first. *)
 }
@@ -376,7 +376,7 @@ type batch = Api_t.batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   comment: review_comment option (** Its comment on the review as a whole. *);
-  patchset: patchset_no (** The latest patchset when it was submitted. *);
+  snapshot: snapshot_no (** The latest snapshot when it was submitted. *);
   threads: thread_change list
     (**
       What it did to each thread it has comments or state changes on, by
@@ -416,13 +416,13 @@ type review_summary = Api_t.review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *)
+    (** When its last snapshot, batch, review comment or closing was. *)
 }
 
 type review_state_kind = Api_t.review_state_kind
@@ -476,15 +476,15 @@ type review_detail = Api_t.review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *);
+    (** When its last snapshot, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
-  patchsets: patchset list (** Every patchset, oldest first. *);
+  snapshots: snapshot list (** Every snapshot, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   comments: review_comment list
     (**
@@ -527,15 +527,15 @@ type review = Api_t.review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *);
+    (** When its last snapshot, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
-  patchsets: patchset list (** Every patchset, oldest first. *)
+  snapshots: snapshot list (** Every snapshot, oldest first. *)
 }
 
 type repository = Api_t.repository = {
@@ -773,9 +773,9 @@ type draft_action = Api_t.draft_action
 
 type draft_entry = Api_t.draft_entry = {
   id: draft_entry_id (** The entry's id, for editing or discarding it. *);
-  patchset: patchset_no
+  snapshot: snapshot_no
     (**
-      The latest patchset when it was drafted. A new thread is anchored to
+      The latest snapshot when it was drafted. A new thread is anchored to
       it; an addressed thread names it as the fix.
     *);
   drafted_at: time (** When it was drafted. *);
@@ -1057,6 +1057,86 @@ val thread_event_of_string :
   string -> thread_event
   (** Deserialize JSON data of type {!type:thread_event}. *)
 
+val write_snapshot_no :
+  Buffer.t -> snapshot_no -> unit
+  (** Output a JSON value of type {!type:snapshot_no}. *)
+
+val string_of_snapshot_no :
+  ?len:int -> snapshot_no -> string
+  (** Serialize a value of type {!type:snapshot_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_snapshot_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> snapshot_no
+  (** Input JSON data of type {!type:snapshot_no}. *)
+
+val snapshot_no_of_string :
+  string -> snapshot_no
+  (** Deserialize JSON data of type {!type:snapshot_no}. *)
+
+val write_oid :
+  Buffer.t -> oid -> unit
+  (** Output a JSON value of type {!type:oid}. *)
+
+val string_of_oid :
+  ?len:int -> oid -> string
+  (** Serialize a value of type {!type:oid}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_oid :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> oid
+  (** Input JSON data of type {!type:oid}. *)
+
+val oid_of_string :
+  string -> oid
+  (** Deserialize JSON data of type {!type:oid}. *)
+
+val write_snapshot :
+  Buffer.t -> snapshot -> unit
+  (** Output a JSON value of type {!type:snapshot}. *)
+
+val string_of_snapshot :
+  ?len:int -> snapshot -> string
+  (** Serialize a value of type {!type:snapshot}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_snapshot :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> snapshot
+  (** Input JSON data of type {!type:snapshot}. *)
+
+val snapshot_of_string :
+  string -> snapshot
+  (** Deserialize JSON data of type {!type:snapshot}. *)
+
+val write_snapshot_event :
+  Buffer.t -> snapshot_event -> unit
+  (** Output a JSON value of type {!type:snapshot_event}. *)
+
+val string_of_snapshot_event :
+  ?len:int -> snapshot_event -> string
+  (** Serialize a value of type {!type:snapshot_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_snapshot_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> snapshot_event
+  (** Input JSON data of type {!type:snapshot_event}. *)
+
+val snapshot_event_of_string :
+  string -> snapshot_event
+  (** Deserialize JSON data of type {!type:snapshot_event}. *)
+
 val write_review_comment_event :
   Buffer.t -> review_comment_event -> unit
   (** Output a JSON value of type {!type:review_comment_event}. *)
@@ -1096,86 +1176,6 @@ val read_review_closed_event :
 val review_closed_event_of_string :
   string -> review_closed_event
   (** Deserialize JSON data of type {!type:review_closed_event}. *)
-
-val write_patchset_no :
-  Buffer.t -> patchset_no -> unit
-  (** Output a JSON value of type {!type:patchset_no}. *)
-
-val string_of_patchset_no :
-  ?len:int -> patchset_no -> string
-  (** Serialize a value of type {!type:patchset_no}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_patchset_no :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> patchset_no
-  (** Input JSON data of type {!type:patchset_no}. *)
-
-val patchset_no_of_string :
-  string -> patchset_no
-  (** Deserialize JSON data of type {!type:patchset_no}. *)
-
-val write_oid :
-  Buffer.t -> oid -> unit
-  (** Output a JSON value of type {!type:oid}. *)
-
-val string_of_oid :
-  ?len:int -> oid -> string
-  (** Serialize a value of type {!type:oid}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_oid :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> oid
-  (** Input JSON data of type {!type:oid}. *)
-
-val oid_of_string :
-  string -> oid
-  (** Deserialize JSON data of type {!type:oid}. *)
-
-val write_patchset :
-  Buffer.t -> patchset -> unit
-  (** Output a JSON value of type {!type:patchset}. *)
-
-val string_of_patchset :
-  ?len:int -> patchset -> string
-  (** Serialize a value of type {!type:patchset}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_patchset :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> patchset
-  (** Input JSON data of type {!type:patchset}. *)
-
-val patchset_of_string :
-  string -> patchset
-  (** Deserialize JSON data of type {!type:patchset}. *)
-
-val write_patchset_event :
-  Buffer.t -> patchset_event -> unit
-  (** Output a JSON value of type {!type:patchset_event}. *)
-
-val string_of_patchset_event :
-  ?len:int -> patchset_event -> string
-  (** Serialize a value of type {!type:patchset_event}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_patchset_event :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> patchset_event
-  (** Input JSON data of type {!type:patchset_event}. *)
-
-val patchset_event_of_string :
-  string -> patchset_event
-  (** Deserialize JSON data of type {!type:patchset_event}. *)
 
 val write_comment_id :
   Buffer.t -> comment_id -> unit

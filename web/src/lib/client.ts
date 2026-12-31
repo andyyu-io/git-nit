@@ -38,7 +38,7 @@ export function queryOf(params: Record<string, string | undefined>): string {
 /** Which end of an order a list starts from. */
 export type Direction = "asc" | "desc";
 
-/** How reviews are ordered: by when they were requested, or by their last patchset, batch or closing. */
+/** How reviews are ordered: by when they were requested, or by their last snapshot, batch or closing. */
 export type ReviewOrder = { sort: "created" | "updated"; direction: Direction };
 
 export type ReviewQuery = { state: A.ReviewStateKind; order: ReviewOrder; after?: A.ReviewCursor };

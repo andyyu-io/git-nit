@@ -119,7 +119,7 @@ let kinds (page : event_page) =
   List.map
     (fun (e : logged_event) ->
       match e.event with
-      | `Patchset _ -> "patchset"
+      | `Snapshot _ -> "snapshot"
       | `Batch _ -> "batch"
       | `Review_comment _ -> "review_comment"
       | `Closed _ -> "closed")
@@ -155,7 +155,7 @@ let commenting_on_a_review () =
   in
   Alcotest.check string "body" "Nice" comment.body;
   Alcotest.check strings "events"
-    [ "patchset"; "review_comment" ]
+    [ "snapshot"; "review_comment" ]
     (kinds (page s "/api/events?after=0"));
   fails 400 "invalid_body" (s.call ~body:"{}" `POST path);
   fails 404 "review_not_found"
@@ -189,7 +189,7 @@ let events_include_your_own () =
        {|{"kind": "start_thread", "path": "a.txt", "line_start": 2, "line_end": 2, "body": "why?"}|});
   ignore (post s "/api/reviews/1/batches" "{}");
   let p = page s "/api/events?after=0" in
-  Alcotest.check strings "events" [ "patchset"; "batch" ] (kinds p);
+  Alcotest.check strings "events" [ "snapshot"; "batch" ] (kinds p);
   Alcotest.check int "as of" 2 (Event_seq.to_int p.as_of);
   let latest = page s "/api/events/latest" in
   Alcotest.check int "latest" 2 (Event_seq.to_int latest.as_of);
@@ -214,7 +214,7 @@ let events_come_in_pages () =
   s.as_ agent (fun session ->
       ignore (Reviews.close session (Review_id.of_int 1)));
   let first = page s "/api/events?after=0&limit=1" in
-  Alcotest.check strings "first page" [ "patchset" ] (kinds first);
+  Alcotest.check strings "first page" [ "snapshot" ] (kinds first);
   let next =
     page s
       (Format.asprintf "/api/events?after=%a&limit=1" Event_seq.pp first.as_of)

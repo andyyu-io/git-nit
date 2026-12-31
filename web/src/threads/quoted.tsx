@@ -3,9 +3,9 @@ import type * as A from "../api";
 import type { Sources } from "../code/sources";
 import { Text } from "../code/text";
 
-/** The files of the commit that threads started on one side of a patchset
-    quote; undefined until the page knows of the patchset. */
-export type QuotedFrom = (patchset: A.PatchsetNo, side: A.Side) => Sources | undefined;
+/** The files of the commit that threads started on one side of a snapshot
+    quote; undefined until the page knows of the snapshot. */
+export type QuotedFrom = (snapshot: A.SnapshotNo, side: A.Side) => Sources | undefined;
 
 export const QuotedFromContext = createContext<QuotedFrom>();
 
@@ -14,10 +14,10 @@ export type Quote = { path: string; side: A.Side; line_start: number; quoted: st
 
 /** The lines a thread was started on, as they were then. They show plain until
     their whole file is coloured, as they can start inside a comment or string. */
-export function Quoted(props: { of: Quote; patchset: A.PatchsetNo }) {
+export function Quoted(props: { of: Quote; snapshot: A.SnapshotNo }) {
   const quotedFrom = useContext(QuotedFromContext);
   if (!quotedFrom) throw new Error("a quote drawn outside a review page");
-  const sources = createMemo(() => quotedFrom(props.patchset, props.of.side));
+  const sources = createMemo(() => quotedFrom(props.snapshot, props.of.side));
   createEffect(() => void sources()?.read(props.of.path));
   const colours = () => {
     const source = sources()?.get(props.of.path);

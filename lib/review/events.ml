@@ -4,7 +4,7 @@ open Types
 
 (* Turns a review's event rows into what callers see, from one read of it. *)
 let events_of cx (s : Published.t) =
-  Views.event s.review s.patchsets
+  Views.event s.review s.snapshots
     (Published.thread_views cx s)
     (Published.batch_views s) s.review_comments
 

@@ -10,7 +10,7 @@ type action =
 
 type row = {
   id : Draft_entry_id.t;
-  patchset : Patchset_no.t;
+  snapshot : Snapshot_no.t;
   drafted_at : Time.t;
   action : action;
 }
@@ -141,22 +141,22 @@ let action =
 
 let row =
   Ty.(
-    product (fun id patchset drafted_at action ->
-        Ok { id; patchset; drafted_at; action })
+    product (fun id snapshot drafted_at action ->
+        Ok { id; snapshot; drafted_at; action })
     @@ proj draft_entry_id (fun r -> r.id)
-    @@ proj patchset_no (fun r -> r.patchset)
+    @@ proj snapshot_no (fun r -> r.snapshot)
     @@ proj time (fun r -> r.drafted_at)
     @@ proj action (fun r -> r.action)
     @@ proj_end)
 
 let insert_sql =
   Db.Sql.v
-    Ty.(t5 review_id author_name patchset_no time action -->! draft_entry_id)
+    Ty.(t5 review_id author_name snapshot_no time action -->! draft_entry_id)
     {|
       INSERT INTO draft_entries (
         review,
         author,
-        patchset,
+        snapshot,
         drafted_at,
         kind,
         thread,
@@ -173,14 +173,14 @@ let insert_sql =
       RETURNING id
     |}
 
-let insert db rid ~author ~patchset ~drafted_at action =
-  Db.find db insert_sql (rid, author, patchset, drafted_at, action)
+let insert db rid ~author ~snapshot ~drafted_at action =
+  Db.find db insert_sql (rid, author, snapshot, drafted_at, action)
 
 let select =
   {|
       SELECT
         id,
-        patchset,
+        snapshot,
         drafted_at,
         kind,
         thread,

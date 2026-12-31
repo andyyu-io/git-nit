@@ -6,7 +6,7 @@ import { choice } from "../lib/choice";
 import { diffRange, rangeParam, withParam, type Range } from "../lib/links";
 import { useReview } from "./review-data";
 import type { Rebased } from "./shown";
-import { fromBase } from "./patchsets";
+import { fromBase } from "./snapshots";
 import { shortOid } from "../lib/format";
 import { isInDiff } from "../threads/anchors";
 import { LoadError } from "../ui/ui";
@@ -38,7 +38,7 @@ export function Files() {
     const files = baseFiles(search.base) === "shown" ? fs : authored;
     return { files, range, of, hidden: fs.length - authored.length };
   });
-  /** Threads are drawn on the latest patchset's diff, where their lines are. */
+  /** Threads are drawn on the latest snapshot's diff, where their lines are. */
   const threads = () => (shownLatest() ? review().threads.filter(isInDiff) : []);
   return (
     <>
@@ -58,7 +58,7 @@ export function Files() {
   );
 }
 
-/** Above a comparison of two patchsets whose bases differ: says the base
+/** Above a comparison of two snapshots whose bases differ: says the base
     moved, and hides or shows the files that came from it alone. */
 function BaseNotice(props: { rebased: Rebased; fromBase: number | undefined }) {
   const location = useLocation();
@@ -68,7 +68,7 @@ function BaseNotice(props: { rebased: Rebased; fromBase: number | undefined }) {
   return (
     <div class="base-notice">
       <span>
-        The base moved between patchset {props.rebased.from.n} and patchset {props.rebased.to.n}, from{" "}
+        The base moved between snapshot {props.rebased.from.n} and snapshot {props.rebased.to.n}, from{" "}
         <code class="oid">{shortOid(props.rebased.from.base)}</code> to{" "}
         <code class="oid">{shortOid(props.rebased.to.base)}</code>, as a rebase does.{" "}
         <Show when={props.fromBase}>

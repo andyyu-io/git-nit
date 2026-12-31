@@ -7,7 +7,7 @@ open Types
 
 type t = {
   review : Store.Reviews.row;
-  patchsets : patchset list;
+  snapshots : snapshot list;
   threads : Store.Threads.row list;
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
@@ -21,18 +21,18 @@ val read_in : Store.tx -> Review_id.t -> t
 val read : Context.t -> Review_id.t -> t
 (** As {!read_in}, in a transaction of its own. *)
 
-val side_oid : Side.t -> patchset -> Oid.t
+val side_oid : Side.t -> snapshot -> Oid.t
 
 val anchors :
   Context.t ->
-  patchset list ->
-  patchset:Patchset_no.t ->
+  snapshot list ->
+  snapshot:Snapshot_no.t ->
   side:Side.t ->
   path:Path.t ->
   Line_range.t ->
   anchor
-(** Follows lines from the patchset a thread was started or drafted on to the
-    latest, through a rename of their file. If that patchset's commit is gone
+(** Follows lines from the snapshot a thread was started or drafted on to the
+    latest, through a rename of their file. If that snapshot's commit is gone
     the thread is outdated: there is nothing to follow. *)
 
 val thread_states : t -> thread_state list

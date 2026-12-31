@@ -6,8 +6,8 @@ type review_id <doc text="A review, unique in the repository; numbered from 1.">
   int wrap <ocaml module="Ids.Review_id">
 type thread_no <doc text="A thread within its review; numbered from 1 in each review."> =
   int wrap <ocaml module="Ids.Thread_no">
-type patchset_no <doc text="A patchset within its review: 1 is the branch when the review was requested, and each later number is a new head of the branch."> =
-  int wrap <ocaml module="Ids.Patchset_no">
+type snapshot_no <doc text="A snapshot within its review: 1 is the branch when the review was requested, and each later number is a new head of the branch."> =
+  int wrap <ocaml module="Ids.Snapshot_no">
 type batch_no <doc text="A batch within its review; numbered from 1 in each review, in the order they were submitted."> =
   int wrap <ocaml module="Ids.Batch_no">
 type review_comment_no <doc text="A comment on a review as a whole, within its review; numbered from 1 in each review."> =
@@ -73,7 +73,7 @@ type review_state_kind = [
 type thread_state = [
   | Open <json name="open"> <doc text="Waiting for the author to deal with it.">
   | Addressed <json name="addressed">
-      <doc text="The author says it is dealt with as of a patchset, and waits for a reviewer to resolve or reopen it.">
+      <doc text="The author says it is dealt with as of a snapshot, and waits for a reviewer to resolve or reopen it.">
   | Resolved <json name="resolved"> <doc text="A reviewer agreed it is done.">
 ]
 
@@ -86,7 +86,7 @@ type verdict = [
       <doc text="Reviewer only; takes an approved review back to open.">
 ]
 
-(* Where a thread's lines are in the latest patchset. *)
+(* Where a thread's lines are in the latest snapshot. *)
 type current_lines = {
   path <doc text="The file they are in: the thread's own, unless the file was renamed since.">
     : path;
@@ -94,28 +94,28 @@ type current_lines = {
   line_end <doc text="The last line, inclusive."> : line;
 }
 
-(* Where a thread's lines are in the latest patchset, found by following them
-   through git's diff from the thread's patchset. *)
+(* Where a thread's lines are in the latest snapshot, found by following them
+   through git's diff from the thread's snapshot. *)
 type anchor = [
   | Current <json name="current">
-      <doc text="The thread's lines are unchanged in the latest patchset, on its side; this is where they are there, moved by lines added or removed above them and by a rename of their file.">
+      <doc text="The thread's lines are unchanged in the latest snapshot, on its side; this is where they are there, moved by lines added or removed above them and by a rename of their file.">
       of current_lines
   | Modified <json name="modified">
-      <doc text="A change since the thread's patchset edited some of its lines, removed some or added lines between them; this is where the lines in their place are, on its side. Where a change rewrote more than the thread's lines, it is a guess.">
+      <doc text="A change since the thread's snapshot edited some of its lines, removed some or added lines between them; this is where the lines in their place are, on its side. Where a change rewrote more than the thread's lines, it is a guess.">
       of current_lines
   | Outdated <json name="outdated">
-      <doc text="The thread's lines were deleted since its patchset with nothing in their place, or that patchset's commit is no longer in the repository.">
+      <doc text="The thread's lines were deleted since its snapshot with nothing in their place, or that snapshot's commit is no longer in the repository.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
 (* The branch as it was at one point: recorded whenever its head or the review's base branch moves. *)
-type patchset = {
-  n <doc text="Which patchset this is.">
-    : patchset_no;
-  base_branch <doc text="The review's base branch at this patchset: where base is taken from. It differs from the patchset before when the base branch was changed.">
+type snapshot = {
+  n <doc text="Which snapshot this is.">
+    : snapshot_no;
+  base_branch <doc text="The review's base branch at this snapshot: where base is taken from. It differs from the snapshot before when the base branch was changed.">
     : string;
-  base <doc text="The merge base of the branch and base_branch at this patchset: what the Old side shows.">
+  base <doc text="The merge base of the branch and base_branch at this snapshot: what the Old side shows.">
     : oid;
-  head <doc text="The branch head at this patchset: what the New side shows.">
+  head <doc text="The branch head at this snapshot: what the New side shows.">
     : oid;
   seen_at <doc text="When git-nit saw the branch move here.">
     : time;
@@ -148,15 +148,15 @@ type review_summary = {
     : string;
   state <doc text="Where the review is.">
     : review_state;
-  latest_patchset <doc text="The newest patchset; new threads go on it.">
-    : patchset_no;
+  latest_snapshot <doc text="The newest snapshot; new threads go on it.">
+    : snapshot_no;
   open_threads <doc text="Threads waiting for the author.">
     : int;
   addressed_threads <doc text="Threads waiting for a reviewer.">
     : int;
   created_at <doc text="When it was requested.">
     : time;
-  updated_at <doc text="When its last patchset, batch, review comment or closing was.">
+  updated_at <doc text="When its last snapshot, batch, review comment or closing was.">
     : time;
 }
 
@@ -178,8 +178,8 @@ type review = {
   inherit review_summary;
   body <doc text="The longer description; may be empty.">
     : string;
-  patchsets <doc text="Every patchset, oldest first.">
-    : patchset list;
+  snapshots <doc text="Every snapshot, oldest first.">
+    : snapshot list;
 }
 
 type comment = {
@@ -200,8 +200,8 @@ type thread = {
     : review_id;
   n <doc text="The thread's number in its review.">
     : thread_no;
-  patchset <doc text="The patchset it was started on; its lines refer to that patchset.">
-    : patchset_no;
+  snapshot <doc text="The snapshot it was started on; its lines refer to that snapshot.">
+    : snapshot_no;
   path <doc text="The file, relative to the repository root.">
     : path;
   side <doc text="Which side of the diff the lines are on.">
@@ -216,14 +216,14 @@ type thread = {
     : author;
   created_at <doc text="When it was published: when the batch that started it was submitted.">
     : time;
-  anchor <doc text="Where the quoted lines are in the latest patchset, and whether they changed.">
+  anchor <doc text="Where the quoted lines are in the latest snapshot, and whether they changed.">
     : anchor;
   state <doc text="The state everyone sees, from submitted batches.">
     : thread_state;
   valid_transitions <doc text="The states the viewer may move the thread to with a drafted change: by its role and the thread's state, none once the review is closed.">
     : thread_state list;
-  ?addressed_in <doc text="When addressed: the patchset the author says deals with it.">
-    : patchset_no option;
+  ?addressed_in <doc text="When addressed: the snapshot the author says deals with it.">
+    : snapshot_no option;
   comments <doc text="The comments the viewer can see, oldest first.">
     : comment list;
 }
@@ -238,7 +238,7 @@ type thread_start = {
   body <doc text="The first comment, as markdown."> : string;
   ?suggestion <doc text="Replacement text for the lines, if the comment proposes one.">
     : string option;
-  anchor <doc text="Where the lines are in the latest patchset, which may be later than the one it was drafted on."> : anchor;
+  anchor <doc text="Where the lines are in the latest snapshot, which may be later than the one it was drafted on."> : anchor;
 }
 
 type reply = {
@@ -264,8 +264,8 @@ type draft_action = [
 
 type draft_entry = {
   id <doc text="The entry's id, for editing or discarding it."> : draft_entry_id;
-  patchset <doc text="The latest patchset when it was drafted. A new thread is anchored to it; an addressed thread names it as the fix.">
-    : patchset_no;
+  snapshot <doc text="The latest snapshot when it was drafted. A new thread is anchored to it; an addressed thread names it as the fix.">
+    : snapshot_no;
   drafted_at <doc text="When it was drafted."> : time;
   action <doc text="What submitting it does."> : draft_action;
 }
@@ -325,8 +325,8 @@ type batch = {
     : verdict;
   ?comment <doc text="Its comment on the review as a whole.">
     : review_comment option;
-  patchset <doc text="The latest patchset when it was submitted.">
-    : patchset_no;
+  snapshot <doc text="The latest snapshot when it was submitted.">
+    : snapshot_no;
   threads <doc text="What it did to each thread it has comments or state changes on, by number.">
     : thread_change list;
   submitted_at <doc text="When it was submitted.">
@@ -352,11 +352,11 @@ type review_detail = {
     : review_state_kind list;
 }
 
-type patchset_event = {
+type snapshot_event = {
   review <doc text="The review whose branch moved.">
     : review_id;
-  patchset <doc text="The new patchset.">
-    : patchset;
+  snapshot <doc text="The new snapshot.">
+    : snapshot;
 }
 
 type batch_event = {
@@ -384,7 +384,7 @@ type closed_event = {
 
 (* Something published on a review, as the event log keeps it. *)
 type event = [
-  | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
+  | Snapshot <json name="snapshot"> <doc text="The branch moved."> of snapshot_event
   | Batch <json name="batch"> <doc text="A batch was submitted."> of batch_event
   | Review_comment <json name="review_comment"> <doc text="A comment on the review as a whole was published by itself."> of review_comment_published_event
   | Closed <json name="closed"> <doc text="The author or a reviewer closed the review."> of closed_event
@@ -438,7 +438,7 @@ type review_closed_event = {
 (* What [watch] prints: one thing someone else did on the review. A batch is
    one of these for each thing it did. *)
 type watch_event = [
-  | Patchset <json name="patchset"> <doc text="The branch moved."> of patchset_event
+  | Snapshot <json name="snapshot"> <doc text="The branch moved."> of snapshot_event
   | Comment <json name="comment"> <doc text="A comment was added to a thread, which may have started its thread."> of comment_event
   | Addressed <json name="addressed"> <doc text="The author marked a thread dealt with."> of thread_event
   | Resolved <json name="resolved"> <doc text="A reviewer resolved a thread."> of thread_event
@@ -597,7 +597,7 @@ type new_thread_request = {
 
 (* What the web API takes to add an entry to a draft. *)
 type draft_request = [
-  | Start_thread <json name="start_thread"> <doc text="Start a thread on lines of the latest patchset."> of new_thread_request
+  | Start_thread <json name="start_thread"> <doc text="Start a thread on lines of the latest snapshot."> of new_thread_request
   | Reply <json name="reply"> <doc text="Comment on a published thread."> of reply
   | Set_state <json name="set_state"> <doc text="Move a thread to another state: addressed by the author, resolved or reopened by a reviewer."> of state_change
 ] <json adapter.ocaml="Kind_field"> <ts tag="kind">

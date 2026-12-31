@@ -10,7 +10,7 @@
 @import "./review/review-header.css";
 @import "./review/conversation.css";
 @import "./review/commits.css";
-@import "./review/patchset-bar.css";
+@import "./review/snapshot-bar.css";
 @import "./review/push-notice.css";
 @import "./diff/files.css";
 @import "./ui/help.css";

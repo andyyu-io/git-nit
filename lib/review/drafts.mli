@@ -10,7 +10,7 @@ val show : Session.t -> Review_id.t -> draft
 (** The actor's draft, each new thread with where its lines are now. *)
 
 val comment : Session.t -> Review_id.t -> New_thread.t -> draft_entry
-(** Draft a thread on lines of the latest patchset. It gets its number when
+(** Draft a thread on lines of the latest snapshot. It gets its number when
     submitted. *)
 
 val reply :
@@ -30,7 +30,7 @@ val set_state :
   body:string option ->
   draft_entry
 (** Draft moving a thread to a state, with an optional comment. Only the author
-    marks a thread addressed, as of the latest patchset; only a reviewer
+    marks a thread addressed, as of the latest snapshot; only a reviewer
     resolves or reopens one. *)
 
 val edit :
