@@ -17,7 +17,10 @@ val fork :
 (** Where a commit of a review forked from its base. *)
 
 val record_if_moved : Context.t -> Store.Reviews.row -> bool
-(** Record a new patchset if the review's branch has moved; whether it did. *)
+(** Record a new patchset if the review's branch has moved; whether it did. If
+    the review's base branch is gone, its base becomes
+    {!Repository.default_base}. If there is nothing to compare the branch with,
+    as when that is gone too, it logs a warning and records nothing. *)
 
 val record_if_retargeted : Context.t -> Review_id.t -> unit
 (** As {!record_if_moved}, but also if where its head forked from its base is

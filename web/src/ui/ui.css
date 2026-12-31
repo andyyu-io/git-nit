@@ -2,7 +2,7 @@
 
 .composer-error {
   padding: 0 8px 8px;
-  color: var(--closed);
+  color: var(--danger);
   font-size: 12px;
 }
 
@@ -13,12 +13,12 @@
   width: 26px;
   height: 26px;
   border-radius: 6px;
-  color: var(--muted);
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .collapse:hover {
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 15%, transparent);
 }
 
 .collapse .icon {
@@ -31,27 +31,27 @@
 
 .file-status-icon {
   flex: none;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .file-status-icon.status-added {
-  color: var(--open);
+  color: var(--success);
 }
 
 .file-status-icon.status-deleted {
-  color: var(--closed);
+  color: var(--danger);
 }
 
 .counter {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 2em;
-  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
   text-align: center;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .oid-link:hover {
@@ -70,6 +70,71 @@
   text-decoration: underline;
 }
 
+.copyable {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.copyable > a {
+  min-width: 0;
+}
+
+.copy-button,
+.more-button {
+  flex: none;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+
+.copy-button:hover,
+.more-button:hover {
+  background: color-mix(in srgb, var(--text-muted) 15%, transparent);
+}
+
+.copy-button:focus-visible,
+.more-button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.more-menu {
+  min-width: 160px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--text);
+  box-shadow: var(--popover-shadow);
+}
+
+/* Without anchors, the browser centres the menu in the window. */
+@supports (position-area: bottom) {
+  .more-menu {
+    inset: auto;
+    margin: 4px 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+.more-menu a {
+  display: block;
+  padding: 6px 12px;
+  color: inherit;
+}
+
+.more-menu a:hover {
+  background: var(--background-muted);
+  text-decoration: none;
+}
+
+.copy-done,
+.copy-done:hover {
+  color: var(--success);
+}
+
 /* Diff stats */
 
 .diffstat {
@@ -82,11 +147,11 @@
 }
 
 .added-count {
-  color: var(--open);
+  color: var(--success);
 }
 
 .deleted-count {
-  color: var(--closed);
+  color: var(--danger);
 }
 
 .squares {
@@ -98,13 +163,18 @@
   width: 8px;
   height: 8px;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--muted) 25%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
 .square-add {
-  background: var(--open);
+  background: var(--success);
 }
 
 .square-del {
-  background: var(--closed);
+  background: var(--danger);
+}
+
+/* Without this, Chromium doesn't select the text of a link that is dragged over. */
+.text-link {
+  user-select: text;
 }

@@ -1,0 +1,16 @@
+(library
+ (name cmt_index)
+ (flags
+  (:standard -open Stdx))
+ (libraries
+  eio
+  fs
+  git
+  indexer
+  logging
+  merlin-lib.analysis
+  merlin-lib.ocaml_merlin_specific
+  merlin-lib.ocaml_parsing
+  merlin-lib.ocaml_typing
+  merlin-lib.ocaml_utils
+  stdx))

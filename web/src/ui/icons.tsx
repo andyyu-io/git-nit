@@ -146,6 +146,20 @@ export const CopyIcon = (p: { class?: string }) => (
   </Svg>
 );
 
+export const CheckIcon = (p: { class?: string }) => (
+  <Svg class={p.class}>
+    <path d="m3.25 8.5 3 3 6.5-7" />
+  </Svg>
+);
+
+export const MoreIcon = () => (
+  <Svg>
+    <circle cx="3" cy="8" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="8" cy="8" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="13" cy="8" r="1.25" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 export const BackIcon = () => (
   <Svg>
     <path d="M13 8H3.5M7 4.25 3.25 8 7 11.75" />

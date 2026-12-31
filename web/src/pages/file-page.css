@@ -2,7 +2,7 @@
 
 .file-page-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-height: 46px;
   padding: 10px 12px;
@@ -14,6 +14,17 @@
   .file-page-header {
     position: relative;
   }
+}
+
+.file-page-header .segmented {
+  margin-left: auto;
+}
+
+.file-rendered {
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
 }
 
 .file-lines {
@@ -37,6 +48,6 @@
 @keyframes line-flash {
   from,
   35% {
-    background-color: color-mix(in srgb, var(--accent) 30%, var(--target-line));
+    background-color: color-mix(in srgb, var(--accent) 30%, var(--highlighted-line));
   }
 }

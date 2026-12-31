@@ -96,6 +96,7 @@ let files out =
         new_ = e.new_;
         similarity = e.similarity;
         changes = changes section;
+        generated = false;
       })
     entries sections
 

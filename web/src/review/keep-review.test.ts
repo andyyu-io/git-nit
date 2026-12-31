@@ -49,6 +49,8 @@ const review = (over: Partial<A.ReviewDetail> = {}): A.ReviewDetail => ({
   latest_patchset: 1,
   open_threads: 2,
   addressed_threads: 0,
+  created_at: at,
+  updated_at: at,
   body: "",
   patchsets: [{ n: 1, base: "b", head: "h1", seen_at: at }],
   batches: [batch(1, "note"), batch(2, "note")],

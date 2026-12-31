@@ -48,6 +48,9 @@ export const indexLog = (oid: A.Oid) => `${commit(oid)}/index/log`;
 export const file = (oid: A.Oid, path: string, line?: number) =>
   `${commit(oid)}/files/${encodePath(path)}${line === undefined ? "" : fileLine(line)}`;
 
+/** Where a link in a text goes: out to the web, or to a file's page. */
+export type LinkTo = { kind: "url" | "file"; href: string };
+
 /** The fragment that names a line of a file's page. */
 export const fileLine = (line: number) => `#L${line}`;
 

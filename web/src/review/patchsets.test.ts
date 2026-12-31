@@ -12,7 +12,9 @@ import {
   lastReviewed,
   movedBase,
   ownRange,
+  pushed,
   pushedRange,
+  quotedCommit,
   touched,
 } from "./patchsets.ts";
 import { cli, git, serve, tempRepo } from "../lib/testing.ts";
@@ -45,6 +47,8 @@ const review = (patchsets: A.Patchset[], batches: A.Batch[] = []): A.ReviewDetai
   latest_patchset: patchsets.length,
   open_threads: 0,
   addressed_threads: 0,
+  created_at: "2026-01-01T00:00:00.000000Z",
+  updated_at: "2026-01-01T00:00:00.000000Z",
   body: "",
   patchsets,
   batches,
@@ -54,6 +58,14 @@ const review = (patchsets: A.Patchset[], batches: A.Batch[] = []): A.ReviewDetai
 });
 
 const three = [patchset(1), patchset(2), patchset(3, "b2")];
+
+test("a quote is from its patchset's base on the old side and its head on the new", () => {
+  const r = review(three);
+  assert.equal(quotedCommit(r, 1, { kind: "Old" }), "b");
+  assert.equal(quotedCommit(r, 1, { kind: "New" }), "h1");
+  assert.equal(quotedCommit(r, 3, { kind: "Old" }), "b2");
+  assert.equal(quotedCommit(r, 4, { kind: "New" }), undefined);
+});
 
 test("a patchset's own range is base to head, and between two is head to head", () => {
   assert.deepEqual(ownRange(three[2]!), { from: "b2", to: "h3" });
@@ -139,6 +151,7 @@ const file = (status: A.FileStatus["kind"], old?: string, new_?: string): A.File
   new_: new_ === undefined ? undefined : version(new_),
   similarity: undefined,
   changes: { kind: "Text", value: "" },
+  generated: false,
 });
 
 const diff = (...files: A.FileDiff[]): A.Diff => ({ from_: "x", to_: "y", files });
@@ -194,4 +207,9 @@ test("across a rebase, the files only the base changed are told apart from the b
     server.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the notice of a push names the patchsets since the one shown before", () => {
+  assert.equal(pushed(1, 2), "Patchset 2 was pushed");
+  assert.equal(pushed(1, 4), "Patchsets 2 to 4 were pushed");
 });

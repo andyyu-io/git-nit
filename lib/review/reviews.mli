@@ -6,26 +6,40 @@ open Types
 val request :
   Session.t ->
   ?head:string ->
+  ?base:string ->
   title:string ->
   body:string ->
-  base:string ->
   ?pull_request:pull_request ->
   unit ->
   review
 (** Open a review of [head], by default the branch checked out in the
-    repository's working tree. [pull_request] is the one the branch was fetched
+    repository's working tree, onto [base], by default
+    {!Repository.default_base}. [pull_request] is the one the branch was fetched
     from, if any. *)
 
-val list : Session.t -> Review_state_kind.t option -> review_summary list
+val list :
+  Session.t ->
+  ?state:Review_state_kind.t ->
+  ?order:Review_order.t ->
+  ?after:Review_cursor.t ->
+  ?limit:int ->
+  unit ->
+  review_page
+(** Up to [limit] reviews, or all of them, after a cursor from an earlier page.
+    The newest come first unless [order] says otherwise. [limit] must be at
+    least 1. Raises [Invalid_argument] if [after] is from a list with another
+    sort. *)
+
+val counts : Session.t -> review_counts
 val show : Session.t -> Review_id.t -> review_detail
 val threads : Session.t -> Review_id.t -> Thread_state.t option -> thread list
 
 val thread : Session.t -> Review_id.t -> Thread_no.t -> thread
 (** One thread, as the actor sees it. *)
 
-val edit : Session.t -> Review_id.t -> body:string -> review
-(** Replace the description; the old text isn't kept. By the author, while the
-    review is open or approved. *)
+val edit : Session.t -> ?title:string -> ?body:string -> Review_id.t -> review
+(** Replace the title, the description or both; the old text isn't kept. By the
+    author, while the review is open or approved. *)
 
 val close : Session.t -> Review_id.t -> review
 (** By the author or a reviewer, while the review is open or approved. *)

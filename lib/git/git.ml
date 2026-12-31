@@ -14,15 +14,24 @@ let code_field =
   | Some code -> `Int code
   | None -> `Null
 
-type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
-type repo = { proc : proc; root : Path.t; common_dir : Path.t }
+type proc = Coprocess.proc
+
+type repo = {
+  proc : proc;
+  root : Path.t;
+  common_dir : Path.t;
+  objects : Objects.t;
+  attribute_reader : Attribute_reader.t;
+}
 
 let root r = r.root
 let common_dir r = r.common_dir
 
-let run proc dir args =
+let run ?stdin proc dir args =
   let elapsed = Logging.stopwatch () in
-  let o = Command.run proc ("git" :: "-C" :: Path.to_string dir :: args) in
+  let o =
+    Command.run ?stdin proc ("git" :: "-C" :: Path.to_string dir :: args)
+  in
   Log.debug (fun m ->
       m "ran git"
         [ args_field args; code_field o.code; Logging.duration (elapsed ()) ]);
@@ -30,12 +39,12 @@ let run proc dir args =
 
 let failed args (o : Command.output) = Error.fail (Git_failed (args, o.err))
 
-let ok proc dir args =
-  let o = run proc dir args in
+let ok ?stdin proc dir args =
+  let o = run ?stdin proc dir args in
   match o.code with Some 0 -> o.out | _ -> failed args o
 
 (* What git prints when run in the repository, which must succeed. *)
-let git repo args = ok repo.proc repo.root args
+let git ?stdin repo args = ok ?stdin repo.proc repo.root args
 
 (* The same, or [None] if git exits with 1. Git gives that code no general
    meaning, so this is only for commands that exit with 1 to say there is no such
@@ -49,14 +58,17 @@ let git_opt repo args =
   | Some 1 -> None
   | Some _ | None -> failed args o
 
-let discover proc dir =
+let discover ~sw proc dir =
   let path args =
     ok proc dir ("rev-parse" :: args) |> String.trim |> Path.of_string
   in
+  let common_dir = path [ "--path-format=absolute"; "--git-common-dir" ] in
   {
     proc;
     root = path [ "--show-toplevel" ];
-    common_dir = path [ "--path-format=absolute"; "--git-common-dir" ];
+    common_dir;
+    objects = Objects.make ~sw proc ~git_dir:common_dir;
+    attribute_reader = Attribute_reader.make ~sw proc ~git_dir:common_dir;
   }
 
 type config_source = Config | File of Path.t | Blob of Blob_id.t
@@ -111,6 +123,12 @@ let current_branch repo =
   git_opt repo [ "symbolic-ref"; "--short"; "-q"; "HEAD" ]
   |> Error.or_fail Detached_head
   |> String.trim
+
+let default_branch repo =
+  Option.bind
+    (git_opt repo [ "symbolic-ref"; "-q"; "refs/remotes/origin/HEAD" ])
+  @@ fun ref ->
+  String.trim ref |> String.strip_prefix ~prefix:"refs/remotes/origin/"
 
 let resolve_ref repo ref =
   git_opt repo
@@ -184,35 +202,44 @@ let tracked_files repo =
      | "" -> None
      | path -> Some (Path.of_string path)
 
-(* [ls-tree -z] prints an entry as [<mode> <type> <id>], a tab and the path. *)
-let file repo (oid : Oid.t) path =
-  let listed =
-    git repo [ "ls-tree"; "-z"; Oid.to_string oid; "--"; Path.to_string path ]
+(* What [.gitattributes] says of paths, as committed in [oid]. Git also reads
+   the attributes files that aren't committed: [info/attributes] and
+   [core.attributesFile]. *)
+let attributes repo (oid : Oid.t) paths =
+  let stdin =
+    paths
+    |> List.map (fun path -> Format.asprintf "%s\000" (Path.to_string path))
+    |> String.concat ""
   in
-  match String.split_on_char '\t' listed with
-  | [ entry; _ ] -> (
-      match String.split_on_char ' ' entry with
-      | [ _; "tree"; _ ] -> None
-      | [ mode; _; blob ] -> File_version.parse ~mode ~blob path
-      | _ -> Format.kasprintf failwith "git ls-tree printed %S" listed)
-  | _ -> None
+  git ~stdin repo (Attributes.command oid) |> Attributes.parse
+
+let listed_file repo oid path =
+  Option.bind (Objects.entry repo.objects oid path)
+  @@ fun ({ mode; id } : Objects.entry) ->
+  match mode with
+  | "40000" -> None
+  | mode -> File_version.parse ~mode ~blob:id path
+
+let blob_at repo oid path =
+  listed_file repo oid path
+  |> Option.map @@ fun (file : file_version) -> file.blob
+
+let file repo oid path =
+  listed_file repo oid path
+  |> Option.map @@ fun (file : file_version) ->
+     let { language; generated = _ } : Attributes.t =
+       Attribute_reader.read repo.attribute_reader oid path
+     in
+     { file with language }
+
+let blob repo id = Objects.blob repo.objects id
 
 let file_lines repo oid path =
-  file repo oid path
-  |> Option.map @@ fun (file : file_version) ->
-     git repo [ "cat-file"; "blob"; Blob_id.to_string file.blob ]
-     |> String.lines |> Array.of_list
+  Option.bind (listed_file repo oid path) (fun (file : file_version) ->
+      blob repo file.blob)
+  |> Option.map @@ fun text -> String.lines text |> Array.of_list
 
-let exists repo spec =
-  git_opt repo [ "rev-parse"; "--verify"; "-q"; spec ] |> Option.is_some
-
-let commit_exists repo oid =
-  exists repo (Format.asprintf "%a^{commit}" Oid.pp oid)
-
-let blob repo id =
-  if exists repo (Format.asprintf "%a^{blob}" Blob_id.pp id) then
-    Some (git repo [ "cat-file"; "blob"; Blob_id.to_string id ])
-  else None
+let commit_exists repo oid = Objects.commit_exists repo.objects oid
 
 (* Commits *)
 
@@ -501,6 +528,34 @@ let distances repo heads commits =
 
 (* Diffs *)
 
+(* The files of a diff with what [.gitattributes] says of them at [oid]. *)
+let with_attributes repo oid (files : file_diff list) =
+  let attributes =
+    files
+    |> List.concat_map (fun (file : file_diff) ->
+        Option.to_list file.old @ Option.to_list file.new_)
+    |> List.map (fun (version : file_version) -> version.path)
+    |> List.sort_uniq Path.compare
+    |> attributes repo oid
+  in
+  let with_language (version : file_version) =
+    { version with language = (attributes version.path).language }
+  in
+  files
+  |> List.map @@ fun (file : file_diff) ->
+     let generated =
+       match (file.new_, file.old) with
+       | Some version, _ | None, Some version ->
+           (attributes version.path).generated
+       | None, None -> failwith "Git.diff: a file with neither side"
+     in
+     {
+       file with
+       old = Option.map with_language file.old;
+       new_ = Option.map with_language file.new_;
+       generated;
+     }
+
 let diff repo ~from ~to_ =
   let files =
     git repo
@@ -527,7 +582,7 @@ let diff repo ~from ~to_ =
         Oid.to_string to_;
         "--";
       ]
-    |> Diff_parser.files
+    |> Diff_parser.files |> with_attributes repo to_
   in
   { from_ = from; to_; files }
 

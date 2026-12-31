@@ -71,6 +71,7 @@
             ocamlPackages.yojson
             query-json
             ocamlPackages.lsp
+            ocamlPackages.merlin-lib
             ocamlPackages.pbrt
             ocamlPackages.ptime
             ocamlPackages.mtime
@@ -80,6 +81,50 @@
             ocamlPackages.cmdliner
           ];
           meta.mainProgram = "git-nit";
+        };
+        # cmt2scip alone, without the web UI, for other projects' dev shells. It reads only
+        # what its own OCaml compiled, so they make our nixpkgs follow theirs.
+        cmt2scip = ocamlPackages.buildDunePackage {
+          pname = "cmt2scip";
+          outputs = [ "out" ];
+          inherit (git-nit) version GIT_NIT_REV;
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./dune-project
+              ./bin
+              ./lib
+            ];
+          };
+          nativeBuildInputs = [
+            ocamlPackages.atdgen
+            ocamlPackages.ocaml-protoc
+          ];
+          buildInputs = [
+            ocamlPackages.eio_main
+            ocamlPackages.yojson
+            ocamlPackages.lsp
+            ocamlPackages.merlin-lib
+            ocamlPackages.pbrt
+            ocamlPackages.ptime
+            ocamlPackages.mtime
+            ocamlPackages.fmt
+            ocamlPackages.logs
+            ocamlPackages.uri
+            ocamlPackages.atdgen-runtime
+            ocamlPackages.cmdliner
+          ];
+          buildPhase = ''
+            runHook preBuild
+            dune build --profile release bin/cmt2scip/cmt2scip.exe
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            install -D _build/default/bin/cmt2scip/cmt2scip.exe "$out/bin/cmt2scip"
+            runHook postInstall
+          '';
+          meta.mainProgram = "cmt2scip";
         };
         # Uploads the grammars to R2 under grammars/, skipping files it already holds (a file's
         # name changes with its content). CI runs it with the bucket's S3 credentials in
@@ -108,8 +153,10 @@
       {
         packages.grammars = grammars;
         packages.git-nit = git-nit;
+        packages.cmt2scip = cmt2scip;
         packages.default = git-nit;
         checks.git-nit = git-nit;
+        checks.cmt2scip = cmt2scip;
 
         apps.publish-grammars = {
           type = "app";
@@ -142,6 +189,7 @@
             ocamlPackages.yojson
             query-json
             ocamlPackages.lsp
+            ocamlPackages.merlin-lib
             ocamlPackages.ocaml-protoc
             ocamlPackages.pbrt
             ocamlPackages.ptime

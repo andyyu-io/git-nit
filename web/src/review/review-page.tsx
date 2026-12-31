@@ -3,10 +3,14 @@ import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { eventReview, lastEvent, setViewing } from "../lib/live";
+import { QuotedFromContext } from "../threads/quoted";
 import { LoadError } from "../ui/ui";
+import { createQuotedFrom } from "./quoted-from";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
 import { keepReview } from "./keep-review";
+import { PushNotice } from "./push-notice";
+import { readWithDiff } from "./shown";
 
 export function ReviewPage(props: ParentProps) {
   const params = useParams();
@@ -18,7 +22,7 @@ export function ReviewPage(props: ParentProps) {
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };
   };
   const [review, { refetch }] = createResource(changed, async ({ id }, { value }: { value?: A.ReviewDetail }) =>
-    keepReview(value, await client.review(id)),
+    keepReview(value, await (value?.id === id ? readWithDiff(id) : client.review(id))),
   );
   return (
     <main class="page">
@@ -38,8 +42,11 @@ function Loaded(props: ParentProps<{ review: () => A.ReviewDetail; refresh: () =
   const data = createReviewData(props.review, () => props.refresh());
   return (
     <ReviewContext.Provider value={data}>
-      <Header />
-      {props.children}
+      <QuotedFromContext.Provider value={createQuotedFrom(props.review)}>
+        <Header />
+        {props.children}
+        <PushNotice />
+      </QuotedFromContext.Provider>
     </ReviewContext.Provider>
   );
 }

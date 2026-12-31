@@ -5,7 +5,7 @@ import { A as Link } from "@solidjs/router";
 import { CommitIcon } from "../ui/icons";
 import * as links from "../lib/links";
 import { useReview } from "./review-data";
-import { Ago, Avatar, CommitLink, CopyButton, LoadError } from "../ui/ui";
+import { Ago, Avatar, CommitBody, CopyableCommit, LoadError } from "../ui/ui";
 
 type Day = { day: string; commits: A.Commit[] };
 
@@ -75,17 +75,14 @@ function CommitRow(props: { commit: A.Commit; href: string | undefined }) {
           </Show>
         </div>
         <Show when={open()}>
-          <pre class="commit-body">{c.body}</pre>
+          <CommitBody body={c.body} />
         </Show>
         <div class="meta">
           <Avatar name={c.author} size={18} /> <b>{c.author}</b> committed{" "}
           <Ago time={c.authored_at} />
         </div>
       </div>
-      <div class="oid-group">
-        <CommitLink oid={c.oid} title={c.oid} />
-        <CopyButton text={c.oid} title="Copy the full id" />
-      </div>
+      <CopyableCommit oid={c.oid} title={c.oid} />
     </li>
   );
 }

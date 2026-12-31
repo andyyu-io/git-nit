@@ -11,17 +11,18 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 - An OCaml test that takes over 5 s fails, once it finishes. Make each with `Fixtures.case`, which checks.
 - The web UI is in `web/`. Run `npm ci` there once; `dune build` then runs Vite and embeds `web/dist` in the binary, and `dune test` type-checks it and runs `web/src/**/*.test.ts` with node's test runner. `web/src/api.ts` is generated from `lib/model/api.atd` by atdts.
 - Syntax highlighting grammars are in `nix/grammars.nix`. After changing it, `nix build .#grammars && cp result/grammars.lock.json web/src/`; `nix flake check` fails until the copy matches. CI uploads the files on main. The dev shell sets `GIT_NIT_GRAMMARS` to the build, which `web/src/highlight/highlighter.test.ts` highlights with.
-- `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`).
+- `nix build` (`packages.default`, also built by `nix flake check`) builds the binary and its man pages with the same dune rules, on `node_modules` installed from `web/package-lock.json` by `importNpmLock`, so there is no npm hash to update. The man pages are in the `man` output (`result-man`). `packages.cmt2scip` builds only `cmt2scip`, for other projects' dev shells.
+- A new OCaml library goes in both `flake.nix` and `dune-project`, from which `dune build` writes `git_nit.opam`: releases are built with opam ([BUILDING.md](BUILDING.md)).
 - To work on the UI with reloading, run `git nit serve --no-open` and then `env GIT_NIT_URL=<its url> npm run dev` in `web/`.
 
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`, `Command`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
-  - `fs`: `Path` (a path, after Rust's `std::path`) and `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
+  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`, `Command`), and `Path` (a path, after Rust's `std::path`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
+  - `fs`: `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
-  - `git`: `Git` (the `git` command).
+  - `git`: `Git` (the `git` command). It reads commits, trees and blobs from one `git cat-file --batch-command` that stays running (`Objects`), since starting git takes about 10 ms.
   - `forge`: `Forge` (the sites that host pull requests). `Provider.S` is what git-nit needs of one, and `Github` is one, through `gh`. What is particular to a forge stays in its module. It uses only `fs`, `model` and `stdx`.
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table, each in a file of its own), `Migrations` (their schema).
@@ -29,8 +30,9 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); `Auto_sync` (what it reads from forges by itself, through `Pull_requests`); `Forge_publishing` (a draft, published on a pull request); `Forge_call` (time limits on what goes over the network); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
   - `server`: `Server` (the web API and UI) and its `Listener` (the socket, and what to do when its port is taken). `Static` (the UI's files) and `Response` are for the server alone.
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
+  - `cmt_index`: `Cmt_index` (a `Code_index` from the `.cmt` files dune leaves, read with `merlin-lib`). It uses only `fs`, `git`, `indexer`, `logging` and `stdx`.
   - `scip`: `Scip` (reads SCIP files into its own types) and, in `scip/proto`, `Scip_proto`, the format as ocaml-protoc generates it. It uses only `fs`, `model` and `stdx`; `scip/proto` uses none.
-- `bin/lsp2scip` is a second binary, which writes a repository's code index as a SCIP file. It uses `fs`, `git`, `indexer`, `logging`, `model`, `scip` and `stdx`, so it has no SQLite or web server.
+- `bin/lsp2scip` and `bin/cmt2scip` are binaries of their own, which write a repository's code index as a SCIP file, through `bin/scip_index`. They use `fs`, `git`, `indexer`, `logging`, `model`, `scip` and `stdx`, and `cmt2scip` uses `cmt_index`, so they have no SQLite or web server.
 - Each directory of `web/src` imports only from `api.ts` and those before it here. A test or stylesheet sits beside what it's for; `style.css` lists the stylesheets in the order they apply.
   - `lib`: what isn't drawn, such as the API client, links, formatting and live updates.
   - `ui`: shared components, icons, keys, themes and scrolling.

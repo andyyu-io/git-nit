@@ -78,14 +78,43 @@ export function expansions(g: Gap, { from, to }: Part, i: GapIndex, hunks: numbe
   return [...(above ? (["down"] as const) : []), ...(below ? (["up"] as const) : [])];
 }
 
+/** The gaps of a file whose new side isn't known: the one below the last hunk may have any line. */
+function openGaps(hunks: Hunk[]): Gap[] {
+  const last = hunks[hunks.length - 1];
+  const known = gaps(hunks, undefined);
+  return last
+    ? [...known, { old: last.old.start + last.old.count, new_: last.new_.start + last.new_.count, size: Infinity }]
+    : known;
+}
+
+/** What is expanded of a file, in another diff of it from the same old side,
+    whose lines have the same numbers in both. */
+export function carryExpansion(e: Expansion, before: Hunk[], after: Hunk[]): Expansion {
+  const from = openGaps(before);
+  const shown = [...e].flatMap(([gap, parts]) =>
+    parts.map((p) => ({ from: from[gap]!.old + p.from, to: from[gap]!.old + p.to })),
+  );
+  return new Map(
+    openGaps(after).flatMap((g, gap): [GapIndex, Part[]][] => {
+      const parts = shown
+        .map((s) => ({ from: Math.max(s.from - g.old, 0), to: Math.min(s.to - g.old, g.size) }))
+        .filter((p) => p.from < p.to);
+      return parts.length > 0 ? [[gap, parts]] : [];
+    }),
+  );
+}
+
+/** The new side's number of an unchanged line that a diff leaves out, by its
+    old one; undefined when the line is in a hunk. */
+export function newNumber(hunks: Hunk[], old: number): number | undefined {
+  const g = openGaps(hunks).find((g) => g.old <= old && old < g.old + g.size);
+  return g && g.new_ + old - g.old;
+}
+
 /** The step that shows a line the diff leaves out, if one is enough. Before the
     new side's lines are known, the gap below the last hunk may have any. */
 export function stepTo(p: ParsedFile, lines: readonly string[] | undefined, e: Expansion, side: A.Side, line: number): Step | undefined {
-  const known = gaps(p.hunks, lines);
-  const last = p.hunks[p.hunks.length - 1];
-  if (!lines && last) {
-    known.push({ old: last.old.start + last.old.count, new_: last.new_.start + last.new_.count, size: Infinity });
-  }
+  const known = lines ? gaps(p.hunks, lines) : openGaps(p.hunks);
   const start = (g: Gap) => (side.kind === "Old" ? g.old : g.new_);
   const gap = known.findIndex((g) => start(g) <= line && line < start(g) + g.size);
   const g = known[gap];

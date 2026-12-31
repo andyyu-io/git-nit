@@ -4,7 +4,7 @@
   padding: 8px 12px;
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--background);
 }
 
 .thread-row-split {
@@ -29,7 +29,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
@@ -71,7 +71,7 @@
   height: 20px;
   border-radius: 6px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -90,7 +90,7 @@
 .line.line-picked .no,
 .half.line-picked,
 .half.line-picked .no {
-  background: color-mix(in srgb, var(--target-line) 35%, transparent);
+  background: color-mix(in srgb, var(--highlighted-line) 35%, transparent);
 }
 
 .composer-main {

@@ -80,7 +80,7 @@ let base (pr : Forge.Provider.details) ~remote =
 let store_state tx rid ~(was : pull_request_state)
     (contents : Forge.Provider.contents) =
   match (contents.state, was) with
-  | ((`Open | `Approved) as state), _ -> Store.Reviews.set_state tx rid state
+  | ((`Open | `Approved) as state), _ -> Store.Reviews.update tx ~state rid
   | `Closed _, (`Merged | `Closed) -> ()
   | `Closed closure, `Open ->
       if Option.is_none (Store.Authors.kind tx closure.by.name) then
@@ -232,7 +232,8 @@ let sync_published cx rid =
             (Context.done_to rid cx []))
 
 let live cx =
-  Context.read cx (fun tx -> Store.Reviews.list tx None)
+  Context.read cx (fun tx ->
+      Store.Reviews.list tx None Review_order.default ~after:None ~limit:None)
   |> List.filter_map @@ fun (review : Store.Reviews.row) ->
      match (review.state, review.pull_request) with
      | (`Open | `Approved), Some _ -> Some review.id

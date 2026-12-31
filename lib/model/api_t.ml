@@ -307,9 +307,75 @@ type thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
-type theme = [
-    `Github_light | `Github_dark | `Solarized_light | `Solarized_dark
-]
+type colour = Ids.Colour.t
+
+type theme_colours = {
+  text: colour (** Text, and icons drawn in its colour. *);
+  text_muted: colour
+    (** Text that matters less, such as dates and line numbers. *);
+  background: colour
+    (** Behind the page and its panels, and code that did not change. *);
+  background_muted: colour
+    (** Behind headings, inline code and what the pointer is over. *);
+  quote_background: colour (** Behind the lines of code a thread quotes. *);
+  border: colour (** Around panels, inputs and files. *);
+  border_muted: colour (** Between the items of a list. *);
+  accent: colour (** Links, the focus outline and what is selected. *);
+  accent_text: colour
+    (** Text on the accent, such as the chosen half of a switch. *);
+  branch_background: colour (** Behind a branch's name. *);
+  success: colour (** Open threads, added files and counts of added lines. *);
+  primary_button: colour (** Behind the label of the main button. *);
+  primary_button_text: colour (** The label of the main button. *);
+  attention: colour
+    (** Addressed threads, drafts, modified files and warnings. *);
+  done_: colour (** Resolved threads and approvals. *);
+  danger: colour
+    (**
+      Errors, requests for changes, deleted files and counts of deleted
+      lines.
+    *);
+  badge_open: colour (** Behind an open review's state. *);
+  badge_approved: colour (** Behind an approved review's state. *);
+  badge_closed: colour (** Behind a closed review's state. *);
+  badge_text: colour (** A review's state, on its badge. *);
+  active_tab: colour (** The line above the tab shown. *);
+  added_line: colour (** Behind an added line. *);
+  added_line_number: colour (** Behind an added line's number. *);
+  added_word: colour (** Behind the words added to a line. *);
+  deleted_line: colour (** Behind a deleted line. *);
+  deleted_line_number: colour (** Behind a deleted line's number. *);
+  deleted_word: colour (** Behind the words deleted from a line. *);
+  hunk_header_background: colour (** Behind a hunk's header. *);
+  hunk_header_text: colour (** The text of a hunk's header. *);
+  app_bar_background: colour (** Behind the bar at the top of the page. *);
+  highlighted_line: colour
+    (** Behind the number of a line that is linked to or picked. *);
+  shadow: colour
+    (**
+      Shadows under panels, and what dims the page behind the list of keys.
+      Drawn mostly transparent.
+    *);
+  syntax_keyword: colour (** Keywords in code. *);
+  syntax_string: colour (** Strings in code. *);
+  syntax_comment: colour (** Comments in code. *);
+  syntax_function: colour (** Names of functions in code. *);
+  syntax_constant: colour
+    (** Constants, numbers, properties and labels in code. *);
+  syntax_type: colour (** Names of types, modules and parameters in code. *);
+  syntax_tag: colour (** Tags in markup. *)
+}
+
+type appearance = [ `Light | `Dark ]
+
+type theme = {
+  appearance: appearance
+    (**
+      Whether the page is light or dark, for what the browser draws itself,
+      such as scrollbars.
+    *);
+  colours: theme_colours
+}
 
 type themes = {
   light: theme (** Used while the system is set to light: nit.theme.light. *);
@@ -463,6 +529,8 @@ type review_summary = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *)
 }
@@ -478,7 +546,10 @@ type review_request = {
   body: string (** The description, in markdown; empty if left out. *);
   branch: string (** The branch to review. *);
   base: string option
-    (** The branch it would merge into; main if left out. *);
+    (**
+      The branch it would merge into; if left out, the default branch of
+      origin, or main if git doesn't know one.
+    *);
   author: author option
     (**
       Who requests it; the author the server acts as if left out. The page
@@ -499,6 +570,18 @@ type review_patch = {
     *)
 }
 
+(**
+  Where a page of reviews ends, to ask for the next with. It holds for the
+  sort it came from.
+*)
+type review_cursor = Ids.Review_cursor.t
+
+type review_page = {
+  reviews: review_summary list (** In the order asked for. *);
+  next: review_cursor option
+    (** What to ask for the next page with; absent on the last. *)
+}
+
 type review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -511,6 +594,8 @@ type review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
@@ -529,6 +614,8 @@ type review_detail = {
     *)
 }
 
+type review_counts = { open_: int; approved: int; closed: int }
+
 type review = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -541,6 +628,8 @@ type review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
@@ -718,6 +807,18 @@ type index_failure = {
     *)
 }
 
+type file_error = {
+  path: path (** From the repository's root. *);
+  message: string
+}
+
+type index_errors = {
+  files: int (** How many files the index covers. *);
+  files_with_errors: int;
+  first: file_error
+    (** The first error of the first file with one, by path. *)
+}
+
 type index_command_source = {
   source: path
     (**
@@ -734,6 +835,11 @@ type index_checkout = {
 
 type index_state = [
     `Indexed
+  | `Indexed_with_errors of index_errors
+      (**
+        It has an index, but its indexer found errors in files, so names may
+        be missing.
+      *)
   | `Indexing of indexing (** The command is running on it. *)
   | `Queued of index_checkout
       (** serve will run the command on it when it next can. *)
@@ -780,7 +886,12 @@ type file_mode = [
 type file_version = {
   path: path (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
-  mode: file_mode (** What kind of file it is. *)
+  mode: file_mode (** What kind of file it is. *);
+  language: string option
+    (**
+      The language .gitattributes gives it with linguist-language, as written
+      there, such as C++; absent when it gives none.
+    *)
 }
 
 type file_status = [
@@ -820,7 +931,12 @@ type file_diff = {
     (**
       For a rename or copy, how alike the two files are, as a percentage.
     *);
-  changes: file_changes (** What changed in the contents. *)
+  changes: file_changes (** What changed in the contents. *);
+  generated: bool
+    (**
+      Whether .gitattributes marks the file, by its new path or that of a
+      deleted one, with linguist-generated; absent when it doesn't.
+    *)
 }
 
 type event_page = {
@@ -901,14 +1017,35 @@ type commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+(** Where a page of branches ends, to ask for the next with. *)
+type branch_cursor = Ids.Branch_cursor.t
+
 type branch_comparison = {
   base: string
     (**
       The branch compared with: the base of the branch's live review, or else
-      main.
+      the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
   behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
+type branch_page = {
+  branches: branch list (** In the order asked for. *);
+  next: branch_cursor option
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type branch_detail = {
@@ -926,18 +1063,6 @@ type branch_detail = {
       The commits on it that aren't on its base, oldest first; absent when
       the base branch doesn't exist.
     *)
-}
-
-type branch = {
-  name: string (** The branch's name, without refs/heads/. *);
-  head: commit (** The commit it points at. *);
-  compared: branch_comparison option
-    (**
-      How it compares with its base; absent when the base branch doesn't
-      exist.
-    *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
 }
 
 type batched = {

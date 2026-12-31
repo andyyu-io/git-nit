@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as A from "../api.ts";
-import { canDraw, endingAt, parse, pathOn, splitLines, type Line } from "./diffs.ts";
+import { canDraw, endingAt, parse, parseAfter, pathOn, splitLines, type Line } from "./diffs.ts";
 import { version, hunks } from "./testing.ts";
 
 test("splitLines drops only the newline that ends the file", () => {
@@ -51,6 +51,7 @@ test("a line can be drawn in a hunk or a gap of its file, by its path on its sid
     old: version("a.ml"),
     new_: version("b.ml"),
     changes: { kind: "Text", value: "@@ -10,3 +10,4 @@\n ten\n+added\n eleven\n twelve\n" },
+    generated: false,
   };
   const files = parse({ from_: "0", to_: "1", files: [file] });
   assert.equal(canDraw(files, "b.ml", new_, 13), true);
@@ -69,8 +70,26 @@ test("a renamed file has its old path on the old side", () => {
     old: version("a.ml"),
     new_: version("b.ml"),
     changes: { kind: "Binary" },
+    generated: false,
   };
   assert.equal(pathOn(f, old_), "a.ml");
   assert.equal(pathOn(f, new_), "b.ml");
   assert.equal(pathOn({ ...f, status: { kind: "Added" }, old: undefined }, old_), undefined);
+});
+
+test("a file that is the same in a later diff is the same object, and one that changed isn't", () => {
+  const file = (path: string, value: string): A.FileDiff => ({
+    status: { kind: "Modified" },
+    old: version(path),
+    new_: version(path),
+    changes: { kind: "Text", value },
+    generated: false,
+  });
+  const patch = "@@ -1 +1 @@\n-a\n+b\n";
+  const diff = (to_: string, ...files: A.FileDiff[]): A.Diff => ({ from_: "0", to_, files });
+  const first = parse(diff("1", file("a", patch), file("b", patch)));
+  const next = parseAfter(first, diff("2", file("new", patch), file("a", patch), file("b", patch.replace("+b", "+c"))));
+  assert.equal(next[1], first[0]);
+  assert.notEqual(next[2], first[1]);
+  assert.deepEqual(next.map((p) => pathOn(p.file, new_)), ["new", "a", "b"]);
 });

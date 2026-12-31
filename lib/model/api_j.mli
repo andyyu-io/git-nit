@@ -244,7 +244,75 @@ type thread = Api_t.thread = {
     (** The comments the viewer can see, oldest first. *)
 }
 
-type theme = Api_t.theme
+type colour = Api_t.colour
+
+type theme_colours = Api_t.theme_colours = {
+  text: colour (** Text, and icons drawn in its colour. *);
+  text_muted: colour
+    (** Text that matters less, such as dates and line numbers. *);
+  background: colour
+    (** Behind the page and its panels, and code that did not change. *);
+  background_muted: colour
+    (** Behind headings, inline code and what the pointer is over. *);
+  quote_background: colour (** Behind the lines of code a thread quotes. *);
+  border: colour (** Around panels, inputs and files. *);
+  border_muted: colour (** Between the items of a list. *);
+  accent: colour (** Links, the focus outline and what is selected. *);
+  accent_text: colour
+    (** Text on the accent, such as the chosen half of a switch. *);
+  branch_background: colour (** Behind a branch's name. *);
+  success: colour (** Open threads, added files and counts of added lines. *);
+  primary_button: colour (** Behind the label of the main button. *);
+  primary_button_text: colour (** The label of the main button. *);
+  attention: colour
+    (** Addressed threads, drafts, modified files and warnings. *);
+  done_: colour (** Resolved threads and approvals. *);
+  danger: colour
+    (**
+      Errors, requests for changes, deleted files and counts of deleted
+      lines.
+    *);
+  badge_open: colour (** Behind an open review's state. *);
+  badge_approved: colour (** Behind an approved review's state. *);
+  badge_closed: colour (** Behind a closed review's state. *);
+  badge_text: colour (** A review's state, on its badge. *);
+  active_tab: colour (** The line above the tab shown. *);
+  added_line: colour (** Behind an added line. *);
+  added_line_number: colour (** Behind an added line's number. *);
+  added_word: colour (** Behind the words added to a line. *);
+  deleted_line: colour (** Behind a deleted line. *);
+  deleted_line_number: colour (** Behind a deleted line's number. *);
+  deleted_word: colour (** Behind the words deleted from a line. *);
+  hunk_header_background: colour (** Behind a hunk's header. *);
+  hunk_header_text: colour (** The text of a hunk's header. *);
+  app_bar_background: colour (** Behind the bar at the top of the page. *);
+  highlighted_line: colour
+    (** Behind the number of a line that is linked to or picked. *);
+  shadow: colour
+    (**
+      Shadows under panels, and what dims the page behind the list of keys.
+      Drawn mostly transparent.
+    *);
+  syntax_keyword: colour (** Keywords in code. *);
+  syntax_string: colour (** Strings in code. *);
+  syntax_comment: colour (** Comments in code. *);
+  syntax_function: colour (** Names of functions in code. *);
+  syntax_constant: colour
+    (** Constants, numbers, properties and labels in code. *);
+  syntax_type: colour (** Names of types, modules and parameters in code. *);
+  syntax_tag: colour (** Tags in markup. *)
+}
+
+type appearance = Api_t.appearance
+
+type theme = Api_t.theme = {
+  appearance: appearance
+    (**
+      Whether the page is light or dark, for what the browser draws itself,
+      such as scrollbars.
+    *);
+  colours: theme_colours
+}
 
 type themes = Api_t.themes = {
   light: theme (** Used while the system is set to light: nit.theme.light. *);
@@ -382,6 +450,8 @@ type review_summary = Api_t.review_summary = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *)
 }
@@ -393,7 +463,10 @@ type review_request = Api_t.review_request = {
   body: string (** The description, in markdown; empty if left out. *);
   branch: string (** The branch to review. *);
   base: string option
-    (** The branch it would merge into; main if left out. *);
+    (**
+      The branch it would merge into; if left out, the default branch of
+      origin, or main if git doesn't know one.
+    *);
   author: author option
     (**
       Who requests it; the author the server acts as if left out. The page
@@ -414,6 +487,18 @@ type review_patch = Api_t.review_patch = {
     *)
 }
 
+(**
+  Where a page of reviews ends, to ask for the next with. It holds for the
+  sort it came from.
+*)
+type review_cursor = Api_t.review_cursor
+
+type review_page = Api_t.review_page = {
+  reviews: review_summary list (** In the order asked for. *);
+  next: review_cursor option
+    (** What to ask for the next page with; absent on the last. *)
+}
+
 type review_detail = Api_t.review_detail = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -426,6 +511,8 @@ type review_detail = Api_t.review_detail = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
@@ -444,6 +531,12 @@ type review_detail = Api_t.review_detail = {
     *)
 }
 
+type review_counts = Api_t.review_counts = {
+  open_: int;
+  approved: int;
+  closed: int
+}
+
 type review = Api_t.review = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -456,6 +549,8 @@ type review = Api_t.review = {
     (** The newest patchset; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
+  created_at: time (** When it was requested. *);
+  updated_at: time (** When its last patchset, batch or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
@@ -599,6 +694,18 @@ type index_failure = Api_t.index_failure = {
     *)
 }
 
+type file_error = Api_t.file_error = {
+  path: path (** From the repository's root. *);
+  message: string
+}
+
+type index_errors = Api_t.index_errors = {
+  files: int (** How many files the index covers. *);
+  files_with_errors: int;
+  first: file_error
+    (** The first error of the first file with one, by path. *)
+}
+
 type index_command_source = Api_t.index_command_source = {
   source: path
     (**
@@ -620,7 +727,12 @@ type file_mode = Api_t.file_mode
 type file_version = Api_t.file_version = {
   path: path (** The file, relative to the repository root. *);
   blob: blob_id (** Its contents, to fetch from /api/blobs. *);
-  mode: file_mode (** What kind of file it is. *)
+  mode: file_mode (** What kind of file it is. *);
+  language: string option
+    (**
+      The language .gitattributes gives it with linguist-language, as written
+      there, such as C++; absent when it gives none.
+    *)
 }
 
 type file_status = Api_t.file_status
@@ -645,7 +757,12 @@ type file_diff = Api_t.file_diff = {
     (**
       For a rename or copy, how alike the two files are, as a percentage.
     *);
-  changes: file_changes (** What changed in the contents. *)
+  changes: file_changes (** What changed in the contents. *);
+  generated: bool
+    (**
+      Whether .gitattributes marks the file, by its new path or that of a
+      deleted one, with linguist-generated; absent when it doesn't.
+    *)
 }
 
 type event_page = Api_t.event_page = {
@@ -713,14 +830,35 @@ type commit = Api_t.commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+(** Where a page of branches ends, to ask for the next with. *)
+type branch_cursor = Api_t.branch_cursor
+
 type branch_comparison = Api_t.branch_comparison = {
   base: string
     (**
       The branch compared with: the base of the branch's live review, or else
-      main.
+      the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
   behind: int (** Commits on the base that aren't on the branch. *)
+}
+
+type branch = Api_t.branch = {
+  name: string (** The branch's name, without refs/heads/. *);
+  head: commit (** The commit it points at. *);
+  compared: branch_comparison option
+    (**
+      How it compares with its base; absent when the base branch doesn't
+      exist.
+    *);
+  review: review_id option
+    (** The review open or approved on it, if there is one. *)
+}
+
+type branch_page = Api_t.branch_page = {
+  branches: branch list (** In the order asked for. *);
+  next: branch_cursor option
+    (** What to ask for the next page with; absent on the last. *)
 }
 
 type branch_detail = Api_t.branch_detail = {
@@ -738,18 +876,6 @@ type branch_detail = Api_t.branch_detail = {
       The commits on it that aren't on its base, oldest first; absent when
       the base branch doesn't exist.
     *)
-}
-
-type branch = Api_t.branch = {
-  name: string (** The branch's name, without refs/heads/. *);
-  head: commit (** The commit it points at. *);
-  compared: branch_comparison option
-    (**
-      How it compares with its base; absent when the base branch doesn't
-      exist.
-    *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
 }
 
 type batched = Api_t.batched = {
@@ -1470,6 +1596,66 @@ val thread_of_string :
   string -> thread
   (** Deserialize JSON data of type {!type:thread}. *)
 
+val write_colour :
+  Buffer.t -> colour -> unit
+  (** Output a JSON value of type {!type:colour}. *)
+
+val string_of_colour :
+  ?len:int -> colour -> string
+  (** Serialize a value of type {!type:colour}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_colour :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> colour
+  (** Input JSON data of type {!type:colour}. *)
+
+val colour_of_string :
+  string -> colour
+  (** Deserialize JSON data of type {!type:colour}. *)
+
+val write_theme_colours :
+  Buffer.t -> theme_colours -> unit
+  (** Output a JSON value of type {!type:theme_colours}. *)
+
+val string_of_theme_colours :
+  ?len:int -> theme_colours -> string
+  (** Serialize a value of type {!type:theme_colours}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_theme_colours :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> theme_colours
+  (** Input JSON data of type {!type:theme_colours}. *)
+
+val theme_colours_of_string :
+  string -> theme_colours
+  (** Deserialize JSON data of type {!type:theme_colours}. *)
+
+val write_appearance :
+  Buffer.t -> appearance -> unit
+  (** Output a JSON value of type {!type:appearance}. *)
+
+val string_of_appearance :
+  ?len:int -> appearance -> string
+  (** Serialize a value of type {!type:appearance}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_appearance :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> appearance
+  (** Input JSON data of type {!type:appearance}. *)
+
+val appearance_of_string :
+  string -> appearance
+  (** Deserialize JSON data of type {!type:appearance}. *)
+
 val write_theme :
   Buffer.t -> theme -> unit
   (** Output a JSON value of type {!type:theme}. *)
@@ -1910,6 +2096,46 @@ val review_patch_of_string :
   string -> review_patch
   (** Deserialize JSON data of type {!type:review_patch}. *)
 
+val write_review_cursor :
+  Buffer.t -> review_cursor -> unit
+  (** Output a JSON value of type {!type:review_cursor}. *)
+
+val string_of_review_cursor :
+  ?len:int -> review_cursor -> string
+  (** Serialize a value of type {!type:review_cursor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_cursor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_cursor
+  (** Input JSON data of type {!type:review_cursor}. *)
+
+val review_cursor_of_string :
+  string -> review_cursor
+  (** Deserialize JSON data of type {!type:review_cursor}. *)
+
+val write_review_page :
+  Buffer.t -> review_page -> unit
+  (** Output a JSON value of type {!type:review_page}. *)
+
+val string_of_review_page :
+  ?len:int -> review_page -> string
+  (** Serialize a value of type {!type:review_page}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_page :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_page
+  (** Input JSON data of type {!type:review_page}. *)
+
+val review_page_of_string :
+  string -> review_page
+  (** Deserialize JSON data of type {!type:review_page}. *)
+
 val write_review_detail :
   Buffer.t -> review_detail -> unit
   (** Output a JSON value of type {!type:review_detail}. *)
@@ -1929,6 +2155,26 @@ val read_review_detail :
 val review_detail_of_string :
   string -> review_detail
   (** Deserialize JSON data of type {!type:review_detail}. *)
+
+val write_review_counts :
+  Buffer.t -> review_counts -> unit
+  (** Output a JSON value of type {!type:review_counts}. *)
+
+val string_of_review_counts :
+  ?len:int -> review_counts -> string
+  (** Serialize a value of type {!type:review_counts}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_counts :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_counts
+  (** Input JSON data of type {!type:review_counts}. *)
+
+val review_counts_of_string :
+  string -> review_counts
+  (** Deserialize JSON data of type {!type:review_counts}. *)
 
 val write_review :
   Buffer.t -> review -> unit
@@ -2410,6 +2656,46 @@ val index_failure_of_string :
   string -> index_failure
   (** Deserialize JSON data of type {!type:index_failure}. *)
 
+val write_file_error :
+  Buffer.t -> file_error -> unit
+  (** Output a JSON value of type {!type:file_error}. *)
+
+val string_of_file_error :
+  ?len:int -> file_error -> string
+  (** Serialize a value of type {!type:file_error}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_file_error :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> file_error
+  (** Input JSON data of type {!type:file_error}. *)
+
+val file_error_of_string :
+  string -> file_error
+  (** Deserialize JSON data of type {!type:file_error}. *)
+
+val write_index_errors :
+  Buffer.t -> index_errors -> unit
+  (** Output a JSON value of type {!type:index_errors}. *)
+
+val string_of_index_errors :
+  ?len:int -> index_errors -> string
+  (** Serialize a value of type {!type:index_errors}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_index_errors :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> index_errors
+  (** Input JSON data of type {!type:index_errors}. *)
+
+val index_errors_of_string :
+  string -> index_errors
+  (** Deserialize JSON data of type {!type:index_errors}. *)
+
 val write_index_command_source :
   Buffer.t -> index_command_source -> unit
   (** Output a JSON value of type {!type:index_command_source}. *)
@@ -2750,6 +3036,26 @@ val commit_of_string :
   string -> commit
   (** Deserialize JSON data of type {!type:commit}. *)
 
+val write_branch_cursor :
+  Buffer.t -> branch_cursor -> unit
+  (** Output a JSON value of type {!type:branch_cursor}. *)
+
+val string_of_branch_cursor :
+  ?len:int -> branch_cursor -> string
+  (** Serialize a value of type {!type:branch_cursor}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_cursor :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_cursor
+  (** Input JSON data of type {!type:branch_cursor}. *)
+
+val branch_cursor_of_string :
+  string -> branch_cursor
+  (** Deserialize JSON data of type {!type:branch_cursor}. *)
+
 val write_branch_comparison :
   Buffer.t -> branch_comparison -> unit
   (** Output a JSON value of type {!type:branch_comparison}. *)
@@ -2770,26 +3076,6 @@ val branch_comparison_of_string :
   string -> branch_comparison
   (** Deserialize JSON data of type {!type:branch_comparison}. *)
 
-val write_branch_detail :
-  Buffer.t -> branch_detail -> unit
-  (** Output a JSON value of type {!type:branch_detail}. *)
-
-val string_of_branch_detail :
-  ?len:int -> branch_detail -> string
-  (** Serialize a value of type {!type:branch_detail}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_branch_detail :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_detail
-  (** Input JSON data of type {!type:branch_detail}. *)
-
-val branch_detail_of_string :
-  string -> branch_detail
-  (** Deserialize JSON data of type {!type:branch_detail}. *)
-
 val write_branch :
   Buffer.t -> branch -> unit
   (** Output a JSON value of type {!type:branch}. *)
@@ -2809,6 +3095,46 @@ val read_branch :
 val branch_of_string :
   string -> branch
   (** Deserialize JSON data of type {!type:branch}. *)
+
+val write_branch_page :
+  Buffer.t -> branch_page -> unit
+  (** Output a JSON value of type {!type:branch_page}. *)
+
+val string_of_branch_page :
+  ?len:int -> branch_page -> string
+  (** Serialize a value of type {!type:branch_page}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_page :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_page
+  (** Input JSON data of type {!type:branch_page}. *)
+
+val branch_page_of_string :
+  string -> branch_page
+  (** Deserialize JSON data of type {!type:branch_page}. *)
+
+val write_branch_detail :
+  Buffer.t -> branch_detail -> unit
+  (** Output a JSON value of type {!type:branch_detail}. *)
+
+val string_of_branch_detail :
+  ?len:int -> branch_detail -> string
+  (** Serialize a value of type {!type:branch_detail}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_branch_detail :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> branch_detail
+  (** Input JSON data of type {!type:branch_detail}. *)
+
+val branch_detail_of_string :
+  string -> branch_detail
+  (** Deserialize JSON data of type {!type:branch_detail}. *)
 
 val write_batched :
   Buffer.t -> batched -> unit

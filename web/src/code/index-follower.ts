@@ -2,13 +2,14 @@ import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { listen } from "../lib/listen";
-import { settled } from "./index-state";
+import { hasIndex, settled } from "./index-state";
 import { connected, lastEvent } from "../lib/live";
 
 const pollMs = 2000;
 
-/** What was last heard about a commit's index. */
-export type Heard = { commit: A.Oid; state: A.IndexState };
+/** What was last heard about a commit's index, and what has it tried again if
+    it failed. */
+export type Heard = { commit: A.Oid; state: A.IndexState; retry: () => Promise<void> };
 
 /** Follows whether a commit has an index, for as long as that may change.
     Viewing it asks for it to be indexed next, while the page is in sight. */
@@ -27,8 +28,12 @@ export function followIndex(commit: () => A.Oid, how: "view" | "follow"): () => 
       return undefined;
     });
     if (mine !== turn) return;
-    if (state) setHeard({ commit: asked, state });
+    if (state) setHeard({ commit: asked, state, retry: () => retry(asked) });
     if (!state || settled(state) === "not yet") timer = window.setTimeout(askIfSeen, pollMs);
+  };
+  const retry = async (failed: A.Oid) => {
+    await client.retryIndex(failed);
+    await ask();
   };
   /** A page out of sight asks once it is seen again. */
   const askIfSeen = () => {
@@ -54,4 +59,4 @@ export function followIndex(commit: () => A.Oid, how: "view" | "follow"): () => 
 
 /** Whether a commit is known to have an index. */
 export const isIndexed = (heard: Heard | undefined, commit: A.Oid) =>
-  heard !== undefined && heard.commit === commit && heard.state.kind === "Indexed";
+  heard !== undefined && heard.commit === commit && hasIndex(heard.state);

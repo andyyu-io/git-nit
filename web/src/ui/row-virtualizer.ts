@@ -1,5 +1,6 @@
 import { createSignal, onMount } from "solid-js";
 import { createWindowVirtualizer } from "@tanstack/solid-virtual";
+import { onResize } from "../lib/listen";
 import type { RowKey } from "./scroll-memory";
 
 /** Draws only the rows of a page that are near the window. */
@@ -28,7 +29,15 @@ export function createRowVirtualizer<Row>(page: {
     },
     overscan: 30,
   });
-  onMount(() => setMargin(page.list().getBoundingClientRect().top + window.scrollY));
+  /** What is above the rows can come and go, which resizes the page. */
+  onMount(() => {
+    const place = () => {
+      const top = page.list().getBoundingClientRect().top + window.scrollY;
+      if (Math.abs(top - margin()) >= 0.5) setMargin(top);
+    };
+    place();
+    onResize(document.body, place);
+  });
   /** `margin` is where the rows start, in px from the page's top. */
   return { virtualizer, margin };
 }

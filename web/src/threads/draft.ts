@@ -13,6 +13,9 @@ export type Write = (request: A.DraftRequest, stored: () => void) => Promise<voi
 /** Whether you have started a review: what you write next joins it. */
 export const reviewing = (d: Drafting) => d.entries.length > 0;
 
+/** How a box's green button writes: at once, unless you have started a review. */
+export const mainWrite = (d: Drafting): Write => (reviewing(d) ? d.add : d.publish);
+
 /** Your draft on a review, and how to change it. Absent where you can't
     write: a closed review. */
 export type Drafting = {

@@ -1,52 +1,29 @@
 open Cmdliner
 open Model
 open Indexer
-module Log = (val Logging.source "lsp2scip" ~doc:"The lsp2scip command")
 
-let output_field = Logging.path "output" ~doc:"The file written."
-let bytes_field = Logging.int "bytes" ~doc:"The file's size."
 let version = Option.value Built_from.v ~default:"unknown"
-
-let encode index =
-  let encoder = Pbrt.Encoder.create () in
-  Scip_proto.encode_pb_index index encoder;
-  Pbrt.Encoder.to_string encoder
-
 let status = Status_line.create ()
-
-exception Unwritable of Path.t * Eio.Exn.err
-
-let write_file fs path text =
-  try Fs.write fs path text
-  with Eio.Io (reason, _) -> raise (Unwritable (path, reason))
 
 let write_index logs root output languages jobs command =
   Eio_main.run @@ fun stdenv ->
   let proc = Eio.Stdenv.process_mgr stdenv in
   let fs = Eio.Stdenv.fs stdenv in
-  let repo = Git.discover proc root in
+  Eio.Switch.run @@ fun sw ->
+  let repo = Git.discover ~sw proc root in
   let index =
     Progress.with_shown logs status @@ fun on_progress ->
     Lsp_index.index proc ~clock:(Eio.Stdenv.clock stdenv) ~fs repo
       { command; languages } ~jobs ~on_progress
   in
-  let elapsed = Logging.stopwatch () in
-  let scip = Scip_index.make ~version ~root:(Git.root repo) index in
-  let encoded = encode scip in
-  write_file fs output encoded;
-  Log.info @@ fun m ->
-  m "wrote the index"
-    [
-      output_field output;
-      bytes_field (String.length encoded);
-      Logging.duration (elapsed ());
-    ]
+  Scip_index.write fs output ~tool:"lsp2scip" ~version ~root:(Git.root repo)
+    index
 
 let run logs root output languages jobs command =
   match write_index logs root output languages jobs command with
   | () -> Ok ()
   | exception Error.Error e -> Error (Error.message e)
-  | exception Unwritable (path, reason) ->
+  | exception Scip_index.Unwritable (path, reason) ->
       Error (Format.asprintf "%a: %s" Path.pp path (Fs.reason reason))
 
 let path term = Term.(const Path.of_string $ term)

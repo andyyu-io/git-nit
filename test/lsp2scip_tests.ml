@@ -90,6 +90,21 @@ string -> string
            d.symbols)
        index.documents)
 
+let it_writes_the_servers_errors () =
+  Lsp_index_tests.with_project @@ fun dir ->
+  let first_error (d : Scip_proto.document) =
+    d.occurrences
+    |> List.concat_map (fun (o : Scip_proto.occurrence) -> o.diagnostics)
+    |> List.find_map @@ fun (e : Scip_proto.diagnostic) ->
+       match e.severity with
+       | Error -> Some d.relative_path
+       | Warning | Information | Hint | Unspecified_severity -> None
+  in
+  Alcotest.(check (list string))
+    "documents with errors"
+    [ "caller.ml"; "library.ml"; "library.mli" ]
+    (List.filter_map first_error (index dir).documents)
+
 let check_failure name dir args ~code expected =
   let result = lsp2scip dir args in
   Alcotest.(check int) name code result.code;
@@ -119,6 +134,7 @@ let an_unwritable_output_says_why () =
 let tests =
   [
     case "it writes a SCIP index" it_writes_a_scip_index;
+    case "it writes the server's errors" it_writes_the_servers_errors;
     case "a failure says why" a_failure_says_why;
     case "an unwritable output says why" an_unwritable_output_says_why;
   ]

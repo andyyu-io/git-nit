@@ -135,7 +135,7 @@ let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
     |> List.filter_map (apply_entry { tx; rid; author; bn; submitted_at })
   in
   Store.Drafts.clear tx rid ~author:author.name;
-  Rules.verdict_state verdict |> Option.iter (Store.Reviews.set_state tx rid);
+  Store.Reviews.update tx ?state:(Rules.verdict_state verdict) rid;
   Store.Events.insert tx rid (Batch_published bn) ~author:author.name
     ~occurred_at:submitted_at;
   ({ batch = Some bn; entries = List.length entries; conflicts; failures = [] }

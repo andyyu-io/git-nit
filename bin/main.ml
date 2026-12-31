@@ -187,8 +187,12 @@ let request =
   let base =
     Arg.(
       value
-      & opt string Repository.default_base
-      & info [ "base" ] ~docv:"BRANCH" ~doc:"The branch it would merge into.")
+      & opt (some string) None
+      & info [ "base" ] ~docv:"BRANCH"
+          ~doc:
+            "The branch it would merge into: by default the one \
+             $(b,refs/remotes/origin/HEAD) names, or $(b,main) if it isn't \
+             set.")
   in
   let head =
     Arg.(
@@ -201,9 +205,9 @@ let request =
     Term.(
       const (fun who title body base head ->
           run_reading Output.review who body @@ fun session body ->
-          Reviews.request session ?head ~title
+          Reviews.request session ?head ?base ~title
             ~body:(Option.value body ~default:"")
-            ~base ())
+            ())
       $ identity $ title $ optional_body $ base $ head)
 
 let pr =
@@ -217,13 +221,52 @@ let pr =
               Pull_requests.open_ session `Github n))
       $ identity $ pos_int 0 "NUMBER")
 
+let positive =
+  let parse s =
+    match int_of_string_opt s with
+    | Some n when n >= 1 -> Ok n
+    | Some _ | None ->
+        Error (Format.asprintf "%S is not a whole number above 0" s)
+  in
+  Arg.conv' ~docv:"N" (parse, Format.pp_print_int)
+
+let limit =
+  Arg.(
+    value
+    & opt (some positive) None
+    & info [ "limit" ] ~docv:"N" ~doc:"Only the first $(docv), rather than all.")
+
+let review_order =
+  let default = Review_order.default in
+  let sort =
+    Arg.(
+      value
+      & opt (choice Review_sort.all Review_sort.to_string) default.sort
+      & info [ "sort" ] ~docv:"SORT"
+          ~doc:
+            "Order by when they were requested ($(b,created)) or by their last \
+             patchset, batch or closing ($(b,updated)).")
+  in
+  let direction =
+    Arg.(
+      value
+      & opt (choice Direction.all Direction.to_string) default.direction
+      & info [ "direction" ] ~docv:"DIRECTION"
+          ~doc:"Newest first ($(b,desc)) or oldest first ($(b,asc)).")
+  in
+  Term.(
+    const (fun sort direction : Review_order.t -> { sort; direction })
+    $ sort $ direction)
+
 let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
-      const (fun who state ->
-          run Output.reviews who (fun session -> Reviews.list session state))
+      const (fun who state order limit ->
+          run Output.reviews who @@ fun session ->
+          (Reviews.list session ?state ~order ?limit ()).reviews)
       $ identity
-      $ state_filter Review_state_kind.all Review_state_kind.to_string)
+      $ state_filter Review_state_kind.all Review_state_kind.to_string
+      $ review_order $ limit)
 
 let show_review =
   cmd "show" "Show a review with its batches and threads."
@@ -335,12 +378,29 @@ let submit =
       $ identity $ review $ verdict $ optional_body)
 
 let edit_review =
-  cmd "edit" "Replace a review's description. Author only."
+  let title =
+    Arg.(
+      value
+      & opt (some string) None
+      & info [ "title" ] ~docv:"TITLE" ~doc:"The new title.")
+  in
+  let changes =
     Term.(
-      const (fun who rid body ->
-          run_reading Output.review who body @@ fun session body ->
-          Reviews.edit session rid ~body)
-      $ identity $ review $ required_body)
+      ret
+        (const (fun title body ->
+             match (title, body) with
+             | None, None ->
+                 `Error (true, "nothing to change: give --title, -m or -F")
+             | Some _, _ | None, Some _ -> `Ok (title, body))
+        $ title $ body))
+  in
+  cmd "edit" "Replace a review's title, description or both. Author only."
+    Term.(
+      const (fun who rid (title, body) ->
+          let read stdenv = Option.map (fun read -> read stdenv) body in
+          run_reading Output.review who read @@ fun session body ->
+          Reviews.edit session ?title ?body rid)
+      $ identity $ review $ changes)
 
 let close =
   cmd "close" "Close a review, as its author or a reviewer."
@@ -395,13 +455,48 @@ let deny =
     "Don't run the command in .git-nit, and don't warn about it."
     ~approved:false
 
+let index_command session command : Text.index_command =
+  { command; permission = Indexes.permission session command }
+
+let index_show =
+  cmd "show"
+    "Show the command that indexes this repository, where it is set and \
+     whether it may run."
+    Term.(
+      const (fun who ->
+          run Output.index_command who @@ fun session ->
+          Indexes.require_command session |> index_command session)
+      $ identity)
+
 let index_setup =
+  let apply =
+    Arg.(
+      value & flag
+      & info [ "apply" ]
+          ~doc:"Set the command in git config, rather than print how to.")
+  in
   cmd "setup" ~format:Output.format_of_shell_command
     "Print a git config command that sets nit.index-command to index the \
-     projects found in this repository. It changes nothing itself."
+     projects found in this repository. It changes nothing itself without \
+     $(b,--apply)."
     Term.(
-      const (fun who -> run Output.index_setup who Indexes.suggest_command)
-      $ identity)
+      const (fun who apply format ->
+          if apply then
+            run Output.index_command who
+              (fun session ->
+                Indexes.suggest_command session
+                |> Indexes.apply_setup session
+                |> index_command session)
+              format
+          else
+            run_printing Output.index_setup who
+              (fun stdenv print session ->
+                Indexes.suggest_command session |> print;
+                Output.print_note stdenv format
+                  "nothing is set yet; to set it, run `git nit index setup \
+                   --apply`")
+              format)
+      $ identity $ apply)
 
 let index_run =
   cmd "run"
@@ -509,7 +604,7 @@ let draft_commands =
 
 let index_commands =
   resource "index" "Index the code, and look names up in the index."
-    ([ index_setup; index_run; allow; deny ]
+    ([ index_show; index_setup; index_run; allow; deny ]
     @ List.map locate Symbol_query.all
     @ [ hover ])
 

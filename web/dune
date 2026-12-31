@@ -28,6 +28,8 @@
   (system
    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node node_modules/typescript/bin/tsc --noEmit")))
 
+; Solid's browser build, and micromark's for where there is no DOM.
+
 (rule
  (alias runtest)
  (deps
@@ -39,4 +41,4 @@
    GIT_NIT
    %{dep:../bin/main.exe}
    (system
-    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --test \"src/**/*.test.ts\""))))
+    "ln -sfn \"$(cd ../../../web && pwd)/node_modules\" node_modules && node --conditions=browser --conditions=edge-light --test \"src/**/*.test.ts\""))))

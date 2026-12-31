@@ -50,6 +50,13 @@ let print (stdenv : Eio_unix.Stdenv.base) format { json; text } x =
   let printed = match format with Json -> json x | Text -> rendered text x in
   print_line (Eio.Stdenv.stdout stdenv) printed
 
+let print_note (stdenv : Eio_unix.Stdenv.base) format note =
+  match format with
+  | Text when Unix.isatty Unix.stdout ->
+      Format.asprintf "git-nit: %s" note
+      |> print_line (Eio.Stdenv.stderr stdenv)
+  | Text | Json -> ()
+
 let print_error (stdenv : Eio_unix.Stdenv.base) format e =
   match format with
   | Json ->
@@ -96,6 +103,29 @@ let index_approval =
   in
   { json; text = Text.index_approval }
 
+let index_command =
+  let json ({ command; permission } : Text.index_command) =
+    let set_in =
+      match command with
+      | From_file _ -> Path.to_string Index_command.path
+      | From_git_config _ -> "git config"
+    in
+    let permission =
+      match permission with
+      | Allowed -> "allowed"
+      | Denied _ -> "denied"
+      | Unanswered _ -> "unanswered"
+    in
+    `Assoc
+      [
+        ("command", `String (Indexes.command_line command));
+        ("set_in", `String set_in);
+        ("permission", `String permission);
+      ]
+    |> Yojson.Safe.to_string
+  in
+  { json; text = Text.index_command }
+
 let index_setup =
   let json ({ command; git_config } : Indexes.setup) =
     `Assoc [ ("command", `String command); ("git_config", `String git_config) ]
@@ -104,13 +134,20 @@ let index_setup =
   { json; text = Text.index_setup }
 
 let indexed =
-  let json ({ commit; files; occurrences } : Indexes.indexed) =
+  let json ({ commit; files; occurrences; errors } : Indexes.indexed) =
+    let errors =
+      errors |> Option.to_list
+      |> List.map @@ fun errors ->
+         ( "errors",
+           Api_j.string_of_index_errors errors |> Yojson.Safe.from_string )
+    in
     `Assoc
-      [
-        ("commit", `String (Oid.to_string commit));
-        ("files", `Int files);
-        ("occurrences", `Int occurrences);
-      ]
+      ([
+         ("commit", `String (Oid.to_string commit));
+         ("files", `Int files);
+         ("occurrences", `Int occurrences);
+       ]
+      @ errors)
     |> Yojson.Safe.to_string
   in
   { json; text = Text.indexed }

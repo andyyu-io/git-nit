@@ -5,7 +5,7 @@ import { useAction } from "../lib/action";
 import { transition } from "../lib/format";
 import { kept, keptSignals } from "../lib/kept-signals";
 import { ActionError } from "../ui/ui";
-import { type Write, reviewing, type Drafting, entryThread, written } from "./draft";
+import { type Write, mainWrite, reviewing, type Drafting, entryThread, written } from "./draft";
 import { PendingEntry } from "./pending";
 
 /** The text of each thread's reply box, by review and thread. */
@@ -35,8 +35,9 @@ function Footer(props: { thread: A.Thread; drafting: Drafting }) {
     const b = body();
     if (b !== undefined) send(write, { kind: "Reply", value: { thread: props.thread.n, body: b } });
   };
-  const write = () => (reviewing(props.drafting) ? props.drafting.add : props.drafting.publish);
+  const write = () => mainWrite(props.drafting);
   const reply = () => replyWith(write());
+  const draft = () => replyWith(props.drafting.add);
   return (
     <>
       <For each={mine()}>{(e) => <PendingEntry entry={e} changes={props.drafting} />}</For>
@@ -48,10 +49,11 @@ function Footer(props: { thread: A.Thread; drafting: Drafting }) {
           value={text()}
           onInput={setText}
           submit={reply}
+          submitShifted={draft}
         />
         <ActionError error={action.error()} />
         <div class="reply-actions">
-          <span class="muted reply-hint">⌘/Ctrl+Enter to {reviewing(props.drafting) ? "add to your review" : "reply"}.</span>
+          <span class="muted reply-hint">⌘/Ctrl+Enter to {reviewing(props.drafting) ? "add to your review" : "reply, with Shift to start a review"}.</span>
           <Show when={!changing()}>
             <For each={props.thread.valid_transitions}>
               {(state) => (
@@ -72,7 +74,7 @@ function Footer(props: { thread: A.Thread; drafting: Drafting }) {
             <button
               class="button"
               disabled={action.busy() || body() === undefined}
-              onClick={() => replyWith(props.drafting.add)}
+              onClick={draft}
             >
               Start a review
             </button>

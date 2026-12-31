@@ -17,16 +17,20 @@
 .markdown ol,
 .markdown dl,
 .markdown table,
-.markdown pre,
+.code-block,
 .markdown details {
   margin-top: 0;
   margin-bottom: 16px;
 }
 
-.markdown a {
+.markdown a[href] {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 0.2rem;
+}
+
+.markdown img {
+  max-width: 100%;
 }
 
 .markdown h1,
@@ -67,7 +71,7 @@
 
 .markdown h6 {
   font-size: 0.85em;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .markdown ul,
@@ -110,7 +114,7 @@
   margin-left: 0;
   margin-right: 0;
   padding: 0 1em;
-  color: var(--muted);
+  color: var(--text-muted);
   border-left: 0.25em solid var(--border);
 }
 
@@ -126,15 +130,40 @@
   padding: 0.2em 0.4em;
   font: 85% var(--mono);
   white-space: break-spaces;
-  background: var(--subtle);
+  background: var(--background-muted);
   border-radius: 6px;
 }
 
+.code-block {
+  position: relative;
+}
+
+.code-block .copy-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--background-muted);
+  opacity: 0;
+}
+
+.code-block:hover .copy-button,
+.code-block .copy-button:focus-visible,
+.code-block .copy-done {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .code-block .copy-button {
+    opacity: 1;
+  }
+}
+
 .markdown pre {
+  margin: 0;
   padding: 16px;
   overflow: auto;
   font: 85%/1.45 var(--mono);
-  background: var(--subtle);
+  background: var(--background-muted);
   border-radius: 6px;
 }
 
@@ -166,16 +195,16 @@
 }
 
 .markdown tr {
-  background: var(--canvas);
+  background: var(--background);
   border-top: 1px solid var(--border-muted);
 }
 
 .markdown tr:nth-child(2n) {
-  background: var(--subtle);
+  background: var(--background-muted);
 }
 
 .markdown del {
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .markdown .sr-only {
@@ -189,6 +218,6 @@
 
 .markdown .footnotes {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-muted);
   border-top: 1px solid var(--border);
 }

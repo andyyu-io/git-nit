@@ -33,6 +33,11 @@ type event_seq <doc text="A position in the repository's event log: events are n
 type time <doc text="A moment, as RFC 3339 in UTC."> =
   string wrap <ocaml module="Ids.Time">
 
+type review_cursor <doc text="Where a page of reviews ends, to ask for the next with. It holds for the sort it came from."> =
+  string wrap <ocaml module="Ids.Review_cursor">
+type branch_cursor <doc text="Where a page of branches ends, to ask for the next with."> =
+  string wrap <ocaml module="Ids.Branch_cursor">
+
 (* Whether an author is a person or an agent. A name is one or the other: it
    keeps the kind it first acted as. *)
 type author_kind = [
@@ -171,8 +176,26 @@ type review_summary = {
     : int;
   addressed_threads <doc text="Threads waiting for a reviewer.">
     : int;
+  created_at <doc text="When it was requested.">
+    : time;
+  updated_at <doc text="When its last patchset, batch or closing was.">
+    : time;
   ?pull_request <doc text="The pull request it is a review of, if it isn't of a local branch.">
     : pull_request option;
+}
+
+(* How many reviews the repository has in each state. *)
+type review_counts = {
+  open_ <json name="open"> : int;
+  approved : int;
+  closed : int;
+}
+
+type review_page = {
+  reviews <doc text="In the order asked for.">
+    : review_summary list;
+  ?next <doc text="What to ask for the next page with; absent on the last.">
+    : review_cursor option;
 }
 
 type review = {
@@ -472,7 +495,7 @@ type commit = {
 
 (* How far a branch has moved from the branch it would merge into. *)
 type branch_comparison = {
-  base <doc text="The branch compared with: the base of the branch's live review, or else main.">
+  base <doc text="The branch compared with: the base of the branch's live review, or else the default base.">
     : string;
   ahead <doc text="Commits on the branch that aren't on the base.">
     : int;
@@ -490,6 +513,13 @@ type branch = {
     : branch_comparison option;
   ?review <doc text="The review open or approved on it, if there is one.">
     : review_id option;
+}
+
+type branch_page = {
+  branches <doc text="In the order asked for.">
+    : branch list;
+  ?next <doc text="What to ask for the next page with; absent on the last.">
+    : branch_cursor option;
 }
 
 (* A branch and the commits it would merge. *)
@@ -521,6 +551,8 @@ type file_version = {
   path <doc text="The file, relative to the repository root."> : path;
   blob <doc text="Its contents, to fetch from /api/blobs."> : blob_id;
   mode <doc text="What kind of file it is."> : file_mode;
+  ?language <doc text="The language .gitattributes gives it with linguist-language, as written there, such as C++; absent when it gives none.">
+    : string option;
 }
 
 type file_changes = [
@@ -534,6 +566,8 @@ type file_diff = {
   ?new_ <json name="new"> <doc text="The file after; absent when it was deleted."> : file_version option;
   ?similarity <doc text="For a rename or copy, how alike the two files are, as a percentage."> : int option;
   changes <doc text="What changed in the contents."> : file_changes;
+  ~generated <ocaml default="false"> <doc text="Whether .gitattributes marks the file, by its new path or that of a deleted one, with linguist-generated; absent when it doesn't.">
+    : bool;
 }
 
 (* The changes from one commit to another, as git diff shows them, with
@@ -608,7 +642,7 @@ type review_request = {
   title : string;
   ~body <ocaml default="\"\""> <ts default="''"> <doc text="The description, in markdown; empty if left out."> : string;
   branch <doc text="The branch to review."> : string;
-  ?base <doc text="The branch it would merge into; main if left out."> : string option;
+  ?base <doc text="The branch it would merge into; if left out, the default branch of origin, or main if git doesn't know one."> : string option;
   ?author <doc text="Who requests it; the author the server acts as if left out. The page names an agent here to request a review on its behalf."> : author option;
 }
 
@@ -623,13 +657,64 @@ type repository = {
   common_dir <doc text="The repository's git common dir, as an absolute path: the same from each of its worktrees."> : path;
 }
 
-(* The colours the web UI is drawn in. Its name is the one git config sets. *)
-type theme = [
-  | Github_light <json name="github-light">
-  | Github_dark <json name="github-dark">
-  | Solarized_light <json name="solarized-light">
-  | Solarized_dark <json name="solarized-dark">
+(* What the system is set to, and what a theme is made for. *)
+type appearance = [
+  | Light <json name="light">
+  | Dark <json name="dark">
 ]
+
+(* A colour as #rgb, #rrggbb or #rrggbbaa. *)
+type colour = string wrap <ocaml module="Ids.Colour">
+
+(* The colours of the web UI. The name of each is the one git config sets it by,
+   as nit.theme.<theme>.<name>, and that of its CSS variable. *)
+type theme_colours = {
+  text <doc text="Text, and icons drawn in its colour."> : colour;
+  text_muted <json name="text-muted"> <doc text="Text that matters less, such as dates and line numbers."> : colour;
+  background <doc text="Behind the page and its panels, and code that did not change."> : colour;
+  background_muted <json name="background-muted"> <doc text="Behind headings, inline code and what the pointer is over."> : colour;
+  quote_background <json name="quote-background"> <doc text="Behind the lines of code a thread quotes."> : colour;
+  border <doc text="Around panels, inputs and files."> : colour;
+  border_muted <json name="border-muted"> <doc text="Between the items of a list."> : colour;
+  accent <doc text="Links, the focus outline and what is selected."> : colour;
+  accent_text <json name="accent-text"> <doc text="Text on the accent, such as the chosen half of a switch."> : colour;
+  branch_background <json name="branch-background"> <doc text="Behind a branch's name."> : colour;
+  success <doc text="Open threads, added files and counts of added lines."> : colour;
+  primary_button <json name="primary-button"> <doc text="Behind the label of the main button."> : colour;
+  primary_button_text <json name="primary-button-text"> <doc text="The label of the main button."> : colour;
+  attention <doc text="Addressed threads, drafts, modified files and warnings."> : colour;
+  done_ <json name="done"> <doc text="Resolved threads and approvals."> : colour;
+  danger <doc text="Errors, requests for changes, deleted files and counts of deleted lines."> : colour;
+  badge_open <json name="badge-open"> <doc text="Behind an open review's state."> : colour;
+  badge_approved <json name="badge-approved"> <doc text="Behind an approved review's state."> : colour;
+  badge_closed <json name="badge-closed"> <doc text="Behind a closed review's state."> : colour;
+  badge_text <json name="badge-text"> <doc text="A review's state, on its badge."> : colour;
+  active_tab <json name="active-tab"> <doc text="The line above the tab shown."> : colour;
+  added_line <json name="added-line"> <doc text="Behind an added line."> : colour;
+  added_line_number <json name="added-line-number"> <doc text="Behind an added line's number."> : colour;
+  added_word <json name="added-word"> <doc text="Behind the words added to a line."> : colour;
+  deleted_line <json name="deleted-line"> <doc text="Behind a deleted line."> : colour;
+  deleted_line_number <json name="deleted-line-number"> <doc text="Behind a deleted line's number."> : colour;
+  deleted_word <json name="deleted-word"> <doc text="Behind the words deleted from a line."> : colour;
+  hunk_header_background <json name="hunk-header-background"> <doc text="Behind a hunk's header."> : colour;
+  hunk_header_text <json name="hunk-header-text"> <doc text="The text of a hunk's header."> : colour;
+  app_bar_background <json name="app-bar-background"> <doc text="Behind the bar at the top of the page."> : colour;
+  highlighted_line <json name="highlighted-line"> <doc text="Behind the number of a line that is linked to or picked."> : colour;
+  shadow <doc text="Shadows under panels, and what dims the page behind the list of keys. Drawn mostly transparent."> : colour;
+  syntax_keyword <json name="syntax-keyword"> <doc text="Keywords in code."> : colour;
+  syntax_string <json name="syntax-string"> <doc text="Strings in code."> : colour;
+  syntax_comment <json name="syntax-comment"> <doc text="Comments in code."> : colour;
+  syntax_function <json name="syntax-function"> <doc text="Names of functions in code."> : colour;
+  syntax_constant <json name="syntax-constant"> <doc text="Constants, numbers, properties and labels in code."> : colour;
+  syntax_type <json name="syntax-type"> <doc text="Names of types, modules and parameters in code."> : colour;
+  syntax_tag <json name="syntax-tag"> <doc text="Tags in markup."> : colour;
+}
+
+(* What the web UI is drawn in. *)
+type theme = {
+  appearance <doc text="Whether the page is light or dark, for what the browser draws itself, such as scrollbars."> : appearance;
+  colours : theme_colours;
+}
 
 (* The web UI's themes, as git config sets them over the defaults. Either may be
    any theme: a dark one in both keeps the page dark. *)
@@ -802,10 +887,28 @@ type index_failure = {
     : path;
 }
 
+type file_error = {
+  path <doc text="From the repository's root.">
+    : path;
+  message : string;
+}
+
+(* What indexers found wrong with the files of a commit they indexed. *)
+type index_errors = {
+  files <doc text="How many files the index covers.">
+    : int;
+  files_with_errors : int;
+  first <doc text="The first error of the first file with one, by path.">
+    : file_error;
+}
+
 (* Whether a commit has a code index, so that its names can be looked up; if
    not, why serve hasn't made one. *)
 type index_state = [
   | Indexed <json name="indexed">
+  | Indexed_with_errors <json name="indexed_with_errors">
+      <doc text="It has an index, but its indexer found errors in files, so names may be missing.">
+      of index_errors
   | Indexing <json name="indexing"> <doc text="The command is running on it.">
       of indexing
   | Queued <json name="queued">

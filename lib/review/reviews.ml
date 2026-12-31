@@ -2,7 +2,7 @@ open Model
 open Storage
 open Types
 
-let request cx ?head ~title ~body ~base ?pull_request () =
+let request cx ?head ?base ~title ~body ?pull_request () =
   let repo = Context.repo cx in
   let author = Context.actor_name cx in
   let branch =
@@ -10,6 +10,9 @@ let request cx ?head ~title ~body ~base ?pull_request () =
   in
   let head =
     Git.resolve_branch repo branch |> Error.or_fail (Branch_not_found branch)
+  in
+  let base =
+    match base with Some b -> b | None -> Repository.default_base cx
   in
   let fork = Stored_review.fork cx ~base ~pull_request head in
   let now = Time.now () in
@@ -36,12 +39,50 @@ let request cx ?head ~title ~body ~base ?pull_request () =
            [ Log.branch branch; Log.base base; Log.head head ]));
   Snapshot.review_view cx rid
 
-let list cx state =
-  Context.read cx (fun tx -> Store.Reviews.list tx state)
-  |> List.map @@ fun (row : Store.Reviews.row) ->
-     ignore (Stored_review.record_if_moved cx row);
-     let s = Snapshot.read cx row.id in
-     Views.summary row s.patchsets (Snapshot.thread_states s)
+let sync cx =
+  let live tx =
+    [ `Open; `Approved ]
+    |> List.concat_map @@ fun state ->
+       Store.Reviews.list tx (Some state) Review_order.default ~after:None
+         ~limit:None
+  in
+  Context.read cx live
+  |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row : bool))
+
+let cursor sort (row : Store.Reviews.row) : Review_cursor.t =
+  let at =
+    match (sort : Review_sort.t) with
+    | Created -> row.created_at
+    | Updated -> row.updated_at
+  in
+  { sort; at; id = row.id }
+
+let require_same_sort ({ sort; direction = _ } : Review_order.t)
+    (after : Review_cursor.t) =
+  if after.sort <> sort then
+    Format.kasprintf invalid_arg "a cursor by %s in a list by %s"
+      (Review_sort.to_string after.sort)
+      (Review_sort.to_string sort)
+
+let summary cx (row : Store.Reviews.row) =
+  let s = Snapshot.read cx row.id in
+  Views.summary row s.patchsets (Snapshot.thread_states s)
+
+let list cx ?state ?(order = Review_order.default) ?after ?limit () :
+    review_page =
+  Option.iter (require_same_sort order) after;
+  sync cx;
+  let rows =
+    Context.read cx @@ fun tx ->
+    Store.Reviews.list tx state order ~after ~limit:(Paging.with_one_more limit)
+  in
+  let page = Paging.first limit rows in
+  {
+    reviews = List.map (summary cx) page.items;
+    next = Option.map (cursor order.sort) page.last;
+  }
+
+let counts cx = Context.read cx Store.Reviews.counts
 
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
@@ -65,12 +106,12 @@ let threads cx rid state =
   | None -> all
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
-let edit cx rid ~body =
+let edit cx ?title ?body rid =
   let review = Stored_review.refresh cx rid in
-  Rules.require_role As_author Edit_description ~review (Context.actor_name cx);
+  Rules.require_role As_author Edit_review ~review (Context.actor_name cx);
   Rules.require_live review;
-  Context.act cx (fun tx -> Store.Reviews.set_body tx rid body);
-  Log.info (fun m -> m "edited the description" (Context.done_to rid cx []));
+  Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
+  Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
 
 let close cx rid =
@@ -114,7 +155,3 @@ let unmark_viewed cx rid path =
   Log.debug (fun m ->
       m "unmarked a viewed file" (Context.done_to rid cx [ Log.path path ]));
   viewed_in cx rid
-
-let sync cx =
-  Context.read cx (fun tx -> Store.Reviews.list tx None)
-  |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row))

@@ -21,7 +21,6 @@ import * as theme from "./ui/theme";
 import { KeyHelp } from "./ui/help";
 import { AuthorAvatar, AuthorName } from "./ui/ui";
 import "./style.css";
-import "./ui/themes.css";
 import "./highlight/highlight.css";
 
 await Promise.all([live.start(), loadMe(), loadRepository(), keymap.start(), theme.start()]);
@@ -30,13 +29,9 @@ function Shell(props: ParentProps) {
   return (
     <>
       <header class="appbar">
-        <Link href="/" class="brand" end>
-          <span class="brand-mark">nit</span>
-          git-nit
-        </Link>
-        <span class="repository" title={repository().path}>
+        <Link href="/" class="repository" title={repository().path} end>
           {repository().name}
-        </span>
+        </Link>
         <nav class="appbar-nav">
           <Link href="/" end activeClass="active">
             Reviews

@@ -126,18 +126,32 @@ let show_says_who_closed () =
        (fun (c : closure) -> Author.to_string c.by.name)
        (Review_state.closure detail.state))
 
-let editing_a_description () =
+let editing_a_review () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   let edited =
     Api_j.review_of_string
       (ok ~as_:"agent" dir [ "review"; "edit"; rid; "-m"; "Why" ])
   in
+  let title = edited.title in
   Alcotest.check string "body" "Why" edited.body;
-  let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "-m"; "No" ] in
-  Alcotest.check string "action" {|"edit_description"|} (field "action" f);
+  let edit args =
+    Api_j.review_of_string
+      (ok ~as_:"agent" dir ([ "review"; "edit"; rid ] @ args))
+  in
+  let edited = edit [ "--title"; "New" ] in
+  Alcotest.(check bool) "the title was another" false (title = "New");
+  Alcotest.check string "title" "New" edited.title;
+  Alcotest.check string "body kept" "Why" edited.body;
+  let edited = edit [ "-m"; "Because" ] in
+  Alcotest.check string "title kept" "New" edited.title;
+  let edited = edit [ "--title"; "Newer"; "-m"; "Both" ] in
+  Alcotest.check string "both, the title" "Newer" edited.title;
+  Alcotest.check string "both, the body" "Both" edited.body;
+  let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "--title"; "No" ] in
+  Alcotest.check string "action" {|"edit_review"|} (field "action" f);
   let r = cli ~as_:"agent" dir [ "review"; "edit"; rid ] in
-  Alcotest.check int "without text" 124 r.code
+  Alcotest.check int "without a change" 124 r.code
 
 let a_range_of_lines () =
   with_repo @@ fun dir ->
@@ -332,6 +346,24 @@ let a_name_keeps_its_kind () =
   Alcotest.check string "acted as" {|"person"|} (field "acted_as" f);
   Alcotest.check string "claimed" {|"agent"|} (field "claimed" f)
 
+let reviews_are_listed_in_order () =
+  with_repo @@ fun dir ->
+  ignore (request ~as_:"claude" dir);
+  sh dir "git checkout -q -b other";
+  ignore (request ~as_:"claude" dir);
+  let listed args =
+    ok ~as_:"you" dir ("review" :: "list" :: args)
+    |> Yojson.Safe.from_string |> Yojson.Safe.Util.to_list
+    |> List.map (fun review -> Yojson.Safe.Util.(to_int (member "id" review)))
+  in
+  let ints = Alcotest.(list int) in
+  Alcotest.check ints "all, newest first" [ 2; 1 ] (listed []);
+  Alcotest.check ints "oldest first" [ 1; 2 ] (listed [ "--direction"; "asc" ]);
+  Alcotest.check ints "the last updated" [ 2 ]
+    (listed [ "--sort"; "updated"; "--limit"; "1" ]);
+  let r = cli ~as_:"you" dir [ "review"; "list"; "--limit"; "0" ] in
+  Alcotest.check int "a limit of none" 124 r.code
+
 let a_bad_agent_variable_fails () =
   with_repo @@ fun dir ->
   let r =
@@ -369,6 +401,16 @@ let serve_refuses_an_unknown_theme () =
   Alcotest.check string "error" {|"unknown_theme"|} (field "error" f);
   Alcotest.check string "setting" {|"nit.theme.dark"|} (field "setting" f);
   Alcotest.check string "value" {|"solarised"|} (field "value" f)
+
+let serve_refuses_an_invalid_colour () =
+  with_repo @@ fun dir ->
+  Fixtures.sh dir
+    "git config nit.theme.mine.base github-dark && git config \
+     nit.theme.mine.text red";
+  let f = failure ~as_:"you" dir [ "serve" ] in
+  Alcotest.check string "error" {|"invalid_colour"|} (field "error" f);
+  Alcotest.check string "setting" {|"nit.theme.mine.text"|} (field "setting" f);
+  Alcotest.check string "value" {|"red"|} (field "value" f)
 
 let man_page name =
   In_channel.with_open_text
@@ -499,6 +541,20 @@ let serve_warns_until_the_index_command_is_answered () =
   Alcotest.check string "deny" {|{"command":"make scip","approved":false}|}
     (String.trim (ok ~as_:"you" dir [ "index"; "deny" ]));
   check "denied" false (warns ())
+
+let index_show_says_where_the_command_is_set () =
+  with_repo @@ fun dir ->
+  let show () = String.trim (ok ~as_:"you" dir [ "index"; "show" ]) in
+  sh dir "git config nit.index-command 'make mine'";
+  Alcotest.check string "git config"
+    {|{"command":"make mine","set_in":"git config","permission":"allowed"}|}
+    (show ());
+  write dir ".git-nit" {|[index]
+	command = make scip
+|};
+  Alcotest.check string ".git-nit"
+    {|{"command":"make scip","set_in":".git-nit","permission":"unanswered"}|}
+    (show ())
 
 let port_of url =
   match Uri.port (Uri.of_string url) with
@@ -723,7 +779,7 @@ let tests =
     case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
-    case "editing a description" editing_a_description;
+    case "editing a review" editing_a_review;
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;
     case "lines that are not numbers from 1 fail"
@@ -747,13 +803,17 @@ let tests =
     case "the environment says agent" the_environment_says_agent;
     case "a person by default" a_person_by_default;
     case "a name keeps its kind" a_name_keeps_its_kind;
+    case "reviews are listed in order" reviews_are_listed_in_order;
     case "a bad GIT_NIT_AGENT fails" a_bad_agent_variable_fails;
     case "a bad --index-poll fails" a_bad_index_poll_fails;
     case "serve refuses bad keys" serve_refuses_bad_keys;
     case "serve refuses an unknown theme" serve_refuses_an_unknown_theme;
+    case "serve refuses an invalid colour" serve_refuses_an_invalid_colour;
     case "the man pages are the help" man_pages_are_the_help;
     case "serve warns until the index command is answered"
       serve_warns_until_the_index_command_is_answered;
+    case "index show says where the command is set"
+      index_show_says_where_the_command_is_set;
     case "serve opens the browser" serve_opens_the_browser;
     case "serve --no-open leaves the browser" no_open_leaves_the_browser;
     case "a browser that fails is a warning" a_browser_that_fails_is_a_warning;

@@ -122,6 +122,8 @@ let summary (row : Store.Reviews.row) patchsets thread_states : review_summary =
     latest_patchset = latest_no patchsets;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
+    created_at = row.created_at;
+    updated_at = row.updated_at;
     pull_request = row.pull_request;
   }
 
@@ -136,6 +138,8 @@ let review (row : Store.Reviews.row) patchsets thread_states : review =
     latest_patchset = latest_no patchsets;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
+    created_at = row.created_at;
+    updated_at = row.updated_at;
     pull_request = row.pull_request;
     body = row.body;
     patchsets;
@@ -154,6 +158,8 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
     latest_patchset = latest_no patchsets;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
+    created_at = row.created_at;
+    updated_at = row.updated_at;
     pull_request = row.pull_request;
     body = row.body;
     patchsets;

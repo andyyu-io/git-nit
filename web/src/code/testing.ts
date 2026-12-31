@@ -12,6 +12,7 @@ export function hunks(before: string, after: string): Hunk[] {
     old: version("f"),
     new_: version("f"),
     changes: { kind: "Text", value: patch.slice(patch.indexOf("@@")) },
+    generated: false,
   };
   const [parsed] = parse({ from_: "0", to_: "1", files: [file] });
   return parsed!.hunks;

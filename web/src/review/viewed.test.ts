@@ -11,6 +11,7 @@ test("a file is viewed while it has the blobs it was ticked with", () => {
     old: blob("a.ml", "1"),
     new_: blob("a.ml", "2"),
     changes: { kind: "Binary" },
+    generated: false,
   };
   const ticked = (path: string, blobs: A.FileBlobs) => new Map([[path, { path, blobs }]]);
   const changed = (old_blob: A.BlobId, new_blob: A.BlobId): A.FileBlobs => ({
@@ -37,6 +38,7 @@ test("a file's blobs are the sides it is on", () => {
     old: { ...version("a.ml"), blob: "1" },
     new_: { ...version("a.ml"), blob: "2" },
     changes: { kind: "Binary" },
+    generated: false,
   };
   assert.deepEqual(fileBlobs(f), { kind: "Changed", value: { old_blob: "1", new_blob: "2" } });
   assert.deepEqual(fileBlobs({ ...f, old: undefined }), { kind: "Added", value: "2" });

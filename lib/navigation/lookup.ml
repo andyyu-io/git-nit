@@ -72,6 +72,13 @@ let is_indexed stdenv repo commit =
   Index_store.read store @@ fun tx ->
   Option.is_some (Index_store.find tx commit)
 
+let has_file stdenv repo commit ~path =
+  Index_store.with_open stdenv repo @@ fun store ->
+  Index_store.read store @@ fun tx ->
+  match Index_store.find tx commit with
+  | Some index -> Index_store.has_file tx index ~path
+  | None -> false
+
 (* Looks in a commit's index, which it must have. *)
 let in_index stdenv repo commit look =
   Index_store.with_open stdenv repo @@ fun store ->
@@ -79,6 +86,8 @@ let in_index stdenv repo commit look =
   match Index_store.find tx commit with
   | Some index -> look tx index
   | None -> Error.fail (Commit_not_indexed commit)
+
+let errors stdenv repo commit = in_index stdenv repo commit Index_store.errors
 
 let locate stdenv repo commit query ~path position =
   in_index stdenv repo commit @@ fun tx index ->

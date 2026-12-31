@@ -32,7 +32,7 @@ const lineHeight = 24;
 export function rowHeight(row: Row, width: number | undefined): number {
   switch (row.kind) {
     case "file":
-      return 42;
+      return 36;
     case "hunk":
     case "tail":
       return row.expand.length > 1 ? 40 : 28;
@@ -180,6 +180,14 @@ export function keptBy(row: Row): Kept[] {
   }
 }
 
+/** The threads among a file's notes that aren't resolved, drafted ones included. */
+export const unresolved = (notes: readonly Note[]): Note[] => notes.filter((n) => keptBy(n.row).length > 0);
+
+/** Whether a file has an unresolved thread. Drafted ones don't count, as your
+    draft may be read only after the diff is shown. */
+export const hasUnresolved = (notes: readonly Note[]): boolean =>
+  unresolved(notes).some((n) => n.row.kind === "thread");
+
 /** What's known of a file beyond its diff: its new side's lines, once
     fetched, which of its gaps are expanded, and what is drawn under its lines. */
 export type Context = { lines?: readonly string[]; expansion: Expansion; notes: readonly Note[] };
@@ -260,7 +268,7 @@ export const sameTarget = (a: Target | undefined, b: Target | undefined) =>
   a?.file === b?.file && a?.line?.side.kind === b?.line?.side.kind && a?.line?.line === b?.line?.line;
 
 /** The lines a row draws. */
-function rowLines(row: Row): Line[] {
+export function rowLines(row: Row): Line[] {
   switch (row.kind) {
     case "line":
       return [row.line];
@@ -340,8 +348,8 @@ function textKey(row: Extract<Row, { kind: "line" | "pair" }>): string {
   if (key === undefined) {
     key =
       row.kind === "line"
-        ? `line ${row.file} ${lineKey(row.line)}`
-        : `pair ${row.file} ${lineKey(row.pair.old)} ${lineKey(row.pair.new_)}`;
+        ? `line ${row.path} ${lineKey(row.line)}`
+        : `pair ${row.path} ${lineKey(row.pair.old)} ${lineKey(row.pair.new_)}`;
     lineKeys.set(row, key);
   }
   return key;

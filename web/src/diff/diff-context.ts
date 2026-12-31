@@ -2,6 +2,7 @@ import { createContext, useContext } from "solid-js";
 import type * as A from "../api";
 import type { Span } from "./diff-rows";
 import type { Line } from "../code/diffs";
+import type { KeptFocus } from "../lib/kept-focus";
 import type { LineName } from "../lib/links";
 import type { Spot } from "../code/names";
 import type { Peek } from "../code/peek";
@@ -20,6 +21,7 @@ export type Commenting = {
   cancel: () => void;
   submit: (span: Span, write: Write) => Promise<void>;
   drafting: Drafting;
+  focus: KeptFocus;
 };
 
 /** Ticking files viewed, by their place in the diff. */
@@ -32,6 +34,10 @@ type DiffContext = {
   commenting: () => Commenting | undefined;
   /** Absent where the diff doesn't offer ticking files viewed. */
   viewing: () => FileViewing | undefined;
+  /** How many of a file's threads aren't resolved, drafted ones included. */
+  threadsLeft: (file: number) => number;
+  /** The page of a file, as the diff leaves it or, deleted, as it was; absent for a submodule. */
+  pageOf: (file: number) => string | undefined;
   /** The commit, path and line that a line on one side of a file is. */
   spotOf: (file: number, side: A.Side, line: number) => Spot;
   /** Its name on the page. */

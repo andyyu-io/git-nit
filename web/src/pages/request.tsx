@@ -35,7 +35,7 @@ function author(requester: Requester, agentName: string): A.Author | undefined {
 export function RequestReview(props: { branch: A.BranchDetail }) {
   const b = () => props.branch;
   const navigate = useNavigate();
-  const [branches] = createResource(() => client.branches());
+  const [branches] = createResource(() => client.allBranches());
   const [authors] = createResource(() => client.authors());
   const agents = () => (authors() ?? []).filter((a) => a.kind.kind === "Agent").map((a) => a.name);
   const bases = () => (branches() ?? []).map((x) => x.name).filter((n) => n !== b().name);

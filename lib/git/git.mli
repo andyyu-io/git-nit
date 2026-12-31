@@ -8,7 +8,10 @@ type proc = Eio_unix.Process.mgr_ty Eio.Resource.t
 type repo
 (** A working tree and the git directory shared by all its worktrees. *)
 
-val discover : proc -> Path.t -> repo
+val discover : sw:Eio.Switch.t -> proc -> Path.t -> repo
+(** The repository a directory is in. The git process that reads its objects,
+    once any are read, stays running until the switch ends. *)
+
 val root : repo -> Path.t
 val common_dir : repo -> Path.t
 
@@ -40,6 +43,10 @@ val config_section : repo -> string -> config_entry list
 
 val current_branch : repo -> string
 (** The branch checked out in the repo's working tree. *)
+
+val default_branch : repo -> string option
+(** The default branch of the remote [origin], from [refs/remotes/origin/HEAD],
+    which [git clone] sets. [None] when that isn't set. *)
 
 val resolve_branch : repo -> string -> Oid.t option
 (** The commit a local branch points at, if the branch exists. *)
@@ -75,8 +82,13 @@ val has_changes : repo -> bool
 val tracked_files : repo -> Path.t list
 (** The paths in git's index, from the root of the working tree. *)
 
+val blob_at : repo -> Oid.t -> Path.t -> Blob_id.t option
+(** The contents of a file at a commit, or [None] if the path isn't a file
+    there. *)
+
 val file : repo -> Oid.t -> Path.t -> file_version option
-(** A file at a commit, or [None] if the path isn't a file there. *)
+(** A file at a commit, or [None] if the path isn't a file there. Its [language]
+    is from the commit's [.gitattributes]. *)
 
 val file_lines : repo -> Oid.t -> Path.t -> string array option
 (** The lines of a file at a commit, or [None] if it has no such file. *)
@@ -170,7 +182,8 @@ val commits_at : repo -> Oid.t list -> commit list
 
 val diff : repo -> from:Oid.t -> to_:Oid.t -> diff
 (** The changes from one commit to another, with renames found and three lines
-    of context. *)
+    of context. What [.gitattributes] says of the files, on either side, is as
+    committed in [to_]. *)
 
 val renames : repo -> from:Oid.t -> to_:Oid.t -> (Path.t * Path.t) list
 (** The files renamed between two commits, old path and new, as git finds

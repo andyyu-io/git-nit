@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type * as A from "../api";
 import { parse } from "../code/diffs.ts";
 import { version } from "../code/testing.ts";
-import { entryThread, undrawnThreads, type Drafting } from "./draft.ts";
+import { entryThread, mainWrite, undrawnThreads, type Drafting } from "./draft.ts";
 
 const entry = (id: number, action: A.DraftAction): A.DraftEntry => ({
   id,
@@ -44,6 +44,7 @@ const files = parse({
       old: version("a.ts"),
       new_: version("a.ts"),
       changes: { kind: "Text", value: "@@ -1 +1 @@\n-a\n+b\n" },
+      generated: false,
     },
   ],
 });
@@ -61,6 +62,12 @@ test("a drafted thread in a file the diff doesn't have is undrawn once the files
   const entries = [starting(1, "a.ts", "Modified"), starting(2, "b.ts", "Current")];
   assert.deepEqual(undrawn(entries, undefined), []);
   assert.deepEqual(undrawn(entries, files), [2]);
+});
+
+test("a box's green button publishes at once until you have started a review, then adds to it", () => {
+  const writes = { add: () => Promise.resolve(), publish: () => Promise.resolve() };
+  assert.equal(mainWrite({ ...drafting([]), ...writes }), writes.publish);
+  assert.equal(mainWrite({ ...drafting([reply]), ...writes }), writes.add);
 });
 
 test("replies and changes of state are of published threads, never undrawn", () => {

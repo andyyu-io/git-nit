@@ -31,12 +31,17 @@ Commit first: only commits are reviewed. Then, on the branch:
 git nit review request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
 ```
 
-Add `--base BRANCH` if it wouldn't merge into `main`. Tell the user the `id` it prints. A branch has one open or approved review at a time, and later commits join it by themselves.
+Add `--base BRANCH` if it wouldn't merge into the default branch of `origin` (`main` if git doesn't know one). A branch has one open or approved review at a time, and later commits join it by themselves.
 
-To replace the description of a review you requested, such as when later commits make it out of date:
+Then, without being asked, unless the user said not to:
+
+1. [Open the web page](#open-the-web-page) for the user, and give them the link to the review.
+2. [Wait for their review](#wait-for-a-review), and address it when it comes.
+
+To replace the title (`--title`) or description (`-m`) of a review you requested, or both, such as when later commits make them out of date:
 
 ```
-git nit review edit 1 -m "Three tries, a second apart, then gives up." --as claude --agent
+git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a second apart, then gives up." --as claude --agent
 ```
 
 ## Address comments
@@ -72,7 +77,7 @@ A review with a `pull_request` is a copy of one on GitHub. You can read it but n
 
 ## Wait for a review
 
-When asked to wait, run this in the background, as it blocks until there is something to read:
+Do this after requesting a review, after addressing one and after reviewing a branch. Run it in the background, as it blocks until there is something to read:
 
 ```
 git nit review watch 1 --once --filter '.kind != "resolved"' --as claude --agent
@@ -93,7 +98,7 @@ Lines with the same `batch` were submitted together: read them all before you st
 git nit thread show 1 2 --as claude --agent
 ```
 
-Address them as above, then watch again, until the review is approved or closed.
+Address them as above, or answer them if you are the reviewer. Then watch again, without being asked, until the review is approved or closed. Tell the user when it is.
 
 ## Review a branch
 
@@ -130,10 +135,14 @@ Address them as above, then watch again, until the review is approved or closed.
    git nit draft submit 1 -m "One question about retries." --as claude --agent
    ```
 
+5. [Wait for the replies](#wait-for-a-review).
+
 ## Open the web page
 
-If the user asks you to, run this in the background. The page acts as whoever starts it, so leave your name out:
+Run this in the background, and keep it running. The page acts as whoever starts it, so leave your name out:
 
 ```
 env -u GIT_NIT_AUTHOR -u GIT_NIT_AGENT git nit serve
 ```
+
+It opens the user's browser and prints the page's `url`. The review is at `/reviews/1` there. If the repository is already being served, it opens that page and exits.

@@ -5,7 +5,7 @@ open Types
 (* The live review on a branch and the name of the base it compares with. *)
 type reviewed = { review : Review_id.t option; base_name : string }
 
-let reviewed cx name =
+let reviewed cx ~default_base name =
   let review =
     Context.read cx @@ fun tx ->
     Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
@@ -13,7 +13,7 @@ let reviewed cx name =
   in
   match review with
   | Some (r : Store.Reviews.row) -> { review = Some r.id; base_name = r.base }
-  | None -> { review = None; base_name = Repository.default_base }
+  | None -> { review = None; base_name = default_base }
 
 let comparison base ({ ahead; behind; head = _ } : Git.distance) :
     branch_comparison =
@@ -23,11 +23,6 @@ let find_commit (commits : commit list) oid =
   match List.find_opt (fun (c : commit) -> Oid.equal c.oid oid) commits with
   | Some c -> c
   | None -> Format.kasprintf failwith "no commit %a among the heads" Oid.pp oid
-
-let newest_first (a : branch) (b : branch) =
-  match Time.compare b.head.authored_at a.head.authored_at with
-  | 0 -> String.compare a.name b.name
-  | n -> n
 
 let head_commits cx (heads : Git.branch_head list) =
   heads
@@ -59,8 +54,11 @@ let compare_with cx base_name branches =
            branches
 
 let compare_all cx heads =
+  let default_base = Repository.default_base cx in
   let branches =
-    heads |> List.map (fun (h : Git.branch_head) -> (h, reviewed cx h.name))
+    heads
+    |> List.map (fun (h : Git.branch_head) ->
+        (h, reviewed cx ~default_base h.name))
   in
   branches
   |> List.map (fun (_, { base_name; _ }) -> base_name)
@@ -70,27 +68,67 @@ let compare_all cx heads =
      |> List.filter (fun (_, { base_name; _ }) -> String.equal base_name base)
      |> compare_with cx base
 
-let list cx =
+(* A branch with its place in the list. *)
+type placed = {
+  branch : Git.branch_head;
+  commit : commit;
+  place : Branch_cursor.t;
+}
+
+let place commits (branch : Git.branch_head) =
+  let commit = find_commit commits branch.head in
+  { branch; commit; place = { at = commit.authored_at; name = branch.name } }
+
+let in_order : Direction.t -> Branch_cursor.t -> Branch_cursor.t -> int =
+  function
+  | Desc -> Branch_cursor.newest_first
+  | Asc -> fun a b -> Branch_cursor.newest_first b a
+
+let comparison_of compared (branch : Git.branch_head) =
+  match
+    compared
+    |> List.find_opt (fun (c : compared) ->
+        String.equal c.branch.name branch.name)
+  with
+  | Some c -> c
+  | None -> Format.kasprintf failwith "branch %s isn't compared" branch.name
+
+let list cx ?(direction = Direction.Desc) ?after ?limit () : branch_page =
+  let in_order = in_order direction in
   let heads = Git.branches (Context.repo cx) in
-  let open Concurrently in
-  let+ commits = fun () -> head_commits cx heads
-  and+ compared = fun () -> compare_all cx heads in
-  compared
-  |> List.map (fun { branch; review; comparison } : branch ->
-      {
-        name = branch.name;
-        head = find_commit commits branch.head;
-        compared = comparison;
-        review;
-      })
-  |> List.sort newest_first
+  let commits = head_commits cx heads in
+  let is_after { place; _ } =
+    match after with Some cursor -> in_order place cursor > 0 | None -> true
+  in
+  let page =
+    heads
+    |> List.map (place commits)
+    |> List.filter is_after
+    |> List.sort (fun a b -> in_order a.place b.place)
+    |> Paging.first limit
+  in
+  let compared =
+    page.items |> List.map (fun { branch; _ } -> branch) |> compare_all cx
+  in
+  let view { branch; commit; place = _ } : branch =
+    let ({ review; comparison; branch = _ } : compared) =
+      comparison_of compared branch
+    in
+    { name = branch.name; head = commit; compared = comparison; review }
+  in
+  {
+    branches = List.map view page.items;
+    next = Option.map (fun { place; _ } -> place) page.last;
+  }
 
 let show cx name : branch_detail =
   let repo = Context.repo cx in
   let head =
     Git.resolve_branch repo name |> Error.or_fail (Branch_not_found name)
   in
-  let { review; base_name } = reviewed cx name in
+  let { review; base_name } =
+    reviewed cx ~default_base:(Repository.default_base cx) name
+  in
   let base = Git.base_heads repo base_name in
   let open Concurrently in
   let+ commit = fun () -> Repository.commit cx head

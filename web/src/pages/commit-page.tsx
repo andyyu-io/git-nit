@@ -5,7 +5,7 @@ import * as client from "../lib/client";
 import { parse } from "../code/diffs";
 import { DiffView } from "../diff/diff-view";
 import * as links from "../lib/links";
-import { Ago, Avatar, CommitLink, LoadError } from "../ui/ui";
+import { Ago, Avatar, CommitBody, CopyableCommit, CopyButton, LoadError } from "../ui/ui";
 
 /** A commit of the repository: its message, author, parents and changes. */
 export function CommitPage() {
@@ -33,7 +33,7 @@ function Loaded(props: { commit: A.Commit }) {
         <div class="commit-header-message">
           <h1>{c().subject}</h1>
           <Show when={c().body}>
-            <pre class="commit-body">{c().body}</pre>
+            <CommitBody body={c().body} />
           </Show>
         </div>
         <div class="box-foot commit-header-meta">
@@ -46,18 +46,19 @@ function Loaded(props: { commit: A.Commit }) {
               <span class="muted">{c().parents.length === 1 ? "1 parent" : `${c().parents.length} parents`}</span>
               <For each={c().parents}>
                 {(p) => (
-                  <CommitLink oid={p} />
+                  <CopyableCommit oid={p} />
                 )}
               </For>
             </Show>
             <span class="muted">commit</span>
             <code class="oid">{c().oid}</code>
+            <CopyButton text={c().oid} title="Copy the full id" />
           </span>
         </div>
       </header>
       <Show when={range()} fallback={<p class="muted">A root commit: there is nothing to compare it with.</p>}>
         <LoadError error={diff.error} />
-        <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} threads={[]} />}</Show>
+        <Show when={shown()}>{(s) => <DiffView files={s().files} range={s().range} of={links.rangeParam(s().range)} threads={[]} />}</Show>
       </Show>
     </>
   );

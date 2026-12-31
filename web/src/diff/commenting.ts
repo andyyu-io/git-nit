@@ -1,5 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
 import type * as A from "../api";
+import { createKeptFocus } from "../lib/kept-focus";
 import { listen } from "../lib/listen";
 import type { Commenting } from "./diff-context";
 import type { Span } from "./diff-rows";
@@ -22,10 +23,12 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
   const [picking, setPicking] = createSignal<Picking>();
   const [composing, setComposing] = createSignal<Span>();
   const [composerText, setComposerText] = createSignal("");
+  const focus = createKeptFocus();
   const finishPicking = () => {
     const p = picking();
     if (!p) return;
     setPicking(undefined);
+    focus.open();
     setComposing(spanOf(p));
   };
   listen(window, "mouseup", finishPicking);
@@ -63,6 +66,7 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
           if (composing() === span && written(composerText()) === undefined) setComposing(undefined);
         },
         drafting,
+        focus,
       }
     );
   });
@@ -72,5 +76,13 @@ export function createCommenting(files: () => ParsedFile[], canDraft: () => Draf
     const c = canStart() ? composing() : undefined;
     return c && { kind: "composer" as const, span: c, file: c.file };
   });
-  return { commenting, box };
+  /** Moves the comment box to where its lines are in a new diff. If none of
+      their file is left the box closes, and its text is in the next one opened. */
+  const move = (to: (span: Span) => Span | undefined) => {
+    setPicking(undefined);
+    const c = composing();
+    if (c) setComposing(to(c));
+    return composing();
+  };
+  return { commenting, box, move };
 }

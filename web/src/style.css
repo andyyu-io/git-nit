@@ -11,6 +11,7 @@
 @import "./review/conversation.css";
 @import "./review/commits.css";
 @import "./review/patchset-bar.css";
+@import "./review/push-notice.css";
 @import "./diff/files.css";
 @import "./ui/help.css";
 @import "./threads/comments.css";
@@ -20,6 +21,7 @@
 @import "./review/submit.css";
 @import "./pages/file-page.css";
 @import "./pages/index-log-page.css";
+@import "./code/text.css";
 @import "./code/peek.css";
 @import "./code/preview.css";
 @import "./code/names-list.css";

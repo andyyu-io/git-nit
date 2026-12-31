@@ -1,14 +1,50 @@
-import { createSignal, For, Show, type JSX, type ParentProps } from "solid-js";
+import { createSignal, createUniqueId, For, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
-import { ApprovedIcon, ChevronIcon, ClosedIcon, CopyIcon, OpenIcon, RobotIcon } from "./icons";
+import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, MoreIcon, OpenIcon, RobotIcon } from "./icons";
 import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
+import { stretches } from "../lib/urls";
 
 /** A message for people, with what it has in backticks drawn as code. */
 export function Message(props: { text: string }) {
   return <For each={parts(props.text)}>{(p) => (p.kind === "code" ? <code>{p.text}</code> : p.text)}</For>;
+}
+
+function targetOf(to: links.LinkTo): { target?: string; rel?: string } {
+  switch (to.kind) {
+    case "url":
+      return { target: "_blank", rel: "noopener noreferrer" };
+    case "file":
+      return {};
+  }
+}
+
+/** A link in a text. One to the web opens in a new tab. Dragging over it selects its text. */
+export function TextLink(props: ParentProps<{ to: links.LinkTo }>) {
+  return (
+    <a
+      class="text-link"
+      href={props.to.href}
+      {...targetOf(props.to)}
+      draggable="false"
+      onClick={(e) => {
+        if (getSelection()?.isCollapsed === false) e.preventDefault();
+      }}
+    >
+      {props.children}
+    </a>
+  );
+}
+
+/** The rest of a commit's message, after its subject. */
+export function CommitBody(props: { body: string }) {
+  return (
+    <pre class="commit-body">
+      <For each={stretches(props.body)}>{(s) => (s.isUrl ? <TextLink to={{ kind: "url", href: s.text }}>{s.text}</TextLink> : s.text)}</For>
+    </pre>
+  );
 }
 
 /** Why something couldn't be read, once it has failed. */
@@ -57,6 +93,18 @@ export function Ago(props: { time: A.Time; class?: string }) {
   );
 }
 
+/** Links below a page of a list: to the first page unless it's shown, and to the next if there is one. */
+export function PageLinks(props: { first?: string; next?: string }) {
+  return (
+    <Show when={props.first !== undefined || props.next !== undefined}>
+      <nav class="page-links" aria-label="Pages">
+        <Show when={props.first}>{(href) => <Link href={href()}>First page</Link>}</Show>
+        <Show when={props.next}>{(href) => <Link href={href()}>Next page</Link>}</Show>
+      </nav>
+    </Show>
+  );
+}
+
 /** A commit's short id, linking to its page. */
 export function CommitLink(props: { oid: A.Oid; title?: string }) {
   return (
@@ -76,9 +124,32 @@ export function CopyButton(props: { text: string; title: string }) {
   };
   const title = () => (copied() ? "Copied" : props.title);
   return (
-    <button class="icon-button" onClick={copy} title={title()} aria-label={title()}>
-      <CopyIcon />
+    <button
+      type="button"
+      class={copied() ? "icon-button copy-button copy-done" : "icon-button copy-button"}
+      onClick={copy}
+      title={title()}
+      aria-label={title()}
+    >
+      <Show when={copied()} fallback={<CopyIcon />}>
+        <CheckIcon />
+      </Show>
     </button>
+  );
+}
+
+/** A button with three dots that opens a menu of links. */
+export function MoreMenu(props: ParentProps<{ title: string }>) {
+  const id = createUniqueId();
+  return (
+    <>
+      <button type="button" class="icon-button more-button" popovertarget={id} title={props.title} aria-label={props.title}>
+        <MoreIcon />
+      </button>
+      <div id={id} popover="auto" class="more-menu">
+        {props.children}
+      </div>
+    </>
   );
 }
 
@@ -119,6 +190,26 @@ export function PullRequestLink(props: { pullRequest: A.PullRequest }) {
       </a>
       <Show when={ended()}>{(kind) => <> <span class={`pill pill-${kind().toLowerCase()}`}>{kind()}</span></>}</Show>
     </>
+  );
+}
+
+/** A commit's short id, linking to its page, with a button that copies the full id. */
+export function CopyableCommit(props: { oid: A.Oid; title?: string }) {
+  return (
+    <span class="copyable">
+      <CommitLink oid={props.oid} title={props.title} />
+      <CopyButton text={props.oid} title="Copy the full id" />
+    </span>
+  );
+}
+
+/** A branch's name, linking to its page, with a button that copies it. */
+export function CopyableBranch(props: { name: string }) {
+  return (
+    <span class="copyable">
+      <BranchLink name={props.name} />
+      <CopyButton text={props.name} title="Copy the branch name" />
+    </span>
   );
 }
 

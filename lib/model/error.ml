@@ -9,7 +9,7 @@ type action =
   | Reopen_thread
   | Approve
   | Request_changes
-  | Edit_description
+  | Edit_review
 
 (* What is wrong with the key a git config setting binds. *)
 type key_problem =
@@ -117,8 +117,26 @@ type t =
   | Unknown_theme_setting of string
       (** A variable in git config's [nit.theme] section other than [light] and
           [dark]. *)
-  | Unknown_theme of Appearance.t * string option
-      (** The value set for the appearance, if any, which names no theme. *)
+  | Unknown_theme of {
+      appearance : Appearance.t;
+      value : string option;  (** The value set, if any. *)
+      themes : Theme_name.t list;  (** Those there are. *)
+    }  (** An appearance set to what names no theme. *)
+  | Unknown_theme_variable of Theme_name.t * string
+      (** A variable of a theme of the user's own that is neither [base] nor a
+          colour. *)
+  | Unknown_theme_base of {
+      theme : Theme_name.t;
+      value : string option;  (** The value set, if any. *)
+      bases : Theme_name.t list;  (** What it could be. *)
+    }  (** A theme's [base] set to what names no theme git-nit comes with. *)
+  | Invalid_colour of {
+      theme : Theme_name.t;
+      colour : Theme_colour.t;
+      value : string option;  (** The value set, if any. *)
+    }  (** A theme's colour set to what isn't one in hex. *)
+  | Builtin_theme_redefined of Theme_name.t
+      (** A theme of the user's own with the name of one git-nit comes with. *)
   | Invalid_port of string
       (** The value of git config's [nit.port], which isn't a port. *)
   | No_index_command
@@ -126,8 +144,9 @@ type t =
           none. *)
   | Index_command_in_git_config of Index_command.t
       (** It runs without being allowed, so there is nothing to answer. *)
-  | Index_command_file_exists
-      (** {!Index_command.path} is used rather than what git config sets. *)
+  | Index_command_file_exists of Index_command.t option
+      (** {!Index_command.path} is used rather than what git config sets; the
+          command it sets, if any. *)
   | No_projects_found of string list
       (** Git tracks no file with these names, which projects have. *)
   | Invalid_index_approval of Index_command.t * string
@@ -178,7 +197,7 @@ let action_code = function
   | Reopen_thread -> "reopen_thread"
   | Approve -> "approve"
   | Request_changes -> "request_changes"
-  | Edit_description -> "edit_description"
+  | Edit_review -> "edit_review"
 
 let action_text = function
   | Address_thread -> "mark a thread addressed"
@@ -186,7 +205,7 @@ let action_text = function
   | Reopen_thread -> "reopen a thread"
   | Approve -> "approve"
   | Request_changes -> "request changes"
-  | Edit_description -> "edit the review's description"
+  | Edit_review -> "edit the review's title or description"
 
 let pp_kind ppf : Author_kind.t -> unit = function
   | `Person -> Format.pp_print_string ppf "a person"
@@ -253,10 +272,11 @@ let pp_command_end ppf = function
       Format.fprintf ppf "was killed by %a" Code.string
         (Sys.signal_to_string signal)
 
-let pp_not_a_theme ppf = function
+(* What is wrong with a setting's value, which should have been [expected]. *)
+let pp_not expected ppf = function
+  | Some "" | None -> Format.pp_print_string ppf "has no value"
   | Some value ->
-      Format.fprintf ppf "is %a, which isn't a theme" Code.string value
-  | None -> Format.pp_print_string ppf "has no value"
+      Format.fprintf ppf "is %a, which isn't %s" Code.string value expected
 
 (* Facts, each a name and its value. *)
 
@@ -525,10 +545,12 @@ let describe = function
       let setting = Format.asprintf "%s.%s" Appearance.section name in
       describe_as "unknown_theme_setting"
         [ text "setting" setting ]
-        "git config sets %a, but the settings are %a" Code.string setting
+        "git config sets %a, but the settings are %a, and those of a theme of \
+         your own, `%s.<name>.<setting>`"
+        Code.string setting
         (pp_list (Code.pp Appearance.pp_setting))
-        Appearance.all
-  | Unknown_theme (appearance, value) ->
+        Appearance.all Appearance.section
+  | Unknown_theme { appearance; value; themes } ->
       describe_as "unknown_theme"
         [
           text "setting" (Format.asprintf "%a" Appearance.pp_setting appearance);
@@ -536,9 +558,47 @@ let describe = function
         ]
         "git config's %a %a; the themes are %a"
         (Code.pp Appearance.pp_setting)
-        appearance pp_not_a_theme value
-        (pp_list (Code.pp Theme.pp))
-        Theme.all
+        appearance (pp_not "a theme") value
+        (pp_list (Code.pp Theme_name.pp))
+        themes
+  | Unknown_theme_variable (theme, name) ->
+      let setting =
+        Format.asprintf "%a.%s" Custom_theme.pp_section theme name
+      in
+      describe_as "unknown_theme_variable"
+        [ text "setting" setting ]
+        "git config sets %a, but a theme has no %a; it has %a" Code.string
+        setting Code.string name
+        (pp_list (Code.pp Custom_theme.pp_variable))
+        Custom_theme.variables
+  | Unknown_theme_base { theme; value; bases } ->
+      let pp_setting = Custom_theme.pp_setting theme in
+      describe_as "unknown_theme_base"
+        [
+          text "setting" (Format.asprintf "%a" pp_setting Base);
+          optional_text "value" value;
+        ]
+        "git config's %a %a; a base is one of %a" (Code.pp pp_setting) Base
+        (pp_not "a theme git-nit comes with")
+        value
+        (pp_list (Code.pp Theme_name.pp))
+        bases
+  | Invalid_colour { theme; colour; value } ->
+      let pp_setting = Custom_theme.pp_setting theme in
+      describe_as "invalid_colour"
+        [
+          text "setting" (Format.asprintf "%a" pp_setting (Colour colour));
+          optional_text "value" value;
+        ]
+        "git config's %a %a; write one as `#rgb`, `#rrggbb` or `#rrggbbaa`, in \
+         double quotes in the file, where `#` otherwise starts a comment"
+        (Code.pp pp_setting) (Colour colour) (pp_not "a colour") value
+  | Builtin_theme_redefined theme ->
+      describe_as "builtin_theme_redefined"
+        [ text "theme" (Theme_name.to_string theme) ]
+        "git config changes the theme %a, which git-nit comes with; give yours \
+         another name, with %a as its `base`"
+        (Code.pp Theme_name.pp) theme (Code.pp Theme_name.pp) theme
   | Invalid_port value ->
       describe_as "invalid_port"
         [ text "setting" Port.setting; text "value" value ]
@@ -547,7 +607,7 @@ let describe = function
   | No_index_command ->
       describe_as "no_index_command" []
         "no index command: set %a in %a or, without that file, %a in git \
-         config, as `eval \"$(git nit index setup)\"` does"
+         config, as `git nit index setup --apply` does"
         Code.string Index_command.setting Code.path Index_command.path
         Code.string Index_command.config_setting
   | Index_command_in_git_config command ->
@@ -557,10 +617,16 @@ let describe = function
          unset that to stop it"
         (Code.pp Index_command.pp) command Code.string
         Index_command.config_setting
-  | Index_command_file_exists ->
+  | Index_command_file_exists (Some command) ->
+      describe_as "index_command_file_exists"
+        [ text "command" command ]
+        "already set up: %a runs %a; to change that, edit %a there" Code.path
+        Index_command.path (Code.pp Index_command.pp) command Code.string
+        Index_command.setting
+  | Index_command_file_exists None ->
       describe_as "index_command_file_exists" []
-        "%a is used rather than git config, so set %a there instead" Code.path
-        Index_command.path Code.string Index_command.setting
+        "%a is used rather than git config, but sets no command; set %a there"
+        Code.path Index_command.path Code.string Index_command.setting
   | No_projects_found markers ->
       describe_as "no_projects_found"
         [ texts "files" markers ]

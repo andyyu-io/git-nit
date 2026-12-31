@@ -16,6 +16,7 @@ type t = {
       (** The one whose output is at [log_path], running or not. *)
   mutable viewed : Oid.t list;
       (** Asked for since the last check, the latest first. *)
+  mutable tried : Indexes.checkout list;  (** Since the last check. *)
   asked : Eio.Condition.t;  (** Someone asked for a commit. *)
   warned : (string, unit) Hashtbl.t;  (** The warnings given. *)
 }
@@ -67,6 +68,7 @@ let create cx =
       running = None;
       logged = None;
       viewed = [];
+      tried = [];
       asked = Eio.Condition.create ();
       warned = Hashtbl.create 16;
     }
@@ -101,15 +103,18 @@ let run_command t (stdenv : Eio_unix.Stdenv.base) (checkout : Indexes.checkout)
     while_running t running @@ fun () ->
     with_log t stdenv running @@ fun log -> Indexes.run cx command ~log
   with
-  | { commit; files = _; occurrences = _ } -> settle t commit Indexed
+  | { commit; files = _; occurrences = _; errors = _ } ->
+      settle t commit Indexed
   | exception Error.Error (Uncommitted_changes | Changed_while_indexing) -> ()
   | exception (Eio.Cancel.Cancelled _ as e) -> raise e
   | exception e ->
       let problem = problem_of e in
       settle t commit (Failed problem);
-      warn_once t
-        (Format.asprintf "couldn't index %a: %s; the command's output is in %a"
-           (Code.pp Oid.pp_short) commit problem.message Code.path t.log_path)
+      let warning =
+        Format.asprintf "couldn't index %a: %s; the command's output is in %a"
+          (Code.pp Oid.pp_short) commit problem.message Code.path t.log_path
+      in
+      Log.warn (fun m -> m warning [])
 
 let index t stdenv (checkout : Indexes.checkout) =
   match allowed_command t checkout.session with
@@ -138,26 +143,28 @@ let wanted ~viewed (checkouts : Indexes.checkout list) =
   in
   viewed @ reviewed
 
-(* Indexes the checkouts that aren't settled, except those [tried] already,
+(* Indexes the checkouts that aren't settled, except those tried already,
    looking again after each for what has been viewed meanwhile. *)
-let rec index_wanted t stdenv ~tried =
+let rec index_wanted t stdenv =
   let viewed = t.viewed in
   let is_waiting (checkout : Indexes.checkout) =
     not
       (Hashtbl.mem t.settled checkout.commit
-      || List.exists (same_checkout checkout) tried)
+      || List.exists (same_checkout checkout) t.tried)
   in
   let checkouts = Indexes.checkouts t.session in
   match wanted ~viewed:t.viewed checkouts |> List.find_opt is_waiting with
   | Some checkout ->
+      t.tried <- checkout :: t.tried;
       or_warn t (Format.asprintf "not indexing %a" Code.path checkout.worktree)
         (fun () -> index t stdenv checkout);
-      index_wanted t stdenv ~tried:(checkout :: tried)
+      index_wanted t stdenv
   | None when t.viewed == viewed -> t.viewed <- []
-  | None -> index_wanted t stdenv ~tried
+  | None -> index_wanted t stdenv
 
 let rec run t stdenv ~poll_seconds =
-  or_warn t "not indexing" (fun () -> index_wanted t stdenv ~tried:[]);
+  t.tried <- [];
+  or_warn t "not indexing" (fun () -> index_wanted t stdenv);
   Eio.Fiber.first
     (fun () -> Eio.Condition.await_no_mutex t.asked)
     (fun () -> Eio.Time.sleep (Eio.Stdenv.clock stdenv) poll_seconds);
@@ -183,9 +190,9 @@ let not_waiting t commit (state : index_state) : index_state =
 
 let is_queued : index_state -> bool = function
   | `Queued _ -> true
-  | `Indexed | `Indexing _ | `Uncommitted_changes _ | `Not_allowed _ | `Denied _
-  | `Failed _ | `Unreadable _ | `Not_checked_out _ | `Not_followed | `No_command
-    ->
+  | `Indexed | `Indexed_with_errors _ | `Indexing _ | `Uncommitted_changes _
+  | `Not_allowed _ | `Denied _ | `Failed _ | `Unreadable _ | `Not_checked_out _
+  | `Not_followed | `No_command ->
       false
 
 let waiting_state t ~viewed commit : index_state =
@@ -214,8 +221,11 @@ let unindexed_state t ~viewed commit : index_state =
       | exception (Error.Error _ as e) -> `Unreadable (problem_of e))
 
 let state_with t ~viewed commit : index_state =
-  if Indexes.exists t.session commit then `Indexed
-  else unindexed_state t ~viewed commit
+  if not (Indexes.exists t.session commit) then unindexed_state t ~viewed commit
+  else
+    match Indexes.errors t.session commit with
+    | None -> `Indexed
+    | Some errors -> `Indexed_with_errors errors
 
 let state t commit =
   Repository.require_commit t.session commit;
@@ -275,3 +285,18 @@ let view t commit =
   Repository.require_commit t.session commit;
   if not (Hashtbl.mem t.settled commit) then ask t commit;
   state_with t ~viewed:t.viewed commit
+
+let forget_failure t commit =
+  match Hashtbl.find_opt t.settled commit with
+  | Some (Failed _) ->
+      Hashtbl.remove t.settled commit;
+      t.tried <-
+        List.filter
+          (fun checkout -> not (has_checked_out commit checkout))
+          t.tried
+  | Some Indexed | None -> ()
+
+let retry t commit =
+  Repository.require_commit t.session commit;
+  forget_failure t commit;
+  view t commit

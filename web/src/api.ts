@@ -44,6 +44,10 @@ export type EventSeq = number /*int*/
 
 export type Time = string
 
+export type ReviewCursor = string
+
+export type BranchCursor = string
+
 export type AuthorKind =
 | { kind: 'Person' /* JSON: "person" */ }
 | { kind: 'Agent' /* JSON: "agent" */ }
@@ -126,7 +130,20 @@ export type ReviewSummary = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  created_at: Time;
+  updated_at: Time;
   pull_request?: PullRequest;
+}
+
+export type ReviewCounts = {
+  open_: number /*int*/;
+  approved: number /*int*/;
+  closed: number /*int*/;
+}
+
+export type ReviewPage = {
+  reviews: ReviewSummary[];
+  next?: ReviewCursor;
 }
 
 export type Review = {
@@ -139,6 +156,8 @@ export type Review = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  created_at: Time;
+  updated_at: Time;
   pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
@@ -261,6 +280,8 @@ export type ReviewDetail = {
   latest_patchset: PatchsetNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
+  created_at: Time;
+  updated_at: Time;
   pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
@@ -390,6 +411,11 @@ export type Branch = {
   review?: ReviewId;
 }
 
+export type BranchPage = {
+  branches: Branch[];
+  next?: BranchCursor;
+}
+
 export type BranchDetail = {
   name: string;
   head: Commit;
@@ -416,6 +442,7 @@ export type FileVersion = {
   path: Path;
   blob: BlobId;
   mode: FileMode;
+  language?: string;
 }
 
 export type FileChanges =
@@ -428,6 +455,7 @@ export type FileDiff = {
   new_?: FileVersion;
   similarity?: number /*int*/;
   changes: FileChanges;
+  generated: boolean;
 }
 
 export type Diff = {
@@ -500,11 +528,58 @@ export type Repository = {
   common_dir: Path;
 }
 
-export type Theme =
-| { kind: 'Github_light' /* JSON: "github-light" */ }
-| { kind: 'Github_dark' /* JSON: "github-dark" */ }
-| { kind: 'Solarized_light' /* JSON: "solarized-light" */ }
-| { kind: 'Solarized_dark' /* JSON: "solarized-dark" */ }
+export type Appearance =
+| { kind: 'Light' /* JSON: "light" */ }
+| { kind: 'Dark' /* JSON: "dark" */ }
+
+export type Colour = string
+
+export type ThemeColours = {
+  text: Colour;
+  text_muted: Colour;
+  background: Colour;
+  background_muted: Colour;
+  quote_background: Colour;
+  border: Colour;
+  border_muted: Colour;
+  accent: Colour;
+  accent_text: Colour;
+  branch_background: Colour;
+  success: Colour;
+  primary_button: Colour;
+  primary_button_text: Colour;
+  attention: Colour;
+  done_: Colour;
+  danger: Colour;
+  badge_open: Colour;
+  badge_approved: Colour;
+  badge_closed: Colour;
+  badge_text: Colour;
+  active_tab: Colour;
+  added_line: Colour;
+  added_line_number: Colour;
+  added_word: Colour;
+  deleted_line: Colour;
+  deleted_line_number: Colour;
+  deleted_word: Colour;
+  hunk_header_background: Colour;
+  hunk_header_text: Colour;
+  app_bar_background: Colour;
+  highlighted_line: Colour;
+  shadow: Colour;
+  syntax_keyword: Colour;
+  syntax_string: Colour;
+  syntax_comment: Colour;
+  syntax_function: Colour;
+  syntax_constant: Colour;
+  syntax_type: Colour;
+  syntax_tag: Colour;
+}
+
+export type Theme = {
+  appearance: Appearance;
+  colours: ThemeColours;
+}
 
 export type Themes = {
   light: Theme;
@@ -626,8 +701,20 @@ export type IndexFailure = {
   log_file: Path;
 }
 
+export type FileError = {
+  path: Path;
+  message: string;
+}
+
+export type IndexErrors = {
+  files: number /*int*/;
+  files_with_errors: number /*int*/;
+  first: FileError;
+}
+
 export type IndexState =
 | { kind: 'Indexed' /* JSON: "indexed" */ }
+| { kind: 'Indexed_with_errors' /* JSON: "indexed_with_errors" */; value: IndexErrors }
 | { kind: 'Indexing' /* JSON: "indexing" */; value: Indexing }
 | { kind: 'Queued' /* JSON: "queued" */; value: IndexCheckout }
 | { kind: 'Uncommitted_changes' /* JSON: "uncommitted_changes" */; value: IndexCheckout }
@@ -756,6 +843,22 @@ export function writeTime(x: Time, context: any = x): any {
 }
 
 export function readTime(x: any, context: any = x): Time {
+  return _atd_read_string(x, context);
+}
+
+export function writeReviewCursor(x: ReviewCursor, context: any = x): any {
+  return _atd_write_string(x, context);
+}
+
+export function readReviewCursor(x: any, context: any = x): ReviewCursor {
+  return _atd_read_string(x, context);
+}
+
+export function writeBranchCursor(x: BranchCursor, context: any = x): any {
+  return _atd_write_string(x, context);
+}
+
+export function readBranchCursor(x: any, context: any = x): BranchCursor {
   return _atd_read_string(x, context);
 }
 
@@ -1081,6 +1184,8 @@ export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
     'latest_patchset': _atd_write_required_field('ReviewSummary', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('ReviewSummary', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewSummary', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'created_at': _atd_write_required_field('ReviewSummary', 'created_at', writeTime, x.created_at, x),
+    'updated_at': _atd_write_required_field('ReviewSummary', 'updated_at', writeTime, x.updated_at, x),
     'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
   };
 }
@@ -1096,7 +1201,39 @@ export function readReviewSummary(x: any, context: any = x): ReviewSummary {
     latest_patchset: _atd_read_required_field('ReviewSummary', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('ReviewSummary', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewSummary', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    created_at: _atd_read_required_field('ReviewSummary', 'created_at', readTime, x['created_at'], x),
+    updated_at: _atd_read_required_field('ReviewSummary', 'updated_at', readTime, x['updated_at'], x),
     pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
+  };
+}
+
+export function writeReviewCounts(x: ReviewCounts, context: any = x): any {
+  return {
+    'open': _atd_write_required_field('ReviewCounts', 'open_', _atd_write_int, x.open_, x),
+    'approved': _atd_write_required_field('ReviewCounts', 'approved', _atd_write_int, x.approved, x),
+    'closed': _atd_write_required_field('ReviewCounts', 'closed', _atd_write_int, x.closed, x),
+  };
+}
+
+export function readReviewCounts(x: any, context: any = x): ReviewCounts {
+  return {
+    open_: _atd_read_required_field('ReviewCounts', 'open', _atd_read_int, x['open'], x),
+    approved: _atd_read_required_field('ReviewCounts', 'approved', _atd_read_int, x['approved'], x),
+    closed: _atd_read_required_field('ReviewCounts', 'closed', _atd_read_int, x['closed'], x),
+  };
+}
+
+export function writeReviewPage(x: ReviewPage, context: any = x): any {
+  return {
+    'reviews': _atd_write_required_field('ReviewPage', 'reviews', _atd_write_array(writeReviewSummary), x.reviews, x),
+    'next': _atd_write_optional_field(writeReviewCursor, x.next, x),
+  };
+}
+
+export function readReviewPage(x: any, context: any = x): ReviewPage {
+  return {
+    reviews: _atd_read_required_field('ReviewPage', 'reviews', _atd_read_array(readReviewSummary), x['reviews'], x),
+    next: _atd_read_optional_field(readReviewCursor, x['next'], x),
   };
 }
 
@@ -1111,6 +1248,8 @@ export function writeReview(x: Review, context: any = x): any {
     'latest_patchset': _atd_write_required_field('Review', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('Review', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'created_at': _atd_write_required_field('Review', 'created_at', writeTime, x.created_at, x),
+    'updated_at': _atd_write_required_field('Review', 'updated_at', writeTime, x.updated_at, x),
     'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('Review', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
@@ -1128,6 +1267,8 @@ export function readReview(x: any, context: any = x): Review {
     latest_patchset: _atd_read_required_field('Review', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('Review', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    created_at: _atd_read_required_field('Review', 'created_at', readTime, x['created_at'], x),
+    updated_at: _atd_read_required_field('Review', 'updated_at', readTime, x['updated_at'], x),
     pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('Review', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
@@ -1423,6 +1564,8 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'latest_patchset': _atd_write_required_field('ReviewDetail', 'latest_patchset', writePatchsetNo, x.latest_patchset, x),
     'open_threads': _atd_write_required_field('ReviewDetail', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
+    'created_at': _atd_write_required_field('ReviewDetail', 'created_at', writeTime, x.created_at, x),
+    'updated_at': _atd_write_required_field('ReviewDetail', 'updated_at', writeTime, x.updated_at, x),
     'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('ReviewDetail', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
@@ -1444,6 +1587,8 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     latest_patchset: _atd_read_required_field('ReviewDetail', 'latest_patchset', readPatchsetNo, x['latest_patchset'], x),
     open_threads: _atd_read_required_field('ReviewDetail', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
+    created_at: _atd_read_required_field('ReviewDetail', 'created_at', readTime, x['created_at'], x),
+    updated_at: _atd_read_required_field('ReviewDetail', 'updated_at', readTime, x['updated_at'], x),
     pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('ReviewDetail', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
@@ -1804,6 +1949,20 @@ export function readBranch(x: any, context: any = x): Branch {
   };
 }
 
+export function writeBranchPage(x: BranchPage, context: any = x): any {
+  return {
+    'branches': _atd_write_required_field('BranchPage', 'branches', _atd_write_array(writeBranch), x.branches, x),
+    'next': _atd_write_optional_field(writeBranchCursor, x.next, x),
+  };
+}
+
+export function readBranchPage(x: any, context: any = x): BranchPage {
+  return {
+    branches: _atd_read_required_field('BranchPage', 'branches', _atd_read_array(readBranch), x['branches'], x),
+    next: _atd_read_optional_field(readBranchCursor, x['next'], x),
+  };
+}
+
 export function writeBranchDetail(x: BranchDetail, context: any = x): any {
   return {
     'name': _atd_write_required_field('BranchDetail', 'name', _atd_write_string, x.name, x),
@@ -1895,6 +2054,7 @@ export function writeFileVersion(x: FileVersion, context: any = x): any {
     'path': _atd_write_required_field('FileVersion', 'path', writePath, x.path, x),
     'blob': _atd_write_required_field('FileVersion', 'blob', writeBlobId, x.blob, x),
     'mode': _atd_write_required_field('FileVersion', 'mode', writeFileMode, x.mode, x),
+    'language': _atd_write_optional_field(_atd_write_string, x.language, x),
   };
 }
 
@@ -1903,6 +2063,7 @@ export function readFileVersion(x: any, context: any = x): FileVersion {
     path: _atd_read_required_field('FileVersion', 'path', readPath, x['path'], x),
     blob: _atd_read_required_field('FileVersion', 'blob', readBlobId, x['blob'], x),
     mode: _atd_read_required_field('FileVersion', 'mode', readFileMode, x['mode'], x),
+    language: _atd_read_optional_field(_atd_read_string, x['language'], x),
   };
 }
 
@@ -1944,6 +2105,7 @@ export function writeFileDiff(x: FileDiff, context: any = x): any {
     'new': _atd_write_optional_field(writeFileVersion, x.new_, x),
     'similarity': _atd_write_optional_field(_atd_write_int, x.similarity, x),
     'changes': _atd_write_required_field('FileDiff', 'changes', writeFileChanges, x.changes, x),
+    'generated': _atd_write_field_with_default(_atd_write_bool, false, x.generated, x),
   };
 }
 
@@ -1954,6 +2116,7 @@ export function readFileDiff(x: any, context: any = x): FileDiff {
     new_: _atd_read_optional_field(readFileVersion, x['new'], x),
     similarity: _atd_read_optional_field(_atd_read_int, x['similarity'], x),
     changes: _atd_read_required_field('FileDiff', 'changes', readFileChanges, x['changes'], x),
+    generated: _atd_read_field_with_default(_atd_read_bool, false, x['generated'], x),
   };
 }
 
@@ -2173,33 +2336,135 @@ export function readRepository(x: any, context: any = x): Repository {
   };
 }
 
-export function writeTheme(x: Theme, context: any = x): any {
+export function writeAppearance(x: Appearance, context: any = x): any {
   switch (x.kind) {
-    case 'Github_light':
-      return 'github-light'
-    case 'Github_dark':
-      return 'github-dark'
-    case 'Solarized_light':
-      return 'solarized-light'
-    case 'Solarized_dark':
-      return 'solarized-dark'
+    case 'Light':
+      return 'light'
+    case 'Dark':
+      return 'dark'
   }
 }
 
-export function readTheme(x: any, context: any = x): Theme {
+export function readAppearance(x: any, context: any = x): Appearance {
   switch (x) {
-    case 'github-light':
-      return { kind: 'Github_light' }
-    case 'github-dark':
-      return { kind: 'Github_dark' }
-    case 'solarized-light':
-      return { kind: 'Solarized_light' }
-    case 'solarized-dark':
-      return { kind: 'Solarized_dark' }
+    case 'light':
+      return { kind: 'Light' }
+    case 'dark':
+      return { kind: 'Dark' }
     default:
-      _atd_bad_json('Theme', x, context)
+      _atd_bad_json('Appearance', x, context)
       throw new Error('impossible')
   }
+}
+
+export function writeColour(x: Colour, context: any = x): any {
+  return _atd_write_string(x, context);
+}
+
+export function readColour(x: any, context: any = x): Colour {
+  return _atd_read_string(x, context);
+}
+
+export function writeThemeColours(x: ThemeColours, context: any = x): any {
+  return {
+    'text': _atd_write_required_field('ThemeColours', 'text', writeColour, x.text, x),
+    'text-muted': _atd_write_required_field('ThemeColours', 'text_muted', writeColour, x.text_muted, x),
+    'background': _atd_write_required_field('ThemeColours', 'background', writeColour, x.background, x),
+    'background-muted': _atd_write_required_field('ThemeColours', 'background_muted', writeColour, x.background_muted, x),
+    'quote-background': _atd_write_required_field('ThemeColours', 'quote_background', writeColour, x.quote_background, x),
+    'border': _atd_write_required_field('ThemeColours', 'border', writeColour, x.border, x),
+    'border-muted': _atd_write_required_field('ThemeColours', 'border_muted', writeColour, x.border_muted, x),
+    'accent': _atd_write_required_field('ThemeColours', 'accent', writeColour, x.accent, x),
+    'accent-text': _atd_write_required_field('ThemeColours', 'accent_text', writeColour, x.accent_text, x),
+    'branch-background': _atd_write_required_field('ThemeColours', 'branch_background', writeColour, x.branch_background, x),
+    'success': _atd_write_required_field('ThemeColours', 'success', writeColour, x.success, x),
+    'primary-button': _atd_write_required_field('ThemeColours', 'primary_button', writeColour, x.primary_button, x),
+    'primary-button-text': _atd_write_required_field('ThemeColours', 'primary_button_text', writeColour, x.primary_button_text, x),
+    'attention': _atd_write_required_field('ThemeColours', 'attention', writeColour, x.attention, x),
+    'done': _atd_write_required_field('ThemeColours', 'done_', writeColour, x.done_, x),
+    'danger': _atd_write_required_field('ThemeColours', 'danger', writeColour, x.danger, x),
+    'badge-open': _atd_write_required_field('ThemeColours', 'badge_open', writeColour, x.badge_open, x),
+    'badge-approved': _atd_write_required_field('ThemeColours', 'badge_approved', writeColour, x.badge_approved, x),
+    'badge-closed': _atd_write_required_field('ThemeColours', 'badge_closed', writeColour, x.badge_closed, x),
+    'badge-text': _atd_write_required_field('ThemeColours', 'badge_text', writeColour, x.badge_text, x),
+    'active-tab': _atd_write_required_field('ThemeColours', 'active_tab', writeColour, x.active_tab, x),
+    'added-line': _atd_write_required_field('ThemeColours', 'added_line', writeColour, x.added_line, x),
+    'added-line-number': _atd_write_required_field('ThemeColours', 'added_line_number', writeColour, x.added_line_number, x),
+    'added-word': _atd_write_required_field('ThemeColours', 'added_word', writeColour, x.added_word, x),
+    'deleted-line': _atd_write_required_field('ThemeColours', 'deleted_line', writeColour, x.deleted_line, x),
+    'deleted-line-number': _atd_write_required_field('ThemeColours', 'deleted_line_number', writeColour, x.deleted_line_number, x),
+    'deleted-word': _atd_write_required_field('ThemeColours', 'deleted_word', writeColour, x.deleted_word, x),
+    'hunk-header-background': _atd_write_required_field('ThemeColours', 'hunk_header_background', writeColour, x.hunk_header_background, x),
+    'hunk-header-text': _atd_write_required_field('ThemeColours', 'hunk_header_text', writeColour, x.hunk_header_text, x),
+    'app-bar-background': _atd_write_required_field('ThemeColours', 'app_bar_background', writeColour, x.app_bar_background, x),
+    'highlighted-line': _atd_write_required_field('ThemeColours', 'highlighted_line', writeColour, x.highlighted_line, x),
+    'shadow': _atd_write_required_field('ThemeColours', 'shadow', writeColour, x.shadow, x),
+    'syntax-keyword': _atd_write_required_field('ThemeColours', 'syntax_keyword', writeColour, x.syntax_keyword, x),
+    'syntax-string': _atd_write_required_field('ThemeColours', 'syntax_string', writeColour, x.syntax_string, x),
+    'syntax-comment': _atd_write_required_field('ThemeColours', 'syntax_comment', writeColour, x.syntax_comment, x),
+    'syntax-function': _atd_write_required_field('ThemeColours', 'syntax_function', writeColour, x.syntax_function, x),
+    'syntax-constant': _atd_write_required_field('ThemeColours', 'syntax_constant', writeColour, x.syntax_constant, x),
+    'syntax-type': _atd_write_required_field('ThemeColours', 'syntax_type', writeColour, x.syntax_type, x),
+    'syntax-tag': _atd_write_required_field('ThemeColours', 'syntax_tag', writeColour, x.syntax_tag, x),
+  };
+}
+
+export function readThemeColours(x: any, context: any = x): ThemeColours {
+  return {
+    text: _atd_read_required_field('ThemeColours', 'text', readColour, x['text'], x),
+    text_muted: _atd_read_required_field('ThemeColours', 'text-muted', readColour, x['text-muted'], x),
+    background: _atd_read_required_field('ThemeColours', 'background', readColour, x['background'], x),
+    background_muted: _atd_read_required_field('ThemeColours', 'background-muted', readColour, x['background-muted'], x),
+    quote_background: _atd_read_required_field('ThemeColours', 'quote-background', readColour, x['quote-background'], x),
+    border: _atd_read_required_field('ThemeColours', 'border', readColour, x['border'], x),
+    border_muted: _atd_read_required_field('ThemeColours', 'border-muted', readColour, x['border-muted'], x),
+    accent: _atd_read_required_field('ThemeColours', 'accent', readColour, x['accent'], x),
+    accent_text: _atd_read_required_field('ThemeColours', 'accent-text', readColour, x['accent-text'], x),
+    branch_background: _atd_read_required_field('ThemeColours', 'branch-background', readColour, x['branch-background'], x),
+    success: _atd_read_required_field('ThemeColours', 'success', readColour, x['success'], x),
+    primary_button: _atd_read_required_field('ThemeColours', 'primary-button', readColour, x['primary-button'], x),
+    primary_button_text: _atd_read_required_field('ThemeColours', 'primary-button-text', readColour, x['primary-button-text'], x),
+    attention: _atd_read_required_field('ThemeColours', 'attention', readColour, x['attention'], x),
+    done_: _atd_read_required_field('ThemeColours', 'done', readColour, x['done'], x),
+    danger: _atd_read_required_field('ThemeColours', 'danger', readColour, x['danger'], x),
+    badge_open: _atd_read_required_field('ThemeColours', 'badge-open', readColour, x['badge-open'], x),
+    badge_approved: _atd_read_required_field('ThemeColours', 'badge-approved', readColour, x['badge-approved'], x),
+    badge_closed: _atd_read_required_field('ThemeColours', 'badge-closed', readColour, x['badge-closed'], x),
+    badge_text: _atd_read_required_field('ThemeColours', 'badge-text', readColour, x['badge-text'], x),
+    active_tab: _atd_read_required_field('ThemeColours', 'active-tab', readColour, x['active-tab'], x),
+    added_line: _atd_read_required_field('ThemeColours', 'added-line', readColour, x['added-line'], x),
+    added_line_number: _atd_read_required_field('ThemeColours', 'added-line-number', readColour, x['added-line-number'], x),
+    added_word: _atd_read_required_field('ThemeColours', 'added-word', readColour, x['added-word'], x),
+    deleted_line: _atd_read_required_field('ThemeColours', 'deleted-line', readColour, x['deleted-line'], x),
+    deleted_line_number: _atd_read_required_field('ThemeColours', 'deleted-line-number', readColour, x['deleted-line-number'], x),
+    deleted_word: _atd_read_required_field('ThemeColours', 'deleted-word', readColour, x['deleted-word'], x),
+    hunk_header_background: _atd_read_required_field('ThemeColours', 'hunk-header-background', readColour, x['hunk-header-background'], x),
+    hunk_header_text: _atd_read_required_field('ThemeColours', 'hunk-header-text', readColour, x['hunk-header-text'], x),
+    app_bar_background: _atd_read_required_field('ThemeColours', 'app-bar-background', readColour, x['app-bar-background'], x),
+    highlighted_line: _atd_read_required_field('ThemeColours', 'highlighted-line', readColour, x['highlighted-line'], x),
+    shadow: _atd_read_required_field('ThemeColours', 'shadow', readColour, x['shadow'], x),
+    syntax_keyword: _atd_read_required_field('ThemeColours', 'syntax-keyword', readColour, x['syntax-keyword'], x),
+    syntax_string: _atd_read_required_field('ThemeColours', 'syntax-string', readColour, x['syntax-string'], x),
+    syntax_comment: _atd_read_required_field('ThemeColours', 'syntax-comment', readColour, x['syntax-comment'], x),
+    syntax_function: _atd_read_required_field('ThemeColours', 'syntax-function', readColour, x['syntax-function'], x),
+    syntax_constant: _atd_read_required_field('ThemeColours', 'syntax-constant', readColour, x['syntax-constant'], x),
+    syntax_type: _atd_read_required_field('ThemeColours', 'syntax-type', readColour, x['syntax-type'], x),
+    syntax_tag: _atd_read_required_field('ThemeColours', 'syntax-tag', readColour, x['syntax-tag'], x),
+  };
+}
+
+export function writeTheme(x: Theme, context: any = x): any {
+  return {
+    'appearance': _atd_write_required_field('Theme', 'appearance', writeAppearance, x.appearance, x),
+    'colours': _atd_write_required_field('Theme', 'colours', writeThemeColours, x.colours, x),
+  };
+}
+
+export function readTheme(x: any, context: any = x): Theme {
+  return {
+    appearance: _atd_read_required_field('Theme', 'appearance', readAppearance, x['appearance'], x),
+    colours: _atd_read_required_field('Theme', 'colours', readThemeColours, x['colours'], x),
+  };
 }
 
 export function writeThemes(x: Themes, context: any = x): any {
@@ -2592,10 +2857,42 @@ export function readIndexFailure(x: any, context: any = x): IndexFailure {
   };
 }
 
+export function writeFileError(x: FileError, context: any = x): any {
+  return {
+    'path': _atd_write_required_field('FileError', 'path', writePath, x.path, x),
+    'message': _atd_write_required_field('FileError', 'message', _atd_write_string, x.message, x),
+  };
+}
+
+export function readFileError(x: any, context: any = x): FileError {
+  return {
+    path: _atd_read_required_field('FileError', 'path', readPath, x['path'], x),
+    message: _atd_read_required_field('FileError', 'message', _atd_read_string, x['message'], x),
+  };
+}
+
+export function writeIndexErrors(x: IndexErrors, context: any = x): any {
+  return {
+    'files': _atd_write_required_field('IndexErrors', 'files', _atd_write_int, x.files, x),
+    'files_with_errors': _atd_write_required_field('IndexErrors', 'files_with_errors', _atd_write_int, x.files_with_errors, x),
+    'first': _atd_write_required_field('IndexErrors', 'first', writeFileError, x.first, x),
+  };
+}
+
+export function readIndexErrors(x: any, context: any = x): IndexErrors {
+  return {
+    files: _atd_read_required_field('IndexErrors', 'files', _atd_read_int, x['files'], x),
+    files_with_errors: _atd_read_required_field('IndexErrors', 'files_with_errors', _atd_read_int, x['files_with_errors'], x),
+    first: _atd_read_required_field('IndexErrors', 'first', readFileError, x['first'], x),
+  };
+}
+
 export function writeIndexState(x: IndexState, context: any = x): any {
   switch (x.kind) {
     case 'Indexed':
       return 'indexed'
+    case 'Indexed_with_errors':
+      return { 'indexed_with_errors': writeIndexErrors(x.value, x) }
     case 'Indexing':
       return { 'indexing': writeIndexing(x.value, x) }
     case 'Queued':
@@ -2636,6 +2933,8 @@ export function readIndexState(x: any, context: any = x): IndexState {
   else {
     const key = Object.keys(x)[0];
     switch (key) {
+      case 'indexed_with_errors':
+        return { kind: 'Indexed_with_errors', value: readIndexErrors(x['indexed_with_errors'], x) }
       case 'indexing':
         return { kind: 'Indexing', value: readIndexing(x['indexing'], x) }
       case 'queued':

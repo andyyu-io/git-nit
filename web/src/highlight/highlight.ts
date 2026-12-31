@@ -71,33 +71,35 @@ function firstLine(text: string): string {
   return end < 0 ? text : text.slice(0, end);
 }
 
-/** A file's language, by its path, or its #! line when the path can't tell. */
-function fileGrammar(path: string, text: string): Grammar | undefined {
-  const found = byPath(path);
+/** A file's language, by its path, its #! line when the path can't tell, or
+    what .gitattributes gives it when neither can. */
+function fileGrammar(v: A.FileVersion, text: string): Grammar | undefined {
+  const found = byPath(v.path, v.language);
   switch (found.kind) {
     case "grammar":
       return found.grammar;
     case "shebang":
-      return byShebang(firstLine(text));
+      return byShebang(firstLine(text)) ?? found.otherwise;
     case "none":
       return undefined;
   }
 }
 
 const readHighlights = memo(
-  (v: A.FileVersion) => v.blob,
+  (v: A.FileVersion) => `${v.blob} ${v.language ?? ""}`,
   async (v) => {
     const text = await blobText(v.blob);
-    const g = fileGrammar(v.path, text);
+    const g = fileGrammar(v, text);
     return g && request(g, text);
   },
 );
 
 /** The highlights of a file version, or undefined when it has no grammar or
-    highlighting failed. Kept by blob, which never changes. A path that can't
+    highlighting failed. Kept by blob, which never changes, and the
+    language .gitattributes gives it. A path that can't
     have a grammar isn't fetched. */
 export async function highlights(v: A.FileVersion): Promise<Highlights | undefined> {
-  if (byPath(v.path).kind === "none") return undefined;
+  if (byPath(v.path, v.language).kind === "none") return undefined;
   try {
     return await readHighlights(v);
   } catch (e) {

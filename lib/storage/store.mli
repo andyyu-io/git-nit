@@ -56,6 +56,8 @@ module Reviews : sig
     base : string;
     state : Review_state.t;
     created_at : Time.t;
+    updated_at : Time.t;
+        (** When its last event was: a patchset, a batch or its closing. *)
     pull_request : pull_request option;
   }
 
@@ -69,15 +71,34 @@ module Reviews : sig
     created_at:Time.t ->
     pull_request:pull_request option ->
     Review_id.t
+  (** It can't be read until it has an event, which updates it. *)
 
   val find : tx -> Review_id.t -> row option
-  val list : tx -> Review_state_kind.t option -> row list
+
+  val list :
+    tx ->
+    Review_state_kind.t option ->
+    Review_order.t ->
+    after:Review_cursor.t option ->
+    limit:int option ->
+    row list
+  (** The reviews after a cursor, which must be of the order's sort. *)
+
+  val counts : tx -> review_counts
+  (** Kept as reviews change, so reading them doesn't read the reviews. *)
 
   val live_on_branch : tx -> string -> Review_id.t option
   (** The branch's review that isn't closed, if any. *)
 
-  val set_state : tx -> Review_id.t -> Review_state.live -> unit
-  val set_body : tx -> Review_id.t -> string -> unit
+  val update :
+    tx ->
+    ?state:Review_state.live ->
+    ?title:string ->
+    ?body:string ->
+    ?base:string ->
+    Review_id.t ->
+    unit
+  (** Set the fields given, and leave the others as they are. *)
 
   val set_pull_request :
     tx ->

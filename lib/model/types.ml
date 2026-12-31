@@ -52,6 +52,13 @@ module Review_state = struct
   let pp ppf x = Review_state_kind.pp ppf (kind x)
 end
 
+(* How a list of reviews is ordered. *)
+module Review_order = struct
+  type t = { sort : Review_sort.t; direction : Direction.t }
+
+  let default = { sort = Created; direction = Desc }
+end
+
 module Thread_state = struct
   type t = thread_state
 
@@ -123,25 +130,92 @@ module Key_action = struct
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
 end
 
-(* The colours the web UI is drawn in. *)
-module Theme = struct
-  type t = theme
+(* The name of a colour of the web UI: a field of [theme_colours], as [api.atd]
+   writes it. *)
+module Theme_colour : sig
+  type t
 
-  let all : t list =
-    [ `Github_light; `Github_dark; `Solarized_light; `Solarized_dark ]
+  val all : t list
+  val of_string : string -> t option
+  val equal : t -> t -> bool
+  val pp : Format.formatter -> t -> unit
 
-  let to_string = enum_name (fun x -> Api_j.string_of_theme x)
-  let of_string = enum_of_name (fun s -> Api_j.theme_of_string s)
-  let pp ppf x = Format.pp_print_string ppf (to_string x)
+  val set : t -> Colour.t -> theme_colours -> theme_colours
+  (** The colours with one changed. *)
+end = struct
+  type t = string
+
+  let fields colours =
+    match Yojson.Safe.from_string (Api_j.string_of_theme_colours colours) with
+    | `Assoc fields -> fields
+    | _ -> invalid_arg "theme_colours isn't a JSON object"
+
+  let every colour : theme_colours =
+    {
+      text = colour;
+      text_muted = colour;
+      background = colour;
+      background_muted = colour;
+      quote_background = colour;
+      border = colour;
+      border_muted = colour;
+      accent = colour;
+      accent_text = colour;
+      branch_background = colour;
+      success = colour;
+      primary_button = colour;
+      primary_button_text = colour;
+      attention = colour;
+      done_ = colour;
+      danger = colour;
+      badge_open = colour;
+      badge_approved = colour;
+      badge_closed = colour;
+      badge_text = colour;
+      active_tab = colour;
+      added_line = colour;
+      added_line_number = colour;
+      added_word = colour;
+      deleted_line = colour;
+      deleted_line_number = colour;
+      deleted_word = colour;
+      hunk_header_background = colour;
+      hunk_header_text = colour;
+      app_bar_background = colour;
+      highlighted_line = colour;
+      shadow = colour;
+      syntax_keyword = colour;
+      syntax_string = colour;
+      syntax_comment = colour;
+      syntax_function = colour;
+      syntax_constant = colour;
+      syntax_type = colour;
+      syntax_tag = colour;
+    }
+
+  let all =
+    fields (every (Colour.wrap "#000")) |> List.map (fun (name, _) -> name)
+
+  let equal = String.equal
+  let of_string s = List.find_opt (equal s) all
+  let pp = Format.pp_print_string
+
+  let set name colour colours =
+    let change (field, value) =
+      if equal field name then (field, `String (Colour.to_string colour))
+      else (field, value)
+    in
+    `Assoc (fields colours |> List.map change)
+    |> Yojson.Safe.to_string |> Api_j.theme_colours_of_string
 end
 
 (* What the system is set to, which a theme is chosen for. *)
 module Appearance = struct
-  type t = Light | Dark
+  type t = appearance
 
-  let all = [ Light; Dark ]
-  let to_string = function Light -> "light" | Dark -> "dark"
-  let of_string s = List.find_opt (fun x -> String.equal (to_string x) s) all
+  let all : t list = [ `Light; `Dark ]
+  let to_string = enum_name (fun x -> Api_j.string_of_appearance x)
+  let of_string = enum_of_name (fun s -> Api_j.appearance_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 
   (* The git config section whose variables choose the themes. *)
@@ -149,6 +223,30 @@ module Appearance = struct
 
   (* The git config variable that chooses the appearance's theme. *)
   let pp_setting ppf x = Format.fprintf ppf "%s.%a" section pp x
+end
+
+(* A theme of the user's own, which git config's section [nit.theme.<name>]
+   makes. *)
+module Custom_theme = struct
+  type variable = Base | Colour of Theme_colour.t
+
+  let variables =
+    Base :: List.map (fun colour -> Colour colour) Theme_colour.all
+
+  let pp_variable ppf = function
+    | Base -> Format.pp_print_string ppf "base"
+    | Colour colour -> Theme_colour.pp ppf colour
+
+  let variable_of_string = function
+    | "base" -> Some Base
+    | s -> Theme_colour.of_string s |> Option.map (fun colour -> Colour colour)
+
+  let pp_section ppf name =
+    Format.fprintf ppf "%s.%a" Appearance.section Theme_name.pp name
+
+  (* The git config variable that sets the theme's base or one of its colours. *)
+  let pp_setting name ppf variable =
+    Format.fprintf ppf "%a.%a" pp_section name pp_variable variable
 end
 
 (* A TCP port the web UI is served on. *)

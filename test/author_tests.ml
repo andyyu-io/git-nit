@@ -73,7 +73,7 @@ let an_agent_cannot_act_as_a_person () =
   as_ person dir @@ fun session ->
   Alcotest.(check int)
     "reading still works" 1
-    (List.length (Reviews.list session None));
+    (List.length (Reviews.list session ()).reviews);
   Alcotest.(check int)
     "nothing drafted" 0
     (List.length (Drafts.show session rid).entries)

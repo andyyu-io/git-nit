@@ -23,11 +23,13 @@ let () =
         ("diffs", Diff_tests.tests);
         ("commits and branches", Repository_tests.tests);
         ("pull requests", Pull_request_tests.tests);
+        ("git objects", Git_object_tests.tests);
         ("migrator", Migrator_tests.tests);
         ("patchset migration", Patchset_migration_tests.tests);
         ("query plans", Plan_tests.tests);
         ("line map", Line_map_tests.tests);
         ("language server index", Lsp_index_tests.tests);
         ("lsp2scip", Lsp2scip_tests.tests);
+        ("cmt2scip", Cmt2scip_tests.tests);
         ("logs", Logs_tests.tests);
       ])

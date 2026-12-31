@@ -5,6 +5,11 @@ open Types
 type 'a printer = Format.formatter -> 'a -> unit
 type index_approval = { command : Index_command.t; approved : bool }
 
+type index_command = {
+  command : Indexes.command;
+  permission : Indexes.permission;
+}
+
 let blank_line ppf () = Format.fprintf ppf "@,@,"
 let comma ppf () = Format.pp_print_string ppf ", "
 let list = Format.pp_print_list
@@ -65,6 +70,8 @@ let summary_of_review
        latest_patchset;
        open_threads;
        addressed_threads;
+       created_at;
+       updated_at;
        pull_request;
        body = _;
        patchsets = _;
@@ -80,6 +87,8 @@ let summary_of_review
     latest_patchset;
     open_threads;
     addressed_threads;
+    created_at;
+    updated_at;
     pull_request;
   }
 
@@ -181,6 +190,8 @@ let review_of_detail
        latest_patchset;
        open_threads;
        addressed_threads;
+       created_at;
+       updated_at;
        pull_request;
        body;
        patchsets;
@@ -200,6 +211,8 @@ let review_of_detail
     latest_patchset;
     open_threads;
     addressed_threads;
+    created_at;
+    updated_at;
     pull_request;
     body;
     patchsets;
@@ -300,12 +313,40 @@ let serving ppf ({ url } : serving) = Format.fprintf ppf "Serving at %s" url
 let index_approval ppf ({ command; approved } : index_approval) =
   Format.fprintf ppf "%s: %s" (if approved then "Allowed" else "Denied") command
 
+let index_permission ppf (permission : Indexes.permission) =
+  match permission with
+  | Allowed -> Format.pp_print_string ppf "allowed"
+  | Denied _ ->
+      Format.pp_print_string ppf
+        "denied; run `git nit index allow` to let it run"
+  | Unanswered _ ->
+      Format.pp_print_string ppf
+        "not allowed yet; run `git nit index allow` to let it run"
+
+let index_command ppf ({ command; permission } : index_command) =
+  Format.fprintf ppf "%s@\n" (Indexes.command_line command);
+  match command with
+  | From_file _ ->
+      Format.fprintf ppf "Set in %a, %a" Path.pp Index_command.path
+        index_permission permission
+  | From_git_config _ ->
+      Format.fprintf ppf "Set as %s in git config" Index_command.config_setting
+
 let index_setup ppf ({ command = _; git_config } : Indexes.setup) =
   Format.pp_print_string ppf git_config
 
-let indexed ppf ({ commit; files; occurrences } : Indexes.indexed) =
-  Format.fprintf ppf "Indexed %a: %a, %a" Oid.pp_short commit (count "file")
+let index_errors ppf ({ files; files_with_errors; first } : index_errors) =
+  Format.fprintf ppf
+    "@\n\
+     Names may be missing: the indexer found errors in %d of %a, first in %a: \
+     %s"
+    files_with_errors (count "file") files Path.pp first.path first.message
+
+let indexed ppf ({ commit; files; occurrences; errors } : Indexes.indexed) =
+  Format.fprintf ppf "Indexed %a: %a, %a%a" Oid.pp_short commit (count "file")
     files (count "occurrence") occurrences
+    (Format.pp_print_option index_errors)
+    errors
 
 let location ppf ({ path; range = { start; end_ = _ } } : location) =
   Format.fprintf ppf "%a:%a:%a" Path.pp path Line.pp start.line Col.pp

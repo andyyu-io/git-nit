@@ -48,9 +48,14 @@ let read_scip_files fs repo command dir =
      | Ok documents -> documents
      | Error problem -> Error.fail (Invalid_scip_file (name, problem))
 
-type indexed = { commit : Oid.t; files : int; occurrences : int }
+type indexed = {
+  commit : Oid.t;
+  files : int;
+  occurrences : int;
+  errors : index_errors option;
+}
 
-let indexed commit (documents : Scip.document list) =
+let indexed commit (documents : Scip.document list) errors =
   {
     commit;
     files =
@@ -62,6 +67,7 @@ let indexed commit (documents : Scip.document list) =
       documents
       |> List.fold ~init:0 (fun total (d : Scip.document) ->
           total + List.length d.occurrences);
+    errors;
   }
 
 let run stdenv repo command ~log =
@@ -75,6 +81,8 @@ let run stdenv repo command ~log =
   in
   if Git.has_changes repo || not (Oid.equal commit (Git.head repo)) then
     Error.fail Changed_while_indexing;
-  Index_store.with_open stdenv repo (fun store ->
-      Index_store.replace store commit documents);
-  indexed commit documents
+  Index_store.with_open stdenv repo @@ fun store ->
+  Index_store.replace store commit documents;
+  Index_store.read store @@ fun tx ->
+  Option.bind (Index_store.find tx commit) (Index_store.errors tx)
+  |> indexed commit documents

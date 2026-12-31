@@ -6,6 +6,14 @@ module Log =
 let program_field = Logging.string "program" ~doc:"The language server."
 let line_field = Logging.string "line" ~doc:"A line it wrote to stderr."
 
+type diagnostic = { position : Code_index.position; message : string }
+
+(* What the server has said is wrong with a file, once it has said anything. *)
+type file =
+  | Open of diagnostic list option
+  | Closing
+  | Closed of diagnostic list
+
 type t = {
   program : string;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
@@ -13,9 +21,11 @@ type t = {
   outgoing : Jsonrpc.Packet.t Eio.Stream.t;
   mutable last_id : int;
   mutable token_types : string array;
+  files : (Path.t, file) Hashtbl.t;
 }
 
 let answer_seconds = 120.
+let diagnostics_seconds = 5.
 
 let failed program problem =
   Error.fail (Language_server_failed (program, problem))
@@ -101,14 +111,53 @@ let read_packet t =
   | Some packet -> packet
   | None | (exception (End_of_file | Eio.Io _)) -> failed t.program Exited
 
+let uri path = Lsp.Uri.of_path (Path.to_string path)
+let document path = Lsp.Types.TextDocumentIdentifier.create ~uri:(uri path)
+
+let send_close t path =
+  notify t (TextDocumentDidClose { textDocument = document path })
+
+let error_of (diagnostic : Lsp.Types.Diagnostic.t) =
+  match diagnostic.severity with
+  | Some Error ->
+      let { line; character } : Lsp.Types.Position.t = diagnostic.range.start in
+      let message =
+        match diagnostic.message with
+        | `String text -> text
+        | `MarkupContent { value; _ } -> value
+      in
+      Some { position = { line; byte = character }; message }
+  | Some (Warning | Information | Hint) | None -> None
+
+(* Closing a file has the server publish that nothing is wrong with it, so only
+   what it says before that counts. *)
+let diagnosed t (params : Lsp.Types.PublishDiagnosticsParams.t) =
+  let path = Path.of_string (Lsp.Uri.to_path params.uri) in
+  let errors = List.filter_map error_of params.diagnostics in
+  match Hashtbl.find_opt t.files path with
+  | Some (Open _) -> Hashtbl.replace t.files path (Open (Some errors))
+  | Some Closing ->
+      Hashtbl.replace t.files path (Closed errors);
+      send_close t path
+  | Some (Closed _) | None -> ()
+
+let notified t notification =
+  match
+    understand t @@ fun () -> Lsp.Server_notification.of_jsonrpc notification
+  with
+  | Ok (PublishDiagnostics params) -> diagnosed t params
+  | Ok _ | Error _ -> ()
+
 let rec response t id : (Jsonrpc.Json.t, Jsonrpc.Response.Error.t) result =
   match read_packet t with
   | Response response when Jsonrpc.Id.equal response.id id -> response.result
   | Request request ->
       reply t request;
       response t id
-  | Response _ | Notification _ | Batch_response _ | Batch_call _ ->
+  | Notification notification ->
+      notified t notification;
       response t id
+  | Response _ | Batch_response _ | Batch_call _ -> response t id
 
 let request : type answer.
     t ->
@@ -171,6 +220,7 @@ let capabilities =
          ~definition:(DefinitionClientCapabilities.create ())
          ~declaration:(DeclarationClientCapabilities.create ())
          ~hover:(HoverClientCapabilities.create ~contentFormat:[ Markdown ] ())
+         ~publishDiagnostics:(PublishDiagnosticsClientCapabilities.create ())
          ~semanticTokens:
            (SemanticTokensClientCapabilities.create ~formats:[ Relative ]
               ~requests:
@@ -179,8 +229,6 @@ let capabilities =
               ~tokenModifiers:[] ~tokenTypes:token_types ())
          ())
     ()
-
-let uri path = Lsp.Uri.of_path (Path.to_string path)
 
 let initialize t ~root =
   let open Lsp.Types in
@@ -231,6 +279,7 @@ let start ~sw proc ~clock ~command ~root =
       outgoing;
       last_id = 0;
       token_types = [||];
+      files = Hashtbl.create 64;
     }
   in
   let elapsed = Logging.stopwatch () in
@@ -241,6 +290,7 @@ let start ~sw proc ~clock ~command ~root =
   t
 
 let open_file t ~path ~language text =
+  Hashtbl.replace t.files path (Open None);
   notify t
     (TextDocumentDidOpen
        {
@@ -249,10 +299,42 @@ let open_file t ~path ~language text =
              ~uri:(uri path) ~version:1;
        })
 
-let document path = Lsp.Types.TextDocumentIdentifier.create ~uri:(uri path)
-
 let close_file t ~path =
-  notify t (TextDocumentDidClose { textDocument = document path })
+  match Hashtbl.find_opt t.files path with
+  | Some (Open (Some errors)) ->
+      Hashtbl.replace t.files path (Closed errors);
+      send_close t path
+  | Some (Open None) -> Hashtbl.replace t.files path Closing
+  | Some (Closing | Closed _) | None -> ()
+
+let is_closing t =
+  Hashtbl.to_seq_values t.files
+  |> Seq.exists @@ function Closing -> true | Open _ | Closed _ -> false
+
+let rec await_closed t =
+  if is_closing t then begin
+    (match read_packet t with
+    | Notification notification -> notified t notification
+    | Request request -> reply t request
+    | Response _ | Batch_response _ | Batch_call _ -> ());
+    await_closed t
+  end
+
+let errors t =
+  (match
+     Eio.Time.with_timeout_exn t.clock diagnostics_seconds (fun () ->
+         await_closed t)
+   with
+  | () -> ()
+  | exception Eio.Time.Timeout ->
+      Log.debug (fun m ->
+          m "the language server didn't say what is wrong with every file"
+            [ program_field t.program ]));
+  Hashtbl.to_seq t.files |> List.of_seq
+  |> List.concat_map @@ fun (path, file) ->
+     match file with
+     | Closed errors -> List.map (fun error -> (path, error)) errors
+     | Open _ | Closing -> []
 
 type token = { position : Code_index.position; length : int; kind : string }
 

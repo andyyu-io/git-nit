@@ -1,4 +1,4 @@
-import { createEffect, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { useBeforeLeave } from "@solidjs/router";
 import type { Virtualizer } from "@tanstack/solid-virtual";
 import { listen } from "../lib/listen";
@@ -11,7 +11,7 @@ export type RowKey = string | number;
 
 /** Where a page is scrolled to: above its rows, or by the row at the top of the
     window and how far it is from there, in px. */
-type At = { kind: "above"; y: number } | { kind: "row"; key: RowKey; offset: number };
+export type At = { kind: "above"; y: number } | { kind: "row"; key: RowKey; offset: number };
 
 /** A page's place, with what it shows, as only that can go back to it. */
 type Place<Folds> = { what: string; at: At; folds: Folds };
@@ -28,25 +28,29 @@ type Page<Folds> = {
   /** What is folded and unfolded, and how to do it again. */
   folds: () => Folds;
   fold: (folds: Folds) => void;
+  /** Called at once when the page is scrolled to its place, before the browser says so. */
+  scrolled?: () => void;
 };
 
 /** How long scrolling and folding have stopped before the place is kept, in ms: browsers limit how often history changes. */
-const stillFor = 100;
+export const stillFor = 100;
 
 /** How long rows that come in late are allowed for, in ms, unless the page is scrolled first. */
-const holdFor = 3000;
+export const holdFor = 3000;
 
 const field = "codePlace";
 
-const scrolls = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+export const scrolls = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
-/** Keeps a page's place, and goes back to it when the page is come back to. */
-export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => boolean } {
+/** Keeps a page's place, and goes back to it when the page is come back to.
+    `stay` holds the page at a place while its rows change. */
+export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => boolean; stay: (at: At) => void } {
   const recall = () => (history.state as Record<typeof field, Place<Folds> | undefined> | null)?.[field];
   let held: Place<Folds> | undefined;
   let folded = false;
   let holding: number | undefined;
   let still: number | undefined;
+  const [stayed, setStayed] = createSignal(0);
 
   const at = (): At => {
     const y = window.scrollY;
@@ -84,7 +88,9 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
       page.fold(held.folds);
     }
     const y = top(held.at);
-    if (y !== undefined && Math.abs(y - window.scrollY) >= 1) window.scrollTo(0, y);
+    if (y === undefined || Math.abs(y - window.scrollY) < 1) return;
+    window.scrollTo(0, y);
+    page.scrolled?.();
   };
   const hold = () => {
     window.clearTimeout(still);
@@ -92,6 +98,16 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
     held = recall();
     folded = false;
     if (held) holding = window.setTimeout(release, holdFor);
+  };
+  const stay = (at: At) => {
+    release();
+    held = { what: page.what(), at, folds: page.folds() };
+    folded = true;
+    holding = window.setTimeout(() => {
+      release();
+      keep();
+    }, holdFor);
+    setStayed((n) => n + 1);
   };
   const onPopState = () => {
     hold();
@@ -103,7 +119,7 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
   };
 
   hold();
-  createEffect(on([page.what, page.rows, page.margin, () => page.virtualizer.getTotalSize()], goBack));
+  createEffect(on([page.what, page.rows, page.margin, () => page.virtualizer.getTotalSize(), stayed], goBack));
   createEffect(on(page.folds, onScroll, { defer: true }));
   useBeforeLeave((e) => {
     /** A number is a step through the history, which has been taken already. */
@@ -122,5 +138,5 @@ export function useScrollMemory<Folds>(page: Page<Folds>): { returning: () => bo
       release();
     });
   });
-  return { returning };
+  return { returning, stay };
 }

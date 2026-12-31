@@ -27,8 +27,9 @@ val commit : Session.t -> Oid.t -> commit
 val file : Session.t -> Oid.t -> Path.t -> file_version
 (** A file at a commit, by its path from the repository's root. *)
 
-val default_base : string
-(** The branch a review merges into unless it names another. *)
+val default_base : Session.t -> string
+(** The branch a review merges into unless it names another: the default branch
+    of [origin], or [main] if git doesn't know one. *)
 
 val branch_at : Session.t -> Oid.t -> string option
 (** The first local branch, by name, that points at a commit. *)
