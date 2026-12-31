@@ -76,9 +76,6 @@ type t =
   | Pull_request_person_only of Review_id.t
       (** An agent writing on a pull request, which would appear as written by
           the person logged in to the forge. *)
-  | Pull_request_comment_needs_review of Review_id.t
-      (** A comment by itself on a pull request, which git-nit can't publish on
-          its forge. *)
   | Lines_not_in_diff of Path.t * Line_range.t
       (** Lines a forge takes no comment on, as its diff doesn't show them. *)
   | Drafted_lines_gone of Draft_entry_id.t * Path.t
@@ -414,12 +411,6 @@ let describe = function
       describe_as "pull_request_person_only"
         [ review r ]
         "review %a is of a pull request, where only a person can comment"
-        Review_id.pp r
-  | Pull_request_comment_needs_review r ->
-      describe_as "pull_request_comment_needs_review"
-        [ review r ]
-        "review %a is of a pull request, where a comment is published by \
-         submitting a review"
         Review_id.pp r
   | Lines_not_in_diff (p, range) ->
       describe_as "lines_not_in_diff"

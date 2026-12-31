@@ -864,6 +864,14 @@ type commit = Api_t.commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+type commented = Api_t.commented = {
+  comment: review_comment option
+    (**
+      The comment; absent if it was published on a pull request's forge and
+      hasn't been read back from it yet.
+    *)
+}
+
 (** Where a page of branches ends, to ask for the next with. *)
 type branch_cursor = Api_t.branch_cursor
 
@@ -3149,6 +3157,26 @@ val read_commit :
 val commit_of_string :
   string -> commit
   (** Deserialize JSON data of type {!type:commit}. *)
+
+val write_commented :
+  Buffer.t -> commented -> unit
+  (** Output a JSON value of type {!type:commented}. *)
+
+val string_of_commented :
+  ?len:int -> commented -> string
+  (** Serialize a value of type {!type:commented}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_commented :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> commented
+  (** Input JSON data of type {!type:commented}. *)
+
+val commented_of_string :
+  string -> commented
+  (** Deserialize JSON data of type {!type:commented}. *)
 
 val write_branch_cursor :
   Buffer.t -> branch_cursor -> unit

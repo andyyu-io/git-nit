@@ -280,6 +280,10 @@ export type Submitted = {
   failures: FailedChange[];
 }
 
+export type Commented = {
+  comment?: ReviewComment;
+}
+
 export type ReviewDetail = {
   id: ReviewId;
   title: string;
@@ -1599,6 +1603,18 @@ export function readSubmitted(x: any, context: any = x): Submitted {
     batch: _atd_read_optional_field(readBatch, x['batch'], x),
     conflicts: _atd_read_required_field('Submitted', 'conflicts', _atd_read_array(readConflictingChange), x['conflicts'], x),
     failures: _atd_read_required_field('Submitted', 'failures', _atd_read_array(readFailedChange), x['failures'], x),
+  };
+}
+
+export function writeCommented(x: Commented, context: any = x): any {
+  return {
+    'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
+  };
+}
+
+export function readCommented(x: any, context: any = x): Commented {
+  return {
+    comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
   };
 }
 

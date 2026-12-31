@@ -63,20 +63,31 @@ let comments batches (n, (t : Forge.Provider.thread)) =
        created_at = c.created_at;
      }
 
-let review_comments batches =
-  batches
-  |> List.filter_map (fun (batch, (r : Forge.Provider.review)) ->
-      r.body |> Option.map @@ fun body -> (batch, r, body))
+(* Every comment on the pull request as a whole, with the forge's id of one that
+   isn't a review's text. *)
+let review_comments (c : Forge.Provider.contents) =
+  let numbered_alike ~author ~body ~batch ~created_at n : review_comment =
+    { n; author; body; batch; created_at }
+  in
+  let of_review (n, (r : Forge.Provider.review)) =
+    r.body
+    |> Option.map @@ fun body ->
+       ( r.submitted_at,
+         None,
+         numbered_alike ~author:r.author ~body ~batch:(Some n)
+           ~created_at:r.submitted_at )
+  in
+  let alone (w : Forge.Provider.whole_comment) =
+    ( w.created_at,
+      Some w.id,
+      numbered_alike ~author:w.author ~body:w.body ~batch:None
+        ~created_at:w.created_at )
+  in
+  List.filter_map of_review (numbered Batch_no.of_int c.reviews)
+  @ List.map alone c.comments
+  |> List.stable_sort (fun (a, _, _) (b, _, _) -> Time.compare a b)
   |> numbered Review_comment_no.of_int
-  |> List.map
-     @@ fun (n, (batch, (r : Forge.Provider.review), body)) : review_comment ->
-     {
-       n;
-       author = r.author;
-       body;
-       batch = Some batch;
-       created_at = r.submitted_at;
-     }
+  |> List.map (fun (n, (_, id, comment)) -> (id, comment n))
 
 let number (numbers : Store.Mirrored_threads.row list) id =
   match
@@ -101,7 +112,7 @@ let contents numbers (c : Forge.Provider.contents) : Published.contents =
     comments = List.concat_map (comments batches) threads;
     states = [];
     batches = List.map batch batches;
-    review_comments = review_comments batches;
+    review_comments = List.map snd (review_comments c);
     verdicts = Only c.verdicts;
   }
 
@@ -128,12 +139,22 @@ let read tx (review : Store.Reviews.row) =
            ~some:(contents (Store.Mirrored_threads.all tx review.id))
   | None -> invalid_arg "Mirror.read: not a review of a pull request"
 
-let batch_no tx (review : Store.Reviews.row) id =
+let last_contents tx (review : Store.Reviews.row) =
   Option.bind review.pull_request @@ fun { forge; _ } ->
-  Option.bind (last_read tx review.id forge) @@ fun contents ->
+  last_read tx review.id forge
+
+let batch_no tx review id =
+  Option.bind (last_contents tx review) @@ fun contents ->
   contents.reviews |> numbered Batch_no.of_int
   |> List.find_map @@ fun (n, (r : Forge.Provider.review)) ->
      if Forge_review_id.equal r.id id then Some n else None
+
+let review_comment tx review id =
+  Option.bind (last_contents tx review) @@ fun contents ->
+  review_comments contents
+  |> List.find_map @@ fun (forge_id, comment) ->
+     if Option.equal Comment_id.equal forge_id (Some id) then Some comment
+     else None
 
 let forge_threads tx rid =
   Store.Mirrored_threads.all tx rid

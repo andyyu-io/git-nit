@@ -203,12 +203,12 @@ let cursors_stay_within_the_events () =
   with_repo @@ fun dir ->
   let rid = review_with_history dir in
   as_ "you" dir (fun session ->
-      ignore (Reviews.comment session rid ~body:"one");
-      ignore (Reviews.comment session rid ~body:"two"));
+      ignore (Review_comments.publish session rid ~body:"one");
+      ignore (Review_comments.publish session rid ~body:"two"));
   as_ "agent" dir (fun session -> ignore (Events.pending session rid));
   with_db (Store.path ~common_dir:(git_dir dir)) (fun db -> migrate db 7);
   as_ "you" dir (fun session ->
-      ignore (Reviews.comment session rid ~body:"three"));
+      ignore (Review_comments.publish session rid ~body:"three"));
   as_ "agent" dir @@ fun session ->
   Alcotest.check Alcotest.int "the new comment is read" 1
     (List.length (Events.pending session rid))

@@ -212,6 +212,22 @@ let follows_a_force_push () =
   | `Current l -> Alcotest.check int "line" 3 (Line.to_one_based l.line_start)
   | `Modified _ | `Outdated -> Alcotest.fail "expected it current"
 
+let comments_on_the_whole () =
+  with_pull_request "whole" change_two @@ fun f ->
+  let rid = open_review f in
+  comment f rid (thread 2 2 "Why?");
+  let { comment = published } : commented =
+    with_session f @@ fun session ->
+    Review_comments.publish session rid ~body:"Nice."
+  in
+  Alcotest.check string "read back" "Nice." (Option.get published).body;
+  Alcotest.check string "on GitHub" "Nice."
+    (run
+       (Format.asprintf "gh api repos/%s/issues/%d/comments --jq '.[].body'"
+          repository f.number));
+  Alcotest.check int "no review" 0 (List.length (show f rid).batches);
+  Alcotest.check int "still in the draft" 1 (entries f rid)
+
 (* Start a review on GitHub, with a comment, without submitting it; its id. *)
 let start_pending f comment =
   let pull_request = github f "" ".node_id" in
@@ -278,6 +294,7 @@ let () =
         [
           case "publishes one review" publishes_one_review;
           case "replies and resolves" replies_and_resolves;
+          case "comments on the whole" comments_on_the_whole;
           case "comments on a renamed file" comments_on_a_renamed_file;
           case "follows a force push" follows_a_force_push;
           case "leaves a pending review alone" leaves_a_pending_review_alone;

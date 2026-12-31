@@ -507,7 +507,7 @@ let a_review_comment_leaves_the_draft () =
   let rid = request dir in
   as_ you dir (fun session ->
       ignore (Drafts.comment session rid (new_thread (lines 1 1)));
-      ignore (Reviews.comment session rid ~body:"looks reasonable");
+      ignore (Review_comments.publish session rid ~body:"looks reasonable");
       Alcotest.check int "still drafted" 1
         (List.length (Drafts.show session rid).entries);
       Alcotest.check int "threads published" 0
@@ -524,9 +524,9 @@ let a_review_comment_is_not_a_batch () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir @@ fun session ->
-  ignore (Reviews.comment session rid ~body:"first");
+  ignore (Review_comments.publish session rid ~body:"first");
   ignore (Drafts.submit session rid `Comment ~body:(Some "a review"));
-  ignore (Reviews.comment session rid ~body:"second");
+  ignore (Review_comments.publish session rid ~body:"second");
   let r = Reviews.show session rid in
   Alcotest.check strings "comments"
     [ "1 first"; "2 a review, batch 1"; "3 second" ]
@@ -548,7 +548,7 @@ let a_review_comment_keeps_an_approval () =
   let rid = request dir in
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir @@ fun session ->
-  ignore (Reviews.comment session rid ~body:"thanks");
+  ignore (Review_comments.publish session rid ~body:"thanks");
   match (Reviews.show session rid).state with
   | `Approved -> ()
   | `Open | `Closed _ -> Alcotest.fail "expected it to stay approved"
@@ -558,7 +558,8 @@ let a_review_comment_on_a_closed_review_fails () =
   let rid = request dir in
   as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun session -> Reviews.comment session rid ~body:"too late")
+  as_ you dir (fun session ->
+      Review_comments.publish session rid ~body:"too late")
 
 let discarding_an_entry () =
   with_repo @@ fun dir ->

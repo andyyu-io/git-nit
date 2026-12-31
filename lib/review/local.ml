@@ -149,3 +149,20 @@ let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
     ~occurred_at:submitted_at;
   ({ batch = Some bn; entries = List.length entries; conflicts; failures = [] }
     : Published.outcome)
+
+let comment cx (review : Store.Reviews.row) ~body =
+  let created_at = Time.now () in
+  Context.act cx @@ fun tx ->
+  let comment : review_comment =
+    {
+      n = Store.Review_comments.next_no tx review.id;
+      author = Context.actor cx;
+      body;
+      batch = None;
+      created_at;
+    }
+  in
+  Store.Review_comments.insert tx review.id comment;
+  Store.Events.insert tx review.id (Review_comment_published comment.n)
+    ~author:comment.author.name ~occurred_at:created_at;
+  comment

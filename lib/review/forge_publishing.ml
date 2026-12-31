@@ -345,3 +345,18 @@ let publish cx review ({ forge; number; _ } : pull_request) verdict ~body =
   Fs.with_lock lock (fun () ->
       publish_draft { cx; review; forge; number } { verdict; body })
   |> Error.or_fail Submit_under_way
+
+(* One that failed may have been published, if only its answer was lost, so what
+   the forge has is read either way. *)
+let comment cx review ({ forge; number; _ } : pull_request) ~body =
+  let t = { cx; review; forge; number } in
+  match
+    ask t @@ fun (module Provider) proc ~dir ->
+    Provider.post_comment proc ~dir number body
+  with
+  | id ->
+      sync_quietly t;
+      Context.read cx (fun tx -> Mirror.review_comment tx review id)
+  | exception (Error.Error _ as failure) ->
+      sync_quietly t;
+      raise failure

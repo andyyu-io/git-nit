@@ -380,6 +380,11 @@ type submitted = {
   failures <doc text="State changes that the forge of a pull request didn't make; empty when it made all."> : failed_change list;
 }
 
+(* What commenting on a review as a whole did. *)
+type commented = {
+  ?comment <doc text="The comment; absent if it was published on a pull request's forge and hasn't been read back from it yet."> : review_comment option;
+}
+
 type review_detail = {
   inherit review;
   batches <doc text="Every submitted batch, oldest first.">

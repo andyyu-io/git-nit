@@ -152,10 +152,10 @@ let drafting_and_submitting () =
 let commenting_on_a_review () =
   with_server @@ fun s ->
   let path = "/api/reviews/1/comments" in
-  let comment =
-    Api_j.review_comment_of_string (post s path {|{"body": "Nice"}|})
+  let { comment } : commented =
+    Api_j.commented_of_string (post s path {|{"body": "Nice"}|})
   in
-  Alcotest.check string "body" "Nice" comment.body;
+  Alcotest.check string "body" "Nice" (Option.get comment).body;
   Alcotest.check strings "events"
     [ "patchset"; "review_comment" ]
     (kinds (page s "/api/events?after=0"));

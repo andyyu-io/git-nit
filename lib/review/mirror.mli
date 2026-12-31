@@ -17,6 +17,11 @@ val batch_no :
   Store.tx -> Store.Reviews.row -> Forge_review_id.t -> Batch_no.t option
 (** The batch that a forge's review of this id is, if it's been read. *)
 
+val review_comment :
+  Store.tx -> Store.Reviews.row -> Comment_id.t -> review_comment option
+(** The comment on the pull request as a whole that has this id on the forge, if
+    it's been read. *)
+
 val forge_threads :
   Store.tx -> Review_id.t -> (Thread_no.t * Forge_thread_id.t) list
 (** The forge's id of each thread that {!read} gives. *)

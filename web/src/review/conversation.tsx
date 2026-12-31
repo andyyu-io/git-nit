@@ -45,7 +45,7 @@ export function Conversation() {
           {(item) => <TimelineItem item={item()} author={r().author} />}
         </Keyed>
         <Show when={unsubmitted()}>{(d) => <UnsubmittedDraft draft={d()} />}</Show>
-        <Show when={r().pull_request === undefined && drafting()}>{(d) => <ReviewCommentBox drafting={d()} />}</Show>
+        <Show when={drafting()}>{(d) => <ReviewCommentBox drafting={d()} />}</Show>
         <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
           <CloseReview review={r().id} />
         </Show>

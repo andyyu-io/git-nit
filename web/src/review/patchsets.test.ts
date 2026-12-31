@@ -119,7 +119,7 @@ test("replying after your last review doesn't move it", () => {
   assert.equal(lastReviewed(review(three, [batch(1, you, 1), reply]))?.n, 1);
 });
 
-test("a comment on no patchset after your last review doesn't move it", () => {
+test("a review on no patchset after your last review doesn't move it", () => {
   const note = { ...batch(2, you, 3), patchset: undefined };
   assert.equal(lastReviewed(review(three, [batch(1, you, 1), note]))?.n, 1);
 });

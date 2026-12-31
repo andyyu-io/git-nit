@@ -20,3 +20,12 @@ val publish :
     that is written in it is published or none; the state changes follow, and
     those that fail stay in the draft. A submit cut off before its outcome was
     known is settled first, so that trying again can't publish twice. *)
+
+val comment :
+  Context.t ->
+  Store.Reviews.row ->
+  pull_request ->
+  body:string ->
+  review_comment option
+(** Comment on the pull request as a whole, at once, leaving the draft. [None]
+    if it was published but couldn't be read back yet. *)

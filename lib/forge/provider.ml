@@ -39,6 +39,15 @@ type thread = {
   replies : comment list;  (** Oldest first. *)
 }
 
+type whole_comment = {
+  id : Comment_id.t;
+  author : author;
+  body : string;
+  created_at : Time.t;
+}
+(** A comment that is on no lines: on the pull request as a whole, or on a file
+    as a whole, which it then names. *)
+
 type verdict = Given of Verdict.t | Dismissed
 
 type review = {
@@ -55,8 +64,9 @@ type contents = {
   details : details;
   state : Review_state.t;
   reviews : review list;
-      (** With one of its own for each comment that the forge gives no review,
-          such as one on the pull request as a whole. Oldest first. *)
+      (** With one of its own for each comment on lines that the forge gives no
+          review. Oldest first. *)
+  comments : whole_comment list;  (** Oldest first. *)
   threads : thread list;  (** Oldest first. *)
   verdicts : Verdict.t list;  (** Those the person asking may give. *)
 }
@@ -139,6 +149,10 @@ module type S = sig
     body:string option ->
     unit
   (** It becomes the {!review} of the same id. *)
+
+  val post_comment : proc -> dir:Path.t -> int -> string -> Comment_id.t
+  (** Comment on the pull request as a whole, at once, whatever is in a draft.
+  *)
 
   val resolve :
     proc -> dir:Path.t -> int -> Forge_thread_id.t -> resolution -> unit

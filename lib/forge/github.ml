@@ -276,9 +276,12 @@ let written = function "" -> None | body -> Some body
 (* The id of the review we give a comment that GitHub has in none. *)
 let lone_id json = text "fullDatabaseId" json |> Forge_review_id.of_string
 
-let comment json : Provider.comment =
+let comment_id json =
+  text "fullDatabaseId" json |> int_of_string |> Comment_id.of_int
+
+let thread_comment json : Provider.comment =
   {
-    id = text "fullDatabaseId" json |> int_of_string |> Comment_id.of_int;
+    id = comment_id json;
     author = author json;
     body = text "body" json;
     created_at = time "createdAt" json;
@@ -375,32 +378,29 @@ let thread json : Provider.thread option =
                      (if is_resolved then "viewerCanUnresolve"
                       else "viewerCanResolve")
                 |> to_bool;
-              first = comment first;
-              replies = List.map comment replies;
+              first = thread_comment first;
+              replies = List.map thread_comment replies;
             })
 
-(* A comment that isn't on lines, as a review of its own. *)
-let note ?about json : Provider.review =
+let whole_comment ?about json : Provider.whole_comment =
   let body = text "body" json in
   {
-    id = lone_id json;
+    id = comment_id json;
     author = author json;
-    verdict = Given `Comment;
     body =
-      Some
-        (match about with
-        | Some path -> Format.asprintf "On %a:\n\n%s" Code.string path body
-        | None -> body);
-    commit = None;
-    is_viewers = json |> member "viewerDidAuthor" |> to_bool;
-    submitted_at = time "createdAt" json;
+      (match about with
+      | Some path -> Format.asprintf "On %a:\n\n%s" Code.string path body
+      | None -> body);
+    created_at = time "createdAt" json;
   }
 
 (* The comments of a thread that {!thread} can't place on lines. *)
-let notes_of_thread json =
+let whole_comments_of_thread json =
   match thread json with
   | Some _ -> []
-  | None -> published_comments json |> List.map (note ~about:(text "path" json))
+  | None ->
+      published_comments json
+      |> List.map (whole_comment ~about:(text "path" json))
 
 (* The reviews of a thread's comments that GitHub has in none. *)
 let lone_reviews json : Provider.review list =
@@ -480,11 +480,10 @@ let by_time time = List.stable_sort (fun a b -> Time.compare (time a) (time b))
 let contents json : Provider.contents =
   let list name = json |> member name |> to_list in
   let reviews = list "reviews" |> List.filter_map review in
-  let notes =
-    List.map (fun json -> note json) (list "comments")
-    @ List.concat_map
-        (fun json -> notes_of_thread json @ lone_reviews json)
-        (list "reviewThreads")
+  let lone = list "reviewThreads" |> List.concat_map lone_reviews in
+  let comments =
+    List.map (fun json -> whole_comment json) (list "comments")
+    @ List.concat_map whole_comments_of_thread (list "reviewThreads")
   in
   {
     details = details json;
@@ -493,7 +492,9 @@ let contents json : Provider.contents =
       (if json |> member "viewerDidAuthor" |> to_bool then [ `Comment ]
        else Verdict.all);
     reviews =
-      reviews @ notes |> by_time (fun (r : Provider.review) -> r.submitted_at);
+      reviews @ lone |> by_time (fun (r : Provider.review) -> r.submitted_at);
+    comments =
+      comments |> by_time (fun (c : Provider.whole_comment) -> c.created_at);
     threads =
       list "reviewThreads" |> List.filter_map thread
       |> by_time (fun (t : Provider.thread) -> t.first.created_at);
@@ -640,6 +641,29 @@ let publish_draft proc ~dir _n draft verdict ~body =
        (("pullRequestReviewId", `String (Forge_review_id.to_string draft))
        :: ("event", `String (event verdict))
        :: body))
+
+let pull_request_id_query =
+  {|
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) { id }
+      }
+    }
+  |}
+
+let post_comment proc ~dir n body =
+  let pull_request =
+    graphql proc ~dir pull_request_id_query (pull_request_variables n)
+    |> member "repository" |> member "pullRequest" |> text "id"
+  in
+  mutate proc ~dir
+    {|
+      mutation($input: AddCommentInput!) {
+        addComment(input: $input) { commentEdge { node { fullDatabaseId } } }
+      }
+    |}
+    [ ("subjectId", `String pull_request); ("body", `String body) ]
+  |> member "addComment" |> member "commentEdge" |> member "node" |> comment_id
 
 let resolve proc ~dir _n thread (resolution : Provider.resolution) =
   let query =

@@ -108,8 +108,11 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
         return submitted;
       },
       commentOnReview: async (body) => {
-        await client.addReviewComment(id, { body });
-        refresh();
+        try {
+          await client.addReviewComment(id, { body });
+        } finally {
+          refresh();
+        }
       },
     };
   });

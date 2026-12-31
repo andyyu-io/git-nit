@@ -1062,6 +1062,14 @@ type commit = {
   body: string (** The rest of its message; empty when there is none. *)
 }
 
+type commented = {
+  comment: review_comment option
+    (**
+      The comment; absent if it was published on a pull request's forge and
+      hasn't been read back from it yet.
+    *)
+}
+
 (** Where a page of branches ends, to ask for the next with. *)
 type branch_cursor = Ids.Branch_cursor.t
 
