@@ -174,6 +174,11 @@ let query_plan tx sql =
 
 let data_version tx = find_unlogged tx data_version_sql ()
 
+let sqlite_version_sql =
+  own Caqti.Templater.T.(unit -->! string) "SELECT sqlite_version()"
+
+let sqlite_version tx = find_unlogged tx sqlite_version_sql ()
+
 let user_version_sql =
   own Caqti.Templater.T.(unit -->! int) "PRAGMA user_version"
 

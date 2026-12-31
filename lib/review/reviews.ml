@@ -14,6 +14,7 @@ let request cx ?head ?base ~title ~body () =
   let base =
     match base with Some b -> b | None -> Repository.default_base cx
   in
+  Rules.require_other_base ~branch ~base;
   let fork = Git.merge_base repo ~base head in
   let now = Time.now () in
   let rid =
@@ -25,7 +26,13 @@ let request cx ?head ?base ~title ~body () =
       Store.Reviews.insert tx ~title ~body ~author ~branch ~base ~created_at:now
     in
     let first : patchset =
-      { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }
+      {
+        n = Patchset_no.of_int 1;
+        base_branch = base;
+        base = fork;
+        head;
+        seen_at = now;
+      }
     in
     Store.Patchsets.insert tx rid first;
     Store.Events.insert tx rid (Patchset_published first.n) ~author
@@ -106,12 +113,21 @@ let threads cx rid state =
   | None -> all
   | Some st -> all |> List.filter (fun (t : thread) -> t.state = st)
 
-let edit cx ?title ?body rid =
+(* Fails unless the review can compare with [base]: another branch, which
+   shares history with the review's latest patchset. *)
+let require_base cx (review : Store.Reviews.row) base =
+  Rules.require_other_base ~branch:review.branch ~base;
+  let head = (Stored_review.latest_patchset cx review.id).head in
+  ignore (Git.merge_base (Context.repo cx) ~base head : Oid.t)
+
+let edit cx ?title ?body ?base rid =
   let review = Stored_review.refresh cx rid in
   Rules.require_role As_author Edit_review ~review (Context.actor_name cx);
   Rules.require_live review;
-  Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
+  Option.iter (require_base cx review) base;
+  Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body ?base rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
+  ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   Snapshot.review_view cx rid
 
 let comment cx rid ~body =

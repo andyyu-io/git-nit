@@ -366,6 +366,12 @@ let submit =
           Drafts.submit session rid verdict ~body)
       $ identity $ review $ verdict $ optional_body)
 
+type 'body review_changes = {
+  title : string option;
+  body : 'body option;
+  base : string option;
+}
+
 let edit_review =
   let title =
     Arg.(
@@ -373,22 +379,36 @@ let edit_review =
       & opt (some string) None
       & info [ "title" ] ~docv:"TITLE" ~doc:"The new title.")
   in
+  let base =
+    Arg.(
+      value
+      & opt (some string) None
+      & info [ "base" ] ~docv:"BRANCH"
+          ~doc:
+            "The new base branch. The review's diff compares with it at once, \
+             as a new patchset.")
+  in
   let changes =
     Term.(
       ret
-        (const (fun title body ->
-             match (title, body) with
-             | None, None ->
-                 `Error (true, "nothing to change: give --title, -m or -F")
-             | Some _, _ | None, Some _ -> `Ok (title, body))
-        $ title $ body))
+        (const (fun title body base ->
+             match { title; body; base } with
+             | { title = None; body = None; base = None } ->
+                 `Error
+                   (true, "nothing to change: give --title, --base, -m or -F")
+             | { title = Some _; _ }
+             | { body = Some _; _ }
+             | { base = Some _; _ } ->
+                 `Ok { title; body; base })
+        $ title $ body $ base))
   in
-  cmd "edit" "Replace a review's title, description or both. Author only."
+  cmd "edit"
+    "Replace a review's title, description or base branch. Author only."
     Term.(
-      const (fun who rid (title, body) ->
+      const (fun who rid { title; body; base } ->
           let read stdenv = Option.map (fun read -> read stdenv) body in
           run_reading Output.review who read @@ fun session body ->
-          Reviews.edit session ?title ?body rid)
+          Reviews.edit session ?title ?body ?base rid)
       $ identity $ review $ changes)
 
 let close =

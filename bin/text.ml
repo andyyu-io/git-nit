@@ -87,9 +87,9 @@ let summary_of_review
     updated_at;
   }
 
-let patchset ppf ({ n; base; head; seen_at } : patchset) =
-  Format.fprintf ppf "Patchset %a, %a: %a..%a" Patchset_no.pp n Time.pp_minute
-    seen_at Oid.pp_short base Oid.pp_short head
+let patchset ppf ({ n; base_branch; base; head; seen_at } : patchset) =
+  Format.fprintf ppf "Patchset %a, %a: %a..%a on %s" Patchset_no.pp n
+    Time.pp_minute seen_at Oid.pp_short base Oid.pp_short head base_branch
 
 (* Each item after a blank line; nothing for none. *)
 let sections pp ppf = List.iter (Format.fprintf ppf "@,@,%a" pp)

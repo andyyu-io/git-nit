@@ -13,6 +13,7 @@ import {
   movedBase,
   ownRange,
   pushed,
+  patchsetChange,
   pushedRange,
   quotedCommit,
   touched,
@@ -23,7 +24,13 @@ const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
 const you: A.Author = { name: "you", kind: { kind: "Person" } };
 const carol: A.Author = { name: "carol", kind: { kind: "Person" } };
 
-const patchset = (n: number, base = "b"): A.Patchset => ({ n, base, head: `h${n}`, seen_at: "2026-01-01T00:00:00.000000Z" });
+const patchset = (n: number, base = "b", base_branch = "main", head = `h${n}`): A.Patchset => ({
+  n,
+  base_branch,
+  base,
+  head,
+  seen_at: "2026-01-01T00:00:00.000000Z",
+});
 
 const batch = (n: number, author: A.Author, patchset: number): A.Batch => ({
   n,
@@ -75,6 +82,15 @@ test("a pushed patchset shows what its push changed, and the first its own chang
   const r = review(three);
   assert.deepEqual(pushedRange(r, three[0]!), { from: "b", to: "h1" });
   assert.deepEqual(pushedRange(r, three[2]!), { from: "h2", to: "h3" });
+});
+
+test("a patchset says whether it was pushed, given a new base branch, or both", () => {
+  const ps = [patchset(1, "b", "feature"), patchset(2, "b", "feature"), patchset(3, "m", "main", "h2"), patchset(4, "n", "other")];
+  const r = review(ps);
+  assert.deepEqual(patchsetChange(r, ps[0]!), { kind: "started" });
+  assert.deepEqual(patchsetChange(r, ps[1]!), { kind: "pushed", base: undefined });
+  assert.deepEqual(patchsetChange(r, ps[2]!), { kind: "rebased", base: { from: "feature", to: "main" } });
+  assert.deepEqual(patchsetChange(r, ps[3]!), { kind: "pushed", base: { from: "main", to: "other" } });
 });
 
 test("a range is named by the patchsets it compares", () => {

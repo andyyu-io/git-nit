@@ -120,21 +120,41 @@ let rows_survive_down_and_up () =
         (rows path broken_references));
   Alcotest.check strings "unchanged" before (everything dir rid)
 
+(* Run [sql] at [version], and check SQLite refuses it with an error that
+   mentions [naming]. *)
+let refused db ~naming version sql =
+  migrate db version;
+  match Db.write db (fun tx -> Db.exec_script tx sql) with
+  | () -> Alcotest.failf "expected version %d to refuse it" version
+  | exception Caqti.Error.Exn e ->
+      Alcotest.(check bool)
+        (Format.asprintf "names %s" naming)
+        true
+        (Str_contains.contains (Caqti.Error.show e) naming)
+
 let a_missing_patchset_is_refused () =
   with_repo @@ fun dir ->
   ignore (review_with_history dir);
   with_db (Store.path ~common_dir:(git_dir dir)) @@ fun db ->
-  let refused version sql =
-    migrate db version;
-    match Db.write db (fun tx -> Db.exec_script tx sql) with
-    | () -> Alcotest.failf "expected version %d to refuse it" version
-    | exception Caqti.Error.Exn e ->
-        Alcotest.(check bool)
-          "names the foreign key" true
-          (Str_contains.contains (Caqti.Error.show e) "FOREIGN KEY")
-  in
-  refused 5 "UPDATE threads SET patchset = 9";
-  refused 4 "UPDATE threads SET revision = 9"
+  refused db ~naming:"FOREIGN KEY" 5 "UPDATE threads SET patchset = 9";
+  refused db ~naming:"FOREIGN KEY" 4 "UPDATE threads SET revision = 9"
+
+let patchsets_take_their_review's_base () =
+  with_repo @@ fun dir ->
+  ignore (review_with_history dir);
+  let path = Store.path ~common_dir:(git_dir dir) in
+  with_db path (fun db ->
+      migrate db 9;
+      migrate db 10;
+      refused db ~naming:"NOT NULL" 10 "UPDATE patchsets SET base_branch = NULL");
+  Alcotest.check strings "base branches" [ "1 main"; "2 main" ]
+    (rows path "SELECT n || ' ' || base_branch FROM patchsets ORDER BY n")
+
+let a_review_always_has_an_update_time () =
+  with_repo @@ fun dir ->
+  ignore (review_with_history dir);
+  with_db (Store.path ~common_dir:(git_dir dir)) @@ fun db ->
+  refused db ~naming:"NOT NULL" 9 "UPDATE reviews SET updated_at = NULL"
 
 (* SQLite quotes the names it rewrites in a table's SQL. *)
 let schema path =
@@ -156,6 +176,10 @@ let down_restores_the_schema () =
     (at "g.db" [ 6; 5 ]);
   Alcotest.check strings "version 6 from 7" (at "h.db" [ 6 ])
     (at "i.db" [ 7; 6 ]);
+  Alcotest.check strings "version 8 from 9" (at "j.db" [ 8 ])
+    (at "k.db" [ 9; 8 ]);
+  Alcotest.check strings "version 9 from 10" (at "l.db" [ 9 ])
+    (at "m.db" [ 10; 9 ]);
   Alcotest.check strings "nothing keeps the older name" []
     (List.filter
        (fun sql -> Str_contains.contains sql "revision")
@@ -221,5 +245,7 @@ let tests =
     case "updates come from events" updates_come_from_events;
     case "rows survive down and up" rows_survive_down_and_up;
     case "a missing patchset is refused" a_missing_patchset_is_refused;
+    case "patchsets take their review's base" patchsets_take_their_review's_base;
+    case "a review always has an update time" a_review_always_has_an_update_time;
     case "down restores the schema" down_restores_the_schema;
   ]

@@ -13,6 +13,9 @@ val require_role :
 
 val require_live : Store.Reviews.row -> unit
 
+val require_other_base : branch:string -> base:string -> unit
+(** A review's base branch isn't its own branch. *)
+
 type transition =
   | Allowed
   | Already_there  (** The thread is in that state already. *)

@@ -50,6 +50,8 @@ type t =
   | Draft_entry_not_found of Review_id.t * Draft_entry_id.t
   | Review_closed of Review_id.t
   | Open_review_exists of string * Review_id.t
+  | Base_is_branch of string
+      (** A review's branch given as its base: it would compare with itself. *)
   | Author_only of action
   | Reviewer_only of action
   | Invalid_thread_transition of Thread_no.t * Thread_state.t * Thread_state.t
@@ -62,6 +64,9 @@ type t =
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
   | Schema_mismatch of Schema_problem.t list
+  | Sqlite_too_old of { found : string; needed : string }
+      (** The SQLite git-nit is linked with, by its version as SQLite gives it,
+          is older than the migrations need. *)
   | No_author  (** No name given, and no [user.name] in git config. *)
   | Agent_needs_name
       (** An agent with no name of its own: [user.name] in git config is the
@@ -181,7 +186,7 @@ let action_text = function
   | Reopen_thread -> "reopen a thread"
   | Approve -> "approve"
   | Request_changes -> "request changes"
-  | Edit_review -> "edit the review's title or description"
+  | Edit_review -> "edit the review's title, description or base"
 
 let pp_kind ppf : Author_kind.t -> unit = function
   | `Person -> Format.pp_print_string ppf "a person"
@@ -291,6 +296,10 @@ let describe = function
       describe_as "review_closed"
         [ review r ]
         "review %a is closed" Review_id.pp r
+  | Base_is_branch b ->
+      describe_as "base_is_branch"
+        [ text "branch" b ]
+        "a review of %a can't have %a as its base" Code.string b Code.string b
   | Open_review_exists (b, r) ->
       describe_as "open_review_exists"
         [ text "branch" b; review r ]
@@ -356,6 +365,11 @@ let describe = function
         [ ("problems", `List (List.map Schema_problem.json problems)) ]
         "the database doesn't match the code's migrations: %s"
         (problems |> List.map Schema_problem.message |> String.concat "; ")
+  | Sqlite_too_old { found; needed } ->
+      describe_as "sqlite_too_old"
+        [ text "found" found; text "needed" needed ]
+        "git-nit is linked with SQLite %a, and needs %a or later" Code.string
+        found Code.string needed
   | No_author ->
       describe_as "no_author" []
         "no name to act as: pass `--as`, set `GIT_NIT_AUTHOR` or set \

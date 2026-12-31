@@ -44,6 +44,12 @@ To replace the title (`--title`) or description (`-m`) of a review you requested
 git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a second apart, then gives up." --as claude --agent
 ```
 
+To compare it with another branch, such as `main` once the branch it was stacked on is merged, give `--base`. The diff changes at once, as a new patchset:
+
+```
+git nit review edit 1 --base main --as claude --agent
+```
+
 ## Address comments
 
 1. Read the threads:

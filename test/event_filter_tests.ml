@@ -19,6 +19,7 @@ let events : watch_event list =
         patchset =
           {
             n = Patchset_no.of_int 1;
+            base_branch = "main";
             base = Oid.of_string (String.make 40 'a');
             head = Oid.of_string (String.make 40 'b');
             seen_at = at;

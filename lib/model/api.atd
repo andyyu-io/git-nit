@@ -107,11 +107,13 @@ type anchor = [
       <doc text="The thread's lines were deleted since its patchset with nothing in their place, or that patchset's commit is no longer in the repository.">
 ] <json repr="object" adapter.ocaml="Atdgen_runtime.Json_adapter.One_field">
 
-(* The branch as it was at one point: recorded whenever its head moves. *)
+(* The branch as it was at one point: recorded whenever its head or the review's base branch moves. *)
 type patchset = {
   n <doc text="Which patchset this is.">
     : patchset_no;
-  base <doc text="The merge base of the branch and the review's base branch at this patchset: what the Old side shows.">
+  base_branch <doc text="The review's base branch at this patchset: where base is taken from. It differs from the patchset before when the base branch was changed.">
+    : string;
+  base <doc text="The merge base of the branch and base_branch at this patchset: what the Old side shows.">
     : oid;
   head <doc text="The branch head at this patchset: what the New side shows.">
     : oid;

@@ -38,6 +38,11 @@ let fork_from cx (review : Store.Reviews.row) ~base head =
             ]);
       None
 
+(* Whether a patchset of [head] compared with [base_name] would differ from
+   [latest]. *)
+let differs (latest : patchset) ~base_name head =
+  not (Oid.equal latest.head head && String.equal latest.base_branch base_name)
+
 (* Record [head], which forked from [base_name] at [base], as the review's next
    patchset, unless another process has. *)
 let record_patchset cx (review : Store.Reviews.row) ~base_name ~base head =
@@ -45,10 +50,16 @@ let record_patchset cx (review : Store.Reviews.row) ~base_name ~base head =
   let recorded =
     Context.write cx @@ fun tx ->
     let current = latest_in tx review.id in
-    if Oid.equal current.head head then None
+    if not (differs current ~base_name head) then None
     else begin
       let next : patchset =
-        { n = next_patchset_no current.n; base; head; seen_at }
+        {
+          n = next_patchset_no current.n;
+          base_branch = base_name;
+          base;
+          head;
+          seen_at;
+        }
       in
       if not (String.equal base_name review.base) then
         Store.Reviews.update tx ~base:base_name review.id;
@@ -77,13 +88,14 @@ let record_if_moved cx (review : Store.Reviews.row) =
   | `Open | `Approved -> (
       match Git.resolve_branch (Context.repo cx) review.branch with
       | None -> false
-      | Some head when Oid.equal head (latest_patchset cx review.id).head ->
-          false
       | Some head -> (
           let base_name = next_base cx review in
-          match fork_from cx review ~base:base_name head with
-          | Some base -> record_patchset cx review ~base_name ~base head
-          | None -> false))
+          if not (differs (latest_patchset cx review.id) ~base_name head) then
+            false
+          else
+            match fork_from cx review ~base:base_name head with
+            | Some base -> record_patchset cx review ~base_name ~base head
+            | None -> false))
 
 let refresh cx rid =
   ignore (record_if_moved cx (find cx rid) : bool);

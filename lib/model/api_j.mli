@@ -75,10 +75,15 @@ type oid = Api_t.oid
 
 type patchset = Api_t.patchset = {
   n: patchset_no (** Which patchset this is. *);
+  base_branch: string
+    (**
+      The review's base branch at this patchset: where base is taken from. It
+      differs from the patchset before when the base branch was changed.
+    *);
   base: oid
     (**
-      The merge base of the branch and the review's base branch at this
-      patchset: what the Old side shows.
+      The merge base of the branch and base_branch at this patchset: what the
+      Old side shows.
     *);
   head: oid (** The branch head at this patchset: what the New side shows. *);
   seen_at: time (** When git-nit saw the branch move here. *)

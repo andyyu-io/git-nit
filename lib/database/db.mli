@@ -59,6 +59,9 @@ val query_plan : tx -> Sql.any -> string list
 val data_version : tx -> int
 (** Changes whenever another connection commits a write. *)
 
+val sqlite_version : tx -> string
+(** The version of the SQLite library, such as [3.54.1]. *)
+
 val user_version : tx -> int
 (** A number of our own kept in the file: 0 until it is set. *)
 

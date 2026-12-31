@@ -3,6 +3,10 @@
    a fixed number of digits, so ordering them as text orders them in time;
    rows with the same time keep the order they were written in. *)
 
+(* The oldest SQLite that runs every migration: 3.53.0 added [ALTER COLUMN ...
+   SET NOT NULL]. *)
+let sqlite_needed = "3.53.0"
+
 let all : Database.Migrator.migration list =
   [
     {
@@ -329,6 +333,38 @@ DELETE FROM events WHERE kind = 'review_comment';
 UPDATE cursors SET seq = min(seq, (SELECT coalesce(max(seq), 0) FROM events));
 ALTER TABLE events DROP COLUMN review_comment;
 DROP TABLE review_comments;
+|};
+    };
+    (* A review is updated when it is made, so it always has a time. *)
+    {
+      version = 9;
+      name = "review updated at not null";
+      up =
+        {|
+UPDATE reviews SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE reviews ALTER COLUMN updated_at SET NOT NULL;
+|};
+      down = {|
+ALTER TABLE reviews ALTER COLUMN updated_at DROP NOT NULL;
+|};
+    };
+    (* Each patchset keeps the base branch it was compared with, so a change of
+       base shows between two patchsets. Patchsets before this take their
+       review's base branch now, which a review moved to the default base by
+       itself didn't always have. *)
+    {
+      version = 10;
+      name = "patchset base branches";
+      up =
+        {|
+ALTER TABLE patchsets ADD COLUMN base_branch TEXT;
+UPDATE patchsets SET base_branch = (
+  SELECT review.base FROM reviews AS review
+  WHERE review.id = patchsets.review);
+ALTER TABLE patchsets ALTER COLUMN base_branch SET NOT NULL;
+|};
+      down = {|
+ALTER TABLE patchsets DROP COLUMN base_branch;
 |};
     };
   ]

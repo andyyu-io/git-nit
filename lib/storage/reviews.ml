@@ -104,7 +104,7 @@ let select =
 let insert_sql =
   Db.Sql.v
     Ty.(
-      t7 string string author_name string string review_state_kind time
+      t8 string string author_name string string review_state_kind time time
       -->! review_id)
     {|
       INSERT INTO reviews (
@@ -114,14 +114,16 @@ let insert_sql =
         branch,
         base,
         state,
-        created_at
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     |}
 
 let insert db ~title ~body ~author ~branch ~base ~created_at =
-  Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
+  Db.find db insert_sql
+    (title, body, author, branch, base, `Open, created_at, created_at)
 
 let find_sql =
   Db.Sql.v

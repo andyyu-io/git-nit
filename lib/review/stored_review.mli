@@ -13,10 +13,11 @@ val require : Context.t -> Review_id.t -> unit
     review's branch: {!refresh} does. *)
 
 val record_if_moved : Context.t -> Store.Reviews.row -> bool
-(** Record a new patchset if the review's branch has moved; whether it did. If
-    the review's base branch is gone, its base becomes
-    {!Repository.default_base}. If there is nothing to compare the branch with,
-    as when that is gone too, it logs a warning and records nothing. *)
+(** Record a new patchset if the review's branch has moved, or its base branch
+    isn't the latest patchset's; whether it did. If the review's base branch is
+    gone, its base becomes {!Repository.default_base}. If there is nothing to
+    compare the branch with, as when that is gone too, it logs a warning and
+    records nothing. *)
 
 val refresh : Context.t -> Review_id.t -> Store.Reviews.row
 (** The review, after recording a new patchset if its branch has moved. Fails as
