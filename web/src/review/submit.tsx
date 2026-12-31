@@ -38,7 +38,7 @@ const undrawnNote = (pullRequest: A.PullRequest | undefined): string =>
     ? `Discard these comments before you submit: ${forge(pullRequest.forge)} takes no comment on lines its diff doesn't have.`
     : "These comments will be submitted too, but their lines aren't in the latest diff.";
 
-/** The "Submit review" button and its panel: a note, a verdict, and your draft
+/** The "Submit review" button and its panel: a comment, a verdict, and your draft
     published as one batch. The panel lists the drafted threads that the latest
     patchset's diff, of `files`, doesn't draw. It stays open while it submits,
     and after that if something was left undone. */

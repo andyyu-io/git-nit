@@ -57,7 +57,8 @@ module Reviews : sig
     state : Review_state.t;
     created_at : Time.t;
     updated_at : Time.t;
-        (** When its last event was: a patchset, a batch or its closing. *)
+        (** When its last event was: a patchset, a batch, a review comment or
+            its closing. *)
     pull_request : pull_request option;
   }
 
@@ -214,7 +215,6 @@ module Batches : sig
     n : Batch_no.t;
     author : author;
     verdict : Verdict.t;
-    body : string option;
     patchset : Patchset_no.t;
     submitted_at : Time.t;
   }
@@ -222,6 +222,18 @@ module Batches : sig
   val next_no : tx -> Review_id.t -> Batch_no.t
   val insert : tx -> Review_id.t -> row -> unit
   val all : tx -> Review_id.t -> row list
+end
+
+(** Comments on the review as a whole, in a batch or published by themselves. *)
+module Review_comments : sig
+  val next_no : tx -> Review_id.t -> Review_comment_no.t
+  val insert : tx -> Review_id.t -> review_comment -> unit
+
+  val all : tx -> Review_id.t -> review_comment list
+  (** Oldest first. *)
+
+  val in_batch : Batch_no.t -> review_comment list -> review_comment option
+  (** Of comments already read, the one submitted in a batch. Runs no query. *)
 end
 
 module Drafts : sig
@@ -274,6 +286,7 @@ module Events : sig
   type kind =
     | Patchset_published of Patchset_no.t
     | Batch_published of Batch_no.t
+    | Review_comment_published of Review_comment_no.t
     | Review_closed
     | Mirror_synced
 

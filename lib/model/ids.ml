@@ -105,6 +105,7 @@ module Review_id = Id ()
 module Thread_no = Id ()
 module Patchset_no = Id ()
 module Batch_no = Id ()
+module Review_comment_no = Id ()
 module Comment_id = Id ()
 module Event_seq = Id ()
 module Draft_entry_id = Id ()
@@ -280,7 +281,8 @@ end
 module Review_sort = struct
   type t =
     | Created  (** When it was requested. *)
-    | Updated  (** When its last patchset, batch or closing was. *)
+    | Updated
+        (** When its last patchset, batch, review comment or closing was. *)
 
   let all = [ Created; Updated ]
   let to_string = function Created -> "created" | Updated -> "updated"

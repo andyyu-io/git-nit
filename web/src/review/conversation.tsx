@@ -1,15 +1,18 @@
-import { Show, type JSX, type ParentProps } from "solid-js";
+import { createMemo, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { isCollapsed } from "../threads/collapsed-threads";
 import { ago, fullTime, verdict } from "../lib/format";
 import { ClosedIcon, CommitIcon } from "../ui/icons";
+import { keptSignals } from "../lib/kept-signals";
 import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
 import { ownRange, pushedRange, patchset } from "./patchsets";
 import { useAction } from "../lib/action";
 import { AnchorPill, Comments, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
+import { reviewing, written, type Drafting } from "../threads/draft";
+import { MarkdownEditor } from "../threads/editor";
 import { Quoted } from "../threads/quoted";
 import { ThreadFooter } from "../threads/thread-footer";
 import { itemKey, timeline, type Item } from "./timeline";
@@ -19,8 +22,11 @@ import { useReview } from "./review-data";
 import { Sidebar } from "./sidebar";
 import { UnsubmittedDraft } from "./unsubmitted";
 
+/** The text of each review's comment box. */
+const reviewCommentTexts = keptSignals("");
+
 export function Conversation() {
-  const { review, unsubmitted } = useReview();
+  const { review, drafting, unsubmitted } = useReview();
   const r = review;
   const openedAt = () => r().pull_request?.created_at ?? r().patchsets[0]?.seen_at;
   return (
@@ -39,11 +45,54 @@ export function Conversation() {
           {(item) => <TimelineItem item={item()} author={r().author} />}
         </Keyed>
         <Show when={unsubmitted()}>{(d) => <UnsubmittedDraft draft={d()} />}</Show>
+        <Show when={r().pull_request === undefined && drafting()}>{(d) => <ReviewCommentBox drafting={d()} />}</Show>
         <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
           <CloseReview review={r().id} />
         </Show>
       </div>
       <Sidebar review={r()} />
+    </div>
+  );
+}
+
+/** A box to comment on the review as a whole. It publishes at once, even when
+    you have started a review, whose draft stays pending. */
+function ReviewCommentBox(props: { drafting: Drafting }) {
+  const signal = createMemo(() => reviewCommentTexts(String(props.drafting.review)));
+  const text = () => signal()[0]();
+  const action = useAction();
+  const comment = () => {
+    const [sent, setText] = signal();
+    const body = written(sent());
+    if (body === undefined) return;
+    void action.run(async () => {
+      await props.drafting.commentOnReview(body);
+      setText((now) => (now === body ? "" : now));
+    });
+  };
+  return (
+    <div class="review-comment">
+      <MarkdownEditor
+        class="composer-text"
+        placeholder="Leave a comment on the review as a whole"
+        value={text()}
+        onInput={(t) => signal()[1](t)}
+        submit={comment}
+      />
+      <ActionError error={action.error()} />
+      <div class="composer-actions">
+        <span class="muted">
+          Markdown. ⌘/Ctrl+Enter to comment.
+          <Show when={reviewing(props.drafting)}> Your pending review isn't submitted with it.</Show>
+        </span>
+        <button
+          class="button button-primary"
+          disabled={action.busy() || written(text()) === undefined}
+          onClick={comment}
+        >
+          Comment
+        </button>
+      </div>
     </div>
   );
 }
@@ -98,6 +147,8 @@ function TimelineItem(props: { item: Item; author: A.Author }) {
       return <PatchsetItem patchset={props.item.patchset} author={props.author} />;
     case "batch":
       return <BatchItem batch={props.item.batch} started={props.item.started} />;
+    case "comment":
+      return <ReviewCommentItem comment={props.item.comment} />;
     case "closed":
       return <ClosedItem closed={props.item.closed} />;
   }
@@ -177,16 +228,26 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
       }
       at={b().submitted_at}
     >
-      <Show when={b().body}>
-        {(body) => (
+      <Show when={b().comment}>
+        {(comment) => (
           <div class="body">
-            <Markdown source={body()} />
+            <Markdown source={comment().body} />
           </div>
         )}
       </Show>
       <Keyed each={props.started} by={(t) => `${t.review} ${t.n}`}>
         {(t) => <ThreadView thread={t()} />}
       </Keyed>
+    </TimelineCard>
+  );
+}
+
+function ReviewCommentItem(props: { comment: A.ReviewComment }) {
+  return (
+    <TimelineCard author={props.comment.author} head="commented" at={props.comment.created_at}>
+      <div class="body">
+        <Markdown source={props.comment.body} />
+      </div>
     </TimelineCard>
   );
 }

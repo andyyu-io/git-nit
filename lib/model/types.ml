@@ -441,6 +441,18 @@ module Batch = struct
     | None -> Format.kasprintf failwith "no batch %a" Batch_no.pp n
 end
 
+module Review_comment = struct
+  type t = review_comment
+
+  let find n comments =
+    match
+      List.find_opt (fun (x : t) -> Review_comment_no.equal x.n n) comments
+    with
+    | Some comment -> comment
+    | None ->
+        Format.kasprintf failwith "no review comment %a" Review_comment_no.pp n
+end
+
 (* What [Drafts.comment] needs to start a thread. *)
 module New_thread = struct
   type t = {

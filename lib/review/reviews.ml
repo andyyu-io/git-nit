@@ -92,6 +92,7 @@ let show cx rid =
     s.review s.patchsets
     (Snapshot.thread_views cx s)
     (Snapshot.batch_views cx s)
+    s.review_comments
 
 let thread cx rid tn =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
@@ -113,6 +114,33 @@ let edit cx ?title ?body rid =
   Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
+
+let comment cx rid ~body =
+  let review = Stored_review.refresh cx rid in
+  Rules.require_live review;
+  if Option.is_some review.pull_request then
+    Error.fail (Pull_request_comment_needs_review rid);
+  let created_at = Time.now () in
+  let comment =
+    Context.act cx @@ fun tx ->
+    let comment : review_comment =
+      {
+        n = Store.Review_comments.next_no tx rid;
+        author = Context.actor cx;
+        body;
+        batch = None;
+        created_at;
+      }
+    in
+    Store.Review_comments.insert tx rid comment;
+    Store.Events.insert tx rid (Review_comment_published comment.n)
+      ~author:comment.author.name ~occurred_at:created_at;
+    comment
+  in
+  Log.info (fun m ->
+      m "commented on the review"
+        (Context.done_to rid cx [ Log.review_comment comment.n ]));
+  comment
 
 let close cx rid =
   let review = Stored_review.refresh cx rid in

@@ -47,6 +47,17 @@ type thread_event = Api_t.thread_event = {
   thread: thread_no (** The thread that was moved. *)
 }
 
+type review_comment_event = Api_t.review_comment_event = {
+  review: review_id (** The review it is on. *);
+  batch: batch_no option
+    (**
+      The batch it was submitted in; absent if it was published by itself.
+    *);
+  author: author (** Who wrote it. *);
+  at: time (** When it was published. *);
+  body: string (** A comment on the review as a whole, as markdown. *)
+}
+
 type review_closed_event = Api_t.review_closed_event = {
   review: review_id (** The review that was closed. *);
   author: author (** Who closed it: its author or a reviewer. *);
@@ -78,18 +89,7 @@ type patchset_event = Api_t.patchset_event = {
   patchset: patchset (** The new patchset. *)
 }
 
-type note_event = Api_t.note_event = {
-  review: review_id (** The review it was submitted on. *);
-  batch: batch_no
-    (**
-      The batch it was submitted in: the events of one batch come together.
-    *);
-  author: author (** Who submitted it. *);
-  at: time (** When it was submitted. *);
-  body: string (** A note on the review as a whole, as markdown. *)
-}
-
-(** A comment, unique in the repository. *)
+(** A comment on a thread, unique in the repository. *)
 type comment_id = Api_t.comment_id
 
 type new_comment = Api_t.new_comment = {
@@ -345,6 +345,23 @@ type symbol_docs = Api_t.symbol_docs = {
   documentation: string option (** In Markdown. *)
 }
 
+(**
+  A comment on a review as a whole, within its review; numbered from 1 in
+  each review.
+*)
+type review_comment_no = Api_t.review_comment_no
+
+type review_comment = Api_t.review_comment = {
+  n: review_comment_no (** The comment's number in its review. *);
+  author: author (** Who wrote it. *);
+  body: string (** The text, as markdown. *);
+  batch: batch_no option
+    (**
+      The batch it was submitted in; absent if it was published by itself.
+    *);
+  created_at: time (** When it was published. *)
+}
+
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Api_t.draft_entry_id
 
@@ -370,7 +387,7 @@ type batch = Api_t.batch = {
   n: batch_no (** The batch's number in its review. *);
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
-  body: string option (** A note on the review as a whole. *);
+  comment: review_comment option (** Its comment on the review as a whole. *);
   is_yours: bool (** Whether the viewer submitted it. *);
   dismissed: bool
     (**
@@ -451,7 +468,8 @@ type review_summary = Api_t.review_summary = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *);
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *)
 }
@@ -512,12 +530,18 @@ type review_detail = Api_t.review_detail = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *);
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
+  comments: review_comment list
+    (**
+      Every comment on the review as a whole, in a batch or published by
+      itself, oldest first.
+    *);
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
     (**
@@ -537,6 +561,15 @@ type review_counts = Api_t.review_counts = {
   closed: int
 }
 
+type review_comment_request = Api_t.review_comment_request = {
+  body: string (** A comment on the review as a whole, as markdown. *)
+}
+
+type review_comment_published_event = Api_t.review_comment_published_event = {
+  review: review_id (** The review it is on. *);
+  comment: review_comment (** The comment. *)
+}
+
 type review = Api_t.review = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -550,7 +583,8 @@ type review = Api_t.review = {
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
-  updated_at: time (** When its last patchset, batch or closing was. *);
+  updated_at: time
+    (** When its last patchset, batch, review comment or closing was. *);
   pull_request: pull_request option
     (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
@@ -893,7 +927,7 @@ type batch_request = Api_t.batch_request = {
     (**
       What the batch says about the review as a whole; comment if left out.
     *);
-  body: string option (** A note on the review as a whole. *)
+  body: string option (** A comment on the review as a whole. *)
 }
 
 val write_time :
@@ -1076,6 +1110,26 @@ val thread_event_of_string :
   string -> thread_event
   (** Deserialize JSON data of type {!type:thread_event}. *)
 
+val write_review_comment_event :
+  Buffer.t -> review_comment_event -> unit
+  (** Output a JSON value of type {!type:review_comment_event}. *)
+
+val string_of_review_comment_event :
+  ?len:int -> review_comment_event -> string
+  (** Serialize a value of type {!type:review_comment_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_comment_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_comment_event
+  (** Input JSON data of type {!type:review_comment_event}. *)
+
+val review_comment_event_of_string :
+  string -> review_comment_event
+  (** Deserialize JSON data of type {!type:review_comment_event}. *)
+
 val write_review_closed_event :
   Buffer.t -> review_closed_event -> unit
   (** Output a JSON value of type {!type:review_closed_event}. *)
@@ -1175,26 +1229,6 @@ val read_patchset_event :
 val patchset_event_of_string :
   string -> patchset_event
   (** Deserialize JSON data of type {!type:patchset_event}. *)
-
-val write_note_event :
-  Buffer.t -> note_event -> unit
-  (** Output a JSON value of type {!type:note_event}. *)
-
-val string_of_note_event :
-  ?len:int -> note_event -> string
-  (** Serialize a value of type {!type:note_event}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_note_event :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> note_event
-  (** Input JSON data of type {!type:note_event}. *)
-
-val note_event_of_string :
-  string -> note_event
-  (** Deserialize JSON data of type {!type:note_event}. *)
 
 val write_comment_id :
   Buffer.t -> comment_id -> unit
@@ -1776,6 +1810,46 @@ val symbol_docs_of_string :
   string -> symbol_docs
   (** Deserialize JSON data of type {!type:symbol_docs}. *)
 
+val write_review_comment_no :
+  Buffer.t -> review_comment_no -> unit
+  (** Output a JSON value of type {!type:review_comment_no}. *)
+
+val string_of_review_comment_no :
+  ?len:int -> review_comment_no -> string
+  (** Serialize a value of type {!type:review_comment_no}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_comment_no :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_comment_no
+  (** Input JSON data of type {!type:review_comment_no}. *)
+
+val review_comment_no_of_string :
+  string -> review_comment_no
+  (** Deserialize JSON data of type {!type:review_comment_no}. *)
+
+val write_review_comment :
+  Buffer.t -> review_comment -> unit
+  (** Output a JSON value of type {!type:review_comment}. *)
+
+val string_of_review_comment :
+  ?len:int -> review_comment -> string
+  (** Serialize a value of type {!type:review_comment}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_comment :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_comment
+  (** Input JSON data of type {!type:review_comment}. *)
+
+val review_comment_of_string :
+  string -> review_comment
+  (** Deserialize JSON data of type {!type:review_comment}. *)
+
 val write_draft_entry_id :
   Buffer.t -> draft_entry_id -> unit
   (** Output a JSON value of type {!type:draft_entry_id}. *)
@@ -2175,6 +2249,46 @@ val read_review_counts :
 val review_counts_of_string :
   string -> review_counts
   (** Deserialize JSON data of type {!type:review_counts}. *)
+
+val write_review_comment_request :
+  Buffer.t -> review_comment_request -> unit
+  (** Output a JSON value of type {!type:review_comment_request}. *)
+
+val string_of_review_comment_request :
+  ?len:int -> review_comment_request -> string
+  (** Serialize a value of type {!type:review_comment_request}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_comment_request :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_comment_request
+  (** Input JSON data of type {!type:review_comment_request}. *)
+
+val review_comment_request_of_string :
+  string -> review_comment_request
+  (** Deserialize JSON data of type {!type:review_comment_request}. *)
+
+val write_review_comment_published_event :
+  Buffer.t -> review_comment_published_event -> unit
+  (** Output a JSON value of type {!type:review_comment_published_event}. *)
+
+val string_of_review_comment_published_event :
+  ?len:int -> review_comment_published_event -> string
+  (** Serialize a value of type {!type:review_comment_published_event}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_comment_published_event :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_comment_published_event
+  (** Input JSON data of type {!type:review_comment_published_event}. *)
+
+val review_comment_published_event_of_string :
+  string -> review_comment_published_event
+  (** Deserialize JSON data of type {!type:review_comment_published_event}. *)
 
 val write_review :
   Buffer.t -> review -> unit

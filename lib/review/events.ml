@@ -7,6 +7,7 @@ let events_of cx (s : Snapshot.t) =
   Views.event s.review s.patchsets
     (Snapshot.thread_views cx s)
     (Snapshot.batch_views cx s)
+    s.review_comments
 
 let event_viewer cx rid = events_of cx (Snapshot.read cx rid)
 

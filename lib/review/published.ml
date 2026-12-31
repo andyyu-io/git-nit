@@ -39,7 +39,6 @@ type batch = {
   author : author;
   verdict : Verdict.t;
   dismissed : bool;
-  body : string option;
   made_on : made_on option;
   writer : writer;
   submitted_at : Time.t;
@@ -51,6 +50,7 @@ type contents = {
   states : Store.State_changes.row list;
       (** Those made in a batch, where that is known. *)
   batches : batch list;
+  review_comments : review_comment list;
   verdicts : Verdict.t allowed;
 }
 (** Each oldest first. *)

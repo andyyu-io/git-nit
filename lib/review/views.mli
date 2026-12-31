@@ -34,6 +34,7 @@ val batch :
   viewer:Author.t ->
   patchsets:patchset list ->
   threads:thread_change list ->
+  comment:review_comment option ->
   Published.batch ->
   batch
 
@@ -59,6 +60,7 @@ val detail :
   patchset list ->
   thread list ->
   batch list ->
+  review_comment list ->
   review_detail
 
 val viewed_file : Store.Viewed_files.row -> viewed_file
@@ -68,12 +70,13 @@ val event :
   patchset list ->
   thread list ->
   batch list ->
+  review_comment list ->
   Store.Events.row ->
   event
-(** An event on a review, from all the review's patchsets, threads and batches.
-*)
+(** An event on a review, from all the review's patchsets, threads, batches and
+    comments. *)
 
 val watch_events : event -> watch_event list
 (** What [watch] prints for an event: for a batch, each thing it did, thread by
-    thread, then its note and verdict. Nothing for a batch that did nothing,
-    because each of its state changes conflicted. *)
+    thread, then its comment on the review and verdict. Nothing for a batch that
+    did nothing, because each of its state changes conflicted. *)

@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Published.batch list;
+  review_comments : review_comment list;
   verdicts : Verdict.t Published.allowed;
 }
 
@@ -20,7 +21,8 @@ let read_in tx rid =
     Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid)
   in
   let (module Source) = Sources.of_review review in
-  let { threads; comments; states; batches; verdicts } : Published.contents =
+  let { threads; comments; states; batches; review_comments; verdicts } :
+      Published.contents =
     Source.read tx review
   in
   {
@@ -30,6 +32,7 @@ let read_in tx rid =
     comments;
     states;
     batches;
+    review_comments;
     verdicts;
   }
 
@@ -122,6 +125,7 @@ let batch_views cx (s : t) =
   |> List.map @@ fun (b : Published.batch) ->
      Views.batch ~viewer:(Context.actor_name cx) ~patchsets:s.patchsets
        ~threads:(Views.thread_changes s.comments s.states b.n)
+       ~comment:(Store.Review_comments.in_batch b.n s.review_comments)
        b
 
 let review_view cx rid =

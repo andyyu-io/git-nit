@@ -4,6 +4,7 @@ import type * as A from "../api";
 export type Item =
   | { kind: "patchset"; at: A.Time; patchset: A.Patchset }
   | { kind: "batch"; at: A.Time; batch: A.Batch; started: A.Thread[] }
+  | { kind: "comment"; at: A.Time; comment: A.ReviewComment }
   | { kind: "closed"; at: A.Time; closed: A.Closure };
 
 /** What tells an item from the others of its review's timeline. */
@@ -13,6 +14,8 @@ export function itemKey(item: Item): string {
       return `patchset ${item.patchset.n}`;
     case "batch":
       return `batch ${item.batch.n}`;
+    case "comment":
+      return `comment ${item.comment.n}`;
     case "closed":
       return "closed";
   }
@@ -38,7 +41,7 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
     .map((batch) => ({ batch, started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n) }))
     .filter(
       ({ batch, started }) =>
-        batch.verdict.kind !== "Comment" || batch.dismissed || batch.body !== undefined || started.length > 0,
+        batch.verdict.kind !== "Comment" || batch.dismissed || batch.comment !== undefined || started.length > 0,
     );
 }
 
@@ -47,11 +50,13 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
 const patchsetAt = (r: A.ReviewDetail, { n, seen_at }: A.Patchset): A.Time =>
   n === 1 && r.pull_request ? r.pull_request.created_at : seen_at;
 
-/** A review's patchsets, batches with the threads each started, and its closing, in time order. */
+/** A review's patchsets, batches with the threads each started, comments on
+    the review published by themselves and its closing, in time order. */
 export function timeline(r: A.ReviewDetail): Item[] {
   const items: Item[] = [
     ...r.patchsets.map((patchset): Item => ({ kind: "patchset", at: patchsetAt(r, patchset), patchset })),
     ...reviews(r).map((v): Item => ({ kind: "batch", at: v.batch.submitted_at, ...v })),
+    ...r.comments.filter((c) => c.batch === undefined).map((comment): Item => ({ kind: "comment", at: comment.created_at, comment })),
     ...closing(r.state),
   ];
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

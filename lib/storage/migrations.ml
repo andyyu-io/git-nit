@@ -286,8 +286,53 @@ DROP TRIGGER count_new_review;
 DROP TABLE review_counts;
 |};
     };
+    (* A batch's comment on the review moves to the table of its own. Going down,
+       a cursor can't stay past the last event, as the next event would take a
+       number it has passed. *)
     {
       version = 8;
+      name = "review comments";
+      up =
+        {|
+CREATE TABLE review_comments (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  batch INTEGER,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (review, n),
+  FOREIGN KEY (review, batch) REFERENCES batches (review, n)) STRICT, WITHOUT ROWID;
+CREATE INDEX review_comments_by_time ON review_comments (review, created_at);
+CREATE UNIQUE INDEX review_comments_by_batch ON review_comments (review, batch);
+INSERT INTO review_comments (review, n, author, body, batch, created_at)
+  SELECT
+    review,
+    row_number() OVER (PARTITION BY review ORDER BY submitted_at, n),
+    author,
+    body,
+    n,
+    submitted_at
+  FROM batches
+  WHERE body IS NOT NULL;
+ALTER TABLE batches DROP COLUMN body;
+ALTER TABLE events ADD COLUMN review_comment INTEGER;
+|};
+      down =
+        {|
+ALTER TABLE batches ADD COLUMN body TEXT;
+UPDATE batches SET body = (
+  SELECT body FROM review_comments
+  WHERE review_comments.review = batches.review
+    AND review_comments.batch = batches.n);
+DELETE FROM events WHERE kind = 'review_comment';
+UPDATE cursors SET seq = min(seq, (SELECT coalesce(max(seq), 0) FROM events));
+ALTER TABLE events DROP COLUMN review_comment;
+DROP TABLE review_comments;
+|};
+    };
+    {
+      version = 9;
       name = "pull requests";
       up =
         {|
@@ -303,7 +348,7 @@ ALTER TABLE reviews DROP COLUMN pull_request_forge;
 |};
     };
     {
-      version = 9;
+      version = 10;
       name = "mirrors";
       up =
         {|
@@ -318,7 +363,7 @@ DROP TABLE mirrors;
 |};
     };
     {
-      version = 10;
+      version = 11;
       name = "publishing to forges";
       up =
         {|

@@ -14,6 +14,7 @@ export function keepReview(before: A.ReviewDetail | undefined, after: A.ReviewDe
     ...after,
     patchsets: keepItems(before.patchsets, after.patchsets, (v) => v.n),
     batches: keepItems(before.batches, after.batches, (b) => b.n),
+    comments: keepItems(before.comments, after.comments, (c) => c.n),
     threads: keepItems(before.threads, after.threads, (t) => t.n, keepThread),
   };
 }

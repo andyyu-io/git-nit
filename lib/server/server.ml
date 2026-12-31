@@ -57,7 +57,8 @@ let status : Error.t -> Http.Status.t = function
   | Pull_request_worktree_has_changes _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_patchset _
-  | Lines_not_in_diff _ | Review_state_not_settable _ ->
+  | Lines_not_in_diff _ | Pull_request_comment_needs_review _
+  | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Forge_command_failed _ | Forge_command_missing _
@@ -205,6 +206,10 @@ let create_batch session rid body =
   let r = parse Api_j.batch_request_of_string body in
   Drafts.submit session rid r.verdict ~body:r.body
 
+let create_review_comment session rid body =
+  let r = parse Api_j.review_comment_request_of_string body in
+  Reviews.comment session rid ~body:r.body
+
 let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
 
 let position_in uri : code_position =
@@ -252,6 +257,9 @@ let review_api { session; _ } rid (meth : Http.Method.t) path uri body =
       Drafts.discard session rid entry |> json Api_j.string_of_draft
   | `POST, [ "batches" ] ->
       create_batch session rid body |> json Api_j.string_of_submitted
+  | `POST, [ "comments" ] ->
+      create_review_comment session rid body
+      |> json Api_j.string_of_review_comment
   | `GET, [ "viewed" ] ->
       Reviews.viewed session rid |> json Api_j.string_of_viewed_files
   | `PUT, "viewed" :: (_ :: _ as segments) ->

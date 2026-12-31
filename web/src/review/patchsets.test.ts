@@ -29,7 +29,7 @@ const batch = (n: number, author: A.Author, patchset: number): A.Batch => ({
   n,
   author,
   verdict: { kind: "Comment" },
-  body: "note",
+  comment: { n, author, body: "Nice", batch: n, created_at: "2026-01-01T00:00:00.000000Z" },
   is_yours: author === you,
   dismissed: false,
   patchset,
@@ -52,6 +52,7 @@ const review = (patchsets: A.Patchset[], batches: A.Batch[] = []): A.ReviewDetai
   body: "",
   patchsets,
   batches,
+  comments: [],
   threads: [],
   verdicts: [],
   valid_transitions: [],
@@ -114,13 +115,18 @@ test("since your last review isn't offered without a batch of yours or when it w
 });
 
 test("replying after your last review doesn't move it", () => {
-  const reply = { ...batch(2, you, 3), body: undefined };
+  const reply = { ...batch(2, you, 3), comment: undefined };
   assert.equal(lastReviewed(review(three, [batch(1, you, 1), reply]))?.n, 1);
 });
 
 test("a comment on no patchset after your last review doesn't move it", () => {
   const note = { ...batch(2, you, 3), patchset: undefined };
   assert.equal(lastReviewed(review(three, [batch(1, you, 1), note]))?.n, 1);
+});
+
+test("a review comment after your last review doesn't move it", () => {
+  const comment: A.ReviewComment = { n: 1, author: you, body: "Nice", created_at: "2026-01-09T00:00:00.000000Z" };
+  assert.equal(lastReviewed({ ...review(three, [batch(1, you, 1)]), comments: [comment] })?.n, 1);
 });
 
 test("the picker offers the latest, since your last review, and since each older patchset", () => {

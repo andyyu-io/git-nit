@@ -184,8 +184,39 @@ let counts_come_from_reviews () =
   Alcotest.check strings "counted again" [ "open 1" ]
     (rows path "SELECT state || ' ' || reviews FROM review_counts")
 
+let batch_comments_move_to_their_table () =
+  with_repo @@ fun dir ->
+  let rid = review_with_history dir in
+  as_ "you" dir (fun session ->
+      ignore (Drafts.submit session rid `Comment ~body:(Some "Nice")));
+  let path = Store.path ~common_dir:(git_dir dir) in
+  let before = everything dir rid in
+  with_db path (fun db ->
+      migrate db 7;
+      Alcotest.check strings "in the batch" [ "3 Nice" ]
+        (rows path "SELECT n || ' ' || body FROM batches WHERE body IS NOT NULL");
+      migrate db 8;
+      Alcotest.check strings "references hold" [] (rows path broken_references));
+  Alcotest.check strings "unchanged" before (everything dir rid)
+
+let cursors_stay_within_the_events () =
+  with_repo @@ fun dir ->
+  let rid = review_with_history dir in
+  as_ "you" dir (fun session ->
+      ignore (Reviews.comment session rid ~body:"one");
+      ignore (Reviews.comment session rid ~body:"two"));
+  as_ "agent" dir (fun session -> ignore (Events.pending session rid));
+  with_db (Store.path ~common_dir:(git_dir dir)) (fun db -> migrate db 7);
+  as_ "you" dir (fun session ->
+      ignore (Reviews.comment session rid ~body:"three"));
+  as_ "agent" dir @@ fun session ->
+  Alcotest.check Alcotest.int "the new comment is read" 1
+    (List.length (Events.pending session rid))
+
 let tests =
   [
+    case "batch comments move to their table" batch_comments_move_to_their_table;
+    case "cursors stay within the events" cursors_stay_within_the_events;
     case "counts come from reviews" counts_come_from_reviews;
     case "updates come from events" updates_come_from_events;
     case "rows survive down and up" rows_survive_down_and_up;

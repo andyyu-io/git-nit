@@ -86,12 +86,12 @@ let thread_changes comments states (b : Batch_no.t) : thread_change list =
   |> List.sort_uniq Thread_no.compare
   |> List.map change
 
-let batch ~viewer ~patchsets ~threads (b : Published.batch) : batch =
+let batch ~viewer ~patchsets ~threads ~comment (b : Published.batch) : batch =
   {
     n = b.n;
     author = b.author;
     verdict = b.verdict;
-    body = b.body;
+    comment;
     dismissed = b.dismissed;
     is_yours =
       (match b.writer with
@@ -146,7 +146,7 @@ let review (row : Store.Reviews.row) patchsets thread_states : review =
   }
 
 let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
-    threads batches : review_detail =
+    threads batches comments : review_detail =
   let thread_states = List.map (fun (t : thread) -> t.state) threads in
   {
     id = row.id;
@@ -164,6 +164,7 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
     body = row.body;
     patchsets;
     batches;
+    comments;
     threads;
     verdicts;
     valid_transitions;
@@ -179,7 +180,7 @@ let closure (review : Store.Reviews.row) =
       Format.kasprintf failwith "review %a has a closed event but is %a"
         Review_id.pp review.id Review_state.pp review.state
 
-let event (review : Store.Reviews.row) patchsets threads batches
+let event (review : Store.Reviews.row) patchsets threads batches comments
     (e : Store.Events.row) : event =
   let rid = review.id in
   match e.kind with
@@ -196,6 +197,10 @@ let event (review : Store.Reviews.row) patchsets threads batches
               Thread_no.equal t.n c.thread
       in
       `Batch ({ review = rid; batch; threads } : batch_event)
+  | Review_comment_published n ->
+      let comment = comments |> Review_comment.find n in
+      `Review_comment
+        ({ review = rid; comment } : review_comment_published_event)
   | Review_closed ->
       `Closed ({ review = rid; closed = closure review } : closed_event)
   | Mirror_synced -> `Synced { review = rid }
@@ -222,20 +227,24 @@ let verdict_events ({ review; batch; author; at } : batched) :
   | `Approve -> [ `Approved { review; batch; author; at } ]
   | `Request_changes -> [ `Changes_requested { review; batch; author; at } ]
 
+let review_comment_event review
+    ({ n = _; author; body; batch; created_at } : review_comment) : watch_event
+    =
+  `Review_comment { review; batch; author; at = created_at; body }
+
 let batch_events review (b : batch) : watch_event list =
   let batched : batched =
     { review; batch = b.n; author = b.author; at = b.submitted_at }
   in
-  let note body : watch_event =
-    `Note { review; batch = b.n; author = b.author; at = b.submitted_at; body }
-  in
   List.concat_map (thread_events batched) b.threads
-  @ (b.body |> Option.map note |> Option.to_list)
+  @ (b.comment |> Option.map (review_comment_event review) |> Option.to_list)
   @ verdict_events batched b.verdict
 
 let watch_events : event -> watch_event list = function
   | `Patchset e -> [ `Patchset e ]
   | `Batch { review; batch; threads = _ } -> batch_events review batch
+  | `Review_comment { review; comment } ->
+      [ review_comment_event review comment ]
   | `Closed { review; closed = { by; at } } ->
       [ `Closed { review; author = by; at } ]
   | `Synced _ -> []

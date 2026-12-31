@@ -30,7 +30,7 @@ const batch = (n: number, body: string): A.Batch => ({
   n,
   author: you,
   verdict: { kind: "Comment" },
-  body,
+  comment: { n, author: you, body, batch: n, created_at: at },
   is_yours: true,
   dismissed: false,
   patchset: 1,
@@ -55,6 +55,7 @@ const review = (over: Partial<A.ReviewDetail> = {}): A.ReviewDetail => ({
   patchsets: [{ n: 1, base: "b", head: "h1", seen_at: at }],
   batches: [batch(1, "note"), batch(2, "note")],
   threads: [thread(1, comment(1, "why?")), thread(2, comment(2, "how?"))],
+  comments: [],
   verdicts: [],
   valid_transitions: [],
   ...over,
@@ -90,7 +91,7 @@ test("an item is matched by its number, not its place", () => {
     }),
   );
   assert.equal(after.batches[1], before.batches[0]);
-  assert.equal(after.batches[2]!.body, "edited");
+  assert.equal(after.batches[2]!.comment?.body, "edited");
   assert.deepEqual(after.threads, [before.threads[1]]);
   assert.equal(after.threads[0], before.threads[1]);
 });

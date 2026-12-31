@@ -177,6 +177,9 @@ export const discardDraftEntry = (id: A.ReviewId, entry: A.DraftEntryId) =>
 export const submit = (id: A.ReviewId, request: A.BatchRequest) =>
   call("POST", `/api/reviews/${id}/batches`, A.readSubmitted, A.writeBatchRequest(request));
 
+export const addReviewComment = (id: A.ReviewId, request: A.ReviewCommentRequest) =>
+  call("POST", `/api/reviews/${id}/comments`, A.readReviewComment, A.writeReviewCommentRequest(request));
+
 const viewedPath = (id: A.ReviewId, path?: string) =>
   `/api/reviews/${id}/viewed${path === undefined ? "" : `/${encodePath(path)}`}`;
 

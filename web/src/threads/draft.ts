@@ -32,6 +32,8 @@ export type Drafting = {
   discard: (entry: A.DraftEntryId) => Promise<void>;
   /** Publishes the draft as one batch. */
   submit: (request: A.BatchRequest) => Promise<A.Submitted>;
+  /** Publishes a comment on the review as a whole at once, leaving the draft as it is. */
+  commentOnReview: (body: string) => Promise<void>;
 };
 
 /** What can be done to an entry of your draft; once the review is closed, it can't be edited. */

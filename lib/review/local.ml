@@ -29,7 +29,6 @@ let batch (b : Store.Batches.row) : Published.batch =
     author = b.author;
     verdict = b.verdict;
     dismissed = false;
-    body = b.body;
     made_on = Some (Patchset b.patchset);
     writer = By_name;
     submitted_at = b.submitted_at;
@@ -42,6 +41,7 @@ let read tx (review : Store.Reviews.row) : Published.contents =
     comments = Store.Comments.all tx review.id;
     states;
     batches = Store.Batches.all tx review.id |> List.map batch;
+    review_comments = Store.Review_comments.all tx review.id;
     verdicts = By_role;
   }
 
@@ -120,6 +120,16 @@ let apply_entry a (e : Store.Drafts.row) =
       None
   | `Set_state c -> apply_set_state a e c
 
+let comment_on_review a body =
+  Store.Review_comments.insert a.tx a.rid
+    {
+      n = Store.Review_comments.next_no a.tx a.rid;
+      author = a.author;
+      body;
+      batch = Some a.bn;
+      created_at = a.submitted_at;
+    }
+
 let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
   let rid = review.id in
   let author = Context.actor cx in
@@ -129,11 +139,10 @@ let publish cx (review : Store.Reviews.row) verdict ~body ~patchset =
   Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
   let bn = Store.Batches.next_no tx rid in
   Store.Batches.insert tx rid
-    { n = bn; author; verdict; body; patchset; submitted_at };
-  let conflicts =
-    entries
-    |> List.filter_map (apply_entry { tx; rid; author; bn; submitted_at })
-  in
+    { n = bn; author; verdict; patchset; submitted_at };
+  let a = { tx; rid; author; bn; submitted_at } in
+  Option.iter (comment_on_review a) body;
+  let conflicts = List.filter_map (apply_entry a) entries in
   Store.Drafts.clear tx rid ~author:author.name;
   Store.Reviews.update tx ?state:(Rules.verdict_state verdict) rid;
   Store.Events.insert tx rid (Batch_published bn) ~author:author.name

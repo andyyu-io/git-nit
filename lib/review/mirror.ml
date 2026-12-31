@@ -16,7 +16,6 @@ let batch (n, (r : Forge.Provider.review)) : Published.batch =
     author = r.author;
     verdict;
     dismissed;
-    body = r.body;
     made_on = Option.map (fun oid -> Published.Commit oid) r.commit;
     writer = (if r.is_viewers then Viewer else Someone_else);
     submitted_at = r.submitted_at;
@@ -64,6 +63,21 @@ let comments batches (n, (t : Forge.Provider.thread)) =
        created_at = c.created_at;
      }
 
+let review_comments batches =
+  batches
+  |> List.filter_map (fun (batch, (r : Forge.Provider.review)) ->
+      r.body |> Option.map @@ fun body -> (batch, r, body))
+  |> numbered Review_comment_no.of_int
+  |> List.map
+     @@ fun (n, (batch, (r : Forge.Provider.review), body)) : review_comment ->
+     {
+       n;
+       author = r.author;
+       body;
+       batch = Some batch;
+       created_at = r.submitted_at;
+     }
+
 let number (numbers : Store.Mirrored_threads.row list) id =
   match
     List.find_opt
@@ -87,6 +101,7 @@ let contents numbers (c : Forge.Provider.contents) : Published.contents =
     comments = List.concat_map (comments batches) threads;
     states = [];
     batches = List.map batch batches;
+    review_comments = review_comments batches;
     verdicts = Only c.verdicts;
   }
 
@@ -96,7 +111,14 @@ let last_read tx rid forge =
   |> Option.map @@ fun json -> Yojson.Safe.from_string json |> Provider.contents
 
 let nothing : Published.contents =
-  { threads = []; comments = []; states = []; batches = []; verdicts = Only [] }
+  {
+    threads = [];
+    comments = [];
+    states = [];
+    batches = [];
+    review_comments = [];
+    verdicts = Only [];
+  }
 
 let read tx (review : Store.Reviews.row) =
   match review.pull_request with

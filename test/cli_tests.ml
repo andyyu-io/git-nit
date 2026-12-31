@@ -95,8 +95,8 @@ let the_review_loop () =
   | [ line ] -> (
       match Api_j.watch_event_of_string line with
       | `Comment e -> Alcotest.check string "comment" "why?" e.comment.body
-      | `Patchset _ | `Addressed _ | `Resolved _ | `Reopened _ | `Note _
-      | `Approved _ | `Changes_requested _ | `Closed _ ->
+      | `Patchset _ | `Addressed _ | `Resolved _ | `Reopened _
+      | `Review_comment _ | `Approved _ | `Changes_requested _ | `Closed _ ->
           Alcotest.fail "expected a comment")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines));
   ignore (ok ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
@@ -223,20 +223,20 @@ let watch_takes_a_filter () =
   Alcotest.(check bool)
     "says why" true
     (Str_contains.contains r.out "Problem parsing");
-  let r = watch {|.knd == "note"|} in
+  let r = watch {|.knd == "review_comment"|} in
   Alcotest.check int "fails on an event" 1 r.code;
   let failure = Yojson.Safe.from_string r.out in
   Alcotest.(check string)
     "error" "event_filter_failed"
     Yojson.Safe.Util.(to_string (member "error" failure));
-  let r = watch ~flag:"-F" {|.kind != "note"|} in
+  let r = watch ~flag:"-F" {|.kind != "review_comment"|} in
   Alcotest.check int "watches" 0 r.code;
   match String.split_on_char '\n' (String.trim r.out) with
   | [ line ] -> (
       match Api_j.watch_event_of_string line with
       | `Closed _ -> ()
       | `Patchset _ | `Comment _ | `Addressed _ | `Resolved _ | `Reopened _
-      | `Note _ | `Approved _ | `Changes_requested _ ->
+      | `Review_comment _ | `Approved _ | `Changes_requested _ ->
           Alcotest.fail "expected the closing")
   | lines -> Alcotest.failf "expected one event, got %d" (List.length lines)
 

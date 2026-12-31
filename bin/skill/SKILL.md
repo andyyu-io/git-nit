@@ -52,7 +52,7 @@ git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a s
    git nit thread list 1 --state open --as claude --agent
    ```
 
-   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now: `current` if unchanged, `modified` if edited since, or `outdated` if they were deleted or their commit is gone. A comment's `suggestion` is replacement text for the lines. Notes on the review as a whole are in the `batches` of `git nit review show 1`.
+   `path`, `line_start` and `line_end` are where a thread was started, and `quoted` is its lines then. `anchor` says where they are now: `current` if unchanged, `modified` if edited since, or `outdated` if they were deleted or their commit is gone. A comment's `suggestion` is replacement text for the lines. Comments on the review as a whole are the `comments` of `git nit review show 1`.
 
 2. Fix the code and commit. Commit before the next step, as it records the latest commit as the fix.
 
@@ -87,7 +87,7 @@ The filter skips threads being resolved, which need nothing from you. It prints 
 
 - `comment`: `comment` is the new one, on the thread numbered `thread`, which it may have started
 - `addressed` or `reopened`: the thread numbered `thread` was moved
-- `note`: `body` is on the review as a whole
+- `review_comment`: `body` is on the review as a whole; it has no `batch` if it was published by itself
 - `approved` or `changes_requested`
 - `patchset`: the branch has new commits
 - `closed`

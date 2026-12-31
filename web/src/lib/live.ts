@@ -20,6 +20,8 @@ export function eventReview(e: A.Event): A.ReviewId {
       return e.value.review;
     case "Batch":
       return e.value.review;
+    case "Review_comment":
+      return e.value.review;
     case "Closed":
       return e.value.review;
     case "Synced":

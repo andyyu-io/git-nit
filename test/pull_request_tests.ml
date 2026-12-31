@@ -375,7 +375,16 @@ let shows_comments_that_are_on_no_lines () =
   Alcotest.check int "threads" 0 (List.length r.threads);
   Alcotest.check strings "notes"
     [ "On `sea.txt`:\n\nRename it?"; "Nice." ]
-    (List.filter_map (fun (b : batch) -> b.body) r.batches)
+    (List.filter_map
+       (fun (b : batch) ->
+         Option.map (fun (c : review_comment) -> c.body) b.comment)
+       r.batches);
+  Alcotest.(check (list (pair int (option int))))
+    "each a review comment of its batch"
+    [ (1, Some 2); (2, Some 3) ]
+    (r.comments
+    |> List.map @@ fun (c : review_comment) ->
+       (Review_comment_no.to_int c.n, Option.map Batch_no.to_int c.batch))
 
 let review_state (r : review_detail) =
   Review_state_kind.to_string (Review_state.kind r.state)
@@ -625,6 +634,15 @@ let new_thread ?(path = "sea.txt") ?(side = `New) first last : New_thread.t =
     body = "why?";
     suggestion = None;
   }
+
+let a_comment_alone_needs_a_review () =
+  with_pull_request @@ fun dir upstream ->
+  let r = check_out dir upstream in
+  as_ "you" dir @@ fun session ->
+  Alcotest.check string "refused" "pull_request_comment_needs_review"
+    (error_kind (fun () ->
+         ignore (Reviews.comment session r.id ~body:"Nice." : review_comment)));
+  Alcotest.check int "kept" 0 (List.length (Reviews.show session r.id).comments)
 
 let only_a_person_can_write () =
   with_pull_request @@ fun dir upstream ->
@@ -958,6 +976,7 @@ let tests =
     case "follows a force push" follows_a_force_push;
     case "comes back after its worktree is deleted"
       comes_back_after_its_worktree_is_deleted;
+    case "a comment alone needs a review" a_comment_alone_needs_a_review;
     case "keeps changes made in its worktree" keeps_changes_made_in_its_worktree;
     case "keeps commits made on its branch" keeps_commits_made_on_its_branch;
     case "needs its repository's remote" needs_its_repositorys_remote;

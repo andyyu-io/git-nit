@@ -121,6 +121,7 @@ let kinds (page : event_page) =
       match e.event with
       | `Patchset _ -> "patchset"
       | `Batch _ -> "batch"
+      | `Review_comment _ -> "review_comment"
       | `Closed _ -> "closed"
       | `Synced _ -> "synced")
     page.events
@@ -147,6 +148,20 @@ let drafting_and_submitting () =
     (Batch_no.to_int (Option.get submitted.batch).n);
   let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
   Alcotest.check int "one thread" 1 (List.length detail.threads)
+
+let commenting_on_a_review () =
+  with_server @@ fun s ->
+  let path = "/api/reviews/1/comments" in
+  let comment =
+    Api_j.review_comment_of_string (post s path {|{"body": "Nice"}|})
+  in
+  Alcotest.check string "body" "Nice" comment.body;
+  Alcotest.check strings "events"
+    [ "patchset"; "review_comment" ]
+    (kinds (page s "/api/events?after=0"));
+  fails 400 "invalid_body" (s.call ~body:"{}" `POST path);
+  fails 404 "review_not_found"
+    (s.call ~body:{|{"body": "x"}|} `POST "/api/reviews/99/comments")
 
 let editing_a_draft_entry () =
   with_server @@ fun s ->
@@ -748,6 +763,7 @@ let tests =
     case "viewed files" viewed_files;
     case "reviews are listed" reviews_are_listed;
     case "drafting and submitting" drafting_and_submitting;
+    case "commenting on a review" commenting_on_a_review;
     case "editing a draft entry" editing_a_draft_entry;
     case "events include your own" events_include_your_own;
     case "events from other processes" events_from_other_processes;

@@ -12,6 +12,7 @@ type t = {
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
   batches : Published.batch list;
+  review_comments : review_comment list;
   verdicts : Verdict.t Published.allowed;
 }
 
