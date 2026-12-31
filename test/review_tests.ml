@@ -245,6 +245,71 @@ let a_branch_without_shared_history_records_no_patchset () =
      feature fresh";
   check_stays_at_its_first_patchset dir rid
 
+let a_review_whose_base_is_gone_moves_before_a_push () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  sh dir "git branch -D feature";
+  as_ you dir @@ fun session ->
+  let shown = Reviews.show session rid in
+  Alcotest.check string "base" "main" shown.base;
+  Alcotest.check strings "patchsets' base branches" [ "feature"; "main" ]
+    (List.map (fun (p : patchset) -> p.base_branch) shown.patchsets)
+
+let changing_the_base_records_a_patchset () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  let edited =
+    as_ agent dir @@ fun session -> Reviews.edit session ~base:"main" rid
+  in
+  Alcotest.check string "base" "main" edited.base;
+  match edited.patchsets with
+  | [ first; second ] ->
+      Alcotest.check strings "base branches" [ "feature"; "main" ]
+        [ first.base_branch; second.base_branch ];
+      Alcotest.check string "the same head" (Oid.to_string first.head)
+        (Oid.to_string second.head);
+      Alcotest.check string "forked from main"
+        (git_out dir [ "rev-parse"; "main" ])
+        (Oid.to_string second.base)
+  | vs -> Alcotest.failf "expected 2 patchsets, got %d" (List.length vs)
+
+let the_same_base_records_nothing () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  let edited =
+    as_ agent dir @@ fun session -> Reviews.edit session ~base:"feature" rid
+  in
+  Alcotest.check int "patchsets" 1 (List.length edited.patchsets)
+
+let a_base_must_be_another_branch_with_shared_history () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  sh dir
+    "git checkout -q --orphan fresh && git commit -q -m fresh && git \
+     checkout      -q feature";
+  as_ agent dir @@ fun session ->
+  let edit base () = Reviews.edit session ~base rid in
+  expect_error "base_is_branch" (edit "feature");
+  expect_error "branch_not_found" (edit "nowhere");
+  expect_error "no_merge_base" (edit "fresh");
+  Alcotest.check string "unchanged" "main" (Reviews.show session rid).base
+
+let only_the_author_changes_the_base_of_a_live_review () =
+  with_repo @@ fun dir ->
+  let rid = request_stacked dir in
+  as_ you dir (fun session ->
+      expect_error "author_only" (fun () ->
+          Reviews.edit session ~base:"main" rid));
+  as_ agent dir @@ fun session ->
+  ignore (Reviews.close session rid : review);
+  expect_error "review_closed" (fun () -> Reviews.edit session ~base:"main" rid)
+
+let a_review_of_its_base_fails () =
+  with_repo @@ fun dir ->
+  as_ agent dir @@ fun session ->
+  expect_error "base_is_branch" @@ fun () ->
+  Reviews.request session ~title:"t" ~body:"" ~base:"feature" ()
+
 let request_twice_on_a_branch_fails () =
   with_repo @@ fun dir ->
   ignore (request dir);
@@ -1619,6 +1684,16 @@ let suites =
         case "a rebase records the moved base" a_rebase_records_the_moved_base;
         case "a review whose base is gone moves to main"
           a_review_whose_base_is_gone_moves_to_main;
+        case "a review whose base is gone moves before a push"
+          a_review_whose_base_is_gone_moves_before_a_push;
+        case "changing the base records a patchset"
+          changing_the_base_records_a_patchset;
+        case "the same base records nothing" the_same_base_records_nothing;
+        case "a base must be another branch with shared history"
+          a_base_must_be_another_branch_with_shared_history;
+        case "only the author changes the base of a live review"
+          only_the_author_changes_the_base_of_a_live_review;
+        case "a review of its base fails" a_review_of_its_base_fails;
         case "a review with no base or main stays as it was"
           a_review_with_no_base_or_main_stays_as_it_was;
         case "a branch without shared history records no patchset"

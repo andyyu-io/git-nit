@@ -34,6 +34,28 @@ export const betweenRange = (from: A.Patchset, to: A.Patchset): Range => ({ from
 export const pushedRange = (r: A.ReviewDetail, v: A.Patchset): Range =>
   v.n === 1 ? ownRange(v) : betweenRange(patchset(r, v.n - 1), v);
 
+/** The review's base branch, changed from one to another between two patchsets. */
+export interface BaseChange {
+  from: string;
+  to: string;
+}
+
+/** What made a patchset: the review's request, a push, which may come with a
+    new base branch, or a new base branch alone. */
+export type PatchsetChange =
+  | { kind: "started" }
+  | { kind: "pushed"; base: BaseChange | undefined }
+  | { kind: "rebased"; base: BaseChange };
+
+export function patchsetChange(r: A.ReviewDetail, v: A.Patchset): PatchsetChange {
+  if (v.n === 1) return { kind: "started" };
+  const before = patchset(r, v.n - 1);
+  const base = before.base_branch === v.base_branch ? undefined : { from: before.base_branch, to: v.base_branch };
+  if (before.head !== v.head) return { kind: "pushed", base };
+  if (base) return { kind: "rebased", base };
+  throw new Error(`patchset ${v.n} of review ${r.id} has the head and base branch of the one before`);
+}
+
 /** Says which patchsets were pushed after one, up to the latest. */
 export const pushed = (since: A.PatchsetNo, latest: A.PatchsetNo): string =>
   latest === since + 1 ? `Patchset ${latest} was pushed` : `Patchsets ${since + 1} to ${latest} were pushed`;

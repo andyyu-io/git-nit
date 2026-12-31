@@ -91,6 +91,7 @@ export type Anchor =
 
 export type Patchset = {
   n: PatchsetNo;
+  base_branch: string;
   base: Oid;
   head: Oid;
   seen_at: Time;
@@ -1041,6 +1042,7 @@ export function readAnchor(x: any, context: any = x): Anchor {
 export function writePatchset(x: Patchset, context: any = x): any {
   return {
     'n': _atd_write_required_field('Patchset', 'n', writePatchsetNo, x.n, x),
+    'base_branch': _atd_write_required_field('Patchset', 'base_branch', _atd_write_string, x.base_branch, x),
     'base': _atd_write_required_field('Patchset', 'base', writeOid, x.base, x),
     'head': _atd_write_required_field('Patchset', 'head', writeOid, x.head, x),
     'seen_at': _atd_write_required_field('Patchset', 'seen_at', writeTime, x.seen_at, x),
@@ -1050,6 +1052,7 @@ export function writePatchset(x: Patchset, context: any = x): any {
 export function readPatchset(x: any, context: any = x): Patchset {
   return {
     n: _atd_read_required_field('Patchset', 'n', readPatchsetNo, x['n'], x),
+    base_branch: _atd_read_required_field('Patchset', 'base_branch', _atd_read_string, x['base_branch'], x),
     base: _atd_read_required_field('Patchset', 'base', readOid, x['base'], x),
     head: _atd_read_required_field('Patchset', 'head', readOid, x['head'], x),
     seen_at: _atd_read_required_field('Patchset', 'seen_at', readTime, x['seen_at'], x),

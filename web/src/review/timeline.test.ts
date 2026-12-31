@@ -6,7 +6,7 @@ import { timeline } from "./timeline.ts";
 const agent: A.Author = { name: "agent", kind: { kind: "Agent" } };
 const you: A.Author = { name: "you", kind: { kind: "Person" } };
 
-const patchset = (n: number, seen_at: string): A.Patchset => ({ n, base: "b", head: `h${n}`, seen_at });
+const patchset = (n: number, seen_at: string): A.Patchset => ({ n, base_branch: "main", base: "b", head: `h${n}`, seen_at });
 
 const batch = (n: number, submitted_at: string): A.Batch => ({
   n,

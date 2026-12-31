@@ -18,6 +18,9 @@ let require_live (review : Store.Reviews.row) =
   | `Closed _ -> Error.fail (Review_closed review.id)
   | `Open | `Approved -> ()
 
+let require_other_base ~branch ~base =
+  if String.equal branch base then Error.fail (Base_is_branch branch)
+
 let allowed_from : thread_state -> thread_state list = function
   | `Addressed -> [ `Open ]
   | `Resolved -> [ `Open; `Addressed ]

@@ -54,7 +54,7 @@ let status : Error.t -> Http.Status.t = function
   | Nothing_to_submit _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_patchset _
-  | Review_state_not_settable _ ->
+  | Review_state_not_settable _ | Base_is_branch _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | Sqlite_too_old _ | No_author

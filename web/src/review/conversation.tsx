@@ -8,7 +8,7 @@ import { ClosedIcon, CommitIcon } from "../ui/icons";
 import { keptSignals } from "../lib/kept-signals";
 import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
-import { ownRange, pushedRange, patchset } from "./patchsets";
+import { ownRange, pushedRange, patchset, patchsetChange, type BaseChange, type PatchsetChange } from "./patchsets";
 import { useAction } from "../lib/action";
 import { AnchorPill, Comments, ThreadCollapseButton, ThreadNumber, ThreadPath } from "../threads/comments";
 import { reviewing, written, type Drafting } from "../threads/draft";
@@ -16,7 +16,7 @@ import { MarkdownEditor } from "../threads/editor";
 import { Quoted } from "../threads/quoted";
 import { ThreadFooter } from "../threads/thread-footer";
 import { timeline, type Item } from "./timeline";
-import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
+import { ActionError, AuthorAvatar, AuthorName, BranchLink, CommitLink, ThreadStatePill } from "../ui/ui";
 import { useReview } from "./review-data";
 import { Sidebar } from "./sidebar";
 
@@ -167,17 +167,57 @@ function ClosedItem(props: { closed: A.Closure }) {
   );
 }
 
+function BaseChanged(props: { base: BaseChange }) {
+  return (
+    <>
+      changed the base from <BranchLink name={props.base.from} /> to <BranchLink name={props.base.to} />
+    </>
+  );
+}
+
+/** What a patchset's link shows: what its push changed, or its own changes. */
+function changeRange(r: A.ReviewDetail, v: A.Patchset, change: PatchsetChange) {
+  switch (change.kind) {
+    case "pushed":
+      return pushedRange(r, v);
+    case "started":
+    case "rebased":
+      return ownRange(v);
+  }
+}
+
 function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
   const { review } = useReview();
   const v = props.patchset;
-  const href = () => links.files(review().id, pushedRange(review(), v));
+  const change = () => patchsetChange(review(), v);
+  const href = () => links.files(review().id, changeRange(review(), v, change()));
+  const what = (): JSX.Element => {
+    const c = change();
+    switch (c.kind) {
+      case "started":
+        return <>started <Link href={href()}>patchset {v.n}</Link></>;
+      case "pushed":
+        return (
+          <>
+            pushed <Link href={href()}>patchset {v.n}</Link>
+            <Show when={c.base}>{(base) => <> and <BaseChanged base={base()} /></>}</Show>
+          </>
+        );
+      case "rebased":
+        return (
+          <>
+            <BaseChanged base={c.base} /> in <Link href={href()}>patchset {v.n}</Link>
+          </>
+        );
+    }
+  };
   return (
     <div class="timeline-event">
       <span class="event-badge">
         <CommitIcon />
       </span>
       <span>
-        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
+        <b><AuthorName author={props.author} /></b> {what()}{" "}
         <CommitLink oid={v.head} />
         <span class="muted"> on </span>
         <CommitLink oid={v.base} />

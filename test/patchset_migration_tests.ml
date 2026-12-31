@@ -139,6 +139,17 @@ let a_missing_patchset_is_refused () =
   refused db ~naming:"FOREIGN KEY" 5 "UPDATE threads SET patchset = 9";
   refused db ~naming:"FOREIGN KEY" 4 "UPDATE threads SET revision = 9"
 
+let patchsets_take_their_review's_base () =
+  with_repo @@ fun dir ->
+  ignore (review_with_history dir);
+  let path = Store.path ~common_dir:(git_dir dir) in
+  with_db path (fun db ->
+      migrate db 9;
+      migrate db 10;
+      refused db ~naming:"NOT NULL" 10 "UPDATE patchsets SET base_branch = NULL");
+  Alcotest.check strings "base branches" [ "1 main"; "2 main" ]
+    (rows path "SELECT n || ' ' || base_branch FROM patchsets ORDER BY n")
+
 let a_review_always_has_an_update_time () =
   with_repo @@ fun dir ->
   ignore (review_with_history dir);
@@ -167,6 +178,8 @@ let down_restores_the_schema () =
     (at "i.db" [ 7; 6 ]);
   Alcotest.check strings "version 8 from 9" (at "j.db" [ 8 ])
     (at "k.db" [ 9; 8 ]);
+  Alcotest.check strings "version 9 from 10" (at "l.db" [ 9 ])
+    (at "m.db" [ 10; 9 ]);
   Alcotest.check strings "nothing keeps the older name" []
     (List.filter
        (fun sql -> Str_contains.contains sql "revision")
@@ -232,6 +245,7 @@ let tests =
     case "updates come from events" updates_come_from_events;
     case "rows survive down and up" rows_survive_down_and_up;
     case "a missing patchset is refused" a_missing_patchset_is_refused;
+    case "patchsets take their review's base" patchsets_take_their_review's_base;
     case "a review always has an update time" a_review_always_has_an_update_time;
     case "down restores the schema" down_restores_the_schema;
   ]

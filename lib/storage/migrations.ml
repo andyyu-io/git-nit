@@ -348,4 +348,23 @@ ALTER TABLE reviews ALTER COLUMN updated_at SET NOT NULL;
 ALTER TABLE reviews ALTER COLUMN updated_at DROP NOT NULL;
 |};
     };
+    (* Each patchset keeps the base branch it was compared with, so a change of
+       base shows between two patchsets. Patchsets before this take their
+       review's base branch now, which a review moved to the default base by
+       itself didn't always have. *)
+    {
+      version = 10;
+      name = "patchset base branches";
+      up =
+        {|
+ALTER TABLE patchsets ADD COLUMN base_branch TEXT;
+UPDATE patchsets SET base_branch = (
+  SELECT review.base FROM reviews AS review
+  WHERE review.id = patchsets.review);
+ALTER TABLE patchsets ALTER COLUMN base_branch SET NOT NULL;
+|};
+      down = {|
+ALTER TABLE patchsets DROP COLUMN base_branch;
+|};
+    };
   ]

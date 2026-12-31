@@ -150,6 +150,10 @@ let editing_a_review () =
   Alcotest.check string "both, the body" "Both" edited.body;
   let f = failure ~as_:"you" dir [ "review"; "edit"; rid; "--title"; "No" ] in
   Alcotest.check string "action" {|"edit_review"|} (field "action" f);
+  sh dir "git branch other main";
+  let edited = edit [ "--base"; "other" ] in
+  Alcotest.check string "base" "other" edited.base;
+  Alcotest.check string "title kept with the base" "Newer" edited.title;
   let r = cli ~as_:"agent" dir [ "review"; "edit"; rid ] in
   Alcotest.check int "without a change" 124 r.code
 
