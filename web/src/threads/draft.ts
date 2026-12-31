@@ -5,8 +5,10 @@ import { canDraw, type ParsedFile } from "../code/diffs.ts";
 /** A thread in your draft, not yet submitted. */
 export type PendingThread = { entry: A.DraftEntry; start: A.ThreadStart };
 
-/** Writes an entry on a review. */
-export type Write = (request: A.DraftRequest) => Promise<void>;
+/** Writes an entry on a review. [stored] is called once the entry is in your
+    draft, after which writing it again would make a second one, even if
+    publishing it then fails. */
+export type Write = (request: A.DraftRequest, stored: () => void) => Promise<void>;
 
 /** Whether you have started a review: what you write next joins it. */
 export const reviewing = (d: Drafting) => d.entries.length > 0;
@@ -22,7 +24,8 @@ export type Drafting = {
   /** Adds an entry to the draft. */
   add: Write;
   /** Adds an entry and submits the draft at once: for when it is empty. If
-      submitting fails, the entry stays in the draft. */
+      submitting fails, or the forge of a pull request doesn't make the change,
+      the entry stays in the draft. */
   publish: Write;
   /** Replaces an entry's text. */
   edit: (entry: A.DraftEntryId, body: string) => Promise<void>;
@@ -32,6 +35,9 @@ export type Drafting = {
   /** Publishes a comment on the review as a whole at once, leaving the draft as it is. */
   commentOnReview: (body: string) => Promise<void>;
 };
+
+/** What can be done to an entry of your draft; once the review is closed, it can't be edited. */
+export type EntryChanges = Pick<Drafting, "discard"> & Partial<Pick<Drafting, "edit">>;
 
 /** The new threads of a draft. */
 export function pendingThreads(d: Drafting): PendingThread[] {

@@ -154,6 +154,28 @@ end = struct
   let unwrap s = s
 end
 
+(* An id that a forge gave something, kept as it is. *)
+module type FORGE_ID = sig
+  type t
+
+  val of_string : string -> t
+  val to_string : t -> string
+  val equal : t -> t -> bool
+  val pp : Format.formatter -> t -> unit
+end
+
+module Forge_id () : FORGE_ID = struct
+  type t = string
+
+  let of_string s = s
+  let to_string s = s
+  let equal = String.equal
+  let pp = Format.pp_print_string
+end
+
+module Forge_thread_id = Forge_id ()
+module Forge_review_id = Forge_id ()
+
 (* A git blob id: a file's contents. *)
 module Blob_id : sig
   type t

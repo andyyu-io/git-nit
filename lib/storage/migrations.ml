@@ -331,4 +331,84 @@ ALTER TABLE events DROP COLUMN review_comment;
 DROP TABLE review_comments;
 |};
     };
+    {
+      version = 9;
+      name = "pull requests";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN pull_request_forge TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_url TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_number INTEGER;
+|};
+      down =
+        {|
+ALTER TABLE reviews DROP COLUMN pull_request_number;
+ALTER TABLE reviews DROP COLUMN pull_request_url;
+ALTER TABLE reviews DROP COLUMN pull_request_forge;
+|};
+    };
+    {
+      version = 10;
+      name = "mirrors";
+      up =
+        {|
+CREATE TABLE mirrors (
+  review INTEGER PRIMARY KEY REFERENCES reviews (id),
+  format TEXT NOT NULL,
+  contents TEXT NOT NULL,
+  synced_at TEXT NOT NULL) STRICT;
+|};
+      down = {|
+DROP TABLE mirrors;
+|};
+    };
+    {
+      version = 11;
+      name = "publishing to forges";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN pull_request_state TEXT;
+ALTER TABLE reviews ADD COLUMN pull_request_created_at TEXT;
+UPDATE reviews
+SET
+  pull_request_state = coalesce(
+    (
+      SELECT lower(json_extract(contents, '$.state'))
+      FROM mirrors
+      WHERE mirrors.review = reviews.id
+    ),
+    'open'),
+  pull_request_created_at = created_at
+WHERE pull_request_forge IS NOT NULL;
+CREATE TABLE mirrored_threads (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  n INTEGER NOT NULL,
+  forge_id TEXT NOT NULL,
+  PRIMARY KEY (review, n),
+  UNIQUE (review, forge_id)) STRICT, WITHOUT ROWID;
+CREATE TABLE forge_drafts (
+  review INTEGER NOT NULL REFERENCES reviews (id),
+  author TEXT NOT NULL,
+  forge_id TEXT,
+  verdict TEXT NOT NULL,
+  body TEXT,
+  published_at TEXT,
+  PRIMARY KEY (review, author)) STRICT, WITHOUT ROWID;
+CREATE TABLE forge_draft_entries (
+  review INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  entry INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  PRIMARY KEY (review, author, entry),
+  FOREIGN KEY (review, author) REFERENCES forge_drafts (review, author)) STRICT, WITHOUT ROWID;
+|};
+      down =
+        {|
+DROP TABLE forge_draft_entries;
+DROP TABLE forge_drafts;
+DROP TABLE mirrored_threads;
+ALTER TABLE reviews DROP COLUMN pull_request_created_at;
+ALTER TABLE reviews DROP COLUMN pull_request_state;
+|};
+    };
   ]

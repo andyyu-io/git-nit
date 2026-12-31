@@ -157,6 +157,7 @@ const thread = (state: A.ThreadState["kind"], line: number): Note => ({
       review: 1,
       n: 1,
       patchset: 1,
+      commit: "h1",
       path: "far.ts",
       side: newSide,
       line_start: line,

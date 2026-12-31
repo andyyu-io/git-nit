@@ -13,6 +13,8 @@ const batch = (n: number, submitted_at: string): A.Batch => ({
   author: you,
   verdict: { kind: "Comment" },
   comment: { n, author: you, body: "Nice", batch: n, created_at: submitted_at },
+  is_yours: true,
+  dismissed: false,
   patchset: 1,
   threads: [],
   submitted_at,
@@ -52,6 +54,31 @@ test("a batch of only replies or state changes isn't on the timeline", () => {
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, replied] }), kept);
   const approved: A.Batch = { ...replied, verdict: { kind: "Approve" } };
   assert.deepEqual(kinds({ ...r, batches: [...r.batches, approved] }), [...kept, "batch 2026-01-06"]);
+});
+
+test("a dismissed review without a text stays on the timeline", () => {
+  const dismissed = { ...batch(3, "2026-01-06T00:00:00.000000Z"), comment: undefined, dismissed: true };
+  const r = review();
+  assert.deepEqual(kinds({ ...r, batches: [...r.batches, dismissed] }), [...kinds(r), "batch 2026-01-06"]);
+});
+
+test("a pull request's first patchset comes before what was published ahead of its review", () => {
+  const pull_request: A.PullRequest = {
+    forge: { kind: "Github" },
+    url: "https://github.com/a/b/pull/1",
+    number_: 1,
+    state: { kind: "Open" },
+    created_at: "2025-12-01T00:00:00.000000Z",
+  };
+  const r = { ...review(), pull_request };
+  const earlier = batch(3, "2025-12-01T00:00:00.000000Z");
+  assert.deepEqual(kinds({ ...r, batches: [earlier, ...r.batches] }), [
+    "patchset 2025-12-01",
+    "batch 2025-12-01",
+    "batch 2026-01-02",
+    "patchset 2026-01-03",
+    "batch 2026-01-05",
+  ]);
 });
 
 test("a review comment is on the timeline, in time order, unless its batch is", () => {

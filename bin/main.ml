@@ -210,6 +210,17 @@ let request =
             ())
       $ identity $ title $ optional_body $ base $ head)
 
+let pr =
+  cmd "pr"
+    "Fetch a GitHub pull request, check it out in a worktree of its own and \
+     open a review of it, or bring its review up to date. Needs $(b,gh), \
+     logged in."
+    Term.(
+      const (fun who n ->
+          run Output.review who (fun session ->
+              Pull_requests.open_ session `Github n))
+      $ identity $ pos_int 0 "NUMBER")
+
 let positive =
   let parse s =
     match int_of_string_opt s with
@@ -644,7 +655,9 @@ let serve_on stdenv session ~print ~sw ~keymap ~themes ~auto_index ~poll_seconds
       announce stdenv ~print ~no_open (Server.Listener.url socket));
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Auto_index.run auto_index stdenv ~poll_seconds);
-  Server.run session ~clock ~auto_index ~keymap ~themes socket
+  let auto_sync = Auto_sync.create session in
+  Eio.Fiber.fork_daemon ~sw (fun () -> Auto_sync.run auto_sync);
+  Server.run session ~clock ~auto_index ~auto_sync ~keymap ~themes socket
 
 let serve =
   let port =
@@ -751,6 +764,7 @@ let () =
             thread_commands;
             draft_commands;
             index_commands;
+            pr;
             serve;
             skill;
             version;

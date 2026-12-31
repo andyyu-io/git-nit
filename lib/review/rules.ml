@@ -18,6 +18,15 @@ let require_live (review : Store.Reviews.row) =
   | `Closed _ -> Error.fail (Review_closed review.id)
   | `Open | `Approved -> ()
 
+let may_write (review : Store.Reviews.row) (actor : author) =
+  match (review.pull_request, actor.kind) with
+  | Some _, `Agent -> false
+  | Some _, `Person | None, (`Agent | `Person) -> true
+
+let require_may_write review actor =
+  if not (may_write review actor) then
+    Error.fail (Pull_request_person_only review.id)
+
 let allowed_from : thread_state -> thread_state list = function
   | `Addressed -> [ `Open ]
   | `Resolved -> [ `Open; `Addressed ]

@@ -205,6 +205,7 @@
             pkgs.sqlite
             pkgs.nodejs
             pkgs.hyperfine
+            pkgs.gh
           ];
         };
       }

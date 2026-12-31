@@ -282,8 +282,13 @@ type thread_change = {
 type thread = {
   review: review_id (** The review it is on. *);
   n: thread_no (** The thread's number in its review. *);
-  patchset: patchset_no
-    (** The patchset it was started on; its lines refer to that patchset. *);
+  patchset: patchset_no option
+    (**
+      The patchset it was started on; absent if it was started on a forge, on
+      a commit that is no patchset here.
+    *);
+  commit: oid
+    (** The head it was started on; its lines refer to the diff of that. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: line (** The first line. *);
@@ -386,6 +391,11 @@ type themes = {
   dark: theme (** Used while the system is set to dark: nit.theme.dark. *)
 }
 
+type synced_event = {
+  review: review_id
+    (** The review whose pull request changed on its forge. *)
+}
+
 (**
   A symbol in one code index: files read from the same index give the same
   symbol the same number, and another index, even a later one of the same
@@ -427,6 +437,13 @@ type review_comment = {
 (** An entry in someone's draft, unique in the repository. *)
 type draft_entry_id = Ids.Draft_entry_id.t
 
+type failed_change = {
+  entry: draft_entry_id (** The draft entry it came from. *);
+  thread: thread_no (** The thread it was to change. *);
+  wanted: thread_state (** The state it was to move the thread to. *);
+  reason: string (** Why it failed, for people. *)
+}
+
 type conflicting_change = {
   entry: draft_entry_id (** The draft entry it came from. *);
   thread: thread_no (** The thread. *);
@@ -443,7 +460,17 @@ type batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   comment: review_comment option (** Its comment on the review as a whole. *);
-  patchset: patchset_no (** The latest patchset when it was submitted. *);
+  is_yours: bool (** Whether the viewer submitted it. *);
+  dismissed: bool
+    (**
+      Whether its verdict was dismissed on the forge, which no longer says
+      what it was.
+    *);
+  patchset: patchset_no option
+    (**
+      The latest patchset when it was submitted; absent if it was submitted
+      on a forge, on a commit that is no patchset here or on none.
+    *);
   threads: thread_change list
     (**
       What it did to each thread it has comments or state changes on, by
@@ -453,10 +480,19 @@ type batch = {
 }
 
 type submitted = {
-  batch: batch (** The batch the draft became. *);
+  batch: batch option
+    (**
+      The batch the draft became; absent on a pull request if it only changed
+      the state of threads, or hasn't been read back from the forge yet.
+    *);
   conflicts: conflicting_change list
     (**
       State changes that could not be applied; empty when everything applied.
+    *);
+  failures: failed_change list
+    (**
+      State changes that the forge of a pull request didn't make; empty when
+      it made all.
     *)
 }
 
@@ -487,6 +523,26 @@ type review_state = [
       *)
 ]
 
+type pull_request_state = [
+    `Open (** It can still be merged. *)
+  | `Merged (** It was merged. *)
+  | `Closed (** It was closed without being merged. *)
+]
+
+type forge_kind = [ `Github (** GitHub. *) ]
+
+type pull_request = {
+  forge: forge_kind (** Where it is. *);
+  url: string (** Its page there. *);
+  number: int (** Its number in its repository. *);
+  state: pull_request_state
+    (**
+      What it was when the forge was last asked. Its review stays open if it
+      was merged or closed before the review was opened.
+    *);
+  created_at: time (** When it was opened there. *)
+}
+
 type review_summary = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -501,7 +557,9 @@ type review_summary = {
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *)
+    (** When its last patchset, batch, review comment or closing was. *);
+  pull_request: pull_request option
+    (** The pull request it is a review of, if it isn't of a local branch. *)
 }
 
 type review_state_kind = [
@@ -566,6 +624,8 @@ type review_detail = {
   created_at: time (** When it was requested. *);
   updated_at: time
     (** When its last patchset, batch, review comment or closing was. *);
+  pull_request: pull_request option
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
@@ -613,6 +673,8 @@ type review = {
   created_at: time (** When it was requested. *);
   updated_at: time
     (** When its last patchset, batch, review comment or closing was. *);
+  pull_request: pull_request option
+    (** The pull request it is a review of, if it isn't of a local branch. *);
   body: string (** The longer description; may be empty. *);
   patchsets: patchset list (** Every patchset, oldest first. *)
 }
@@ -683,6 +745,8 @@ type event = [
       (** A comment on the review as a whole was published by itself. *)
   | `Closed of closed_event
       (** The author or a reviewer closed the review. *)
+  | `Synced of synced_event
+      (** Something was published, edited or deleted on the forge. *)
 ]
 
 type logged_event = {
@@ -996,6 +1060,14 @@ type commit = {
   authored_at: time (** When git says it was written. *);
   subject: string (** The first line of its message. *);
   body: string (** The rest of its message; empty when there is none. *)
+}
+
+type commented = {
+  comment: review_comment option
+    (**
+      The comment; absent if it was published on a pull request's forge and
+      hasn't been read back from it yet.
+    *)
 }
 
 (** Where a page of branches ends, to ask for the next with. *)

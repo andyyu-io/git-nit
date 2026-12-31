@@ -72,8 +72,13 @@
   color: var(--attention);
 }
 
-.pill-resolved {
+.pill-resolved,
+.pill-merged {
   color: var(--done);
+}
+
+.pill-closed {
+  color: var(--closed);
 }
 
 .pill-changed {

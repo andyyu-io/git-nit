@@ -6,6 +6,7 @@
   caqti-eio
   eio
   eio.unix
+  forge
   fs
   git
   logging

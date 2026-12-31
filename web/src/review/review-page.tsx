@@ -1,25 +1,28 @@
-import { createResource, Show, type ParentProps } from "solid-js";
+import { createEffect, createResource, onCleanup, Show, type ParentProps } from "solid-js";
 import { useParams } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
-import { eventReview, lastEvent } from "../lib/live";
+import { eventReview, lastEvent, setViewing } from "../lib/live";
 import { QuotedFromContext } from "../threads/quoted";
 import { LoadError } from "../ui/ui";
 import { createQuotedFrom } from "./quoted-from";
 import { createReviewData, ReviewContext } from "./review-data";
 import { Header } from "./review-header";
+import { keepReview } from "./keep-review";
 import { PushNotice } from "./push-notice";
 import { readWithDiff } from "./shown";
 
 export function ReviewPage(props: ParentProps) {
   const params = useParams();
   const id = () => Number(params.id);
+  createEffect(() => setViewing(id()));
+  onCleanup(() => setViewing(undefined));
   const changed = () => {
     const e = lastEvent();
     return { id: id(), seq: e && eventReview(e.event) === id() ? e.seq : undefined };
   };
-  const [review, { refetch }] = createResource(changed, ({ id }, { value }: { value: A.ReviewDetail | undefined }) =>
-    value?.id === id ? readWithDiff(id) : client.review(id),
+  const [review, { refetch }] = createResource(changed, async ({ id }, { value }: { value?: A.ReviewDetail }) =>
+    keepReview(value, await (value?.id === id ? readWithDiff(id) : client.review(id))),
   );
   return (
     <main class="page">

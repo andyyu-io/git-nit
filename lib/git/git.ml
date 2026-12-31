@@ -27,50 +27,17 @@ type repo = {
 let root r = r.root
 let common_dir r = r.common_dir
 
-type output = { code : int option; out : string; err : string }
-
-let read_all source =
-  Eio.Buf_read.parse_exn ~max_size:max_int Eio.Buf_read.take_all source
-
-(* Writes all of a command's input. One that exits without reading it all closes
-   the pipe, and its exit code and what it printed say why. *)
-let write_all sink text =
-  (try Eio.Flow.copy_string text sink
-   with Eio.Io (Eio.Net.E (Connection_reset _), _) -> ());
-  Eio.Flow.close sink
-
 let run ?stdin proc dir args =
   let elapsed = Logging.stopwatch () in
-  Eio.Switch.run @@ fun sw ->
-  let out_r, out_w = Eio_unix.pipe sw in
-  let err_r, err_w = Eio_unix.pipe sw in
-  let input = Option.map (fun text -> (text, Eio_unix.pipe sw)) stdin in
-  let child =
-    Eio.Process.spawn ~sw proc
-      ?stdin:(Option.map (fun (_, (in_r, _)) -> in_r) input)
-      ~stdout:out_w ~stderr:err_w
-      ("git" :: "-C" :: Path.to_string dir :: args)
-  in
-  Eio.Flow.close out_w;
-  Eio.Flow.close err_w;
-  Option.iter (fun (_, (in_r, _)) -> Eio.Flow.close in_r) input;
-  let open Concurrently in
-  let+ out = fun () -> read_all out_r
-  and+ err = fun () -> read_all err_r
-  and+ () =
-   fun () -> Option.iter (fun (text, (_, in_w)) -> write_all in_w text) input
-  in
-  let code =
-    match Eio.Process.await child with
-    | `Exited n -> Some n
-    | `Signaled _ -> None
+  let o =
+    Command.run ?stdin proc ("git" :: "-C" :: Path.to_string dir :: args)
   in
   Log.debug (fun m ->
       m "ran git"
-        [ args_field args; code_field code; Logging.duration (elapsed ()) ]);
-  { code; out; err }
+        [ args_field args; code_field o.code; Logging.duration (elapsed ()) ]);
+  o
 
-let failed args (o : output) = Error.fail (Git_failed (args, o.err))
+let failed args (o : Command.output) = Error.fail (Git_failed (args, o.err))
 
 let ok ?stdin proc dir args =
   let o = run ?stdin proc dir args in
@@ -169,6 +136,7 @@ let resolve_ref repo ref =
   |> Option.map (fun out -> String.trim out |> Oid.of_string)
 
 let branch_ref branch = Format.asprintf "refs/heads/%s" branch
+let remote_ref branch = Format.asprintf "refs/remotes/%s" branch
 let resolve_branch repo branch = resolve_ref repo (branch_ref branch)
 
 type base_heads = { local : Oid.t; upstream : Oid.t option; tip : Oid.t option }
@@ -192,13 +160,14 @@ let base_heads repo branch =
       "for-each-ref";
       "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
       branch_ref branch;
+      remote_ref branch;
     ]
   |> String.lines
   |> List.find_map @@ fun line ->
      match String.split_on_char ' ' line with
      | [ ref; local; upstream_ref; track ] ->
          (* The pattern also lists the branches under [branch/]. *)
-         if String.equal ref (branch_ref branch) then
+         if List.mem ref [ branch_ref branch; remote_ref branch ] then
            Some (tracked repo ~local:(Oid.of_string local) ~upstream_ref ~track)
          else None
      | _ -> Format.kasprintf failwith "Git.base_heads: a line %S" line
@@ -206,11 +175,16 @@ let base_heads repo branch =
 let base_revs { local; upstream; tip = _ } =
   List.map Oid.to_string (local :: Option.to_list upstream)
 
-let merge_base repo ~base (head : Oid.t) =
-  let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
-  git_opt repo ("merge-base" :: Oid.to_string head :: base_revs heads)
+let common_ancestor repo ~base (head : Oid.t) revs =
+  git_opt repo ("merge-base" :: Oid.to_string head :: revs)
   |> Error.or_fail (No_merge_base (base, head))
   |> String.trim |> Oid.of_string
+
+let merge_base repo ~base head =
+  base_heads repo base
+  |> Error.or_fail (Branch_not_found base)
+  |> base_revs
+  |> common_ancestor repo ~base head
 
 let head repo =
   git repo [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
@@ -388,6 +362,121 @@ let checkouts repo =
   |> worktree_records
   |> List.filter_map (checkout repo)
 
+type remote = { name : string; url : string }
+
+let remotes repo =
+  config_section repo "remote"
+  |> List.filter_map @@ fun ({ name; value } : config_entry) ->
+     match (Filename.check_suffix name ".url", value) with
+     | true, Some url -> Some { name = Filename.chop_suffix name ".url"; url }
+     | true, None | false, _ -> None
+
+let is_ancestor repo oid ~of_ =
+  git_opt repo
+    [ "merge-base"; "--is-ancestor"; Oid.to_string oid; Oid.to_string of_ ]
+  |> Option.is_some
+
+let pull_request_ref n = Format.asprintf "refs/git-nit/pull/%d" n
+let checked_out_pull_request repo n = resolve_ref repo (pull_request_ref n)
+
+(* Under a directory of its own: git can't have both [pull/7] and
+   [pull/7/base]. *)
+let pull_request_base_ref n = Format.asprintf "refs/git-nit/pull-base/%d" n
+let fetched_ref n = Format.asprintf "refs/git-nit/fetched/%d" n
+
+type pull_request_base = Branch of string | At of Oid.t
+
+(* Without [FETCH_HEAD], which any other fetch in the checkout rewrites. *)
+let fetch_args = [ "fetch"; "--quiet"; "--no-tags"; "--no-write-fetch-head" ]
+
+let resolve_fetched repo ref =
+  match resolve_ref repo ref with
+  | Some oid -> oid
+  | None -> Format.kasprintf failwith "git fetched no %s" ref
+
+let fetch_pull_request repo n ~remote ~base ref =
+  let fetch base =
+    let head = Format.asprintf "+%s:%s" ref (fetched_ref n) in
+    ignore (git repo (fetch_args @ [ remote; head; base ]))
+  in
+  let tip =
+    match base with
+    | Branch branch ->
+        let tracking = remote_ref (Format.asprintf "%s/%s" remote branch) in
+        fetch (Format.asprintf "+%s:%s" (branch_ref branch) tracking);
+        resolve_fetched repo tracking
+    | At oid ->
+        fetch (Oid.to_string oid);
+        oid
+  in
+  ignore (git repo [ "update-ref"; pull_request_base_ref n; Oid.to_string tip ]);
+  resolve_fetched repo (fetched_ref n)
+
+let pull_request_merge_base repo n head =
+  let base = pull_request_base_ref n in
+  common_ancestor repo ~base head [ base ]
+
+let fetch_commits repo ~remote oids =
+  let fetched oids =
+    let o =
+      run repo.proc repo.root
+        (fetch_args @ (remote :: List.map Oid.to_string oids))
+    in
+    o.code = Some 0
+  in
+  match oids with
+  | [] -> []
+  | _ :: _ when fetched oids -> []
+  | _ :: _ ->
+      (* Fails if the remote can't be reached, which says nothing of them. *)
+      ignore (git repo [ "ls-remote"; remote; "HEAD" ]);
+      (* One the remote doesn't have fails them all. *)
+      oids |> List.filter (fun oid -> not (fetched [ oid ]))
+
+let check_out_pull_request repo n ~branch ~worktree head =
+  let set ref = ignore (git repo [ "update-ref"; ref; Oid.to_string head ]) in
+  let checkouts = checkouts repo in
+  let on_branch =
+    checkouts
+    |> List.find_opt @@ fun (c : checkout) ->
+       Option.equal String.equal c.branch (Some branch)
+  in
+  match on_branch with
+  | Some c ->
+      (* Unlike a reset, it fails rather than overwrite a file that git doesn't
+         track. *)
+      ignore
+        (git c.repo
+           [
+             "checkout";
+             "--quiet";
+             "--no-overwrite-ignore";
+             "-B";
+             branch;
+             Oid.to_string head;
+           ]);
+      set (pull_request_ref n)
+  | None ->
+      set (branch_ref branch);
+      set (pull_request_ref n);
+      let is_in_use =
+        checkouts
+        |> List.exists (fun (c : checkout) -> Path.equal c.repo.root worktree)
+      in
+      (* Someone checked out another branch there: it's theirs to go back. *)
+      if not is_in_use then
+        (* Forced, as git still has the branch in a worktree that was deleted. *)
+        ignore
+          (git repo
+             [
+               "worktree";
+               "add";
+               "--quiet";
+               "--force";
+               Path.to_string worktree;
+               branch;
+             ])
+
 let count repo revs =
   let out = git repo ("rev-list" :: "--count" :: revs) in
   match String.trim out |> int_of_string_opt with
@@ -516,6 +605,8 @@ let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
        "--literal-pathspecs";
        "diff";
        "-U0";
+       "--inter-hunk-context=0";
+       "--diff-algorithm=default";
        "-M";
        "--no-ext-diff";
        "--no-color";

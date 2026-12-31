@@ -8,6 +8,7 @@ type kind =
   | Batch_published of Batch_no.t
   | Review_comment_published of Review_comment_no.t
   | Review_closed
+  | Mirror_synced
 
 type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
@@ -16,12 +17,14 @@ let encode = function
   | Batch_published n -> Ok ("batch", None, Some n, None)
   | Review_comment_published n -> Ok ("review_comment", None, None, Some n)
   | Review_closed -> Ok ("closed", None, None, None)
+  | Mirror_synced -> Ok ("synced", None, None, None)
 
 let decode = function
   | "patchset", Some n, None, None -> Ok (Patchset_published n)
   | "batch", None, Some n, None -> Ok (Batch_published n)
   | "review_comment", None, None, Some n -> Ok (Review_comment_published n)
   | "closed", None, None, None -> Ok Review_closed
+  | "synced", None, None, None -> Ok Mirror_synced
   | name, _, _, _ -> Error (Format.asprintf "a malformed %s event" name)
 
 let kind =

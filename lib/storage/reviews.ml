@@ -13,6 +13,7 @@ type row = {
   state : Review_state.t;
   created_at : Time.t;
   updated_at : Time.t;
+  pull_request : pull_request option;
 }
 
 (* Who closed it, their kind from the join [select] names [closer], and
@@ -34,6 +35,28 @@ let closure =
           Error "a review's closed_by and closed_at must be set together")
     Ty.(t3 (option author_name) (option author_kind) (option time))
 
+let pull_request =
+  Ty.custom
+    ~encode:(fun (p : pull_request option) ->
+      match p with
+      | Some p ->
+          Ok
+            ( Some p.forge,
+              Some p.url,
+              Some p.number,
+              Some p.state,
+              Some p.created_at )
+      | None -> Ok (None, None, None, None, None))
+    ~decode:(function
+      | Some forge, Some url, Some number, Some state, Some created_at ->
+          Ok (Some ({ forge; url; number; state; created_at } : pull_request))
+      | None, None, None, None, None -> Ok None
+      | _ -> Error "a pull request's columns must be set together")
+    Ty.(
+      t5 (option forge_kind) (option string) (option int)
+        (option pull_request_state)
+        (option time))
+
 (* The state column and the closer columns, which must agree. *)
 let state_of id (kind : Review_state_kind.t) closed : (Review_state.t, _) result
     =
@@ -51,7 +74,19 @@ let state_of id (kind : Review_state_kind.t) closed : (Review_state.t, _) result
 let row =
   Ty.(
     product
-      (fun id title body author branch base kind closed created_at updated_at ->
+      (fun
+        id
+        title
+        body
+        author
+        branch
+        base
+        kind
+        closed
+        created_at
+        updated_at
+        pull_request
+      ->
         Result.map
           (fun state ->
             {
@@ -64,6 +99,7 @@ let row =
               state;
               created_at;
               updated_at;
+              pull_request;
             })
           (state_of id kind closed))
     @@ proj review_id (fun r -> r.id)
@@ -76,6 +112,7 @@ let row =
     @@ proj closure (fun r -> Review_state.closure r.state)
     @@ proj time (fun r -> r.created_at)
     @@ proj time (fun r -> r.updated_at)
+    @@ proj pull_request (fun r -> r.pull_request)
     @@ proj_end)
 
 let select =
@@ -94,7 +131,12 @@ let select =
         closer.kind,
         closed_at,
         created_at,
-        updated_at
+        updated_at,
+        pull_request_forge,
+        pull_request_url,
+        pull_request_number,
+        pull_request_state,
+        pull_request_created_at
       FROM reviews
       %s
       LEFT JOIN authors AS closer ON closer.name = reviews.closed_by
@@ -104,7 +146,9 @@ let select =
 let insert_sql =
   Db.Sql.v
     Ty.(
-      t7 string string author_name string string review_state_kind time
+      t2
+        (t7 string string author_name string string review_state_kind time)
+        pull_request
       -->! review_id)
     {|
       INSERT INTO reviews (
@@ -114,14 +158,20 @@ let insert_sql =
         branch,
         base,
         state,
-        created_at
+        created_at,
+        pull_request_forge,
+        pull_request_url,
+        pull_request_number,
+        pull_request_state,
+        pull_request_created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     |}
 
-let insert db ~title ~body ~author ~branch ~base ~created_at =
-  Db.find db insert_sql (title, body, author, branch, base, `Open, created_at)
+let insert db ~title ~body ~author ~branch ~base ~created_at ~pull_request =
+  Db.find db insert_sql
+    ((title, body, author, branch, base, `Open, created_at), pull_request)
 
 let find_sql =
   Db.Sql.v
@@ -258,6 +308,23 @@ let update db ?state ?title ?body ?base rid =
     |> Option.map (fun (s : Review_state.live) -> (s :> Review_state_kind.t))
   in
   Db.exec db update_sql (state, title, body, base, rid)
+
+let set_pull_request_sql =
+  Db.Sql.v
+    Ty.(t6 string string string pull_request_state time review_id -->. unit)
+    {|
+      UPDATE reviews
+      SET
+        title = ?,
+        body = ?,
+        base = ?,
+        pull_request_state = ?,
+        pull_request_created_at = ?
+      WHERE id = ?
+    |}
+
+let set_pull_request db rid ~title ~body ~base (p : pull_request) =
+  Db.exec db set_pull_request_sql (title, body, base, p.state, p.created_at, rid)
 
 let close_sql =
   Db.Sql.v

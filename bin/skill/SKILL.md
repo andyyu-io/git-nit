@@ -73,6 +73,8 @@ git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a s
 
 Only the review's author can mark threads addressed. If you aren't, reply instead.
 
+A review with a `pull_request` is a copy of one on GitHub. You can read it but not write on it, and `watch` gives only its new patchsets and its closing.
+
 ## Wait for a review
 
 Do this after requesting a review, after addressing one and after reviewing a branch. Run it in the background, as it blocks until there is something to read:

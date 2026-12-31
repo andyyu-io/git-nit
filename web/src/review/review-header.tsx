@@ -3,7 +3,7 @@ import { A as Link, useNavigate } from "@solidjs/router";
 import { useActions } from "../ui/keymap";
 import * as links from "../lib/links";
 import { SubmitReview } from "./submit";
-import { AuthorName, CopyableBranch, DiffStat, ReviewStateBadge } from "../ui/ui";
+import { AuthorName, BaseBranch, CopyableBranch, DiffStat, PullRequestLink, ReviewStateBadge } from "../ui/ui";
 import { useReview } from "./review-data";
 
 export function Header() {
@@ -28,8 +28,13 @@ export function Header() {
       <div class="review-meta">
         <ReviewStateBadge state={r().state} />
         <span>
-          <b><AuthorName author={r().author} /></b> wants to merge into <CopyableBranch name={r().base} /> from <CopyableBranch name={r().branch} />
+          <b><AuthorName author={r().author} /></b> wants to merge into{" "}
+          <Show when={r().pull_request} fallback={<CopyableBranch name={r().base} />}>
+            <BaseBranch review={r()} />
+          </Show>{" "}
+          from <CopyableBranch name={r().branch} />
         </span>
+        <Show when={r().pull_request}>{(p) => <PullRequestLink pullRequest={p()} />}</Show>
       </div>
       <nav class="tabs">
         <Link href={base()} end activeClass="active">
@@ -43,7 +48,14 @@ export function Header() {
         </Link>
         <span class="tabs-end">
           <Show when={totals()}>{(t) => <DiffStat additions={t().a} deletions={t().d} />}</Show>
-          <Show when={drafting()}>{(d) => <SubmitReview drafting={d()} files={files()} verdicts={r().verdicts} />}</Show>
+          <Show when={drafting()}>{(d) => (
+              <SubmitReview
+                drafting={d()}
+                files={files()}
+                verdicts={r().verdicts}
+                pullRequest={r().pull_request}
+              />
+            )}</Show>
         </span>
       </nav>
     </header>

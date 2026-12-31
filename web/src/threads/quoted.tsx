@@ -13,11 +13,14 @@ export const QuotedFromContext = createContext<QuotedFrom>();
 export type Quote = { path: string; side: A.Side; line_start: number; quoted: string };
 
 /** The lines a thread was started on, as they were then. They show plain until
-    their whole file is coloured, as they can start inside a comment or string. */
-export function Quoted(props: { of: Quote; patchset: A.PatchsetNo }) {
+    their whole file is coloured, as they can start inside a comment or string.
+    Those of a thread that was started on no patchset here stay plain. */
+export function Quoted(props: { of: Quote; patchset: A.PatchsetNo | undefined }) {
   const quotedFrom = useContext(QuotedFromContext);
   if (!quotedFrom) throw new Error("a quote drawn outside a review page");
-  const sources = createMemo(() => quotedFrom(props.patchset, props.of.side));
+  const sources = createMemo(() =>
+    props.patchset === undefined ? undefined : quotedFrom(props.patchset, props.of.side),
+  );
   createEffect(() => void sources()?.read(props.of.path));
   const colours = () => {
     const source = sources()?.get(props.of.path);

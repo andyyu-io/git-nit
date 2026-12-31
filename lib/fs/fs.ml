@@ -45,6 +45,37 @@ let canonicalize path =
   | resolved -> Some (Path.of_string resolved)
   | exception Unix.Unix_error _ -> None
 
+(* One path for a file however its directory is reached. *)
+let resolved path =
+  let ( let* ) = Option.bind in
+  let* directory = Path.parent path in
+  let* name = Path.file_name path in
+  let* directory = canonicalize directory in
+  Some Path.(directory / name)
+
+(* A process can take its own [Unix.lockf] locks again, and closing the file
+   frees them, so those are kept here too. *)
+let locked = ref []
+
+let with_lock path f =
+  let path = resolved path |> Option.value ~default:path in
+  let is_held = List.exists (Path.equal path) !locked in
+  if is_held then None
+  else begin
+    locked := path :: !locked;
+    Fun.protect ~finally:(fun () ->
+        locked := List.filter (fun held -> not (Path.equal path held)) !locked)
+    @@ fun () ->
+    let fd =
+      Eio_unix.run_in_systhread @@ fun () ->
+      Unix.openfile (Path.to_string path) [ O_RDWR; O_CREAT; O_CLOEXEC ] 0o600
+    in
+    Fun.protect ~finally:(fun () -> Unix.close fd) @@ fun () ->
+    match Unix.lockf fd F_TLOCK 0 with
+    | () -> Some (f ())
+    | exception Unix.Unix_error ((EAGAIN | EACCES), _, _) -> None
+  end
+
 let reason = function
   | Eio.Fs.E
       ( Already_exists (Eio_unix.Unix_error (code, _, _))

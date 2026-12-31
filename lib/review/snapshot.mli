@@ -8,11 +8,12 @@ open Types
 type t = {
   review : Store.Reviews.row;
   patchsets : patchset list;
-  threads : Store.Threads.row list;
+  threads : Published.thread list;
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
-  batches : Store.Batches.row list;
+  batches : Published.batch list;
   review_comments : review_comment list;
+  verdicts : Verdict.t Published.allowed;
 }
 
 val read_in : Store.tx -> Review_id.t -> t
@@ -25,20 +26,25 @@ val side_oid : Side.t -> patchset -> Oid.t
 
 val anchors :
   Context.t ->
+  Store.Reviews.row ->
   patchset list ->
-  patchset:Patchset_no.t ->
+  made_on:Published.made_on ->
   side:Side.t ->
   path:Path.t ->
   Line_range.t ->
   anchor
-(** Follows lines from the patchset a thread was started or drafted on to the
-    latest, through a rename of their file. If that patchset's commit is gone
-    the thread is outdated: there is nothing to follow. *)
+(** Follows lines from the version a thread was started or drafted on to the
+    latest patchset of a review, through a rename of their file. If that
+    version's commit is gone the thread is outdated: there is nothing to follow.
+*)
 
 val thread_states : t -> thread_state list
 (** The state of each thread, without the git diffs {!thread_views} follows
     their lines through. *)
 
+val verdicts : Context.t -> t -> verdict list
+(** Those the actor may submit a batch with; none if they may not submit. *)
+
 val thread_views : Context.t -> t -> thread list
-val batch_views : t -> batch list
+val batch_views : Context.t -> t -> batch list
 val review_view : Context.t -> Review_id.t -> review

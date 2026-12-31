@@ -47,4 +47,8 @@ val submit :
     someone else acted first: a state change the thread can no longer make is
     reported as a conflict, with who made the change it conflicts with, and its
     comment is still posted. A change to the state the thread is already in
-    counts as applied. Approving or requesting changes is for reviewers only. *)
+    counts as applied. Approving or requesting changes is for reviewers only.
+
+    On a review of a pull request it is published on the forge, by
+    {!Forge_publishing}: that can fail, and then nothing was published. A state
+    change the forge refuses is one of the failures, and stays in the draft. *)

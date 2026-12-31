@@ -55,8 +55,8 @@ let with_server ?(serving = you) ?(config = "") f =
   Eio.Fiber.fork ~sw (fun () ->
       Server.run session ~clock:(Eio.Stdenv.clock stdenv)
         ~auto_index:(Auto_index.create session)
-        ~keymap:(Settings.keymap session) ~themes:(Settings.themes session)
-        ~stop socket);
+        ~auto_sync:(Auto_sync.create session) ~keymap:(Settings.keymap session)
+        ~themes:(Settings.themes session) ~stop socket);
   let client = Cohttp_eio.Client.make ~https:None net in
   let base = Server.Listener.url socket in
   let request ?(headers = []) ?body meth path =
@@ -122,7 +122,8 @@ let kinds (page : event_page) =
       | `Patchset _ -> "patchset"
       | `Batch _ -> "batch"
       | `Review_comment _ -> "review_comment"
-      | `Closed _ -> "closed")
+      | `Closed _ -> "closed"
+      | `Synced _ -> "synced")
     page.events
 
 let strings = Alcotest.(list string)
@@ -143,17 +144,18 @@ let drafting_and_submitting () =
   let submitted =
     Api_j.submitted_of_string (post s "/api/reviews/1/batches" "{}")
   in
-  Alcotest.check int "batch 1" 1 (Batch_no.to_int submitted.batch.n);
+  Alcotest.check int "batch 1" 1
+    (Batch_no.to_int (Option.get submitted.batch).n);
   let detail = Api_j.review_detail_of_string (get s "/api/reviews/1") in
   Alcotest.check int "one thread" 1 (List.length detail.threads)
 
 let commenting_on_a_review () =
   with_server @@ fun s ->
   let path = "/api/reviews/1/comments" in
-  let comment =
-    Api_j.review_comment_of_string (post s path {|{"body": "Nice"}|})
+  let { comment } : commented =
+    Api_j.commented_of_string (post s path {|{"body": "Nice"}|})
   in
-  Alcotest.check string "body" "Nice" comment.body;
+  Alcotest.check string "body" "Nice" (Option.get comment).body;
   Alcotest.check strings "events"
     [ "patchset"; "review_comment" ]
     (kinds (page s "/api/events?after=0"));

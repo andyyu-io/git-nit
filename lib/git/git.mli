@@ -65,7 +65,9 @@ type base_heads = {
     branch is out of date. A commit on either is on the base. *)
 
 val base_heads : repo -> string -> base_heads option
-(** Where a local branch and its upstream point, if the branch exists. *)
+(** Where a local branch and its upstream point, if the branch exists. Without a
+    local branch of that name, where the remote-tracking branch does, such as
+    [origin/main], which has no upstream. *)
 
 val merge_base : repo -> base:string -> Oid.t -> Oid.t
 (** Where a commit forked from the branch [base] or its upstream. *)
@@ -110,6 +112,46 @@ type checkout = {
 val checkouts : repo -> checkout list
 (** What the repository's worktrees have checked out, without worktrees whose
     directory is gone. *)
+
+type remote = { name : string; url : string }
+
+val remotes : repo -> remote list
+
+val is_ancestor : repo -> Oid.t -> of_:Oid.t -> bool
+(** Whether a commit is [of_] or reachable from it. *)
+
+(** {1 Pull requests} *)
+
+type pull_request_base =
+  | Branch of string
+  | At of Oid.t
+      (** Where the branch was when the pull request was merged or closed. Since
+          then its head can be on the branch, and so have nothing that the
+          branch lacks, or the branch can be gone. *)
+
+val fetch_pull_request :
+  repo -> int -> remote:string -> base:pull_request_base -> string -> Oid.t
+(** Fetch a pull request's head by its ref, whose commit it returns, and its
+    base, which it keeps for {!pull_request_merge_base}. For a [Branch] it
+    updates the remote-tracking branch too. *)
+
+val pull_request_merge_base : repo -> int -> Oid.t -> Oid.t
+(** Where a commit of a pull request forked from the base that
+    {!fetch_pull_request} last fetched for it. *)
+
+val fetch_commits : repo -> remote:string -> Oid.t list -> Oid.t list
+(** Fetch commits by their ids; those the remote doesn't have. Fails if it can't
+    be reached. *)
+
+val checked_out_pull_request : repo -> int -> Oid.t option
+(** The head {!check_out_pull_request} last checked out for a pull request. *)
+
+val check_out_pull_request :
+  repo -> int -> branch:string -> worktree:Path.t -> Oid.t -> unit
+(** Point [branch] at a pull request's head, in the worktree that has it checked
+    out or, without one, in a new one at [worktree], unless something else is
+    checked out there. Discards what the branch had, but fails rather than
+    overwrite a file in the worktree that git doesn't track. *)
 
 val ahead : repo -> base_heads -> Oid.t -> commit list
 (** The commits reachable from a commit that aren't on the base, oldest first.

@@ -33,6 +33,19 @@ To build it yourself, with Nix or [with opam alone](BUILDING.md#with-opam-withou
 
 It runs as `git nit` in any repository, with nothing to set up. Reviews are kept in the repository's `.git`, and all its worktrees share them.
 
+## Review a pull request
+
+With [`gh`](https://cli.github.com) installed and logged in:
+
+```
+git nit pr 123
+git nit serve
+```
+
+The first checks the pull request out in a worktree of its own, `<repo>-worktrees/pr-123` beside your checkout, and opens a review of it. While `serve` runs, new commits and comments on GitHub show up by themselves. Comment, reply and resolve as in any review: what you submit is published on GitHub as you, by `gh`. GitHub takes comments only on lines near a change. An agent can read the review but not write on it. Only GitHub works so far.
+
+If the project has an [index command](#click-through-the-code), `serve` runs it there, which can run the pull request's code.
+
 ## Set up your agent
 
 Install the skill that teaches it the commands. For Claude Code:

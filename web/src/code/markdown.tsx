@@ -10,6 +10,7 @@ import { createSlugs } from "../lib/slugs";
 import type { Spot } from "./names";
 import { idPrefix, safeHtml } from "./safe-html";
 import { fileLink } from "./text-links";
+import { toHtml } from "./to-html";
 import { CopyButton } from "../ui/ui";
 import "./markdown.css";
 
@@ -17,7 +18,7 @@ import "./markdown.css";
 type From = Pick<Spot, "commit" | "path">;
 
 /** Markdown with GitHub's extensions. A file's raw HTML and the repository's
-    images are drawn; in any other text, HTML is shown as text and images are links. */
+    images are drawn; in any other text, raw HTML isn't (see `toHtml`) and images are links. */
 export function Markdown(props: { source: string; from?: From }) {
   const prefix = `md${createUniqueId()}-`;
   const nodes = createMemo(() => (props.from ? renderFile(props.source, props.from) : renderText(props.source, prefix)));
@@ -45,7 +46,7 @@ export function CodeBlock(props: { text: string; language: string }) {
 /** `prefix` keeps each one's footnote ids apart from the others' on the page. */
 function renderText(source: string, prefix: string): Node[] {
   const t = document.createElement("template");
-  t.innerHTML = micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml({ clobberPrefix: prefix })] });
+  t.innerHTML = toHtml(source, prefix);
   return finish(t, undefined);
 }
 

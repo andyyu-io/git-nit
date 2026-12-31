@@ -6,6 +6,7 @@ module Listener = Listener
 type t = {
   session : Session.t;
   auto_index : Auto_index.t;
+  auto_sync : Auto_sync.t;
   clock : float Eio.Time.clock_ty Eio.Resource.t;
   hosts : string list;  (** The [Host] values that name this server. *)
   keymap : keymap;  (** Read from git config when the server started. *)
@@ -43,30 +44,34 @@ let status : Error.t -> Http.Status.t = function
   | Review_not_found _ | Thread_not_found _ | Draft_entry_not_found _
   | No_route _ ->
       `Not_found
-  | Author_only _ | Reviewer_only _ | Host_not_allowed _ | Origin_not_allowed _
-    ->
+  | Author_only _ | Reviewer_only _ | Pull_request_person_only _
+  | Host_not_allowed _ | Origin_not_allowed _ ->
       `Forbidden
   | Commit_not_found _ | Commit_not_indexed _ | No_index_log _
   | File_not_found _ | Blob_not_found _ | Branch_not_found _ ->
       `Not_found
   | Review_closed _ | Invalid_thread_transition _ | Detached_head
   | No_merge_base _ | Author_kind_mismatch _ | Open_review_exists _
-  | Nothing_to_submit _ ->
+  | Nothing_to_submit _ | Forge_draft_exists _ | Published_already _
+  | Submit_under_way | Drafted_lines_gone _ | Pull_request_branch_has_commits _
+  | Pull_request_worktree_has_changes _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_patchset _
-  | Review_state_not_settable _ ->
+  | Lines_not_in_diff _ | Review_state_not_settable _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
-  | Git_failed _ | Schema_mismatch _ | No_author | Agent_needs_name
-  | Unknown_key_action _ | Invalid_key _ | Key_bound_twice _
-  | Unknown_theme_setting _ | Unknown_theme _ | Unknown_theme_variable _
-  | Unknown_theme_base _ | Invalid_colour _ | Builtin_theme_redefined _
-  | Invalid_port _ | Port_in_use _ | Language_server_failed _
-  | No_files_to_index _ | No_index_command | Index_command_file_exists _
-  | No_projects_found _ | Index_command_in_git_config _
-  | Invalid_index_approval _ | Index_command_not_allowed _ | Uncommitted_changes
-  | Changed_while_indexing | Event_filter_failed _ | Index_command_failed _
-  | No_scip_files _ | Invalid_scip_file _ | Name_outside_file _ ->
+  | Git_failed _ | Forge_command_failed _ | Forge_command_missing _
+  | Forge_timed_out _ | No_remote_for_pull_request _ | Schema_mismatch _
+  | No_author | Agent_needs_name | Unknown_key_action _ | Invalid_key _
+  | Key_bound_twice _ | Unknown_theme_setting _ | Unknown_theme _
+  | Unknown_theme_variable _ | Unknown_theme_base _ | Invalid_colour _
+  | Builtin_theme_redefined _ | Invalid_port _ | Port_in_use _
+  | Language_server_failed _ | No_files_to_index _ | No_index_command
+  | Index_command_file_exists _ | No_projects_found _
+  | Index_command_in_git_config _ | Invalid_index_approval _
+  | Index_command_not_allowed _ | Uncommitted_changes | Changed_while_indexing
+  | Event_filter_failed _ | Index_command_failed _ | No_scip_files _
+  | Invalid_scip_file _ | Name_outside_file _ ->
       `Internal_server_error
 
 (* Requests and their answers *)
@@ -100,6 +105,8 @@ let sync_if_due t =
 
 let events t uri =
   sync_if_due t;
+  query uri "viewing" (num Review_id.of_int)
+  |> Option.iter (Auto_sync.view t.auto_sync);
   let after =
     query uri "after" position |> Option.value ~default:(Event_seq.of_int 0)
   in
@@ -200,7 +207,7 @@ let create_batch session rid body =
 
 let create_review_comment session rid body =
   let r = parse Api_j.review_comment_request_of_string body in
-  Reviews.comment session rid ~body:r.body
+  Review_comments.publish session rid ~body:r.body
 
 let path_in uri = required uri "path" (fun path -> Some (Path.of_string path))
 
@@ -250,8 +257,7 @@ let review_api { session; _ } rid (meth : Http.Method.t) path uri body =
   | `POST, [ "batches" ] ->
       create_batch session rid body |> json Api_j.string_of_submitted
   | `POST, [ "comments" ] ->
-      create_review_comment session rid body
-      |> json Api_j.string_of_review_comment
+      create_review_comment session rid body |> json Api_j.string_of_commented
   | `GET, [ "viewed" ] ->
       Reviews.viewed session rid |> json Api_j.string_of_viewed_files
   | `PUT, "viewed" :: (_ :: _ as segments) ->
@@ -455,12 +461,13 @@ let respond (r : Response.t) =
         read @@ fun body ->
         Cohttp_eio.Server.respond ~headers ~status:r.status ~body () writer
 
-let run session ~clock ~auto_index ~keymap ~themes ?stop socket =
+let run session ~clock ~auto_index ~auto_sync ~keymap ~themes ?stop socket =
   let p = Listener.port socket in
   let t =
     {
       session;
       auto_index;
+      auto_sync;
       clock :> float Eio.Time.clock_ty Eio.Resource.t;
       hosts =
         [ Format.asprintf "127.0.0.1:%d" p; Format.asprintf "localhost:%d" p ];

@@ -8,7 +8,7 @@ import { Markdown } from "../code/markdown";
 import { me } from "../lib/me";
 import { ActionError, AuthorAvatar, AuthorName } from "../ui/ui";
 import { AnchorPill, currentLabel, QuotedIfModified, ThreadPath } from "./comments";
-import { type PendingThread, type Drafting, written } from "./draft";
+import { type EntryChanges, type PendingThread, written } from "./draft";
 import { Quoted } from "./quoted";
 
 /** The new text of each draft entry being edited; undefined while it isn't being
@@ -17,7 +17,7 @@ import { Quoted } from "./quoted";
 const editTexts = keptSignals<string | undefined>(undefined);
 
 /** A reply or state change in your draft, as drawn in its thread. */
-export function PendingEntry(props: { entry: A.DraftEntry; drafting: Drafting }) {
+export function PendingEntry(props: { entry: A.DraftEntry; changes: EntryChanges }) {
   const what = (): { change?: A.ThreadState; body?: string } => {
     const a = props.entry.action;
     switch (a.kind) {
@@ -30,20 +30,20 @@ export function PendingEntry(props: { entry: A.DraftEntry; drafting: Drafting })
     }
   };
   return (
-    <PendingComment class="comment-pending" entry={props.entry} body={what().body} drafting={props.drafting}>
+    <PendingComment class="comment-pending" entry={props.entry} body={what().body} changes={props.changes}>
       <span class="pill pill-pending">Pending</span>
       <Show when={what().change}>{(s) => <span class="pending-change">{transition(s())}</span>}</Show>
     </PendingComment>
   );
 }
 
-/** A comment in your draft, with buttons to edit and discard its entry. Its
-    children follow your name. */
+/** A comment in your draft, with buttons to edit, where that can be done, and
+    discard its entry. Its children follow your name. */
 function PendingComment(props: {
   class?: string;
   entry: A.DraftEntry;
   body: string | undefined;
-  drafting: Drafting;
+  changes: EntryChanges;
   children?: JSX.Element;
 }) {
   const [text, setText] = editTexts(`${props.entry.id} ${props.entry.drafted_at}`);
@@ -53,11 +53,13 @@ function PendingComment(props: {
     setText(props.body ?? "");
     area?.focus({ preventScroll: true });
   };
+  const editing = () => props.changes.edit !== undefined && text() !== undefined;
   const save = () => {
+    const change = props.changes.edit;
     const body = written(text());
-    if (body === undefined) return;
+    if (body === undefined || change === undefined) return;
     void action.run(async () => {
-      await props.drafting.edit(props.entry.id, body);
+      await change(props.entry.id, body);
       setText(undefined);
     });
   };
@@ -72,7 +74,7 @@ function PendingComment(props: {
           {props.children}
         </div>
         <Show
-          when={text() !== undefined}
+          when={editing()}
           fallback={
             <Show when={props.body}>
               {(b) => (
@@ -109,15 +111,17 @@ function PendingComment(props: {
         </Show>
         <ActionError error={action.error()} />
       </div>
-      <Show when={text() === undefined}>
+      <Show when={!editing()}>
         <div class="comment-actions">
-          <button class="button button-small" disabled={action.busy()} onClick={edit}>
-            Edit
-          </button>
+          <Show when={props.changes.edit}>
+            <button class="button button-small" disabled={action.busy()} onClick={edit}>
+              Edit
+            </button>
+          </Show>
           <button
             class="button button-small"
             disabled={action.busy()}
-            onClick={() => void action.run(() => props.drafting.discard(props.entry.id))}
+            onClick={() => void action.run(() => props.changes.discard(props.entry.id))}
           >
             Discard
           </button>
@@ -128,7 +132,7 @@ function PendingComment(props: {
 }
 
 /** A thread you have drafted, as drawn in the diff. */
-export function PendingThreadView(props: { pending: PendingThread; drafting: Drafting }) {
+export function PendingThreadView(props: { pending: PendingThread; changes: EntryChanges }) {
   const s = () => props.pending.start;
   return (
     <div class="inline-thread inline-thread-pending">
@@ -142,13 +146,13 @@ export function PendingThreadView(props: { pending: PendingThread; drafting: Dra
         </span>
       </div>
       <QuotedIfModified on={s()} patchset={props.pending.entry.patchset} />
-      <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
+      <PendingComment entry={props.pending.entry} body={s().body} changes={props.changes} />
     </div>
   );
 }
 
 /** A thread you have drafted that the diff doesn't draw, with the lines it was drafted on. */
-export function UndrawnThreadView(props: { pending: PendingThread; drafting: Drafting }) {
+export function UndrawnThreadView(props: { pending: PendingThread; changes: EntryChanges }) {
   const s = () => props.pending.start;
   return (
     <div class="inline-thread inline-thread-pending">
@@ -157,7 +161,7 @@ export function UndrawnThreadView(props: { pending: PendingThread; drafting: Dra
         <AnchorPill anchor={s().anchor} />
       </div>
       <Quoted of={s()} patchset={props.pending.entry.patchset} />
-      <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
+      <PendingComment entry={props.pending.entry} body={s().body} changes={props.changes} />
     </div>
   );
 }

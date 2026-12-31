@@ -49,7 +49,10 @@ let summary ppf (r : review_summary) =
       Format.fprintf ppf "%a@,%s into %s, by %a, patchset %a@,%a, %d addressed"
         review_state r.state r.branch r.base author r.author Patchset_no.pp
         r.latest_patchset (count "open thread") r.open_threads
-        r.addressed_threads)
+        r.addressed_threads;
+      Option.iter
+        (fun (p : pull_request) -> Format.fprintf ppf "@,%s" p.url)
+        r.pull_request)
     ppf ()
 
 let reviews ppf = function
@@ -69,6 +72,7 @@ let summary_of_review
        addressed_threads;
        created_at;
        updated_at;
+       pull_request;
        body = _;
        patchsets = _;
      } :
@@ -85,6 +89,7 @@ let summary_of_review
     addressed_threads;
     created_at;
     updated_at;
+    pull_request;
   }
 
 let patchset ppf ({ n; base; head; seen_at } : patchset) =
@@ -113,10 +118,14 @@ let batch_threads ppf (changes : thread_change list) =
         (list ~pp_sep:comma Thread_no.pp)
         threads
 
+let on_patchset ppf =
+  Option.iter (Format.fprintf ppf " on patchset %a" Patchset_no.pp)
+
 let batch ppf (b : batch) =
-  Format.fprintf ppf "Batch %a, %a: %a %a on patchset %a%a" Batch_no.pp b.n
-    Time.pp_minute b.submitted_at author b.author verdict b.verdict
-    Patchset_no.pp b.patchset batch_threads b.threads;
+  Format.fprintf ppf "Batch %a, %a: %a %a%s%a%a" Batch_no.pp b.n Time.pp_minute
+    b.submitted_at author b.author verdict b.verdict
+    (if b.dismissed then " (dismissed)" else "")
+    on_patchset b.patchset batch_threads b.threads;
   below_if_any lines ppf
     (Option.bind b.comment (fun (c : review_comment) -> written c.body))
 
@@ -163,10 +172,10 @@ let addressed_in ppf =
 
 let thread ppf (t : thread) =
   let range : Line_range.t = { first = t.line_start; last = t.line_end } in
-  Format.fprintf ppf "Thread %a, %a%a: %a on patchset %a%a" Thread_no.pp t.n
-    Thread_state.pp t.state addressed_in t.addressed_in
+  Format.fprintf ppf "Thread %a, %a%a: %a%a%a" Thread_no.pp t.n Thread_state.pp
+    t.state addressed_in t.addressed_in
     (place ~path:t.path ~side:t.side)
-    range Patchset_no.pp t.patchset
+    range on_patchset t.patchset
     (anchor ~path:t.path ~range)
     t.anchor;
   below quote ppf t.quoted;
@@ -189,6 +198,7 @@ let review_of_detail
        addressed_threads;
        created_at;
        updated_at;
+       pull_request;
        body;
        patchsets;
        batches = _;
@@ -210,6 +220,7 @@ let review_of_detail
     addressed_threads;
     created_at;
     updated_at;
+    pull_request;
     body;
     patchsets;
   }
@@ -263,9 +274,17 @@ let conflict ppf (c : conflicting_change) =
     Thread_no.pp c.thread Thread_state.pp c.wanted author c.conflicted_with
     Thread_state.pp c.found
 
+let failure ppf (f : failed_change) =
+  Format.fprintf ppf
+    "Moving thread %a to %a failed, so that stays in your draft: %s"
+    Thread_no.pp f.thread Thread_state.pp f.wanted f.reason
+
 let submitted ppf (s : submitted) =
-  batch ppf s.batch;
-  sections conflict ppf s.conflicts
+  (match s.batch with
+  | Some b -> batch ppf b
+  | None -> Format.pp_print_string ppf "Submitted.");
+  sections conflict ppf s.conflicts;
+  sections failure ppf s.failures
 
 let watch_event ppf : watch_event -> unit =
   let did ~review ~at who what =

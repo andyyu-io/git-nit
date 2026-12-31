@@ -11,6 +11,11 @@ val role_of : review:Store.Reviews.row -> Author.t -> role
 val require_role :
   role -> Error.action -> review:Store.Reviews.row -> Author.t -> unit
 
+val may_write : Store.Reviews.row -> author -> bool
+(** Only people may on a pull request: it would appear as written by whoever is
+    logged in to the forge. *)
+
+val require_may_write : Store.Reviews.row -> author -> unit
 val require_live : Store.Reviews.row -> unit
 
 type transition =

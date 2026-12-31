@@ -18,15 +18,16 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 ## Layers
 
 - Each directory of `lib/` is a library, which can use only those its `dune` lists:
-  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`), and `Path` (a path, after Rust's `std::path`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
+  - `stdx`: extras to the standard library, such as `List.fold` and `List.last_opt`, and to Eio (`Concurrently`, `Command`), and `Path` (a path, after Rust's `std::path`). It uses none of the others, only `eio`, and any but `scip/proto` can use it. Each `dune` opens it with `-open Stdx`, so `List` has the extras without an `open`. A new helper belongs here only if it is general and used more than once.
   - `fs`: `Fs` (the filesystem, by path, through Eio). It uses only `stdx`, and any but `stdx` and `scip/proto` can use it.
   - `model`: the domain types (`Types`, from `api.atd` and `Ids`) and every `Error`. It uses only `fs` and `stdx`.
   - `logging`: `Logging` (log sources, typed fields and output). It uses only `fs` and `stdx`, and any but those, `model` and `scip` can use it.
   - `git`: `Git` (the `git` command). It reads commits, trees and blobs from one `git cat-file --batch-command` that stays running (`Objects`), since starting git takes about 10 ms.
+  - `forge`: `Forge` (the sites that host pull requests). `Provider.S` is what git-nit needs of one, and `Github` is one, through `gh`. What is particular to a forge stays in its module. It uses only `fs`, `model` and `stdx`.
   - `database`: `Db` (SQLite), `Ty` (column types), `Migrator`. It knows nothing of what is stored.
   - `storage`: `Store` (the reviews' queries, one submodule per table, each in a file of its own), `Migrations` (their schema).
   - `navigation`: `Indexing` (runs a project's index command), `Lookup` (finds a symbol's definition and uses), `Reading_order` (sorts files by which uses which), `Index_store` (the code indexes, in a database of their own). It uses `database` but not `storage`, so it knows nothing of reviews.
-  - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
+  - `review`: `Rules` (pure checks), `Views` (pure assembly of what callers see), the operations, each on a `Session` (a repository, its database and who acts): `Reviews`, `Review_comments`, `Drafts`, `Events`, `Repository` (git: commits, diffs and files), `Branches` (each compared with the base of its review), `Settings` (git config for the web UI) and `Indexes`; `Auto_index` (what `serve` indexes by itself, through `Indexes`); `Auto_sync` (what it reads from forges by itself, through `Pull_requests`); `Forge_publishing` (a draft, published on a pull request); `Forge_call` (time limits on what goes over the network); and what they need. `review.ml` lists the modules callers may use; it leaves out `Context` (what a `Session` holds), so callers can't reach the store.
   - `server`: `Server` (the web API and UI) and its `Listener` (the socket, and what to do when its port is taken). `Static` (the UI's files) and `Response` are for the server alone.
   - `indexer`: `Lsp_client` (a language server), `Lsp_index` (a `Code_index` from one). It doesn't use `database` or `storage`.
   - `cmt_index`: `Cmt_index` (a `Code_index` from the `.cmt` files dune leaves, read with `merlin-lib`). It uses only `fs`, `git`, `indexer`, `logging` and `stdx`.
@@ -41,7 +42,8 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
   - `diff`: a diff's files, drawn, with their tree.
   - `review`: the review page and its tabs.
   - `pages`: the other pages.
-- Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Session`, the operations and `Auto_index` only.
+- Each layer is a module with an `.mli` that hides how it works. The CLI and the server call `Session`, the operations, `Auto_index` and `Auto_sync` only.
+- What is published on a review is read through `Published.S`, which `Sources.of_review` picks: `Local` or `Mirror`. `Drafts.submit` publishes through `Local` or `Forge_publishing`. Only `Local` uses the store's threads, comments, state changes and batches.
 - Rules live in `Rules` and the operations, never in `Store`. `Store` doesn't start transactions; each operation groups its writes in one.
 - SQLite is reached through Caqti (`caqti-eio`, `caqti-driver-sqlite3`), which runs each statement in a system thread and keeps it prepared. Column types live in `lib/database/ty.ml`; a row is a `Ty.product` over its record, never read by column number.
 
@@ -86,6 +88,7 @@ git-nit is a local code review tool between people and agents, in OCaml 5 with a
 
 - Test against the real thing: real git repositories in temp directories, a real SQLite file. No stubs or mocks; a test that stubs what it's about only shows the code does what the stub assumes.
 - Test through each module's public interface, so tests pin down behaviour rather than internals.
+- `dune build @e2e` tests publishing on GitHub, with pull requests it opens and closes in `andyyu2004/git-nit-scratch`, or the repository `GIT_NIT_E2E_REPOSITORY` names. It needs `gh` logged in and takes a few minutes, so `dune test` and CI leave it out: run it after changing `lib/forge`, `Forge_publishing` or `Pull_requests`.
 - Every feature gets tests, and so does every error: for each rule, write the ways it can be broken and check the error says so.
 
 ## Process

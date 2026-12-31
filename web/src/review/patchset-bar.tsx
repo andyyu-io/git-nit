@@ -3,7 +3,6 @@ import { A as Link, useNavigate } from "@solidjs/router";
 import type * as A from "../api";
 import { shortOid } from "../lib/format";
 import * as links from "../lib/links";
-import { me } from "../lib/me";
 import { betweenRange, choices, compared, label, patchset, type Compared } from "./patchsets";
 import { useReview } from "./review-data";
 import { useShownRange } from "./shown";
@@ -84,7 +83,7 @@ function PatchsetPicker() {
     <details class="picker" ref={menu}>
       <summary class="button">Patchsets ▾</summary>
       <div class="picker-menu">
-        <For each={choices(review(), me())}>
+        <For each={choices(review())}>
           {(c) => (
             <Link
               href={links.files(review().id, c.range)}

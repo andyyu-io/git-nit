@@ -7,7 +7,7 @@ import { lastEvent } from "../lib/live";
 import * as format from "../lib/format";
 import * as links from "../lib/links";
 import { orders, reviewsHref, shownReviews } from "./listing";
-import { Ago, AuthorName, BranchLink, LoadError, PageLinks, ReviewStateIcon } from "../ui/ui";
+import { Ago, AuthorName, BaseBranch, BranchLink, LoadError, PageLinks, PullRequestLink, ReviewStateIcon } from "../ui/ui";
 
 const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
 
@@ -144,8 +144,17 @@ function ReviewRow(props: { review: A.ReviewSummary; sort: client.ReviewOrder["s
           {r().title}
         </Link>
         <div class="meta">
-          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · patchset{" "}
-          {r().latest_patchset} · <OrderedAt review={r()} sort={props.sort} />
+          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into{" "}
+          <BaseBranch review={r()} /> · patchset {r().latest_patchset} ·{" "}
+          <OrderedAt review={r()} sort={props.sort} />
+          <Show when={r().pull_request}>
+            {(p) => (
+              <>
+                {" "}
+                · <PullRequestLink pullRequest={p()} />
+              </>
+            )}
+          </Show>
         </div>
       </div>
       <div class="counts">

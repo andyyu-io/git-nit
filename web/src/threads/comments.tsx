@@ -84,7 +84,7 @@ export function AnchorPill(props: { anchor: A.Anchor }) {
 }
 
 /** The lines a thread was started on, where the diff no longer shows them as they were. */
-export function QuotedIfModified(props: { on: Quote & { anchor: A.Anchor }; patchset: A.PatchsetNo }) {
+export function QuotedIfModified(props: { on: Quote & { anchor: A.Anchor }; patchset: A.PatchsetNo | undefined }) {
   return (
     <Show when={props.on.anchor.kind === "Modified"}>
       <Quoted of={props.on} patchset={props.patchset} />

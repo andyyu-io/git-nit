@@ -24,14 +24,24 @@ export function eventReview(e: A.Event): A.ReviewId {
       return e.value.review;
     case "Closed":
       return e.value.review;
+    case "Synced":
+      return e.value.review;
   }
+}
+
+let viewing: A.ReviewId | undefined;
+
+/** Says which review's page is open, if one is, so the server keeps its pull
+    request up to date more often. */
+export function setViewing(review: A.ReviewId | undefined): void {
+  viewing = review;
 }
 
 async function poll(after: A.EventSeq): Promise<never> {
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, pollMs));
     try {
-      const page = await client.events(after);
+      const page = await client.events(after, viewing);
       after = page.as_of;
       for (const e of page.events) setLatest(e);
       setConnected(true);

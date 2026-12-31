@@ -61,6 +61,30 @@ type t =
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
   | Git_failed of string list * string
+  | Forge_command_failed of string list * string
+      (** The command of a forge, such as [gh], and what it printed to stderr.
+      *)
+  | Forge_command_missing of string
+  | Forge_timed_out of int  (** After how many seconds. *)
+  | No_remote_for_pull_request of string  (** The pull request's URL. *)
+  | Pull_request_branch_has_commits of string
+      (** The local branch for a pull request, with commits of someone's own
+          that updating it would lose. *)
+  | Pull_request_worktree_has_changes of Path.t
+      (** The worktree for a pull request, with uncommitted changes that
+          updating it would lose. *)
+  | Pull_request_person_only of Review_id.t
+      (** An agent writing on a pull request, which would appear as written by
+          the person logged in to the forge. *)
+  | Lines_not_in_diff of Path.t * Line_range.t
+      (** Lines a forge takes no comment on, as its diff doesn't show them. *)
+  | Drafted_lines_gone of Draft_entry_id.t * Path.t
+      (** A drafted thread on lines the latest patchset doesn't have. *)
+  | Forge_draft_exists of string
+      (** The URL of a draft the person started on the forge themselves. *)
+  | Submit_under_way
+  | Published_already of Review_id.t
+      (** A submit whose outcome wasn't known turns out to have worked. *)
   | Schema_mismatch of Schema_problem.t list
   | No_author  (** No name given, and no [user.name] in git config. *)
   | Agent_needs_name
@@ -351,6 +375,74 @@ let describe = function
         "%a failed: %s" Code.string
         (String.concat " " ("git" :: args))
         (String.trim err)
+  | Forge_command_failed (command, err) ->
+      describe_as "forge_command_failed"
+        [ texts "command" command; text "stderr" err ]
+        "%a failed: %s" Code.string
+        (String.concat " " command)
+        (String.trim err)
+  | Forge_command_missing command ->
+      describe_as "forge_command_missing"
+        [ text "command" command ]
+        "%a isn't installed; git-nit reads pull requests and publishes on them \
+         with it"
+        Code.string command
+  | Forge_timed_out seconds ->
+      describe_as "forge_timed_out"
+        [ ("seconds", `Int seconds) ]
+        "the forge gave no answer in %d s" seconds
+  | No_remote_for_pull_request url ->
+      describe_as "no_remote_for_pull_request"
+        [ text "url" url ]
+        "no git remote is the repository of %s; if it was renamed, give the \
+         remote its new name with `git remote set-url`"
+        url
+  | Pull_request_branch_has_commits b ->
+      describe_as "pull_request_branch_has_commits"
+        [ text "branch" b ]
+        "branch %a has commits the pull request doesn't, which updating it \
+         would lose; move them to another branch"
+        Code.string b
+  | Pull_request_worktree_has_changes p ->
+      describe_as "pull_request_worktree_has_changes"
+        [ path "worktree" p ]
+        "%a has uncommitted changes, which updating it would lose" Code.path p
+  | Pull_request_person_only r ->
+      describe_as "pull_request_person_only"
+        [ review r ]
+        "review %a is of a pull request, where only a person can comment"
+        Review_id.pp r
+  | Lines_not_in_diff (p, range) ->
+      describe_as "lines_not_in_diff"
+        [
+          path "path" p;
+          line "line_start" range.first;
+          line "line_end" range.last;
+        ]
+        "the pull request's diff doesn't show lines %a-%a of %a together, so \
+         they can't be commented on there"
+        Line.pp range.first Line.pp range.last Code.path p
+  | Drafted_lines_gone (entry, p) ->
+      describe_as "drafted_lines_gone"
+        [ ("entry", `Int (Draft_entry_id.to_int entry)); path "path" p ]
+        "draft entry %a is on lines of %a that the pull request's diff no \
+         longer shows; discard it to submit the rest"
+        Draft_entry_id.pp entry Code.path p
+  | Forge_draft_exists url ->
+      describe_as "forge_draft_exists"
+        [ text "url" url ]
+        "you have a pending review on the pull request; submit or discard it \
+         first: %s"
+        url
+  | Submit_under_way ->
+      describe_as "submit_under_way" []
+        "another submit to a pull request of this repository is still under way"
+  | Published_already r ->
+      describe_as "published_already"
+        [ review r ]
+        "your last submit on review %a did reach the pull request; submit \
+         again if there is more to publish"
+        Review_id.pp r
   | Schema_mismatch problems ->
       describe_as "schema_mismatch"
         [ ("problems", `List (List.map Schema_problem.json problems)) ]

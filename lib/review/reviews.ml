@@ -2,7 +2,7 @@ open Model
 open Storage
 open Types
 
-let request cx ?head ?base ~title ~body () =
+let request cx ?head ?base ~title ~body ?pull_request () =
   let repo = Context.repo cx in
   let author = Context.actor_name cx in
   let branch =
@@ -14,7 +14,7 @@ let request cx ?head ?base ~title ~body () =
   let base =
     match base with Some b -> b | None -> Repository.default_base cx
   in
-  let fork = Git.merge_base repo ~base head in
+  let fork = Stored_review.fork cx ~base ~pull_request head in
   let now = Time.now () in
   let rid =
     Context.act cx @@ fun tx ->
@@ -23,6 +23,7 @@ let request cx ?head ?base ~title ~body () =
         Error.fail (Open_review_exists (branch, existing)));
     let rid =
       Store.Reviews.insert tx ~title ~body ~author ~branch ~base ~created_at:now
+        ~pull_request
     in
     let first : patchset =
       { n = Patchset_no.of_int 1; base = fork; head; seen_at = now }
@@ -86,12 +87,12 @@ let counts cx = Context.read cx Store.Reviews.counts
 let show cx rid =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
   let s = Snapshot.read cx rid in
-  Views.detail
-    ~verdicts:(Rules.verdicts ~review:s.review (Context.actor_name cx))
+  Views.detail ~verdicts:(Snapshot.verdicts cx s)
     ~valid_transitions:(Rules.valid_review_transitions s.review)
     s.review s.patchsets
     (Snapshot.thread_views cx s)
-    (Snapshot.batch_views s) s.review_comments
+    (Snapshot.batch_views cx s)
+    s.review_comments
 
 let thread cx rid tn =
   ignore (Stored_review.refresh cx rid : Store.Reviews.row);
@@ -113,31 +114,6 @@ let edit cx ?title ?body rid =
   Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
   Snapshot.review_view cx rid
-
-let comment cx rid ~body =
-  let review = Stored_review.refresh cx rid in
-  Rules.require_live review;
-  let created_at = Time.now () in
-  let comment =
-    Context.act cx @@ fun tx ->
-    let comment : review_comment =
-      {
-        n = Store.Review_comments.next_no tx rid;
-        author = Context.actor cx;
-        body;
-        batch = None;
-        created_at;
-      }
-    in
-    Store.Review_comments.insert tx rid comment;
-    Store.Events.insert tx rid (Review_comment_published comment.n)
-      ~author:comment.author.name ~occurred_at:created_at;
-    comment
-  in
-  Log.info (fun m ->
-      m "commented on the review"
-        (Context.done_to rid cx [ Log.review_comment comment.n ]));
-  comment
 
 let close cx rid =
   let review = Stored_review.refresh cx rid in

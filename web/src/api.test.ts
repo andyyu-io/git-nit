@@ -67,8 +67,8 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     }
     A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
 
-    const comment = A.readReviewComment(await post(`/api/reviews/${review.id}/comments`, A.writeReviewCommentRequest({ body: "Nice" })));
-    assert.equal(comment.body, "Nice");
+    const { comment } = A.readCommented(await post(`/api/reviews/${review.id}/comments`, A.writeReviewCommentRequest({ body: "Nice" })));
+    assert.equal(comment?.body, "Nice");
 
     const events = cliText(dir, "you", "review", "watch", "--once", String(review.id));
     const watched = events

@@ -5,7 +5,7 @@ import { shortOid } from "../lib/format";
 import { BranchIcon } from "../ui/icons";
 import * as links from "../lib/links";
 import { ownRange } from "./patchsets";
-import { Ago, BranchLink } from "../ui/ui";
+import { Ago, BaseBranch, BranchLink } from "../ui/ui";
 
 export function Sidebar(props: { review: A.ReviewDetail }) {
   const r = () => props.review;
@@ -19,7 +19,7 @@ export function Sidebar(props: { review: A.ReviewDetail }) {
         </div>
         <div class="muted side-into">into</div>
         <div class="side-branch">
-          <BranchIcon /> <BranchLink name={r().base} />
+          <BranchIcon /> <BaseBranch review={r()} />
         </div>
       </section>
       <section>

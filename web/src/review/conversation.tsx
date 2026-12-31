@@ -1,4 +1,4 @@
-import { createMemo, For, Show, type JSX, type ParentProps } from "solid-js";
+import { createMemo, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
@@ -15,21 +15,24 @@ import { reviewing, written, type Drafting } from "../threads/draft";
 import { MarkdownEditor } from "../threads/editor";
 import { Quoted } from "../threads/quoted";
 import { ThreadFooter } from "../threads/thread-footer";
-import { timeline, type Item } from "./timeline";
+import { itemKey, timeline, type Item } from "./timeline";
+import { Keyed } from "../ui/keyed";
 import { ActionError, AuthorAvatar, AuthorName, CommitLink, ThreadStatePill } from "../ui/ui";
 import { useReview } from "./review-data";
 import { Sidebar } from "./sidebar";
+import { UnsubmittedDraft } from "./unsubmitted";
 
 /** The text of each review's comment box. */
 const reviewCommentTexts = keptSignals("");
 
 export function Conversation() {
-  const { review, drafting } = useReview();
+  const { review, drafting, unsubmitted } = useReview();
   const r = review;
+  const openedAt = () => r().pull_request?.created_at ?? r().patchsets[0]?.seen_at;
   return (
     <div class="conversation">
       <div class="timeline">
-        <TimelineCard author={r().author} head={<>opened this review</>} at={r().patchsets[0]?.seen_at}>
+        <TimelineCard author={r().author} head={<>opened this {r().pull_request ? "pull request" : "review"}</>} at={openedAt()}>
           <Show when={r().body} fallback={<p class="muted body">No description provided.</p>}>
             {(body) => (
               <div class="body">
@@ -38,7 +41,10 @@ export function Conversation() {
             )}
           </Show>
         </TimelineCard>
-        <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
+        <Keyed each={timeline(r())} by={itemKey}>
+          {(item) => <TimelineItem item={item()} author={r().author} />}
+        </Keyed>
+        <Show when={unsubmitted()}>{(d) => <UnsubmittedDraft draft={d()} />}</Show>
         <Show when={drafting()}>{(d) => <ReviewCommentBox drafting={d()} />}</Show>
         <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
           <CloseReview review={r().id} />
@@ -136,16 +142,15 @@ function TimelineCard(props: ParentProps<{ author: A.Author; head: JSX.Element; 
 }
 
 function TimelineItem(props: { item: Item; author: A.Author }) {
-  const item = props.item;
-  switch (item.kind) {
+  switch (props.item.kind) {
     case "patchset":
-      return <PatchsetItem patchset={item.patchset} author={props.author} />;
+      return <PatchsetItem patchset={props.item.patchset} author={props.author} />;
     case "batch":
-      return <BatchItem batch={item.batch} started={item.started} />;
+      return <BatchItem batch={props.item.batch} started={props.item.started} />;
     case "comment":
-      return <ReviewCommentItem comment={item.comment} />;
+      return <ReviewCommentItem comment={props.item.comment} />;
     case "closed":
-      return <ClosedItem closed={item.closed} />;
+      return <ClosedItem closed={props.item.closed} />;
   }
 }
 
@@ -177,7 +182,13 @@ function PatchsetItem(props: { patchset: A.Patchset; author: A.Author }) {
         <CommitIcon />
       </span>
       <span>
-        <b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"} <Link href={href()}>patchset {v.n}</Link>{" "}
+        <Show
+          when={v.n === 1 && review().pull_request}
+          fallback={<><b><AuthorName author={props.author} /></b> {v.n === 1 ? "started" : "pushed"}</>}
+        >
+          git-nit first saw
+        </Show>{" "}
+        <Link href={href()}>patchset {v.n}</Link>{" "}
         <CommitLink oid={v.head} />
         <span class="muted"> on </span>
         <CommitLink oid={v.base} />
@@ -195,27 +206,38 @@ function PatchsetLink(props: { n: A.PatchsetNo }) {
 }
 
 function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
-  const b = props.batch;
+  const b = () => props.batch;
   return (
     <TimelineCard
-      author={b.author}
-      class={`card-${b.verdict.kind.toLowerCase()}`}
+      author={b().author}
+      class={`card-${b().verdict.kind.toLowerCase()}`}
       head={
         <>
-          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
-          <PatchsetLink n={b.patchset} />
+          <span class={`verdict verdict-${b().verdict.kind.toLowerCase()}`}>
+            {b().dismissed ? "left a review that was dismissed" : verdict(b().verdict)}
+          </span>
+          <Show when={b().patchset}>
+            {(n) => (
+              <>
+                {" "}
+                on <PatchsetLink n={n()} />
+              </>
+            )}
+          </Show>
         </>
       }
-      at={b.submitted_at}
+      at={b().submitted_at}
     >
-      <Show when={b.comment}>
+      <Show when={b().comment}>
         {(comment) => (
           <div class="body">
             <Markdown source={comment().body} />
           </div>
         )}
       </Show>
-      <For each={props.started}>{(t) => <ThreadView thread={t} />}</For>
+      <Keyed each={props.started} by={(t) => `${t.review} ${t.n}`}>
+        {(t) => <ThreadView thread={t()} />}
+      </Keyed>
     </TimelineCard>
   );
 }
@@ -232,27 +254,31 @@ function ReviewCommentItem(props: { comment: A.ReviewComment }) {
 
 function ThreadView(props: { thread: A.Thread }) {
   const { review, drafting } = useReview();
-  const t = props.thread;
-  const href = () =>
-    links.files(review().id, ownRange(patchset(review(), t.patchset))) +
-    links.anchor({ path: t.path, line: { side: t.side, line: t.line_start } });
+  const t = () => props.thread;
+  /** A thread from a forge can be on a commit that is no patchset, which has only its own page. */
+  const href = () => {
+    const { patchset: n, commit, path, side, line_start } = t();
+    return n === undefined
+      ? links.commit(commit)
+      : links.files(review().id, ownRange(patchset(review(), n))) + links.anchor({ path, line: { side, line: line_start } });
+  };
   return (
-    <div class="thread" classList={{ "thread-collapsed": isCollapsed(t) }}>
+    <div class="thread" classList={{ "thread-collapsed": isCollapsed(t()) }}>
       <div class="thread-head">
-        <ThreadCollapseButton thread={t} />
+        <ThreadCollapseButton thread={t()} />
         <Link href={href()} class="thread-path-link">
-          <ThreadPath of={t} />
+          <ThreadPath of={t()} />
         </Link>
         <span class="thread-head-end">
-          <ThreadNumber n={t.n} />
-          <AnchorPill anchor={t.anchor} />
-          <ThreadStatePill state={t.state} />
+          <ThreadNumber n={t().n} />
+          <AnchorPill anchor={t().anchor} />
+          <ThreadStatePill state={t().state} />
         </span>
       </div>
-      <Show when={!isCollapsed(t)}>
-        <Quoted of={t} patchset={t.patchset} />
-        <Comments comments={t.comments} />
-        <ThreadFooter thread={t} drafting={drafting()} />
+      <Show when={!isCollapsed(t())}>
+        <Quoted of={t()} patchset={t().patchset} />
+        <Comments comments={t().comments} />
+        <ThreadFooter thread={t()} drafting={drafting()} />
       </Show>
     </div>
   );

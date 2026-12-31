@@ -90,15 +90,3 @@ let all_sql =
        (with_kind ~table:"threads" ~column:"created_by"))
 
 let all db rid = Db.collect db all_sql rid
-
-let exists_sql =
-  Db.Sql.v
-    Ty.(t2 review_id thread_no -->? int)
-    {|
-      SELECT 1
-      FROM threads
-      WHERE review = ?
-        AND n = ?
-    |}
-
-let exists db rid tn = Option.is_some (Db.find_opt db exists_sql (rid, tn))

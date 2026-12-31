@@ -106,6 +106,22 @@ export type ReviewState =
 | { kind: 'Approved' /* JSON: "approved" */ }
 | { kind: 'Closed' /* JSON: "closed" */; value: Closure }
 
+export type ForgeKind =
+| { kind: 'Github' /* JSON: "github" */ }
+
+export type PullRequestState =
+| { kind: 'Open' /* JSON: "open" */ }
+| { kind: 'Merged' /* JSON: "merged" */ }
+| { kind: 'Closed' /* JSON: "closed" */ }
+
+export type PullRequest = {
+  forge: ForgeKind;
+  url: string;
+  number_: number /*int*/;
+  state: PullRequestState;
+  created_at: Time;
+}
+
 export type ReviewSummary = {
   id: ReviewId;
   title: string;
@@ -118,6 +134,7 @@ export type ReviewSummary = {
   addressed_threads: number /*int*/;
   created_at: Time;
   updated_at: Time;
+  pull_request?: PullRequest;
 }
 
 export type ReviewCounts = {
@@ -143,6 +160,7 @@ export type Review = {
   addressed_threads: number /*int*/;
   created_at: Time;
   updated_at: Time;
+  pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
 }
@@ -158,7 +176,8 @@ export type Comment = {
 export type Thread = {
   review: ReviewId;
   n: ThreadNo;
-  patchset: PatchsetNo;
+  patchset?: PatchsetNo;
+  commit: Oid;
   path: Path;
   side: Side;
   line_start: Line;
@@ -241,14 +260,28 @@ export type Batch = {
   author: Author;
   verdict: Verdict;
   comment?: ReviewComment;
-  patchset: PatchsetNo;
+  is_yours: boolean;
+  dismissed: boolean;
+  patchset?: PatchsetNo;
   threads: ThreadChange[];
   submitted_at: Time;
 }
 
+export type FailedChange = {
+  entry: DraftEntryId;
+  thread: ThreadNo;
+  wanted: ThreadState;
+  reason: string;
+}
+
 export type Submitted = {
-  batch: Batch;
+  batch?: Batch;
   conflicts: ConflictingChange[];
+  failures: FailedChange[];
+}
+
+export type Commented = {
+  comment?: ReviewComment;
 }
 
 export type ReviewDetail = {
@@ -263,6 +296,7 @@ export type ReviewDetail = {
   addressed_threads: number /*int*/;
   created_at: Time;
   updated_at: Time;
+  pull_request?: PullRequest;
   body: string;
   patchsets: Patchset[];
   batches: Batch[];
@@ -283,6 +317,10 @@ export type BatchEvent = {
   threads: Thread[];
 }
 
+export type SyncedEvent = {
+  review: ReviewId;
+}
+
 export type ReviewCommentPublishedEvent = {
   review: ReviewId;
   comment: ReviewComment;
@@ -298,6 +336,7 @@ export type Event =
 | { kind: 'Batch' /* JSON: "batch" */; value: BatchEvent }
 | { kind: 'Review_comment' /* JSON: "review_comment" */; value: ReviewCommentPublishedEvent }
 | { kind: 'Closed' /* JSON: "closed" */; value: ClosedEvent }
+| { kind: 'Synced' /* JSON: "synced" */; value: SyncedEvent }
 
 export type Batched = {
   review: ReviewId;
@@ -1105,6 +1144,68 @@ export function readReviewState(x: any, context: any = x): ReviewState {
   }
 }
 
+export function writeForgeKind(x: ForgeKind, context: any = x): any {
+  switch (x.kind) {
+    case 'Github':
+      return 'github'
+  }
+}
+
+export function readForgeKind(x: any, context: any = x): ForgeKind {
+  switch (x) {
+    case 'github':
+      return { kind: 'Github' }
+    default:
+      _atd_bad_json('ForgeKind', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writePullRequestState(x: PullRequestState, context: any = x): any {
+  switch (x.kind) {
+    case 'Open':
+      return 'open'
+    case 'Merged':
+      return 'merged'
+    case 'Closed':
+      return 'closed'
+  }
+}
+
+export function readPullRequestState(x: any, context: any = x): PullRequestState {
+  switch (x) {
+    case 'open':
+      return { kind: 'Open' }
+    case 'merged':
+      return { kind: 'Merged' }
+    case 'closed':
+      return { kind: 'Closed' }
+    default:
+      _atd_bad_json('PullRequestState', x, context)
+      throw new Error('impossible')
+  }
+}
+
+export function writePullRequest(x: PullRequest, context: any = x): any {
+  return {
+    'forge': _atd_write_required_field('PullRequest', 'forge', writeForgeKind, x.forge, x),
+    'url': _atd_write_required_field('PullRequest', 'url', _atd_write_string, x.url, x),
+    'number': _atd_write_required_field('PullRequest', 'number', _atd_write_int, x.number_, x),
+    'state': _atd_write_required_field('PullRequest', 'state', writePullRequestState, x.state, x),
+    'created_at': _atd_write_required_field('PullRequest', 'created_at', writeTime, x.created_at, x),
+  };
+}
+
+export function readPullRequest(x: any, context: any = x): PullRequest {
+  return {
+    forge: _atd_read_required_field('PullRequest', 'forge', readForgeKind, x['forge'], x),
+    url: _atd_read_required_field('PullRequest', 'url', _atd_read_string, x['url'], x),
+    number_: _atd_read_required_field('PullRequest', 'number', _atd_read_int, x['number'], x),
+    state: _atd_read_required_field('PullRequest', 'state', readPullRequestState, x['state'], x),
+    created_at: _atd_read_required_field('PullRequest', 'created_at', readTime, x['created_at'], x),
+  };
+}
+
 export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
   return {
     'id': _atd_write_required_field('ReviewSummary', 'id', writeReviewId, x.id, x),
@@ -1118,6 +1219,7 @@ export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
     'addressed_threads': _atd_write_required_field('ReviewSummary', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('ReviewSummary', 'created_at', writeTime, x.created_at, x),
     'updated_at': _atd_write_required_field('ReviewSummary', 'updated_at', writeTime, x.updated_at, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
   };
 }
 
@@ -1134,6 +1236,7 @@ export function readReviewSummary(x: any, context: any = x): ReviewSummary {
     addressed_threads: _atd_read_required_field('ReviewSummary', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('ReviewSummary', 'created_at', readTime, x['created_at'], x),
     updated_at: _atd_read_required_field('ReviewSummary', 'updated_at', readTime, x['updated_at'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
   };
 }
 
@@ -1180,6 +1283,7 @@ export function writeReview(x: Review, context: any = x): any {
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('Review', 'created_at', writeTime, x.created_at, x),
     'updated_at': _atd_write_required_field('Review', 'updated_at', writeTime, x.updated_at, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('Review', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('Review', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
   };
@@ -1198,6 +1302,7 @@ export function readReview(x: any, context: any = x): Review {
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('Review', 'created_at', readTime, x['created_at'], x),
     updated_at: _atd_read_required_field('Review', 'updated_at', readTime, x['updated_at'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('Review', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('Review', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
   };
@@ -1227,7 +1332,8 @@ export function writeThread(x: Thread, context: any = x): any {
   return {
     'review': _atd_write_required_field('Thread', 'review', writeReviewId, x.review, x),
     'n': _atd_write_required_field('Thread', 'n', writeThreadNo, x.n, x),
-    'patchset': _atd_write_required_field('Thread', 'patchset', writePatchsetNo, x.patchset, x),
+    'patchset': _atd_write_optional_field(writePatchsetNo, x.patchset, x),
+    'commit': _atd_write_required_field('Thread', 'commit', writeOid, x.commit, x),
     'path': _atd_write_required_field('Thread', 'path', writePath, x.path, x),
     'side': _atd_write_required_field('Thread', 'side', writeSide, x.side, x),
     'line_start': _atd_write_required_field('Thread', 'line_start', writeLine, x.line_start, x),
@@ -1247,7 +1353,8 @@ export function readThread(x: any, context: any = x): Thread {
   return {
     review: _atd_read_required_field('Thread', 'review', readReviewId, x['review'], x),
     n: _atd_read_required_field('Thread', 'n', readThreadNo, x['n'], x),
-    patchset: _atd_read_required_field('Thread', 'patchset', readPatchsetNo, x['patchset'], x),
+    patchset: _atd_read_optional_field(readPatchsetNo, x['patchset'], x),
+    commit: _atd_read_required_field('Thread', 'commit', readOid, x['commit'], x),
     path: _atd_read_required_field('Thread', 'path', readPath, x['path'], x),
     side: _atd_read_required_field('Thread', 'side', readSide, x['side'], x),
     line_start: _atd_read_required_field('Thread', 'line_start', readLine, x['line_start'], x),
@@ -1443,7 +1550,9 @@ export function writeBatch(x: Batch, context: any = x): any {
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
     'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
     'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
-    'patchset': _atd_write_required_field('Batch', 'patchset', writePatchsetNo, x.patchset, x),
+    'is_yours': _atd_write_required_field('Batch', 'is_yours', _atd_write_bool, x.is_yours, x),
+    'dismissed': _atd_write_required_field('Batch', 'dismissed', _atd_write_bool, x.dismissed, x),
+    'patchset': _atd_write_optional_field(writePatchsetNo, x.patchset, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
     'submitted_at': _atd_write_required_field('Batch', 'submitted_at', writeTime, x.submitted_at, x),
   };
@@ -1455,23 +1564,57 @@ export function readBatch(x: any, context: any = x): Batch {
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
     verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
     comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
-    patchset: _atd_read_required_field('Batch', 'patchset', readPatchsetNo, x['patchset'], x),
+    is_yours: _atd_read_required_field('Batch', 'is_yours', _atd_read_bool, x['is_yours'], x),
+    dismissed: _atd_read_required_field('Batch', 'dismissed', _atd_read_bool, x['dismissed'], x),
+    patchset: _atd_read_optional_field(readPatchsetNo, x['patchset'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
     submitted_at: _atd_read_required_field('Batch', 'submitted_at', readTime, x['submitted_at'], x),
   };
 }
 
+export function writeFailedChange(x: FailedChange, context: any = x): any {
+  return {
+    'entry': _atd_write_required_field('FailedChange', 'entry', writeDraftEntryId, x.entry, x),
+    'thread': _atd_write_required_field('FailedChange', 'thread', writeThreadNo, x.thread, x),
+    'wanted': _atd_write_required_field('FailedChange', 'wanted', writeThreadState, x.wanted, x),
+    'reason': _atd_write_required_field('FailedChange', 'reason', _atd_write_string, x.reason, x),
+  };
+}
+
+export function readFailedChange(x: any, context: any = x): FailedChange {
+  return {
+    entry: _atd_read_required_field('FailedChange', 'entry', readDraftEntryId, x['entry'], x),
+    thread: _atd_read_required_field('FailedChange', 'thread', readThreadNo, x['thread'], x),
+    wanted: _atd_read_required_field('FailedChange', 'wanted', readThreadState, x['wanted'], x),
+    reason: _atd_read_required_field('FailedChange', 'reason', _atd_read_string, x['reason'], x),
+  };
+}
+
 export function writeSubmitted(x: Submitted, context: any = x): any {
   return {
-    'batch': _atd_write_required_field('Submitted', 'batch', writeBatch, x.batch, x),
+    'batch': _atd_write_optional_field(writeBatch, x.batch, x),
     'conflicts': _atd_write_required_field('Submitted', 'conflicts', _atd_write_array(writeConflictingChange), x.conflicts, x),
+    'failures': _atd_write_required_field('Submitted', 'failures', _atd_write_array(writeFailedChange), x.failures, x),
   };
 }
 
 export function readSubmitted(x: any, context: any = x): Submitted {
   return {
-    batch: _atd_read_required_field('Submitted', 'batch', readBatch, x['batch'], x),
+    batch: _atd_read_optional_field(readBatch, x['batch'], x),
     conflicts: _atd_read_required_field('Submitted', 'conflicts', _atd_read_array(readConflictingChange), x['conflicts'], x),
+    failures: _atd_read_required_field('Submitted', 'failures', _atd_read_array(readFailedChange), x['failures'], x),
+  };
+}
+
+export function writeCommented(x: Commented, context: any = x): any {
+  return {
+    'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
+  };
+}
+
+export function readCommented(x: any, context: any = x): Commented {
+  return {
+    comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
   };
 }
 
@@ -1488,6 +1631,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
     'created_at': _atd_write_required_field('ReviewDetail', 'created_at', writeTime, x.created_at, x),
     'updated_at': _atd_write_required_field('ReviewDetail', 'updated_at', writeTime, x.updated_at, x),
+    'pull_request': _atd_write_optional_field(writePullRequest, x.pull_request, x),
     'body': _atd_write_required_field('ReviewDetail', 'body', _atd_write_string, x.body, x),
     'patchsets': _atd_write_required_field('ReviewDetail', 'patchsets', _atd_write_array(writePatchset), x.patchsets, x),
     'batches': _atd_write_required_field('ReviewDetail', 'batches', _atd_write_array(writeBatch), x.batches, x),
@@ -1511,6 +1655,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
     created_at: _atd_read_required_field('ReviewDetail', 'created_at', readTime, x['created_at'], x),
     updated_at: _atd_read_required_field('ReviewDetail', 'updated_at', readTime, x['updated_at'], x),
+    pull_request: _atd_read_optional_field(readPullRequest, x['pull_request'], x),
     body: _atd_read_required_field('ReviewDetail', 'body', _atd_read_string, x['body'], x),
     patchsets: _atd_read_required_field('ReviewDetail', 'patchsets', _atd_read_array(readPatchset), x['patchsets'], x),
     batches: _atd_read_required_field('ReviewDetail', 'batches', _atd_read_array(readBatch), x['batches'], x),
@@ -1548,6 +1693,18 @@ export function readBatchEvent(x: any, context: any = x): BatchEvent {
     review: _atd_read_required_field('BatchEvent', 'review', readReviewId, x['review'], x),
     batch: _atd_read_required_field('BatchEvent', 'batch', readBatch, x['batch'], x),
     threads: _atd_read_required_field('BatchEvent', 'threads', _atd_read_array(readThread), x['threads'], x),
+  };
+}
+
+export function writeSyncedEvent(x: SyncedEvent, context: any = x): any {
+  return {
+    'review': _atd_write_required_field('SyncedEvent', 'review', writeReviewId, x.review, x),
+  };
+}
+
+export function readSyncedEvent(x: any, context: any = x): SyncedEvent {
+  return {
+    review: _atd_read_required_field('SyncedEvent', 'review', readReviewId, x['review'], x),
   };
 }
 
@@ -1589,6 +1746,8 @@ export function writeEvent(x: Event, context: any = x): any {
       return { 'kind': 'review_comment', ...writeReviewCommentPublishedEvent(x.value, x) }
     case 'Closed':
       return { 'kind': 'closed', ...writeClosedEvent(x.value, x) }
+    case 'Synced':
+      return { 'kind': 'synced', ...writeSyncedEvent(x.value, x) }
   }
 }
 
@@ -1603,6 +1762,8 @@ export function readEvent(x: any, context: any = x): Event {
       return { kind: 'Review_comment', value: readReviewCommentPublishedEvent(x, x) }
     case 'closed':
       return { kind: 'Closed', value: readClosedEvent(x, x) }
+    case 'synced':
+      return { kind: 'Synced', value: readSyncedEvent(x, x) }
     default:
       _atd_bad_json('Event', x, context)
       throw new Error('impossible')

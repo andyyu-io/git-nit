@@ -59,6 +59,7 @@ module Reviews : sig
     updated_at : Time.t;
         (** When its last event was: a patchset, a batch, a review comment or
             its closing. *)
+    pull_request : pull_request option;
   }
 
   val insert :
@@ -69,6 +70,7 @@ module Reviews : sig
     branch:string ->
     base:string ->
     created_at:Time.t ->
+    pull_request:pull_request option ->
     Review_id.t
   (** It can't be read until it has an event, which updates it. *)
 
@@ -99,6 +101,16 @@ module Reviews : sig
     unit
   (** Set the fields given, and leave the others as they are. *)
 
+  val set_pull_request :
+    tx ->
+    Review_id.t ->
+    title:string ->
+    body:string ->
+    base:string ->
+    pull_request ->
+    unit
+  (** What a pull request says of itself, on its review. *)
+
   val close : tx -> Review_id.t -> closure -> unit
   (** Set the review closed, by whom and when. *)
 end
@@ -128,8 +140,6 @@ module Threads : sig
 
   val all : tx -> Review_id.t -> row list
   (** Oldest first. *)
-
-  val exists : tx -> Review_id.t -> Thread_no.t -> bool
 end
 
 module Comments : sig
@@ -266,6 +276,10 @@ module Drafts : sig
   (** Whether the author had that entry. *)
 
   val clear : tx -> Review_id.t -> author:Author.t -> unit
+
+  val clear_text :
+    tx -> Review_id.t -> author:Author.t -> Draft_entry_id.t -> unit
+  (** Leave a state change without what was written with it. *)
 end
 
 module Events : sig
@@ -274,6 +288,7 @@ module Events : sig
     | Batch_published of Batch_no.t
     | Review_comment_published of Review_comment_no.t
     | Review_closed
+    | Mirror_synced
 
   type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
@@ -317,4 +332,66 @@ module Viewed_files : sig
 
   val all : tx -> Review_id.t -> viewer:Author.t -> row list
   (** Oldest first. *)
+end
+
+module Mirrors : sig
+  val find : tx -> Review_id.t -> format:string -> string option
+  (** What the forge of a review's pull request last said of it, if that is in
+      this format. *)
+
+  val set :
+    tx -> Review_id.t -> format:string -> string -> synced_at:Time.t -> unit
+  (** Replaces what was there. *)
+end
+
+module Mirrored_threads : sig
+  type row = { n : Thread_no.t; forge_id : Forge_thread_id.t }
+
+  val all : tx -> Review_id.t -> row list
+  (** The number of each thread a forge has had on a review, which it keeps when
+      others are deleted. *)
+
+  val number : tx -> Review_id.t -> Forge_thread_id.t list -> unit
+  (** Give those of these ids that have none the next numbers, in order. *)
+end
+
+module Forge_drafts : sig
+  type entry = {
+    id : Draft_entry_id.t;
+    text : string;  (** What was sent of it, as the forge has it. *)
+  }
+
+  type row = {
+    author : Author.t;
+    forge_id : Forge_review_id.t option;
+        (** [None] until the forge has said, which it may never. *)
+    verdict : Verdict.t;
+    body : string option;
+    published_at : Time.t option;
+        (** When it was found published, if its submit never heard that it was.
+        *)
+  }
+
+  val all : tx -> Review_id.t -> row list
+  (** The drafts on a forge that we started, one for each author, until their
+      submit knows what became of them. *)
+
+  val entries : tx -> Review_id.t -> author:Author.t -> entry list
+  (** What was drafted here of what is in one. *)
+
+  val start :
+    tx ->
+    Review_id.t ->
+    author:Author.t ->
+    Verdict.t ->
+    body:string option ->
+    entry list ->
+    unit
+  (** Replaces the author's last. *)
+
+  val set_forge_id :
+    tx -> Review_id.t -> author:Author.t -> Forge_review_id.t -> unit
+
+  val set_published : tx -> Review_id.t -> author:Author.t -> Time.t -> unit
+  val delete : tx -> Review_id.t -> author:Author.t -> unit
 end

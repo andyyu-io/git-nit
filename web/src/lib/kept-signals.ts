@@ -1,15 +1,17 @@
 import { createSignal, type Signal } from "solid-js";
 
-/** Signals by key, each made with [initial] when it is first asked for and kept
-    while the page is open, so what they hold survives what draws it being
-    scrolled away. */
-export function keptSignals<T>(initial: T): (key: string) => Signal<T> {
-  const kept = new Map<string, Signal<T>>();
+/** Values by key, each made when it is first asked for and kept while the page
+    is open, so they survive what draws them being scrolled away. */
+export function kept<T>(make: () => T): (key: string) => T {
+  const made = new Map<string, T>();
   return (key) => {
-    const known = kept.get(key);
-    if (known) return known;
-    const made = createSignal(initial);
-    kept.set(key, made);
-    return made;
+    const known = made.get(key);
+    if (known !== undefined) return known;
+    const value = make();
+    made.set(key, value);
+    return value;
   };
 }
+
+/** Signals by key, each starting with [initial]. */
+export const keptSignals = <T>(initial: T): ((key: string) => Signal<T>) => kept(() => createSignal(initial));

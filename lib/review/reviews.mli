@@ -9,11 +9,13 @@ val request :
   ?base:string ->
   title:string ->
   body:string ->
+  ?pull_request:pull_request ->
   unit ->
   review
 (** Open a review of [head], by default the branch checked out in the
     repository's working tree, onto [base], by default
-    {!Repository.default_base}. *)
+    {!Repository.default_base}. [pull_request] is the one the branch was fetched
+    from, if any. *)
 
 val list :
   Session.t ->
@@ -38,11 +40,6 @@ val thread : Session.t -> Review_id.t -> Thread_no.t -> thread
 val edit : Session.t -> ?title:string -> ?body:string -> Review_id.t -> review
 (** Replace the title, the description or both; the old text isn't kept. By the
     author, while the review is open or approved. *)
-
-val comment : Session.t -> Review_id.t -> body:string -> review_comment
-(** Comment on the review as a whole, at once. It is no part of a batch: it
-    isn't a review, and the actor's draft stays as it is. By anyone, while the
-    review is open or approved. *)
 
 val close : Session.t -> Review_id.t -> review
 (** By the author or a reviewer, while the review is open or approved. *)

@@ -135,7 +135,9 @@ let a_batch_keeps_the_patchset_it_was_submitted_on () =
   let d = Reviews.show session rid in
   Alcotest.(check (list int))
     "batch patchsets" [ 1; 2 ]
-    (List.map (fun (b : batch) -> Patchset_no.to_int b.patchset) d.batches)
+    (List.map
+       (fun (b : batch) -> Patchset_no.to_int (Option.get b.patchset))
+       d.batches)
 
 let bases dir rid =
   as_ you dir @@ fun session ->
@@ -498,14 +500,14 @@ let a_body_alone_can_be_submitted () =
   let rid = request dir in
   as_ you dir @@ fun session ->
   let s = Drafts.submit session rid `Comment ~body:(Some "looks reasonable") in
-  Alcotest.check int "threads" 0 (List.length s.batch.threads)
+  Alcotest.check int "threads" 0 (List.length (Option.get s.batch).threads)
 
 let a_review_comment_leaves_the_draft () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir (fun session ->
       ignore (Drafts.comment session rid (new_thread (lines 1 1)));
-      ignore (Reviews.comment session rid ~body:"looks reasonable");
+      ignore (Review_comments.publish session rid ~body:"looks reasonable");
       Alcotest.check int "still drafted" 1
         (List.length (Drafts.show session rid).entries);
       Alcotest.check int "threads published" 0
@@ -522,9 +524,9 @@ let a_review_comment_is_not_a_batch () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir @@ fun session ->
-  ignore (Reviews.comment session rid ~body:"first");
+  ignore (Review_comments.publish session rid ~body:"first");
   ignore (Drafts.submit session rid `Comment ~body:(Some "a review"));
-  ignore (Reviews.comment session rid ~body:"second");
+  ignore (Review_comments.publish session rid ~body:"second");
   let r = Reviews.show session rid in
   Alcotest.check strings "comments"
     [ "1 first"; "2 a review, batch 1"; "3 second" ]
@@ -546,7 +548,7 @@ let a_review_comment_keeps_an_approval () =
   let rid = request dir in
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir @@ fun session ->
-  ignore (Reviews.comment session rid ~body:"thanks");
+  ignore (Review_comments.publish session rid ~body:"thanks");
   match (Reviews.show session rid).state with
   | `Approved -> ()
   | `Open | `Closed _ -> Alcotest.fail "expected it to stay approved"
@@ -556,7 +558,8 @@ let a_review_comment_on_a_closed_review_fails () =
   let rid = request dir in
   as_ agent dir (fun session -> ignore (Reviews.close session rid));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun session -> Reviews.comment session rid ~body:"too late")
+  as_ you dir (fun session ->
+      Review_comments.publish session rid ~body:"too late")
 
 let discarding_an_entry () =
   with_repo @@ fun dir ->
@@ -719,7 +722,7 @@ let a_drafted_thread_keeps_its_patchset () =
   ignore (submit you dir rid);
   as_ you dir @@ fun session ->
   let t = List.hd (Reviews.threads session rid None) in
-  Alcotest.check int "patchset" 1 (Patchset_no.to_int t.patchset);
+  Alcotest.check int "patchset" 1 (Patchset_no.to_int (Option.get t.patchset));
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
 let a_thread_survives_its_commits_being_pruned () =
@@ -1374,7 +1377,8 @@ let a_change_already_made_counts_as_applied () =
   let s = submit carol dir rid in
   Alcotest.check strings "no conflicts" [] (conflicts s);
   Alcotest.check string "state" "resolved" (state_of you dir rid tn);
-  Alcotest.check int "the batch is still recorded" 3 (Batch_no.to_int s.batch.n)
+  Alcotest.check int "the batch is still recorded" 3
+    (Batch_no.to_int (Option.get s.batch).n)
 
 let a_change_still_valid_after_another_applies () =
   with_thread @@ fun dir rid tn ->
