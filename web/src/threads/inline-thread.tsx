@@ -21,7 +21,7 @@ export function InlineThread(props: { thread: A.Thread; drafting?: Drafting }) {
         </span>
       </div>
       <Show when={!isCollapsed(t())}>
-        <QuotedIfModified on={t()} patchset={t().patchset} />
+        <QuotedIfModified on={t()} snapshot={t().snapshot} />
         <Comments comments={t().comments} />
         <ThreadFooter thread={t()} drafting={props.drafting} />
       </Show>

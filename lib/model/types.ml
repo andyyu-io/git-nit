@@ -403,19 +403,19 @@ module Hunk_span = struct
   }
 end
 
-module Patchset = struct
-  type t = patchset
+module Snapshot = struct
+  type t = snapshot
 
-  let find n patchsets =
-    match List.find_opt (fun (p : t) -> Patchset_no.equal p.n n) patchsets with
-    | Some patchset -> patchset
-    | None -> Format.kasprintf failwith "no patchset %a" Patchset_no.pp n
+  let find n snapshots =
+    match List.find_opt (fun (p : t) -> Snapshot_no.equal p.n n) snapshots with
+    | Some snapshot -> snapshot
+    | None -> Format.kasprintf failwith "no snapshot %a" Snapshot_no.pp n
 
-  (* The last of a review's patchsets, oldest first: it has at least one. *)
-  let latest patchsets : t =
-    match List.last_opt patchsets with
+  (* The last of a review's snapshots, oldest first: it has at least one. *)
+  let latest snapshots : t =
+    match List.last_opt snapshots with
     | Some latest -> latest
-    | None -> failwith "a review has at least one patchset"
+    | None -> failwith "a review has at least one snapshot"
 end
 
 module Batch = struct

@@ -13,12 +13,12 @@ let moved : thread_event = { review; batch; author = andy; at; thread }
 
 let events : watch_event list =
   [
-    `Patchset
+    `Snapshot
       {
         review;
-        patchset =
+        snapshot =
           {
-            n = Patchset_no.of_int 1;
+            n = Snapshot_no.of_int 1;
             base_branch = "main";
             base = Oid.of_string (String.make 40 'a');
             head = Oid.of_string (String.make 40 'b');
@@ -74,10 +74,10 @@ let events_are_filtered_by_their_json () =
   check {|.kind != "resolved"|} (without "resolved");
   check {|.kind == "comment" or .kind == "review_comment"|}
     [ "comment"; "review_comment" ];
-  check {|.author?.name? == "Andy Yu"|} (without "patchset");
+  check {|.author?.name? == "Andy Yu"|} (without "snapshot");
   check {|.comment?.body? == "why?"|} [ "comment" ];
   check {|select(.kind == "comment")|} [ "comment" ];
-  check ".patchset?" [ "patchset" ]
+  check ".snapshot?" [ "snapshot" ]
 
 let a_filter_prints_as_written () =
   let text = {|.kind != "resolved"|} in
@@ -96,7 +96,7 @@ let bad_syntax_is_refused () =
 let a_missing_field_fails () =
   let filter = parsed {|.author.name == "Andy Yu"|} in
   match Event_filter.passes filter (List.hd events) with
-  | _ -> Alcotest.fail "expected a patchset to have no author"
+  | _ -> Alcotest.fail "expected a snapshot to have no author"
   | exception Error.Error (Event_filter_failed { filter; reason }) ->
       Alcotest.check string "filter" {|.author.name == "Andy Yu"|} filter;
       contains reason {|field "author"|}

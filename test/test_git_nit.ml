@@ -24,7 +24,7 @@ let () =
         ("commits and branches", Repository_tests.tests);
         ("git objects", Git_object_tests.tests);
         ("migrator", Migrator_tests.tests);
-        ("patchset migration", Patchset_migration_tests.tests);
+        ("migrations", Migration_tests.tests);
         ("query plans", Plan_tests.tests);
         ("line map", Line_map_tests.tests);
         ("language server index", Lsp_index_tests.tests);

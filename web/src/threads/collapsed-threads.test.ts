@@ -8,7 +8,7 @@ const author: A.Author = { kind: { kind: "Person" }, name: "ann" };
 const thread = (n: number, state: A.ThreadState["kind"], review = 1): A.Thread => ({
   review,
   n,
-  patchset: 1,
+  snapshot: 1,
   path: "a.ts",
   side: { kind: "New" },
   line_start: 1,

@@ -31,7 +31,7 @@ let expect_error kind f =
       Alcotest.(check string) "error kind" kind (Error.kind e)
 
 let kind : watch_event -> string = function
-  | `Patchset _ -> "patchset"
+  | `Snapshot _ -> "snapshot"
   | `Comment _ -> "comment"
   | `Addressed _ -> "addressed"
   | `Resolved _ -> "resolved"
@@ -89,12 +89,12 @@ let conflicts (s : submitted) =
 
 (* Reviews *)
 
-let request_records_the_first_patchset () =
+let request_records_the_first_snapshot () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir @@ fun session ->
   let d = Reviews.show session rid in
-  Alcotest.check int "patchsets" 1 (List.length d.patchsets);
+  Alcotest.check int "snapshots" 1 (List.length d.snapshots);
   Alcotest.check string "state" "open" (state_name d.state);
   Alcotest.check string "branch" "feature" d.branch
 
@@ -119,7 +119,7 @@ let the_list_counts_threads_by_state () =
   in
   Alcotest.(check (list (pair int int))) "open and addressed" [ (2, 1) ] counts
 
-let a_batch_keeps_the_patchset_it_was_submitted_on () =
+let a_batch_keeps_the_snapshot_it_was_submitted_on () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir (fun session ->
@@ -134,14 +134,14 @@ let a_batch_keeps_the_patchset_it_was_submitted_on () =
   as_ you dir @@ fun session ->
   let d = Reviews.show session rid in
   Alcotest.(check (list int))
-    "batch patchsets" [ 1; 2 ]
-    (List.map (fun (b : batch) -> Patchset_no.to_int b.patchset) d.batches)
+    "batch snapshots" [ 1; 2 ]
+    (List.map (fun (b : batch) -> Snapshot_no.to_int b.snapshot) d.batches)
 
 let bases dir rid =
   as_ you dir @@ fun session ->
   List.map
-    (fun (r : patchset) -> Oid.to_string r.base)
-    (Reviews.show session rid).patchsets
+    (fun (r : snapshot) -> Oid.to_string r.base)
+    (Reviews.show session rid).snapshots
 
 let a_stale_base_uses_its_upstream () =
   with_stale_main @@ fun dir ->
@@ -180,10 +180,10 @@ let a_rebase_records_the_moved_base () =
   let feature = git_out dir [ "rev-parse"; "feature" ] in
   as_ you dir @@ fun session ->
   let d = Reviews.show session rid in
-  let oids (v : patchset) =
+  let oids (v : snapshot) =
     Format.asprintf "%a %a" Oid.pp v.base Oid.pp v.head
   in
-  match d.patchsets with
+  match d.snapshots with
   | [ first; second ] ->
       Alcotest.(check bool)
         "first base is not main" false
@@ -191,7 +191,7 @@ let a_rebase_records_the_moved_base () =
       Alcotest.check string "second"
         (Format.asprintf "%s %s" main feature)
         (oids second)
-  | vs -> Alcotest.failf "expected 2 patchsets, got %d" (List.length vs)
+  | vs -> Alcotest.failf "expected 2 snapshots, got %d" (List.length vs)
 
 (* A review of [child], whose base is [feature]. *)
 let request_stacked dir =
@@ -211,15 +211,15 @@ let a_review_whose_base_is_gone_moves_to_main () =
   Alcotest.check strings "bases listed" [ "main" ] bases;
   let shown = Reviews.show session rid in
   Alcotest.check string "base" "main" shown.base;
-  Alcotest.check strings "patchsets' bases"
+  Alcotest.check strings "snapshots' bases"
     [
       git_out dir [ "rev-parse"; "child~2" ];
       git_out dir [ "rev-parse"; "main" ];
     ]
-    (List.map (fun (p : patchset) -> Oid.to_string p.base) shown.patchsets)
+    (List.map (fun (p : snapshot) -> Oid.to_string p.base) shown.snapshots)
 
-(* The review can still be listed, shown and closed, at its first patchset. *)
-let check_stays_at_its_first_patchset dir rid =
+(* The review can still be listed, shown and closed, at its first snapshot. *)
+let check_stays_at_its_first_snapshot dir rid =
   as_ you dir @@ fun session ->
   let listed =
     (Reviews.list session ()).reviews
@@ -227,7 +227,7 @@ let check_stays_at_its_first_patchset dir rid =
   in
   Alcotest.(check bool) "listed" true (List.mem rid listed);
   let shown = Reviews.show session rid in
-  Alcotest.check int "patchsets" 1 (List.length shown.patchsets);
+  Alcotest.check int "snapshots" 1 (List.length shown.snapshots);
   let closed = Reviews.close session rid in
   Alcotest.check string "state" "closed" (state_name closed.state)
 
@@ -235,15 +235,15 @@ let a_review_with_no_base_or_main_stays_as_it_was () =
   with_repo @@ fun dir ->
   let rid = request_stacked dir in
   sh dir "git branch -D feature main && git commit -q --allow-empty -m more";
-  check_stays_at_its_first_patchset dir rid
+  check_stays_at_its_first_snapshot dir rid
 
-let a_branch_without_shared_history_records_no_patchset () =
+let a_branch_without_shared_history_records_no_snapshot () =
   with_repo @@ fun dir ->
   let rid = request dir in
   sh dir
     "git checkout -q --orphan fresh && git commit -q -m fresh && git branch -f \
      feature fresh";
-  check_stays_at_its_first_patchset dir rid
+  check_stays_at_its_first_snapshot dir rid
 
 let a_review_whose_base_is_gone_moves_before_a_push () =
   with_repo @@ fun dir ->
@@ -252,17 +252,17 @@ let a_review_whose_base_is_gone_moves_before_a_push () =
   as_ you dir @@ fun session ->
   let shown = Reviews.show session rid in
   Alcotest.check string "base" "main" shown.base;
-  Alcotest.check strings "patchsets' base branches" [ "feature"; "main" ]
-    (List.map (fun (p : patchset) -> p.base_branch) shown.patchsets)
+  Alcotest.check strings "snapshots' base branches" [ "feature"; "main" ]
+    (List.map (fun (p : snapshot) -> p.base_branch) shown.snapshots)
 
-let changing_the_base_records_a_patchset () =
+let changing_the_base_records_a_snapshot () =
   with_repo @@ fun dir ->
   let rid = request_stacked dir in
   let edited =
     as_ agent dir @@ fun session -> Reviews.edit session ~base:"main" rid
   in
   Alcotest.check string "base" "main" edited.base;
-  match edited.patchsets with
+  match edited.snapshots with
   | [ first; second ] ->
       Alcotest.check strings "base branches" [ "feature"; "main" ]
         [ first.base_branch; second.base_branch ];
@@ -271,7 +271,7 @@ let changing_the_base_records_a_patchset () =
       Alcotest.check string "forked from main"
         (git_out dir [ "rev-parse"; "main" ])
         (Oid.to_string second.base)
-  | vs -> Alcotest.failf "expected 2 patchsets, got %d" (List.length vs)
+  | vs -> Alcotest.failf "expected 2 snapshots, got %d" (List.length vs)
 
 let the_same_base_records_nothing () =
   with_repo @@ fun dir ->
@@ -279,7 +279,7 @@ let the_same_base_records_nothing () =
   let edited =
     as_ agent dir @@ fun session -> Reviews.edit session ~base:"feature" rid
   in
-  Alcotest.check int "patchsets" 1 (List.length edited.patchsets)
+  Alcotest.check int "snapshots" 1 (List.length edited.snapshots)
 
 let a_base_must_be_another_branch_with_shared_history () =
   with_repo @@ fun dir ->
@@ -337,7 +337,7 @@ let request_of_another_branch () =
   Alcotest.(check string) "branch" "feature" r.branch;
   Alcotest.(check string)
     "head" feature
-    (Format.asprintf "%a" Oid.pp (List.hd r.patchsets).head)
+    (Format.asprintf "%a" Oid.pp (List.hd r.snapshots).head)
 
 let request_of_another_branch_on_a_detached_head () =
   with_repo @@ fun dir ->
@@ -454,7 +454,7 @@ let watch_prints_each_thing_a_batch_did () =
   ignore (submit agent dir rid);
   as_ you dir (fun session ->
       Alcotest.check strings "to the reviewer"
-        [ "patchset"; "addressed" ]
+        [ "snapshot"; "addressed" ]
         (kinds (Events.pending session rid));
       ignore (Drafts.set_state session rid tn `Open ~body:(Some "still broken"));
       ignore (Drafts.comment session rid (new_thread ~body:"new" (lines 1 1)));
@@ -478,7 +478,7 @@ let watch_prints_each_thing_a_batch_did () =
     | `Approved v | `Changes_requested v ->
         Format.asprintf "%a %s by %a" Batch_no.pp v.batch (kind e) Author.pp
           v.author.name
-    | `Patchset _ | `Closed _ -> kind e
+    | `Snapshot _ | `Closed _ -> kind e
   in
   Alcotest.check strings "to the author"
     [
@@ -550,7 +550,7 @@ let own_events_are_not_reported () =
       ignore (Drafts.comment session rid (new_thread (lines 1 1))));
   ignore (submit you dir rid);
   as_ you dir @@ fun session ->
-  Alcotest.check strings "events" [ "patchset" ]
+  Alcotest.check strings "events" [ "snapshot" ]
     (kinds (Events.pending session rid))
 
 let nothing_to_submit_fails () =
@@ -771,11 +771,11 @@ let old_side_has_the_base_file () =
 let missing_path_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  expect_error "path_not_in_patchset" @@ fun () ->
+  expect_error "path_not_in_snapshot" @@ fun () ->
   as_ you dir @@ fun session ->
   Drafts.comment session rid (new_thread ~path:"nope.txt" (lines 1 1))
 
-let a_drafted_thread_keeps_its_patchset () =
+let a_drafted_thread_keeps_its_snapshot () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir (fun session ->
@@ -784,7 +784,7 @@ let a_drafted_thread_keeps_its_patchset () =
   ignore (submit you dir rid);
   as_ you dir @@ fun session ->
   let t = List.hd (Reviews.threads session rid None) in
-  Alcotest.check int "patchset" 1 (Patchset_no.to_int t.patchset);
+  Alcotest.check int "snapshot" 1 (Snapshot_no.to_int t.snapshot);
   Alcotest.check string "anchor" "outdated" (anchor_name t.anchor)
 
 let a_thread_survives_its_commits_being_pruned () =
@@ -885,8 +885,8 @@ let drafted_then push =
   as_ you dir @@ fun session ->
   let entries = (Drafts.show session rid).entries in
   Alcotest.(check (list int))
-    "still drafted on patchset 1" [ 1; 1 ]
-    (List.map (fun (e : draft_entry) -> Patchset_no.to_int e.patchset) entries);
+    "still drafted on snapshot 1" [ 1; 1 ]
+    (List.map (fun (e : draft_entry) -> Snapshot_no.to_int e.snapshot) entries);
   List.map (fun e -> where (started e).anchor) entries
 
 let a_drafted_thread_follows_its_lines () =
@@ -959,7 +959,7 @@ let the_author_edits_the_description () =
   in
   Alcotest.check string "returned" "Why" edited.body;
   Alcotest.check string "read by a reviewer" "Why" (body_of_review you dir rid);
-  Alcotest.check strings "no event" [ "patchset" ]
+  Alcotest.check strings "no event" [ "snapshot" ]
     (as_ you dir (fun session -> kinds (Events.pending session rid)))
 
 let only_the_author_edits_the_description () =
@@ -1351,20 +1351,20 @@ let the_review_loop () =
     "printf 'one\ntwo fixed\nthree\nfour\n' > a.txt && git commit -q -am fix";
   as_ agent dir (fun session ->
       let e = Drafts.set_state session rid tn `Addressed ~body:(Some "fixed") in
-      Alcotest.check int "addressed as of" 2 (Patchset_no.to_int e.patchset));
+      Alcotest.check int "addressed as of" 2 (Snapshot_no.to_int e.snapshot));
   Alcotest.check string "still open until submitted" "open"
     (state_of you dir rid tn);
   ignore (submit agent dir rid);
   as_ you dir (fun session ->
       Alcotest.check strings "events"
-        [ "patchset"; "patchset"; "comment"; "addressed" ]
+        [ "snapshot"; "snapshot"; "comment"; "addressed" ]
         (kinds (Events.pending session rid));
       let seen = List.hd (Reviews.threads session rid None) in
       Alcotest.check string "state" "addressed"
         (Thread_state.to_string seen.state);
       Alcotest.(check (option int))
         "addressed in" (Some 2)
-        (Option.map Patchset_no.to_int seen.addressed_in);
+        (Option.map Snapshot_no.to_int seen.addressed_in);
       Alcotest.check string "anchor" "modified" (anchor_name seen.anchor);
       ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit ~verdict:`Approve you dir rid);
@@ -1391,7 +1391,7 @@ let watch_once_returns_waiting_events () =
   as_ you dir @@ fun session ->
   let seen = ref [] in
   Events.watch session rid Once (fun e -> seen := e :: !seen);
-  Alcotest.check strings "events" [ "patchset" ] (kinds !seen)
+  Alcotest.check strings "events" [ "snapshot" ] (kinds !seen)
 
 exception Not_printed
 
@@ -1666,8 +1666,8 @@ let suites =
   [
     ( "reviews",
       [
-        case "request records the first patchset"
-          request_records_the_first_patchset;
+        case "request records the first snapshot"
+          request_records_the_first_snapshot;
         case "the list counts threads by state" the_list_counts_threads_by_state;
         case "the newest review comes first" the_newest_review_comes_first;
         case "events update a review" events_update_a_review;
@@ -1679,15 +1679,15 @@ let suites =
         case "counts follow each review" counts_follow_each_review;
         case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
-        case "a batch keeps the patchset it was submitted on"
-          a_batch_keeps_the_patchset_it_was_submitted_on;
+        case "a batch keeps the snapshot it was submitted on"
+          a_batch_keeps_the_snapshot_it_was_submitted_on;
         case "a rebase records the moved base" a_rebase_records_the_moved_base;
         case "a review whose base is gone moves to main"
           a_review_whose_base_is_gone_moves_to_main;
         case "a review whose base is gone moves before a push"
           a_review_whose_base_is_gone_moves_before_a_push;
-        case "changing the base records a patchset"
-          changing_the_base_records_a_patchset;
+        case "changing the base records a snapshot"
+          changing_the_base_records_a_snapshot;
         case "the same base records nothing" the_same_base_records_nothing;
         case "a base must be another branch with shared history"
           a_base_must_be_another_branch_with_shared_history;
@@ -1696,8 +1696,8 @@ let suites =
         case "a review of its base fails" a_review_of_its_base_fails;
         case "a review with no base or main stays as it was"
           a_review_with_no_base_or_main_stays_as_it_was;
-        case "a branch without shared history records no patchset"
-          a_branch_without_shared_history_records_no_patchset;
+        case "a branch without shared history records no snapshot"
+          a_branch_without_shared_history_records_no_snapshot;
         case "a stale base uses its upstream" a_stale_base_uses_its_upstream;
         case "unpushed base commits are not reviewed"
           unpushed_base_commits_are_not_reviewed;
@@ -1772,8 +1772,8 @@ let suites =
         case "lines past the end fail" lines_past_the_end_fail;
         case "old side has the base file" old_side_has_the_base_file;
         case "missing path fails" missing_path_fails;
-        case "a drafted thread keeps its patchset"
-          a_drafted_thread_keeps_its_patchset;
+        case "a drafted thread keeps its snapshot"
+          a_drafted_thread_keeps_its_snapshot;
         case "a thread survives its commits being pruned"
           a_thread_survives_its_commits_being_pruned;
         case "a thread follows its lines down" a_thread_follows_its_lines_down;

@@ -2,12 +2,12 @@ open Model
 open Storage
 open Types
 
-let side_oid (side : Side.t) (patchset : patchset) =
-  match side with `Old -> patchset.base | `New -> patchset.head
+let side_oid (side : Side.t) (snapshot : snapshot) =
+  match side with `Old -> snapshot.base | `New -> snapshot.head
 
 type t = {
   review : Store.Reviews.row;
-  patchsets : patchset list;
+  snapshots : snapshot list;
   threads : Store.Threads.row list;
   comments : Store.Comments.row list;
   states : Store.State_changes.row list;
@@ -18,7 +18,7 @@ type t = {
 let read_in tx rid =
   {
     review = Store.Reviews.find tx rid |> Error.or_fail (Review_not_found rid);
-    patchsets = Store.Patchsets.all tx rid;
+    snapshots = Store.Snapshots.all tx rid;
     threads = Store.Threads.all tx rid;
     comments = Store.Comments.all tx rid;
     states = Store.State_changes.all tx rid;
@@ -31,9 +31,9 @@ let read cx rid = Context.read cx (fun tx -> read_in tx rid)
 let lines_at path (r : Line_range.t) : current_lines =
   { path; line_start = r.first; line_end = r.last }
 
-let anchors cx patchsets =
+let anchors cx snapshots =
   let repo = Context.repo cx in
-  let latest = Patchset.latest patchsets in
+  let latest = Snapshot.latest snapshots in
   (* Each file's path and hunks between two commits, asking git once for the
      commits' renames and once for the file's hunks. *)
   let followed =
@@ -44,8 +44,8 @@ let anchors cx patchsets =
     let to_path = List.assoc_opt path renames |> Option.value ~default:path in
     (to_path, Git.diff_hunks repo ~from ~to_ ~from_path:path ~to_path)
   in
-  fun ~patchset ~side ~path lines ->
-    let from = patchsets |> Patchset.find patchset |> side_oid side in
+  fun ~snapshot ~side ~path lines ->
+    let from = snapshots |> Snapshot.find snapshot |> side_oid side in
     let to_ = side_oid side latest in
     if Oid.equal from to_ then `Current (lines_at path lines)
     else if not (Git.commit_exists repo from) then `Outdated
@@ -67,11 +67,11 @@ let thread_views cx (s : t) =
     Rules.valid_thread_transitions ~review:s.review (Context.actor_name cx)
       ~from
   in
-  let anchor = anchors cx s.patchsets in
+  let anchor = anchors cx s.snapshots in
   s.threads
   |> List.map @@ fun (t : Store.Threads.row) ->
      let anchor =
-       anchor ~patchset:t.patchset ~side:t.side ~path:t.path
+       anchor ~snapshot:t.snapshot ~side:t.side ~path:t.path
          { first = t.first; last = t.last }
      in
      let comments = s.comments |> Store.Comments.in_thread t.n in
@@ -88,4 +88,4 @@ let batch_views (s : t) =
 
 let review_view cx rid =
   let s = read cx rid in
-  Views.review s.review s.patchsets (thread_states s)
+  Views.review s.review s.snapshots (thread_states s)

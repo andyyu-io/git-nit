@@ -4,7 +4,7 @@ open Types
 open Columns
 
 type kind =
-  | Patchset_published of Patchset_no.t
+  | Snapshot_published of Snapshot_no.t
   | Batch_published of Batch_no.t
   | Review_comment_published of Review_comment_no.t
   | Review_closed
@@ -12,13 +12,13 @@ type kind =
 type row = { seq : Event_seq.t; review : Review_id.t; kind : kind }
 
 let encode = function
-  | Patchset_published n -> Ok ("patchset", Some n, None, None)
+  | Snapshot_published n -> Ok ("snapshot", Some n, None, None)
   | Batch_published n -> Ok ("batch", None, Some n, None)
   | Review_comment_published n -> Ok ("review_comment", None, None, Some n)
   | Review_closed -> Ok ("closed", None, None, None)
 
 let decode = function
-  | "patchset", Some n, None, None -> Ok (Patchset_published n)
+  | "snapshot", Some n, None, None -> Ok (Snapshot_published n)
   | "batch", None, Some n, None -> Ok (Batch_published n)
   | "review_comment", None, None, Some n -> Ok (Review_comment_published n)
   | "closed", None, None, None -> Ok Review_closed
@@ -27,7 +27,7 @@ let decode = function
 let kind =
   Ty.(
     custom ~encode ~decode
-      (t4 string (option patchset_no) (option batch_no)
+      (t4 string (option snapshot_no) (option batch_no)
          (option review_comment_no)))
 
 let insert_sql =
@@ -37,7 +37,7 @@ let insert_sql =
       INSERT INTO events (
         review,
         kind,
-        patchset,
+        snapshot,
         batch,
         review_comment,
         author,
@@ -63,7 +63,7 @@ let after_sql =
   Db.Sql.v
     Ty.(t3 review_id event_seq author_name -->* row)
     {|
-      SELECT seq, review, kind, patchset, batch, review_comment
+      SELECT seq, review, kind, snapshot, batch, review_comment
       FROM events
       WHERE review = ?
         AND seq > ?
@@ -77,7 +77,7 @@ let since_sql =
   Db.Sql.v
     Ty.(t2 event_seq int -->* row)
     {|
-      SELECT seq, review, kind, patchset, batch, review_comment
+      SELECT seq, review, kind, snapshot, batch, review_comment
       FROM events
       WHERE seq > ?
       ORDER BY seq

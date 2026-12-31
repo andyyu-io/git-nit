@@ -5,7 +5,7 @@ open Columns
 
 type row = {
   n : Thread_no.t;
-  patchset : Patchset_no.t;
+  snapshot : Snapshot_no.t;
   path : Path.t;
   side : Side.t;
   first : Line.t;
@@ -19,7 +19,7 @@ let columns make created_by =
   Ty.(
     product make
     @@ proj thread_no (fun r -> r.n)
-    @@ proj patchset_no (fun r -> r.patchset)
+    @@ proj snapshot_no (fun r -> r.snapshot)
     @@ proj path (fun r -> r.path)
     @@ proj side (fun r -> r.side)
     @@ proj line (fun r -> r.first)
@@ -31,9 +31,9 @@ let columns make created_by =
 
 let row =
   columns
-    (fun n patchset path side first last quoted created_by created_at ->
+    (fun n snapshot path side first last quoted created_by created_at ->
       Ok
-        { n; patchset; path; side; first; last; quoted; created_by; created_at })
+        { n; snapshot; path; side; first; last; quoted; created_by; created_at })
     (Ty.proj author (fun r -> r.created_by))
 
 (* What is written: the author's name, without the kind [authors] holds. *)
@@ -52,7 +52,7 @@ let insert_sql =
       INSERT INTO threads (
         review,
         n,
-        patchset,
+        snapshot,
         path,
         side,
         first_line,
@@ -73,7 +73,7 @@ let all_sql =
        {|
          SELECT
            n,
-           patchset,
+           snapshot,
            path,
            side,
            first_line,

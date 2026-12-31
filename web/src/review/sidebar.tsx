@@ -4,7 +4,7 @@ import type * as A from "../api";
 import { shortOid } from "../lib/format";
 import { BranchIcon } from "../ui/icons";
 import * as links from "../lib/links";
-import { ownRange } from "./patchsets";
+import { ownRange } from "./snapshots";
 import { Ago, BranchLink } from "../ui/ui";
 
 export function Sidebar(props: { review: A.ReviewDetail }) {
@@ -33,17 +33,17 @@ export function Sidebar(props: { review: A.ReviewDetail }) {
         </Show>
       </section>
       <section>
-        <h3>Patchsets</h3>
-        <ol class="side-patchsets">
-          <For each={[...r().patchsets].reverse()}>
+        <h3>Snapshots</h3>
+        <ol class="side-snapshots">
+          <For each={[...r().snapshots].reverse()}>
             {(v) => (
               <li>
                 <Link
                   href={links.files(r().id, ownRange(v))}
-                  class="side-patchset"
-                  title={`The changes of patchset ${v.n}`}
+                  class="side-snapshot"
+                  title={`The changes of snapshot ${v.n}`}
                 >
-                  <span class={v.n === r().latest_patchset ? "patchset-no patchset-latest" : "patchset-no"}>{v.n}</span>
+                  <span class={v.n === r().latest_snapshot ? "snapshot-no snapshot-latest" : "snapshot-no"}>{v.n}</span>
                   <code class="oid">{shortOid(v.head)}</code>
                 </Link>
                 <Ago time={v.seen_at} class="muted" />

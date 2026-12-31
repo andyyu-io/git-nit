@@ -2,13 +2,13 @@ open Model
 open Storage
 open Types
 
-(* Turns a review's event rows into what callers see, from one snapshot. *)
-let events_of cx (s : Snapshot.t) =
-  Views.event s.review s.patchsets
-    (Snapshot.thread_views cx s)
-    (Snapshot.batch_views s) s.review_comments
+(* Turns a review's event rows into what callers see, from one read of it. *)
+let events_of cx (s : Published.t) =
+  Views.event s.review s.snapshots
+    (Published.thread_views cx s)
+    (Published.batch_views s) s.review_comments
 
-let event_viewer cx rid = events_of cx (Snapshot.read cx rid)
+let event_viewer cx rid = events_of cx (Published.read cx rid)
 
 let since cx after ~limit =
   if limit < 1 then
@@ -35,7 +35,7 @@ let deliver cx rid filter emit =
   let rows, s =
     Context.read cx @@ fun tx ->
     let from = Store.Cursors.get tx rid viewer in
-    (Store.Events.after tx rid ~viewer from, Snapshot.read_in tx rid)
+    (Store.Events.after tx rid ~viewer from, Published.read_in tx rid)
   in
   let event = events_of cx s in
   rows

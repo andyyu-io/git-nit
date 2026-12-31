@@ -60,7 +60,7 @@ export function parseFileLine(hash: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
-/** The review's Files tab, showing a range when given one, else its latest patchset. */
+/** The review's Files tab, showing a range when given one, else its latest snapshot. */
 export const files = (id: A.ReviewId, range?: Range) =>
   range ? `${review(id)}/files/${rangeParam(range)}` : `${review(id)}/files`;
 

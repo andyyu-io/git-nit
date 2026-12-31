@@ -78,7 +78,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
     assert.ok(watched.some((e) => e.kind === "comment"), events);
     for (const event of watched) assert.deepEqual(asJson(A.writeWatchEvent(A.readWatchEvent(event))), event);
     const page = await (await fetch(new URL("/api/events?after=0", server.url))).json();
-    assert.deepEqual([...new Set(page.events.map((e: { event: { kind: string } }) => e.event.kind))], ["patchset", "batch", "review_comment"]);
+    assert.deepEqual([...new Set(page.events.map((e: { event: { kind: string } }) => e.event.kind))], ["snapshot", "batch", "review_comment"]);
     assert.deepEqual(asJson(A.writeEventPage(A.readEventPage(page))), page);
     const detail = A.readReviewDetail(await (await fetch(new URL(`/api/reviews/${review.id}`, server.url))).json());
     assert.deepEqual(detail.state, { kind: "Open" });

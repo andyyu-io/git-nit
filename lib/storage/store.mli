@@ -57,7 +57,7 @@ module Reviews : sig
     state : Review_state.t;
     created_at : Time.t;
     updated_at : Time.t;
-        (** When its last event was: a patchset, a batch, a review comment or
+        (** When its last event was: a snapshot, a batch, a review comment or
             its closing. *)
   }
 
@@ -103,17 +103,17 @@ module Reviews : sig
   (** Set the review closed, by whom and when. *)
 end
 
-module Patchsets : sig
-  val all : tx -> Review_id.t -> patchset list
+module Snapshots : sig
+  val all : tx -> Review_id.t -> snapshot list
   (** Oldest first. *)
 
-  val insert : tx -> Review_id.t -> patchset -> unit
+  val insert : tx -> Review_id.t -> snapshot -> unit
 end
 
 module Threads : sig
   type row = {
     n : Thread_no.t;
-    patchset : Patchset_no.t;
+    snapshot : Snapshot_no.t;
     path : Path.t;
     side : Side.t;
     first : Line.t;
@@ -169,7 +169,7 @@ module State_changes : sig
     thread : Thread_no.t;
     author : author;
     state : Thread_state.t;
-    patchset : Patchset_no.t;
+    snapshot : Snapshot_no.t;
     batch : Batch_no.t;
   }
 
@@ -179,7 +179,7 @@ module State_changes : sig
     Thread_no.t ->
     author:Author.t ->
     state:Thread_state.t ->
-    patchset:Patchset_no.t ->
+    snapshot:Snapshot_no.t ->
     batch:Batch_no.t ->
     changed_at:Time.t ->
     unit
@@ -205,7 +205,7 @@ module Batches : sig
     n : Batch_no.t;
     author : author;
     verdict : Verdict.t;
-    patchset : Patchset_no.t;
+    snapshot : Snapshot_no.t;
     submitted_at : Time.t;
   }
 
@@ -237,7 +237,7 @@ module Drafts : sig
 
   type row = {
     id : Draft_entry_id.t;
-    patchset : Patchset_no.t;  (** The latest when it was drafted. *)
+    snapshot : Snapshot_no.t;  (** The latest when it was drafted. *)
     drafted_at : Time.t;
     action : action;
   }
@@ -246,7 +246,7 @@ module Drafts : sig
     tx ->
     Review_id.t ->
     author:Author.t ->
-    patchset:Patchset_no.t ->
+    snapshot:Snapshot_no.t ->
     drafted_at:Time.t ->
     action ->
     Draft_entry_id.t
@@ -270,7 +270,7 @@ end
 
 module Events : sig
   type kind =
-    | Patchset_published of Patchset_no.t
+    | Snapshot_published of Snapshot_no.t
     | Batch_published of Batch_no.t
     | Review_comment_published of Review_comment_no.t
     | Review_closed

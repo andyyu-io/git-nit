@@ -58,7 +58,7 @@ type t =
   | Nothing_to_submit of Review_id.t
   | Invalid_line_range of Line_range.t
   | Lines_out_of_range of Path.t * Line_range.t * int
-  | Path_not_in_patchset of Path.t * Oid.t
+  | Path_not_in_snapshot of Path.t * Oid.t
   | Detached_head
   | Branch_not_found of string
   | No_merge_base of string * Oid.t
@@ -335,7 +335,7 @@ let describe = function
         ((path "path" p :: range l) @ [ ("file_lines", `Int len) ])
         "lines %a are outside %a, which has %d lines" Line_range.pp l Code.path
         p len
-  | Path_not_in_patchset (p, oid) -> not_in_commit "path_not_in_patchset" p oid
+  | Path_not_in_snapshot (p, oid) -> not_in_commit "path_not_in_snapshot" p oid
   | File_not_found (p, oid) -> not_in_commit "file_not_found" p oid
   | Name_outside_file { commit = oid; path = p; line = l } ->
       describe_as "name_outside_file"

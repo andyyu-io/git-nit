@@ -156,7 +156,7 @@ const thread = (state: A.ThreadState["kind"], line: number): Note => ({
     thread: {
       review: 1,
       n: 1,
-      patchset: 1,
+      snapshot: 1,
       path: "far.ts",
       side: newSide,
       line_start: line,
@@ -208,7 +208,7 @@ const drafted: Note = {
     kind: "pending",
     file: 0,
     pending: {
-      entry: { id: 1, patchset: 1, drafted_at: "2026-01-01T00:00:00Z", action: { kind: "Start_thread", value: draftedStart() } },
+      entry: { id: 1, snapshot: 1, drafted_at: "2026-01-01T00:00:00Z", action: { kind: "Start_thread", value: draftedStart() } },
       start: draftedStart(),
     },
   },

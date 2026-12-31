@@ -234,7 +234,7 @@ let review_order =
       & info [ "sort" ] ~docv:"SORT"
           ~doc:
             "Order by when they were requested ($(b,created)) or by their last \
-             patchset, batch or closing ($(b,updated)).")
+             snapshot, batch or closing ($(b,updated)).")
   in
   let direction =
     Arg.(
@@ -302,7 +302,7 @@ let start =
       & opt (choice Side.all Side.to_string) `New
       & info [ "side" ] ~docv:"SIDE" ~doc:"Which side of the diff.")
   in
-  cmd "start" "Draft a thread on lines of the latest patchset."
+  cmd "start" "Draft a thread on lines of the latest snapshot."
     Term.(
       const (fun who rid path lines body side suggestion ->
           run_reading Output.draft_entry who body @@ fun session body ->
@@ -386,7 +386,7 @@ let edit_review =
       & info [ "base" ] ~docv:"BRANCH"
           ~doc:
             "The new base branch. The review's diff compares with it at once, \
-             as a new patchset.")
+             as a new snapshot.")
   in
   let changes =
     Term.(

@@ -6,8 +6,8 @@ import type { Drafting } from "../threads/draft";
 /** What you have drafted on a review and not yet submitted, and how to change
     it; absent once the review is closed. [refresh] reads the review again. */
 export function createDrafting(review: () => A.ReviewDetail, refresh: () => void): () => Drafting | undefined {
-  /** Read again on a new patchset, which moves the lines of drafted threads. */
-  const drafted = createMemo(() => ({ id: review().id, latest: review().latest_patchset }), undefined, {
+  /** Read again on a new snapshot, which moves the lines of drafted threads. */
+  const drafted = createMemo(() => ({ id: review().id, latest: review().latest_snapshot }), undefined, {
     equals: (a, b) => a?.id === b?.id && a?.latest === b?.latest,
   });
   const [draft, { mutate: setDraft }] = createResource(drafted, ({ id }) => client.draft(id));

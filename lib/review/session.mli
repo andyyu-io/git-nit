@@ -4,7 +4,7 @@
     An operation raises {!Error.Error} when the request breaks a rule. Its
     writes happen in one immediate transaction, so concurrent callers see each
     operation whole or not at all. Any operation on a review first records a new
-    patchset if the review's branch has moved. *)
+    snapshot if the review's branch has moved. *)
 
 open Model
 open Types
@@ -19,7 +19,7 @@ val actor : t -> author
 (** Who the operations act as. Anything the actor asks to change records the
     kind they act as the first time their name acts, and fails with
     {!Error.Author_kind_mismatch} if the name acted as the other kind before.
-    Reads don't, even when a read records a new patchset or moves the event
+    Reads don't, even when a read records a new snapshot or moves the event
     cursor. *)
 
 val acting_as : t -> author -> t

@@ -3,8 +3,8 @@ open Storage
 open Types
 
 let entry_view cx rid =
-  let patchsets = Context.read cx (fun tx -> Store.Patchsets.all tx rid) in
-  Views.draft_entry ~anchor:(Snapshot.anchors cx patchsets)
+  let snapshots = Context.read cx (fun tx -> Store.Snapshots.all tx rid) in
+  Views.draft_entry ~anchor:(Published.anchors cx snapshots)
 
 let draft_view cx rid entries : draft =
   let view = entry_view cx rid in
@@ -41,13 +41,13 @@ let add_entry cx rid ?(check = fun _ -> ()) action =
   let author = Context.actor_name cx in
   let review = Stored_review.refresh cx rid in
   Rules.require_live review;
-  let latest = Stored_review.latest_patchset cx rid in
+  let latest = Stored_review.latest_snapshot cx rid in
   let drafted_at = Time.now () in
   let entry =
     Context.act cx @@ fun tx ->
     check tx;
     let id =
-      Store.Drafts.insert tx rid ~author ~patchset:latest.n ~drafted_at action
+      Store.Drafts.insert tx rid ~author ~snapshot:latest.n ~drafted_at action
     in
     find_entry tx rid ~author id
   in
@@ -55,10 +55,10 @@ let add_entry cx rid ?(check = fun _ -> ()) action =
   entry_view cx rid entry
 
 let quoted_lines cx rid (nt : New_thread.t) =
-  let oid = Snapshot.side_oid nt.side (Stored_review.latest_patchset cx rid) in
+  let oid = Published.side_oid nt.side (Stored_review.latest_snapshot cx rid) in
   match Git.file_lines (Context.repo cx) oid nt.path with
   | Some lines -> Rules.quote nt.lines ~path:nt.path lines
-  | None -> Error.fail (Path_not_in_patchset (nt.path, oid))
+  | None -> Error.fail (Path_not_in_snapshot (nt.path, oid))
 
 let comment cx rid (nt : New_thread.t) =
   Stored_review.require cx rid;
@@ -140,7 +140,7 @@ let apply_start_thread a (e : Store.Drafts.row) (s : Store.Drafts.start) =
   Store.Threads.insert a.tx a.rid
     {
       n = tn;
-      patchset = e.patchset;
+      snapshot = e.snapshot;
       path = t.path;
       side = t.side;
       first = t.lines.first;
@@ -175,7 +175,7 @@ let apply_set_state a (e : Store.Drafts.row) (c : state_change) :
     match Rules.transition ~from:found ~to_:c.state with
     | Allowed ->
         Store.State_changes.insert a.tx a.rid c.thread ~author:a.author.name
-          ~state:c.state ~patchset:e.patchset ~batch:a.bn
+          ~state:c.state ~snapshot:e.snapshot ~batch:a.bn
           ~changed_at:a.submitted_at;
         None
     | Already_there -> None
@@ -211,7 +211,7 @@ let submit cx rid verdict ~body =
   Rules.verdict_action verdict
   |> Option.iter (fun action ->
       Rules.require_role As_reviewer action ~review actor.name);
-  let latest = Stored_review.latest_patchset cx rid in
+  let latest = Stored_review.latest_snapshot cx rid in
   let submitted_at = Time.now () in
   let bn, entries, conflicts =
     Context.act cx @@ fun tx ->
@@ -219,7 +219,7 @@ let submit cx rid verdict ~body =
     Rules.require_submittable rid ~entries:(List.length entries) ~body verdict;
     let bn = Store.Batches.next_no tx rid in
     Store.Batches.insert tx rid
-      { n = bn; author = actor; verdict; patchset = latest.n; submitted_at };
+      { n = bn; author = actor; verdict; snapshot = latest.n; submitted_at };
     let a = { tx; rid; author = actor; bn; submitted_at } in
     Option.iter (comment_on_review a) body;
     let conflicts = List.filter_map (apply_entry a) entries in
@@ -238,5 +238,5 @@ let submit cx rid verdict ~body =
              Log.entries entries;
              Log.conflicts (List.length conflicts);
            ]));
-  let batch = Snapshot.read cx rid |> Snapshot.batch_views |> Batch.find bn in
+  let batch = Published.read cx rid |> Published.batch_views |> Batch.find bn in
   ({ batch; conflicts } : submitted)

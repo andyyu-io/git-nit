@@ -222,7 +222,7 @@ export function DiffView(props: {
     () => props.viewing,
     collapsed.set,
   );
-  /** A new patchset's lines aren't those a peek was opened on, unless it was on a deleted one. */
+  /** A new snapshot's lines aren't those a peek was opened on, unless it was on a deleted one. */
   createEffect(
     on(
       () => rangeParam(props.range),
@@ -421,7 +421,7 @@ export function DiffView(props: {
             <Show when={props.files.length === 0}>
               <div class="blank">
                 <h2>No changes</h2>
-                <p class="muted">The two sides of this patchset are the same.</p>
+                <p class="muted">The two sides of this snapshot are the same.</p>
               </div>
             </Show>
             <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>

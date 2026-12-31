@@ -7,7 +7,7 @@ type row = {
   n : Batch_no.t;
   author : author;
   verdict : Verdict.t;
-  patchset : Patchset_no.t;
+  snapshot : Snapshot_no.t;
   submitted_at : Time.t;
 }
 
@@ -17,14 +17,14 @@ let columns make author =
     @@ proj batch_no (fun r -> r.n)
     @@ author
     @@ proj verdict (fun r -> r.verdict)
-    @@ proj patchset_no (fun r -> r.patchset)
+    @@ proj snapshot_no (fun r -> r.snapshot)
     @@ proj time (fun r -> r.submitted_at)
     @@ proj_end)
 
 let row =
   columns
-    (fun n author verdict patchset submitted_at ->
-      Ok { n; author; verdict; patchset; submitted_at })
+    (fun n author verdict snapshot submitted_at ->
+      Ok { n; author; verdict; snapshot; submitted_at })
     (Ty.proj author (fun r -> r.author))
 
 (* What is written: the author's name, without the kind [authors] holds. *)
@@ -45,7 +45,7 @@ let insert_sql =
         n,
         author,
         verdict,
-        patchset,
+        snapshot,
         submitted_at
       )
       VALUES (?, ?, ?, ?, ?, ?)
@@ -58,7 +58,7 @@ let all_sql =
     Ty.(review_id -->* row)
     (Format.asprintf
        {|
-         SELECT n, author, authors.kind, verdict, patchset, submitted_at
+         SELECT n, author, authors.kind, verdict, snapshot, submitted_at
          FROM batches
          %s
          WHERE review = ?

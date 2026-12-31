@@ -4,7 +4,7 @@ open Types
 
 let review_id = Ty.id Review_id.of_int Review_id.to_int
 let thread_no = Ty.id Thread_no.of_int Thread_no.to_int
-let patchset_no = Ty.id Patchset_no.of_int Patchset_no.to_int
+let snapshot_no = Ty.id Snapshot_no.of_int Snapshot_no.to_int
 let batch_no = Ty.id Batch_no.of_int Batch_no.to_int
 let review_comment_no = Ty.id Review_comment_no.of_int Review_comment_no.to_int
 let comment_id = Ty.id Comment_id.of_int Comment_id.to_int

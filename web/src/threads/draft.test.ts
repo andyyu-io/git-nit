@@ -7,7 +7,7 @@ import { entryThread, mainWrite, undrawnThreads, type Drafting } from "./draft.t
 
 const entry = (id: number, action: A.DraftAction): A.DraftEntry => ({
   id,
-  patchset: 1,
+  snapshot: 1,
   drafted_at: "2026-01-01T00:00:00Z",
   action,
 });

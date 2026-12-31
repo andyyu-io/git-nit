@@ -218,7 +218,7 @@ p.body {
   gap: 6px;
 }
 
-.side-patchsets {
+.side-snapshots {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -227,18 +227,18 @@ p.body {
   gap: 6px;
 }
 
-.side-patchsets li {
+.side-snapshots li {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
 }
 
-.side-patchsets .muted {
+.side-snapshots .muted {
   margin-left: auto;
 }
 
-.patchset-no {
+.snapshot-no {
   display: inline-grid;
   place-items: center;
   width: 20px;
@@ -250,7 +250,7 @@ p.body {
   font-weight: 600;
 }
 
-.patchset-latest {
+.snapshot-latest {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
@@ -260,7 +260,7 @@ p.body {
   color: inherit;
 }
 
-.side-patchset {
+.side-snapshot {
   display: contents;
   color: inherit;
 }

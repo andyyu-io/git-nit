@@ -145,7 +145,7 @@ let a_review_whose_base_is_gone_moves_to_the_default_branch () =
   as_you dir @@ fun session ->
   let shown = Reviews.show session rid in
   Alcotest.check string "base" "trunk" shown.base;
-  Alcotest.check int "patchsets" 2 (List.length shown.patchsets)
+  Alcotest.check int "snapshots" 2 (List.length shown.snapshots)
 
 let branch_named dir name =
   List.find (fun (b : branch) -> b.name = name) (branches dir)

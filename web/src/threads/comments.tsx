@@ -46,7 +46,7 @@ export const linesLabel = (start: number, end: number) =>
 
 type OnLines = { path: string; line_start: number; line_end: number };
 
-/** The lines a thread is on in the latest patchset, or was started on if it is outdated. */
+/** The lines a thread is on in the latest snapshot, or was started on if it is outdated. */
 export function currentLabel(t: OnLines & { anchor: A.Anchor }): string {
   const { line_start, line_end } = currentLines(t) ?? t;
   return linesLabel(line_start, line_end);
@@ -84,10 +84,10 @@ export function AnchorPill(props: { anchor: A.Anchor }) {
 }
 
 /** The lines a thread was started on, where the diff no longer shows them as they were. */
-export function QuotedIfModified(props: { on: Quote & { anchor: A.Anchor }; patchset: A.PatchsetNo }) {
+export function QuotedIfModified(props: { on: Quote & { anchor: A.Anchor }; snapshot: A.SnapshotNo }) {
   return (
     <Show when={props.on.anchor.kind === "Modified"}>
-      <Quoted of={props.on} patchset={props.patchset} />
+      <Quoted of={props.on} snapshot={props.snapshot} />
     </Show>
   );
 }

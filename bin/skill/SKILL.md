@@ -44,7 +44,7 @@ To replace the title (`--title`) or description (`-m`) of a review you requested
 git nit review edit 1 --title "Retry failed uploads slowly" -m "Three tries, a second apart, then gives up." --as claude --agent
 ```
 
-To compare it with another branch, such as `main` once the branch it was stacked on is merged, give `--base`. The diff changes at once, as a new patchset:
+To compare it with another branch, such as `main` once the branch it was stacked on is merged, give `--base`. The diff changes at once, as a new snapshot:
 
 ```
 git nit review edit 1 --base main --as claude --agent
@@ -93,7 +93,7 @@ The filter skips threads being resolved, which need nothing from you. It prints 
 - `addressed` or `reopened`: the thread numbered `thread` was moved
 - `review_comment`: `body` is on the review as a whole; it has no `batch` if it was published by itself
 - `approved` or `changes_requested`
-- `patchset`: the branch has new commits
+- `snapshot`: the branch has new commits
 - `closed`
 
 Lines with the same `batch` were submitted together: read them all before you start. They have only what is new. For a thread's code and what was said on it before, read the thread:
@@ -106,7 +106,7 @@ Address them as above, or answer them if you are the reviewer. Then watch again,
 
 ## Review a branch
 
-1. Read the review. The last of its `patchsets` has the `base` and `head` to compare:
+1. Read the review. The last of its `snapshots` has the `base` and `head` to compare:
 
    ```
    git nit review show 1 --as claude --agent

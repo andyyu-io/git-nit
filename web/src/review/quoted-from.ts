@@ -1,7 +1,7 @@
 import type * as A from "../api";
 import { Sources } from "../code/sources";
 import type { QuotedFrom } from "../threads/quoted";
-import { quotedCommit } from "./patchsets";
+import { quotedCommit } from "./snapshots";
 
 /** Where a review's threads quote from. Each commit's files are read once, for every quote. */
 export function createQuotedFrom(review: () => A.ReviewDetail): QuotedFrom {

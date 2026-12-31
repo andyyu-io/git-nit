@@ -144,8 +144,8 @@ function ReviewRow(props: { review: A.ReviewSummary; sort: client.ReviewOrder["s
           {r().title}
         </Link>
         <div class="meta">
-          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · patchset{" "}
-          {r().latest_patchset} · <OrderedAt review={r()} sort={props.sort} />
+          #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · snapshot{" "}
+          {r().latest_snapshot} · <OrderedAt review={r()} sort={props.sort} />
         </div>
       </div>
       <div class="counts">

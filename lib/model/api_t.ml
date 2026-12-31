@@ -54,6 +54,36 @@ type thread_event = {
   thread: thread_no (** The thread that was moved. *)
 }
 
+(**
+  A snapshot within its review: 1 is the branch when the review was
+  requested, and each later number is a new head of the branch.
+*)
+type snapshot_no = Ids.Snapshot_no.t
+
+(** A git commit id, in full. *)
+type oid = Ids.Oid.t
+
+type snapshot = {
+  n: snapshot_no (** Which snapshot this is. *);
+  base_branch: string
+    (**
+      The review's base branch at this snapshot: where base is taken from. It
+      differs from the snapshot before when the base branch was changed.
+    *);
+  base: oid
+    (**
+      The merge base of the branch and base_branch at this snapshot: what the
+      Old side shows.
+    *);
+  head: oid (** The branch head at this snapshot: what the New side shows. *);
+  seen_at: time (** When git-nit saw the branch move here. *)
+}
+
+type snapshot_event = {
+  review: review_id (** The review whose branch moved. *);
+  snapshot: snapshot (** The new snapshot. *)
+}
+
 type review_comment_event = {
   review: review_id (** The review it is on. *);
   batch: batch_no option
@@ -69,36 +99,6 @@ type review_closed_event = {
   review: review_id (** The review that was closed. *);
   author: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
-}
-
-(**
-  A patchset within its review: 1 is the branch when the review was
-  requested, and each later number is a new head of the branch.
-*)
-type patchset_no = Ids.Patchset_no.t
-
-(** A git commit id, in full. *)
-type oid = Ids.Oid.t
-
-type patchset = {
-  n: patchset_no (** Which patchset this is. *);
-  base_branch: string
-    (**
-      The review's base branch at this patchset: where base is taken from. It
-      differs from the patchset before when the base branch was changed.
-    *);
-  base: oid
-    (**
-      The merge base of the branch and base_branch at this patchset: what the
-      Old side shows.
-    *);
-  head: oid (** The branch head at this patchset: what the New side shows. *);
-  seen_at: time (** When git-nit saw the branch move here. *)
-}
-
-type patchset_event = {
-  review: review_id (** The review whose branch moved. *);
-  patchset: patchset (** The new patchset. *)
 }
 
 (** A comment on a thread, unique in the repository. *)
@@ -126,7 +126,7 @@ type comment_event = {
 }
 
 type watch_event = [
-    `Patchset of patchset_event (** The branch moved. *)
+    `Snapshot of snapshot_event (** The branch moved. *)
   | `Comment of comment_event
       (**
         A comment was added to a thread, which may have started its thread.
@@ -199,7 +199,7 @@ type thread_state = [
     `Open (** Waiting for the author to deal with it. *)
   | `Addressed
       (**
-        The author says it is dealt with as of a patchset, and waits for a
+        The author says it is dealt with as of a snapshot, and waits for a
         reviewer to resolve or reopen it.
       *)
   | `Resolved (** A reviewer agreed it is done. *)
@@ -226,21 +226,21 @@ type current_lines = {
 type anchor = [
     `Current of current_lines
       (**
-        The thread's lines are unchanged in the latest patchset, on its side;
+        The thread's lines are unchanged in the latest snapshot, on its side;
         this is where they are there, moved by lines added or removed above
         them and by a rename of their file.
       *)
   | `Modified of current_lines
       (**
-        A change since the thread's patchset edited some of its lines,
+        A change since the thread's snapshot edited some of its lines,
         removed some or added lines between them; this is where the lines in
         their place are, on its side. Where a change rewrote more than the
         thread's lines, it is a guess.
       *)
   | `Outdated
       (**
-        The thread's lines were deleted since its patchset with nothing in
-        their place, or that patchset's commit is no longer in the
+        The thread's lines were deleted since its snapshot with nothing in
+        their place, or that snapshot's commit is no longer in the
         repository.
       *)
 ]
@@ -256,7 +256,7 @@ type thread_start = {
     (** Replacement text for the lines, if the comment proposes one. *);
   anchor: anchor
     (**
-      Where the lines are in the latest patchset, which may be later than the
+      Where the lines are in the latest snapshot, which may be later than the
       one it was drafted on.
     *)
 }
@@ -287,8 +287,8 @@ type thread_change = {
 type thread = {
   review: review_id (** The review it is on. *);
   n: thread_no (** The thread's number in its review. *);
-  patchset: patchset_no
-    (** The patchset it was started on; its lines refer to that patchset. *);
+  snapshot: snapshot_no
+    (** The snapshot it was started on; its lines refer to that snapshot. *);
   path: path (** The file, relative to the repository root. *);
   side: side (** Which side of the diff the lines are on. *);
   line_start: line (** The first line. *);
@@ -301,7 +301,7 @@ type thread = {
     *);
   anchor: anchor
     (**
-      Where the quoted lines are in the latest patchset, and whether they
+      Where the quoted lines are in the latest snapshot, and whether they
       changed.
     *);
   state: thread_state (** The state everyone sees, from submitted batches. *);
@@ -310,8 +310,8 @@ type thread = {
       The states the viewer may move the thread to with a drafted change: by
       its role and the thread's state, none once the review is closed.
     *);
-  addressed_in: patchset_no option
-    (** When addressed: the patchset the author says deals with it. *);
+  addressed_in: snapshot_no option
+    (** When addressed: the snapshot the author says deals with it. *);
   comments: comment list
     (** The comments the viewer can see, oldest first. *)
 }
@@ -448,7 +448,7 @@ type batch = {
   author: author (** Who submitted it. *);
   verdict: verdict (** What it says about the review as a whole. *);
   comment: review_comment option (** Its comment on the review as a whole. *);
-  patchset: patchset_no (** The latest patchset when it was submitted. *);
+  snapshot: snapshot_no (** The latest snapshot when it was submitted. *);
   threads: thread_change list
     (**
       What it did to each thread it has comments or state changes on, by
@@ -500,13 +500,13 @@ type review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *)
+    (** When its last snapshot, batch, review comment or closing was. *)
 }
 
 type review_state_kind = [
@@ -564,15 +564,15 @@ type review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *);
+    (** When its last snapshot, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
-  patchsets: patchset list (** Every patchset, oldest first. *);
+  snapshots: snapshot list (** Every snapshot, oldest first. *);
   batches: batch list (** Every submitted batch, oldest first. *);
   comments: review_comment list
     (**
@@ -611,15 +611,15 @@ type review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  latest_patchset: patchset_no
-    (** The newest patchset; new threads go on it. *);
+  latest_snapshot: snapshot_no
+    (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
   addressed_threads: int (** Threads waiting for a reviewer. *);
   created_at: time (** When it was requested. *);
   updated_at: time
-    (** When its last patchset, batch, review comment or closing was. *);
+    (** When its last snapshot, batch, review comment or closing was. *);
   body: string (** The longer description; may be empty. *);
-  patchsets: patchset list (** Every patchset, oldest first. *)
+  snapshots: snapshot list (** Every snapshot, oldest first. *)
 }
 
 type repository = {
@@ -682,7 +682,7 @@ type batch_event = {
 }
 
 type event = [
-    `Patchset of patchset_event (** The branch moved. *)
+    `Snapshot of snapshot_event (** The branch moved. *)
   | `Batch of batch_event (** A batch was submitted. *)
   | `Review_comment of review_comment_published_event
       (** A comment on the review as a whole was published by itself. *)
@@ -940,7 +940,7 @@ type event_page = {
 
 type draft_request = [
     `Start_thread of new_thread_request
-      (** Start a thread on lines of the latest patchset. *)
+      (** Start a thread on lines of the latest snapshot. *)
   | `Reply of reply (** Comment on a published thread. *)
   | `Set_state of state_change
       (**
@@ -965,9 +965,9 @@ type draft_action = [
 
 type draft_entry = {
   id: draft_entry_id (** The entry's id, for editing or discarding it. *);
-  patchset: patchset_no
+  snapshot: snapshot_no
     (**
-      The latest patchset when it was drafted. A new thread is anchored to
+      The latest snapshot when it was drafted. A new thread is anchored to
       it; an addressed thread names it as the fix.
     *);
   drafted_at: time (** When it was drafted. *);

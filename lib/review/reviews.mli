@@ -43,8 +43,8 @@ val edit :
   Review_id.t ->
   review
 (** Replace the title, the description or the base branch; the old text isn't
-    kept. A new base branch records a new patchset, compared with it, if it
-    isn't the latest patchset's. By the author, while the review is open or
+    kept. A new base branch records a new snapshot, compared with it, if it
+    isn't the latest snapshot's. By the author, while the review is open or
     approved. *)
 
 val comment : Session.t -> Review_id.t -> body:string -> review_comment
@@ -56,7 +56,7 @@ val close : Session.t -> Review_id.t -> review
 (** By the author or a reviewer, while the review is open or approved. *)
 
 val sync : Session.t -> unit
-(** Record a new patchset of each review whose branch has moved. *)
+(** Record a new snapshot of each review whose branch has moved. *)
 
 (** {1 Viewed files}
 

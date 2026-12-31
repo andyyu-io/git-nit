@@ -4,13 +4,13 @@ import type * as A from "../api";
 import { shortOid } from "../lib/format";
 import * as links from "../lib/links";
 import { me } from "../lib/me";
-import { betweenRange, choices, compared, label, patchset, type Compared } from "./patchsets";
+import { betweenRange, choices, compared, label, snapshot, type Compared } from "./snapshots";
 import { useReview } from "./review-data";
 import { useShownRange } from "./shown";
 
 const sameRange = (a: links.Range, b: links.Range) => a.from === b.from && a.to === b.to;
 
-/** What a range is to the review: its patchsets compared, one of its commits, or two commits. */
+/** What a range is to the review: its snapshots compared, one of its commits, or two commits. */
 function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): string {
   const c = compared(r, range);
   if (c) return label(r, c);
@@ -22,36 +22,36 @@ function describe(r: A.ReviewDetail, commits: A.Commit[], range: links.Range): s
   return `${shortOid(range.from)}..${shortOid(range.to)}`;
 }
 
-/** Above the Files tab: what it shows, the patchset picker, and a link back to the latest patchset. */
-export function PatchsetBar() {
+/** Above the Files tab: what it shows, the snapshot picker, and a link back to the latest snapshot. */
+export function SnapshotBar() {
   const range = useShownRange();
   const { review, commits } = useReview();
   const name = () => {
     const g = range();
-    return g ? describe(review(), commits.latest ?? [], g) : `the latest patchset (${review().latest_patchset})`;
+    return g ? describe(review(), commits.latest ?? [], g) : `the latest snapshot (${review().latest_snapshot})`;
   };
   return (
-    <Show when={range() || review().patchsets.length > 1}>
+    <Show when={range() || review().snapshots.length > 1}>
       <div class="range-banner">
         <span class="range-name">
-          <Show when={review().patchsets.length > 1}>
-            <PatchsetPicker />
+          <Show when={review().snapshots.length > 1}>
+            <SnapshotPicker />
           </Show>
           <span>
             Showing <b>{name()}</b>
           </span>
         </span>
         <Show when={range()}>
-          <Link href={links.files(review().id)}>Show the latest patchset</Link>
+          <Link href={links.files(review().id)}>Show the latest snapshot</Link>
         </Show>
       </div>
     </Show>
   );
 }
 
-/** Chooses what the Files tab shows: the latest patchset, the changes since an
-    older one or the viewer's last review, or between any two patchsets. */
-function PatchsetPicker() {
+/** Chooses what the Files tab shows: the latest snapshot, the changes since an
+    older one or the viewer's last review, or between any two snapshots. */
+function SnapshotPicker() {
   const range = useShownRange();
   const { review } = useReview();
   const navigate = useNavigate();
@@ -68,13 +68,13 @@ function PatchsetPicker() {
         return { from: c.from.n, to: c.to.n };
       case "own":
       case undefined:
-        return { from: review().latest_patchset - 1, to: review().latest_patchset };
+        return { from: review().latest_snapshot - 1, to: review().latest_snapshot };
     }
   };
-  const compare = (from: A.PatchsetNo, to: A.PatchsetNo) => {
+  const compare = (from: A.SnapshotNo, to: A.SnapshotNo) => {
     const r = review();
     close();
-    navigate(links.files(r.id, betweenRange(patchset(r, from), patchset(r, Math.max(to, from + 1)))));
+    navigate(links.files(r.id, betweenRange(snapshot(r, from), snapshot(r, Math.max(to, from + 1)))));
   };
   const isShown = (c: { range?: links.Range }) => {
     const g = range();
@@ -82,7 +82,7 @@ function PatchsetPicker() {
   };
   return (
     <details class="picker" ref={menu}>
-      <summary class="button">Patchsets ▾</summary>
+      <summary class="button">Snapshots ▾</summary>
       <div class="picker-menu">
         <For each={choices(review(), me())}>
           {(c) => (
@@ -96,23 +96,23 @@ function PatchsetPicker() {
           )}
         </For>
         <div class="picker-compare">
-          Compare patchset
+          Compare snapshot
           <select
-            aria-label="From patchset"
+            aria-label="From snapshot"
             value={pair().from}
             onChange={(e) => compare(Number(e.currentTarget.value), pair().to)}
           >
-            <For each={review().patchsets.filter((v) => v.n < review().latest_patchset)}>
+            <For each={review().snapshots.filter((v) => v.n < review().latest_snapshot)}>
               {(v) => <option value={v.n}>{v.n}</option>}
             </For>
           </select>
           to
           <select
-            aria-label="To patchset"
+            aria-label="To snapshot"
             value={pair().to}
             onChange={(e) => compare(pair().from, Number(e.currentTarget.value))}
           >
-            <For each={review().patchsets.filter((v) => v.n > pair().from)}>
+            <For each={review().snapshots.filter((v) => v.n > pair().from)}>
               {(v) => <option value={v.n}>{v.n}</option>}
             </For>
           </select>

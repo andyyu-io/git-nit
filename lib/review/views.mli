@@ -20,14 +20,14 @@ val thread_state : Store.State_changes.row list -> thread_state
 
 val draft_entry :
   anchor:
-    (patchset:Patchset_no.t ->
+    (snapshot:Snapshot_no.t ->
     side:Side.t ->
     path:Path.t ->
     Line_range.t ->
     anchor) ->
   Store.Drafts.row ->
   draft_entry
-(** An entry of a draft; [anchor] gives where lines of a patchset are now. *)
+(** An entry of a draft; [anchor] gives where lines of a snapshot are now. *)
 
 val batch :
   threads:thread_change list ->
@@ -44,17 +44,17 @@ val thread_changes :
     number. Takes the review's comments and state changes, oldest first. *)
 
 val summary :
-  Store.Reviews.row -> patchset list -> thread_state list -> review_summary
+  Store.Reviews.row -> snapshot list -> thread_state list -> review_summary
 (** Takes the state of each of the review's threads. *)
 
-val review : Store.Reviews.row -> patchset list -> thread_state list -> review
+val review : Store.Reviews.row -> snapshot list -> thread_state list -> review
 (** As {!summary}. *)
 
 val detail :
   verdicts:verdict list ->
   valid_transitions:review_state_kind list ->
   Store.Reviews.row ->
-  patchset list ->
+  snapshot list ->
   thread list ->
   batch list ->
   review_comment list ->
@@ -64,13 +64,13 @@ val viewed_file : Store.Viewed_files.row -> viewed_file
 
 val event :
   Store.Reviews.row ->
-  patchset list ->
+  snapshot list ->
   thread list ->
   batch list ->
   review_comment list ->
   Store.Events.row ->
   event
-(** An event on a review, from all the review's patchsets, threads, batches and
+(** An event on a review, from all the review's snapshots, threads, batches and
     comments. *)
 
 val watch_events : event -> watch_event list

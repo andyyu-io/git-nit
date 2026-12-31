@@ -150,6 +150,43 @@ let patchsets_take_their_review's_base () =
   Alcotest.check strings "base branches" [ "1 main"; "2 main" ]
     (rows path "SELECT n || ' ' || base_branch FROM patchsets ORDER BY n")
 
+(* Every column that holds a snapshot's number, under the name before. *)
+let patchset_references =
+  {|
+    SELECT 'batch ' || patchset FROM batches
+    UNION ALL SELECT 'thread ' || patchset FROM threads
+    UNION ALL SELECT 'state ' || patchset FROM state_changes
+    UNION ALL SELECT 'draft ' || patchset FROM draft_entries
+    UNION ALL SELECT kind || ' ' || patchset FROM events
+      WHERE patchset IS NOT NULL
+    UNION ALL SELECT 'recorded ' || n FROM patchsets
+    ORDER BY 1
+  |}
+
+let snapshots_were_patchsets () =
+  with_repo @@ fun dir ->
+  let rid = review_with_history dir in
+  let before = everything dir rid in
+  let path = Store.path ~common_dir:(git_dir dir) in
+  with_db path (fun db ->
+      migrate db 10;
+      Alcotest.check strings "under the name before"
+        [
+          "batch 1";
+          "batch 2";
+          "draft 2";
+          "patchset 1";
+          "patchset 2";
+          "recorded 1";
+          "recorded 2";
+          "state 2";
+          "thread 1";
+        ]
+        (rows path patchset_references);
+      migrate db 11;
+      Alcotest.check strings "references hold" [] (rows path broken_references));
+  Alcotest.check strings "unchanged" before (everything dir rid)
+
 let a_review_always_has_an_update_time () =
   with_repo @@ fun dir ->
   ignore (review_with_history dir);
@@ -180,6 +217,12 @@ let down_restores_the_schema () =
     (at "k.db" [ 9; 8 ]);
   Alcotest.check strings "version 9 from 10" (at "l.db" [ 9 ])
     (at "m.db" [ 10; 9 ]);
+  Alcotest.check strings "version 10 from 11" (at "n.db" [ 10 ])
+    (at "o.db" [ 11; 10 ]);
+  Alcotest.check strings "nothing keeps the name patchset" []
+    (List.filter
+       (fun sql -> Str_contains.contains sql "patchset")
+       (at "p.db" [ 11 ]));
   Alcotest.check strings "nothing keeps the older name" []
     (List.filter
        (fun sql -> Str_contains.contains sql "revision")
@@ -246,6 +289,7 @@ let tests =
     case "rows survive down and up" rows_survive_down_and_up;
     case "a missing patchset is refused" a_missing_patchset_is_refused;
     case "patchsets take their review's base" patchsets_take_their_review's_base;
+    case "snapshots were patchsets" snapshots_were_patchsets;
     case "a review always has an update time" a_review_always_has_an_update_time;
     case "down restores the schema" down_restores_the_schema;
   ]

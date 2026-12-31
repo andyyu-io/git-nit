@@ -46,9 +46,9 @@ let summary ppf (r : review_summary) =
   Format.fprintf ppf "#%a %s" Review_id.pp r.id r.title;
   below
     (fun ppf () ->
-      Format.fprintf ppf "%a@,%s into %s, by %a, patchset %a@,%a, %d addressed"
-        review_state r.state r.branch r.base author r.author Patchset_no.pp
-        r.latest_patchset (count "open thread") r.open_threads
+      Format.fprintf ppf "%a@,%s into %s, by %a, snapshot %a@,%a, %d addressed"
+        review_state r.state r.branch r.base author r.author Snapshot_no.pp
+        r.latest_snapshot (count "open thread") r.open_threads
         r.addressed_threads)
     ppf ()
 
@@ -64,13 +64,13 @@ let summary_of_review
        branch;
        base;
        state;
-       latest_patchset;
+       latest_snapshot;
        open_threads;
        addressed_threads;
        created_at;
        updated_at;
        body = _;
-       patchsets = _;
+       snapshots = _;
      } :
       review) : review_summary =
   {
@@ -80,15 +80,15 @@ let summary_of_review
     branch;
     base;
     state;
-    latest_patchset;
+    latest_snapshot;
     open_threads;
     addressed_threads;
     created_at;
     updated_at;
   }
 
-let patchset ppf ({ n; base_branch; base; head; seen_at } : patchset) =
-  Format.fprintf ppf "Patchset %a, %a: %a..%a on %s" Patchset_no.pp n
+let snapshot ppf ({ n; base_branch; base; head; seen_at } : snapshot) =
+  Format.fprintf ppf "Snapshot %a, %a: %a..%a on %s" Snapshot_no.pp n
     Time.pp_minute seen_at Oid.pp_short base Oid.pp_short head base_branch
 
 (* Each item after a blank line; nothing for none. *)
@@ -97,7 +97,7 @@ let sections pp ppf = List.iter (Format.fprintf ppf "@,@,%a" pp)
 let review ppf (r : review) =
   summary ppf (summary_of_review r);
   sections lines ppf (Option.to_list (written r.body));
-  sections (list patchset) ppf [ r.patchsets ]
+  sections (list snapshot) ppf [ r.snapshots ]
 
 let verdict ppf : verdict -> unit = function
   | `Comment -> Format.pp_print_string ppf "commented"
@@ -114,9 +114,9 @@ let batch_threads ppf (changes : thread_change list) =
         threads
 
 let batch ppf (b : batch) =
-  Format.fprintf ppf "Batch %a, %a: %a %a on patchset %a%a" Batch_no.pp b.n
+  Format.fprintf ppf "Batch %a, %a: %a %a on snapshot %a%a" Batch_no.pp b.n
     Time.pp_minute b.submitted_at author b.author verdict b.verdict
-    Patchset_no.pp b.patchset batch_threads b.threads;
+    Snapshot_no.pp b.snapshot batch_threads b.threads;
   below_if_any lines ppf
     (Option.bind b.comment (fun (c : review_comment) -> written c.body))
 
@@ -159,14 +159,14 @@ let comment ppf (c : comment) =
   below_if_any suggestion ppf c.suggestion
 
 let addressed_in ppf =
-  Option.iter (Format.fprintf ppf " in patchset %a" Patchset_no.pp)
+  Option.iter (Format.fprintf ppf " in snapshot %a" Snapshot_no.pp)
 
 let thread ppf (t : thread) =
   let range : Line_range.t = { first = t.line_start; last = t.line_end } in
-  Format.fprintf ppf "Thread %a, %a%a: %a on patchset %a%a" Thread_no.pp t.n
+  Format.fprintf ppf "Thread %a, %a%a: %a on snapshot %a%a" Thread_no.pp t.n
     Thread_state.pp t.state addressed_in t.addressed_in
     (place ~path:t.path ~side:t.side)
-    range Patchset_no.pp t.patchset
+    range Snapshot_no.pp t.snapshot
     (anchor ~path:t.path ~range)
     t.anchor;
   below quote ppf t.quoted;
@@ -184,13 +184,13 @@ let review_of_detail
        branch;
        base;
        state;
-       latest_patchset;
+       latest_snapshot;
        open_threads;
        addressed_threads;
        created_at;
        updated_at;
        body;
-       patchsets;
+       snapshots;
        batches = _;
        comments = _;
        threads = _;
@@ -205,13 +205,13 @@ let review_of_detail
     branch;
     base;
     state;
-    latest_patchset;
+    latest_snapshot;
     open_threads;
     addressed_threads;
     created_at;
     updated_at;
     body;
-    patchsets;
+    snapshots;
   }
 
 let review_detail ppf (r : review_detail) =
@@ -283,8 +283,8 @@ let watch_event ppf : watch_event -> unit =
     did ~review:e.review ~at:e.at e.author what
   in
   function
-  | `Patchset { review; patchset = moved } ->
-      Format.fprintf ppf "#%a %a" Review_id.pp review patchset moved
+  | `Snapshot { review; snapshot = moved } ->
+      Format.fprintf ppf "#%a %a" Review_id.pp review snapshot moved
   | `Comment e ->
       on_thread ~review:e.review ~at:e.at e.author "commented on" e.thread;
       below lines ppf e.comment.body;

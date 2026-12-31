@@ -40,7 +40,7 @@ export function pendingThreads(d: Drafting): PendingThread[] {
   );
 }
 
-/** The new threads of a draft that the latest patchset's diff doesn't draw:
+/** The new threads of a draft that the latest snapshot's diff doesn't draw:
     outdated ones, and once its files are read, those in a file it doesn't have. */
 export function undrawnThreads(d: Drafting, files: readonly ParsedFile[] | undefined): PendingThread[] {
   return pendingThreads(d).filter(({ start }) => {

@@ -22,7 +22,7 @@ let thread ~review ~anchor ~valid_transitions comments states
   {
     review;
     n = t.n;
-    patchset = t.patchset;
+    snapshot = t.snapshot;
     path = t.path;
     side = t.side;
     line_start = t.first;
@@ -35,7 +35,7 @@ let thread ~review ~anchor ~valid_transitions comments states
     valid_transitions = valid_transitions state;
     addressed_in =
       (match latest_change states with
-      | Some ({ state = `Addressed; _ } as s) -> Some s.patchset
+      | Some ({ state = `Addressed; _ } as s) -> Some s.snapshot
       | Some { state = `Open | `Resolved; _ } | None -> None);
     comments = List.map comment comments;
   }
@@ -54,11 +54,11 @@ let draft_entry ~anchor (e : Store.Drafts.row) : draft_entry =
             body = t.body;
             suggestion = t.suggestion;
             anchor =
-              anchor ~patchset:e.patchset ~side:t.side ~path:t.path t.lines;
+              anchor ~snapshot:e.snapshot ~side:t.side ~path:t.path t.lines;
           }
     | (`Reply _ | `Set_state _) as action -> action
   in
-  { id = e.id; patchset = e.patchset; drafted_at = e.drafted_at; action }
+  { id = e.id; snapshot = e.snapshot; drafted_at = e.drafted_at; action }
 
 let thread_changes comments states (b : Batch_no.t) : thread_change list =
   let comments = comments |> Store.Comments.in_batch b in
@@ -85,17 +85,17 @@ let batch ~threads ~comment (b : Store.Batches.row) : batch =
     author = b.author;
     verdict = b.verdict;
     comment;
-    patchset = b.patchset;
+    snapshot = b.snapshot;
     threads;
     submitted_at = b.submitted_at;
   }
 
-let latest_no patchsets = (Patchset.latest patchsets).n
+let latest_no snapshots = (Snapshot.latest snapshots).n
 
 let count (state : thread_state) states =
   states |> List.filter (fun s -> s = state) |> List.length
 
-let summary (row : Store.Reviews.row) patchsets thread_states : review_summary =
+let summary (row : Store.Reviews.row) snapshots thread_states : review_summary =
   {
     id = row.id;
     title = row.title;
@@ -103,14 +103,14 @@ let summary (row : Store.Reviews.row) patchsets thread_states : review_summary =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_patchset = latest_no patchsets;
+    latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
     created_at = row.created_at;
     updated_at = row.updated_at;
   }
 
-let review (row : Store.Reviews.row) patchsets thread_states : review =
+let review (row : Store.Reviews.row) snapshots thread_states : review =
   {
     id = row.id;
     title = row.title;
@@ -118,16 +118,16 @@ let review (row : Store.Reviews.row) patchsets thread_states : review =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_patchset = latest_no patchsets;
+    latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
     created_at = row.created_at;
     updated_at = row.updated_at;
     body = row.body;
-    patchsets;
+    snapshots;
   }
 
-let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
+let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) snapshots
     threads batches comments : review_detail =
   let thread_states = List.map (fun (t : thread) -> t.state) threads in
   {
@@ -137,13 +137,13 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) patchsets
     branch = row.branch;
     base = row.base;
     state = row.state;
-    latest_patchset = latest_no patchsets;
+    latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
     created_at = row.created_at;
     updated_at = row.updated_at;
     body = row.body;
-    patchsets;
+    snapshots;
     batches;
     comments;
     threads;
@@ -161,13 +161,13 @@ let closure (review : Store.Reviews.row) =
       Format.kasprintf failwith "review %a has a closed event but is %a"
         Review_id.pp review.id Review_state.pp review.state
 
-let event (review : Store.Reviews.row) patchsets threads batches comments
+let event (review : Store.Reviews.row) snapshots threads batches comments
     (e : Store.Events.row) : event =
   let rid = review.id in
   match e.kind with
-  | Patchset_published n ->
-      let patchset = patchsets |> Patchset.find n in
-      `Patchset ({ review = rid; patchset } : patchset_event)
+  | Snapshot_published n ->
+      let snapshot = snapshots |> Snapshot.find n in
+      `Snapshot ({ review = rid; snapshot } : snapshot_event)
   | Batch_published n ->
       let batch = batches |> Batch.find n in
       let threads =
@@ -221,7 +221,7 @@ let batch_events review (b : batch) : watch_event list =
   @ verdict_events batched b.verdict
 
 let watch_events : event -> watch_event list = function
-  | `Patchset e -> [ `Patchset e ]
+  | `Snapshot e -> [ `Snapshot e ]
   | `Batch { review; batch; threads = _ } -> batch_events review batch
   | `Review_comment { review; comment } ->
       [ review_comment_event review comment ]

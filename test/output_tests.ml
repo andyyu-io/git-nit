@@ -25,7 +25,7 @@ let reviews_as_text () =
   Alcotest.check string "one"
     {|#1 Change a
   open
-  feature into main, by agent, patchset 1
+  feature into main, by agent, snapshot 1
   0 open threads, 0 addressed
 |}
     (text ~as_:"you" dir [ "review"; "list" ])
@@ -67,7 +67,7 @@ let a_draft_as_text () =
 let a_thread_as_text () =
   with_thread @@ fun dir rid ->
   let start =
-    {|Thread 1, open: a.txt:2 on patchset 1
+    {|Thread 1, open: a.txt:2 on snapshot 1
   > two changed
   you, |}
   in
@@ -85,18 +85,18 @@ one
 two changed
 |};
   sh dir "git commit -q -am down";
-  has "moved" (threads ()) "on patchset 1, now at a.txt:3";
+  has "moved" (threads ()) "on snapshot 1, now at a.txt:3";
   write dir "a.txt" {|zero
 one
 two changed again
 |};
   sh dir "git commit -q -am again";
-  has "modified" (threads ()) "on patchset 1, modified, now at a.txt:3";
+  has "modified" (threads ()) "on snapshot 1, modified, now at a.txt:3";
   write dir "a.txt" {|zero
 one
 |};
   sh dir "git commit -q -am gone";
-  has "outdated" (threads ()) "on patchset 1, outdated"
+  has "outdated" (threads ()) "on snapshot 1, outdated"
 
 let changes_as_text () =
   with_thread @@ fun dir rid ->
@@ -107,10 +107,10 @@ let changes_as_text () =
     (text ~as_:"agent" dir [ "thread"; "address"; rid; "1"; "-m"; "done" ]);
   has "submitted"
     (text ~as_:"agent" dir [ "draft"; "submit"; rid ])
-    "agent commented on patchset 1, on thread 1";
+    "agent commented on snapshot 1, on thread 1";
   has "addressed"
     (text ~as_:"you" dir [ "thread"; "list"; rid ])
-    "Thread 1, addressed in patchset 1: a.txt:2"
+    "Thread 1, addressed in snapshot 1: a.txt:2"
 
 let a_conflict_as_text () =
   with_thread @@ fun dir rid ->

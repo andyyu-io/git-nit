@@ -141,7 +141,7 @@ export function PendingThreadView(props: { pending: PendingThread; drafting: Dra
           <span class="pill pill-pending">Pending</span>
         </span>
       </div>
-      <QuotedIfModified on={s()} patchset={props.pending.entry.patchset} />
+      <QuotedIfModified on={s()} snapshot={props.pending.entry.snapshot} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );
@@ -156,7 +156,7 @@ export function UndrawnThreadView(props: { pending: PendingThread; drafting: Dra
         <ThreadPath of={s()} />
         <AnchorPill anchor={s().anchor} />
       </div>
-      <Quoted of={s()} patchset={props.pending.entry.patchset} />
+      <Quoted of={s()} snapshot={props.pending.entry.snapshot} />
       <PendingComment entry={props.pending.entry} body={s().body} drafting={props.drafting} />
     </div>
   );

@@ -35,7 +35,7 @@ let data_version = Db.data_version
 
 module Authors = Authors
 module Reviews = Reviews
-module Patchsets = Patchsets
+module Snapshots = Snapshots
 module Threads = Threads
 module Comments = Comments
 module State_changes = State_changes
