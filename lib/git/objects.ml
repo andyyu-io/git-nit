@@ -10,11 +10,7 @@ type t = Coprocess.t
 
 let make ~sw proc ~git_dir =
   Coprocess.make ~sw proc
-    [
-      Format.asprintf "--git-dir=%a" Path.pp git_dir;
-      "cat-file";
-      "--batch-command";
-    ]
+    (Git_dir.args git_dir @ [ "cat-file"; "--batch-command" ])
 
 type header = { id : string; size : int }
 

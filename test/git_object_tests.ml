@@ -113,7 +113,27 @@ let a_repository_that_is_gone_fails () =
   | exception Error.Error (Git_failed (_, stderr)) ->
       Alcotest.(check bool)
         "says why" true
-        (Str_contains.contains stderr "not a git repository")
+        (Str_contains.contains stderr "cannot change to")
+
+let a_removed_worktree_still_reads_the_repository () =
+  with_repo @@ fun dir ->
+  sh dir "git worktree add -q -b other .git/other main";
+  in_repo (Filename.concat dir ".git/other") @@ fun repo ->
+  sh dir "git worktree remove .git/other";
+  let feature = oid dir "feature" in
+  Alcotest.(check (option string))
+    "a branch"
+    (Some (Oid.to_string feature))
+    (Git.resolve_branch repo "feature" |> Option.map Oid.to_string);
+  let base = Git.merge_base repo ~base:"main" feature in
+  let diff = Git.diff repo ~from:base ~to_:feature in
+  Alcotest.(check int) "a diff" 1 (List.length diff.files);
+  match Git.head repo with
+  | _ -> Alcotest.fail "expected git_failed"
+  | exception Error.Error (Git_failed (_, stderr)) ->
+      Alcotest.(check bool)
+        "its own HEAD is gone" true
+        (Str_contains.contains stderr "cannot change to")
 
 let fibers_get_their_own_answers () =
   with_repo @@ fun dir ->
@@ -174,6 +194,8 @@ let tests =
     case "later commits are found" later_commits_are_found;
     case "a dead process is started again" a_dead_process_is_started_again;
     case "a repository that is gone fails" a_repository_that_is_gone_fails;
+    case "a removed worktree still reads the repository"
+      a_removed_worktree_still_reads_the_repository;
     case "fibers get their own answers" fibers_get_their_own_answers;
     case "a cancelled read leaves no answer behind"
       a_cancelled_read_leaves_no_answer_behind;

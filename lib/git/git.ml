@@ -39,7 +39,20 @@ let write_all sink text =
    with Eio.Io (Eio.Net.E (Connection_reset _), _) -> ());
   Eio.Flow.close sink
 
-let run ?stdin proc dir args =
+(* Where a command runs, and the options that say so. *)
+type scope = { proc : proc; options : string list }
+
+let in_directory proc dir = { proc; options = [ "-C"; Path.to_string dir ] }
+
+(* For what is the same from every worktree, such as refs, objects and config.
+   It runs while any worktree is gone, so use it wherever it can be. *)
+let repository (repo : repo) =
+  { proc = repo.proc; options = Git_dir.args repo.common_dir }
+
+(* For what belongs to the repo's own worktree: its [HEAD], index and files. *)
+let worktree (repo : repo) = in_directory repo.proc repo.root
+
+let run ?stdin { proc; options } args =
   let elapsed = Logging.stopwatch () in
   Eio.Switch.run @@ fun sw ->
   let out_r, out_w = Eio_unix.pipe sw in
@@ -49,7 +62,7 @@ let run ?stdin proc dir args =
     Eio.Process.spawn ~sw proc
       ?stdin:(Option.map (fun (_, (in_r, _)) -> in_r) input)
       ~stdout:out_w ~stderr:err_w
-      ("git" :: "-C" :: Path.to_string dir :: args)
+      (("git" :: options) @ args)
   in
   Eio.Flow.close out_w;
   Eio.Flow.close err_w;
@@ -72,20 +85,18 @@ let run ?stdin proc dir args =
 
 let failed args (o : output) = Error.fail (Git_failed (args, o.err))
 
-let ok ?stdin proc dir args =
-  let o = run ?stdin proc dir args in
+(* What git prints, which must succeed. *)
+let git ?stdin scope args =
+  let o = run ?stdin scope args in
   match o.code with Some 0 -> o.out | _ -> failed args o
-
-(* What git prints when run in the repository, which must succeed. *)
-let git ?stdin repo args = ok ?stdin repo.proc repo.root args
 
 (* The same, or [None] if git exits with 1. Git gives that code no general
    meaning, so this is only for commands that exit with 1 to say there is no such
    thing: [config --get] and [--get-regexp], [rev-parse --verify -q],
    [merge-base] and [symbolic-ref -q]. With any other command it would hide a
    failure as [None]. *)
-let git_opt repo args =
-  let o = run repo.proc repo.root args in
+let git_opt scope args =
+  let o = run scope args in
   match o.code with
   | Some 0 -> Some o.out
   | Some 1 -> None
@@ -93,7 +104,8 @@ let git_opt repo args =
 
 let discover ~sw proc dir =
   let path args =
-    ok proc dir ("rev-parse" :: args) |> String.trim |> Path.of_string
+    git (in_directory proc dir) ("rev-parse" :: args)
+    |> String.trim |> Path.of_string
   in
   let common_dir = path [ "--path-format=absolute"; "--git-common-dir" ] in
   {
@@ -107,17 +119,17 @@ let discover ~sw proc dir =
 type config_source = Config | File of Path.t | Blob of Blob_id.t
 
 let config_value ?(source = Config) repo name =
-  let from =
+  let scope, from =
     match source with
-    | Config -> []
-    | File path -> [ "--file"; Path.to_string path ]
-    | Blob blob -> [ "--blob"; Blob_id.to_string blob ]
+    | Config -> (repository repo, [])
+    | File path -> (worktree repo, [ "--file"; Path.to_string path ])
+    | Blob blob -> (repository repo, [ "--blob"; Blob_id.to_string blob ])
   in
-  git_opt repo (("config" :: from) @ [ "--get"; name ])
+  git_opt scope (("config" :: from) @ [ "--get"; name ])
   |> Option.map String.trim
 
 let set_local_config repo name value =
-  ignore (git repo [ "config"; "--local"; name; value ])
+  ignore (git (repository repo) [ "config"; "--local"; name; value ])
 
 let user_name repo = config_value repo "user.name"
 
@@ -144,7 +156,9 @@ let config_section repo section =
     String.split_on_char '.' prefix
     |> String.concat "\\." |> Format.asprintf "^%s"
   in
-  match git_opt repo [ "config"; "-z"; "--get-regexp"; pattern ] with
+  match
+    git_opt (repository repo) [ "config"; "-z"; "--get-regexp"; pattern ]
+  with
   | Some out ->
       String.split_on_char '\000' out
       |> List.filter_map (function
@@ -153,18 +167,19 @@ let config_section repo section =
   | None -> []
 
 let current_branch repo =
-  git_opt repo [ "symbolic-ref"; "--short"; "-q"; "HEAD" ]
+  git_opt (worktree repo) [ "symbolic-ref"; "--short"; "-q"; "HEAD" ]
   |> Error.or_fail Detached_head
   |> String.trim
 
 let default_branch repo =
   Option.bind
-    (git_opt repo [ "symbolic-ref"; "-q"; "refs/remotes/origin/HEAD" ])
+    (git_opt (repository repo)
+       [ "symbolic-ref"; "-q"; "refs/remotes/origin/HEAD" ])
   @@ fun ref ->
   String.trim ref |> String.strip_prefix ~prefix:"refs/remotes/origin/"
 
 let resolve_ref repo ref =
-  git_opt repo
+  git_opt (repository repo)
     [ "rev-parse"; "--verify"; "-q"; Format.asprintf "%s^{commit}" ref ]
   |> Option.map (fun out -> String.trim out |> Oid.of_string)
 
@@ -187,7 +202,7 @@ let tracked repo ~local ~upstream_ref ~track =
   | _ -> Format.kasprintf failwith "Git.base_heads: a branch tracks as %S" track
 
 let base_heads repo branch =
-  git repo
+  git (repository repo)
     [
       "for-each-ref";
       "--format=%(refname) %(objectname) %(upstream) %(upstream:trackshort)";
@@ -208,21 +223,22 @@ let base_revs { local; upstream; tip = _ } =
 
 let merge_base repo ~base (head : Oid.t) =
   let heads = base_heads repo base |> Error.or_fail (Branch_not_found base) in
-  git_opt repo ("merge-base" :: Oid.to_string head :: base_revs heads)
+  git_opt (repository repo)
+    ("merge-base" :: Oid.to_string head :: base_revs heads)
   |> Error.or_fail (No_merge_base (base, head))
   |> String.trim |> Oid.of_string
 
 let head repo =
-  git repo [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
+  git (worktree repo) [ "rev-parse"; "--verify"; "HEAD^{commit}" ]
   |> String.trim |> Oid.of_string
 
 let has_changes repo =
-  git repo
+  git (worktree repo)
     [ "--no-optional-locks"; "status"; "--porcelain"; "--untracked-files=no" ]
   |> String.equal "" |> not
 
 let tracked_files repo =
-  git repo [ "ls-files"; "-z" ]
+  git (worktree repo) [ "ls-files"; "-z" ]
   |> String.split_on_char '\000'
   |> List.filter_map @@ function
      | "" -> None
@@ -237,7 +253,7 @@ let attributes repo (oid : Oid.t) paths =
     |> List.map (fun path -> Format.asprintf "%s\000" (Path.to_string path))
     |> String.concat ""
   in
-  git ~stdin repo (Attributes.command oid) |> Attributes.parse
+  git ~stdin (repository repo) (Attributes.command oid) |> Attributes.parse
 
 let listed_file repo oid path =
   Option.bind (Objects.entry repo.objects oid path)
@@ -297,7 +313,7 @@ let rec parse_commits = function
   | _ :: _ :: _ -> failwith "Git.commits: a record with fewer than six fields"
 
 let log repo args =
-  git repo
+  git (repository repo)
     ([
        "log";
        "--no-color";
@@ -342,7 +358,7 @@ let branch_head line =
   | _ -> malformed ()
 
 let branches repo =
-  git repo
+  git (repository repo)
     [
       "for-each-ref";
       "--sort=refname";
@@ -384,12 +400,12 @@ let checkout repo record =
   | _, _, _ -> None
 
 let checkouts repo =
-  git repo [ "worktree"; "list"; "--porcelain"; "-z" ]
+  git (repository repo) [ "worktree"; "list"; "--porcelain"; "-z" ]
   |> worktree_records
   |> List.filter_map (checkout repo)
 
 let count repo revs =
-  let out = git repo ("rev-list" :: "--count" :: revs) in
+  let out = git (repository repo) ("rev-list" :: "--count" :: revs) in
   match String.trim out |> int_of_string_opt with
   | Some n -> n
   | None -> Format.kasprintf failwith "Git.count: %S" out
@@ -416,7 +432,7 @@ let branch_distance line =
 
 (* How far every branch is from one commit, from a single git process. *)
 let branch_distances repo tip =
-  git repo
+  git (repository repo)
     [
       "for-each-ref";
       Format.asprintf "--format=%%(objectname) %%(ahead-behind:%a)" Oid.pp tip;
@@ -469,7 +485,7 @@ let with_attributes repo oid (files : file_diff list) =
 
 let diff repo ~from ~to_ =
   let files =
-    git repo
+    git (repository repo)
       [
         "-c";
         "diff.suppressBlankEmpty=false";
@@ -498,7 +514,7 @@ let diff repo ~from ~to_ =
   { from_ = from; to_; files }
 
 let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
-  git repo
+  git (repository repo)
     [
       "diff";
       "-M";
@@ -511,7 +527,7 @@ let renames repo ~(from : Oid.t) ~(to_ : Oid.t) =
   |> Diff_parser.renames
 
 let diff_hunks repo ~(from : Oid.t) ~(to_ : Oid.t) ~from_path ~to_path =
-  git repo
+  git (repository repo)
     ([
        "--literal-pathspecs";
        "diff";

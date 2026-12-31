@@ -11,8 +11,7 @@ type t = {
 
 let make ~sw proc ~git_dir =
   let start commit =
-    Format.asprintf "--git-dir=%a" Path.pp git_dir :: Attributes.command commit
-    |> Coprocess.make ~sw proc
+    Git_dir.args git_dir @ Attributes.command commit |> Coprocess.make ~sw proc
   in
   { start; lock = Eio.Mutex.create (); latest = None }
 
