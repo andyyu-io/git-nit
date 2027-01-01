@@ -91,7 +91,7 @@ let query dir typ sql =
     (Connection.collect_list (Caqti.Templater.static typ sql) ())
 
 (* Every occurrence stored for a commit, by default the one checked out, with
-   which symbol it is of: symbols are told apart, not only named. *)
+   the symbol it is of as a number, from 1 in each index. *)
 let stored ?(commit = "HEAD") dir =
   List.map
     (fun (path, (line, start, end_), role, symbol) ->
@@ -100,7 +100,7 @@ let stored ?(commit = "HEAD") dir =
        Caqti.Templater.T.(unit -->* t4 string (t3 int int int) string string)
        (Format.asprintf
           {|SELECT documents.path, line, start_character, end_character, role,
-  symbols.name || '#' || (SELECT count(*) FROM symbols AS earlier
+  '#' || (SELECT count(*) FROM symbols AS earlier
     WHERE earlier.code_index = symbols.code_index AND earlier.id <= symbols.id)
 FROM occurrences
 JOIN documents ON documents.id = occurrences.document
@@ -151,11 +151,11 @@ let it_stores_what_indexers_write () =
   Alcotest.(check int) "occurrences" 5 indexed.occurrences;
   strings "stored"
     [
-      "a.txt 1:1-4 definition shared#1";
-      "a.txt 2:1-4 declaration shared#1";
-      "a.txt 3:1-6 reference local 1#2";
-      "b.txt 1:2-3 reference local 1#3";
-      "b.txt 1:1-4 reference shared#1";
+      "a.txt 1:1-4 d #1";
+      "a.txt 2:1-4 c #1";
+      "a.txt 3:1-6 r #2";
+      "b.txt 1:2-3 r #3";
+      "b.txt 1:1-4 r #1";
     ]
     (stored dir)
 
@@ -190,7 +190,7 @@ let paths_are_from_the_repository () =
          ( "web.scip",
            scip_index root [ document "c.txt" [ occurrence "c" (0, 0, 1) ] ] );
        ]);
-  strings "stored" [ "a web/c.txt 1:1-2 reference c#1" ] (stored dir)
+  strings "stored" [ "a web/c.txt 1:1-2 r #1" ] (stored dir)
 
 let positions_are_in_utf16 () =
   with_repo @@ fun dir ->
@@ -201,7 +201,7 @@ let positions_are_in_utf16 () =
     ignore
       (index_documents dir
          [ document ~encoding "a.txt" [ occurrence "z" (0, start, start + 1) ] ]);
-    strings "stored" [ "a.txt 1:4-5 reference z#1" ] (stored dir)
+    strings "stored" [ "a.txt 1:4-5 r #1" ] (stored dir)
   in
   z Utf8_code_unit_offset_from_line_start 6;
   z Utf16_code_unit_offset_from_line_start 3;
@@ -218,7 +218,7 @@ let a_byte_that_isn't_utf8_counts_as_one () =
          document ~encoding:Utf8_code_unit_offset_from_line_start "a.txt"
            [ occurrence "z" (0, 5, 6) ];
        ]);
-  strings "stored" [ "a.txt 1:6-7 reference z#1" ] (stored dir)
+  strings "stored" [ "a.txt 1:6-7 r #1" ] (stored dir)
 
 let old_ranges_are_read () =
   with_repo @@ fun dir ->
@@ -230,9 +230,7 @@ let old_ranges_are_read () =
   ignore
     (index_documents dir
        [ document "a.txt" [ old [ 0; 1; 2 ]; old [ 1; 0; 1; 3 ] ] ]);
-  strings "stored"
-    [ "a.txt 1:2-3 reference x#1"; "a.txt 2:1-4 reference x#1" ]
-    (stored dir)
+  strings "stored" [ "a.txt 1:2-3 r #1"; "a.txt 2:1-4 r #1" ] (stored dir)
 
 let a_name_over_several_lines_is_left_out () =
   with_repo @@ fun dir ->
@@ -249,7 +247,7 @@ let a_name_over_several_lines_is_left_out () =
       [ document "a.txt" [ spanning; occurrence "x" (1, 0, 1) ] ]
   in
   Alcotest.(check int) "occurrences" 1 indexed.occurrences;
-  strings "stored" [ "a.txt 2:1-2 reference x#1" ] (stored dir)
+  strings "stored" [ "a.txt 2:1-2 r #1" ] (stored dir)
 
 let relationships_are_stored () =
   with_repo @@ fun dir ->
@@ -270,17 +268,15 @@ let relationships_are_stored () =
   ignore (index_files dir [ ("one.scip", file); ("two.scip", file) ]);
   strings "relationships"
     [
-      "dog defined_by mixin";
-      "dog has_type kind";
-      "dog implements animal";
-      "dog referenced_with animal";
+      "#2 defined_by #3";
+      "#2 has_type #4";
+      "#2 implements #1";
+      "#2 referenced_with #1";
     ]
     (query dir
        Caqti.Templater.T.(unit -->* string)
-       {|SELECT symbols.name || ' ' || relation || ' ' || others.name
+       {|SELECT '#' || symbol || ' ' || relation || ' #' || other
 FROM relationships
-JOIN symbols ON symbols.id = relationships.symbol
-JOIN symbols AS others ON others.id = relationships.other
 ORDER BY relation|})
 
 let each_commit_has_its_latest_index () =
@@ -292,13 +288,11 @@ let each_commit_has_its_latest_index () =
   in
   index_x 0;
   index_x 1;
-  strings "replaced" [ "a.txt 1:2-3 reference x#1" ] (stored dir);
+  strings "replaced" [ "a.txt 1:2-3 r #1" ] (stored dir);
   sh dir "git commit -q --allow-empty -m next";
   index_x 2;
-  strings "this commit" [ "a.txt 1:3-4 reference x#1" ] (stored dir);
-  strings "the one before"
-    [ "a.txt 1:2-3 reference x#1" ]
-    (stored ~commit:"HEAD~1" dir)
+  strings "this commit" [ "a.txt 1:3-4 r #1" ] (stored dir);
+  strings "the one before" [ "a.txt 1:2-3 r #1" ] (stored ~commit:"HEAD~1" dir)
 
 let locate ?(commit = "HEAD") dir query path (l, c) =
   let commit = Oid.of_string (git_out dir [ "rev-parse"; commit ]) in
@@ -324,7 +318,7 @@ let it_reads_a_real_indexer () =
   Alcotest.(check bool)
     "a use after accents" true
     (List.exists
-       (String.starts_with ~prefix:"caller.ml 4:32-37 reference ")
+       (String.starts_with ~prefix:"caller.ml 4:32-37 r ")
        (stored dir));
   let greet query = locate dir query "caller.ml" (4, 34) in
   strings "definition" [ "library.ml 1:5-10" ] (greet Definition);
@@ -655,10 +649,18 @@ let opening_a_new_database_waits_for_a_lock () =
       run "ROLLBACK");
   ignore (Sqlite3.db_close holder : bool)
 
+let index_size dir =
+  (Unix.stat (Path.to_string (Index_store.path ~common_dir:(git_dir dir))))
+    .st_size
+
+let many_occurrences =
+  document "a.txt" (List.init 5000 @@ fun line -> occurrence "x" (line, 0, 1))
+
 let another_schema_is_replaced () =
   with_repo @@ fun dir ->
   let x = document "a.txt" [ occurrence "x" (0, 0, 1) ] in
-  ignore (index_documents dir [ x ]);
+  ignore (index_documents dir [ many_occurrences ]);
+  let before = index_size dir in
   Eio_main.run (fun stdenv ->
       Eio.Switch.run @@ fun sw ->
       let db =
@@ -672,8 +674,10 @@ let another_schema_is_replaced () =
       Db.close db);
   sh dir "git commit -q --allow-empty -m next";
   ignore (index_documents dir [ x ]);
-  strings "this commit" [ "a.txt 1:1-2 reference x#1" ] (stored dir);
-  strings "the one before" [] (stored ~commit:"HEAD~1" dir)
+  strings "this commit" [ "a.txt 1:1-2 r #1" ] (stored dir);
+  strings "the one before" [] (stored ~commit:"HEAD~1" dir);
+  if index_size dir * 2 > before then
+    Alcotest.failf "%d bytes, from %d" (index_size dir) before
 
 let x_in_a = document "a.txt" [ occurrence "x" (0, 0, 1) ]
 let delete_unused dir = with_config dir Indexes.delete_unused
@@ -716,20 +720,13 @@ let another_worktrees_index_is_kept () =
 
 let deleting_makes_the_file_smaller () =
   with_repo @@ fun dir ->
-  let many =
-    document "a.txt" (List.init 5000 @@ fun line -> occurrence "x" (line, 0, 1))
-  in
-  let size () =
-    (Unix.stat (Path.to_string (Index_store.path ~common_dir:(git_dir dir))))
-      .st_size
-  in
   let check_round what =
-    ignore (index_documents dir [ many ]);
-    let before = size () in
+    ignore (index_documents dir [ many_occurrences ]);
+    let before = index_size dir in
     sh dir "git commit -q --allow-empty -m next";
     delete_unused dir;
-    if size () * 2 > before then
-      Alcotest.failf "%s: %d bytes, from %d" what (size ()) before
+    if index_size dir * 2 > before then
+      Alcotest.failf "%s: %d bytes, from %d" what (index_size dir) before
   in
   check_round "the first time";
   check_round "again"
@@ -744,7 +741,7 @@ let a_failed_run_keeps_the_index () =
           ("one.scip", scip_index (Unix.realpath dir) [ document "b.txt" [] ]);
           ("two.scip", "not protobuf");
         ]);
-  strings "stored" [ "a.txt 1:1-2 reference x#1" ] (stored dir)
+  strings "stored" [ "a.txt 1:1-2 r #1" ] (stored dir)
 
 let the_command_must_be_allowed () =
   with_repo @@ fun dir ->

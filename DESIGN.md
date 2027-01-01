@@ -462,20 +462,21 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
   ```
   code_indexes   commit
   documents      code_index, path, first error
-  symbols        code_index, name
+  symbols        code_index
   symbol_docs    symbol, signature (language and text), documentation
-  occurrences    document, line, start and end character, symbol, role (definition, declaration or reference)
+  occurrences    document, line, start and end character, symbol, role (r for reference, d for definition, c for declaration)
   relationships  symbol, relation, other
   ```
 
+- A symbol's name isn't stored. It only matters while an index is written, to tell which occurrences are of the same symbol, and storing names took 11% of this repository's indexes. A role is one letter because it is stored twice for every occurrence, in the table and in its index.
 - A symbol with the same name in two `.scip` files is one symbol. A SCIP `local` symbol is only within its document. A path in two files, as when two `tsconfig.json` cover it, has two documents.
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
 - Lines and characters count from 1 in everything git-nit stores, prints or accepts, the user's call, as the lines of threads and links do. SCIP and the language server protocol count from 0, so the code that reads and writes those converts. In OCaml a line is a `Line.t` and a column a `Col.t`, the user's idea, which are made and read only by functions that say what they count from, so mixing the two up, or adding 1 by hand, is a type error.
 - Positions are stored in UTF-16, as the web page and the language server protocol count them. An index that doesn't say how it counts, as `scip-python`'s doesn't, is taken to count in UTF-16, the user's call over refusing it. If that is wrong, only names after a character that isn't ASCII are misplaced.
 - `--position-encoding` has the command line count columns in `utf-8`, `utf-16` or `utf-32`, the user's call, both where it asks and in the answer. The names are the language server protocol's. The default is UTF-16, so the JSON is the web API's, which has no such choice as the page counts in UTF-16. The files are read to convert, so a name that the index has outside its file then fails, as `name_outside_file`.
 - An occurrence is a name on one line. SCIP allows one to span lines, but those are left out, the user's call: git-nit's own index has none, and finding what is at a position is then a lookup by line, rather than a read of everything before it in the file.
-- That database has no migrations, the user's call: it is emptied and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
-- An index is kept while its commit is checked out in a worktree, or is the base or head of a snapshot of an open review. The rest are deleted, the user's call: closing a review is when its indexes stop being worth their space. Names in a closed review's diff can then no longer be clicked, until its commit is checked out and indexed again. `serve` deletes them when it starts and whenever what is in use changes, and `git nit index run` after indexing.
+- That database has no migrations: it is emptied, made smaller and made again when its schema isn't the one in the code, as indexes can be. Two builds with different schemas, both used on one repository, empty each other's.
+- An index is kept while its commit is checked out in a worktree, or is the base or head of a snapshot of an open review. The rest are deleted, as a closed review's indexes are rarely worth their space. Names in a closed review's diff can then no longer be clicked, until its commit is checked out and indexed again. `serve` deletes them when it starts and whenever what is in use changes, and `git nit index run` after indexing.
 - The file is made smaller after that, with SQLite's incremental vacuum. A database has to be rewritten once, by a full `VACUUM`, before it can use that, so the first deletion does so, after deleting.
 - The page asks as an editor asks a language server, the user's idea: the questions and the answers are the protocol's (`textDocument/definition` and so on), but for counting from 1, over plain GETs rather than its JSON-RPC. The commit is in the path, as an index is of one commit.
 - The command line asks the same questions of the commit checked out, `git nit index definition src/io.rs:40:9`, and prints the same JSON, so that an agent can check callers and types without searching the text. It reads the database directly, so `git nit serve` needn't be running. The user's calls: a command for each question, and a position rather than a symbol's name.

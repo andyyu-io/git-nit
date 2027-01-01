@@ -303,15 +303,16 @@ module Symbol_role = struct
     | Declaration  (** Without its definition, as in an [.mli]. *)
     | Reference
 
-  let to_string = function
-    | Definition -> "definition"
-    | Declaration -> "declaration"
-    | Reference -> "reference"
+  (* How the code indexes store it: short, as each occurrence has one. *)
+  let to_code = function
+    | Definition -> "d"
+    | Declaration -> "c"
+    | Reference -> "r"
 
-  let of_string = function
-    | "definition" -> Some Definition
-    | "declaration" -> Some Declaration
-    | "reference" -> Some Reference
+  let of_code = function
+    | "d" -> Some Definition
+    | "c" -> Some Declaration
+    | "r" -> Some Reference
     | _ -> None
 end
 

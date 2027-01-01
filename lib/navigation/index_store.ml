@@ -23,7 +23,7 @@ let with_open (stdenv : Eio_unix.Stdenv.base) repo f =
   Fun.protect ~finally:(fun () -> close store) (fun () -> f store)
 
 let symbol_id = Ty.id Symbol_id.of_int Symbol_id.to_int
-let role = Ty.named "symbol role" Symbol_role.of_string Symbol_role.to_string
+let role = Ty.named "symbol role" Symbol_role.of_code Symbol_role.to_code
 
 let relation =
   Ty.named "symbol relation" Symbol_relation.of_string Symbol_relation.to_string
@@ -56,10 +56,10 @@ let insert_document_sql =
 
 let insert_symbol_sql =
   Db.Sql.v
-    Ty.(t2 int string -->! symbol_id)
+    Ty.(int -->! symbol_id)
     {|
-      INSERT INTO symbols (code_index, name)
-      VALUES (?, ?)
+      INSERT INTO symbols (code_index)
+      VALUES (?)
       RETURNING id
     |}
 
@@ -122,8 +122,8 @@ let insert_docs_sql =
 
 (* What gives a name's id, inserting its symbol the first time. *)
 let symbol_ids db index =
-  Fun.memo (module String) @@ fun name ->
-  Db.find db insert_symbol_sql (index, name)
+  Fun.memo (module String) @@ fun (_ : string) ->
+  Db.find db insert_symbol_sql index
 
 let insert_document db index global
     ({ path; occurrences; relationships; descriptions; error } : Scip.document)
