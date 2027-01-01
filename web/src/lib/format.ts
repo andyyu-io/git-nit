@@ -44,14 +44,43 @@ export function repository(r: A.Repository): { name: string; path: string } {
 
 export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
 
+/** A review's state, without what it carries. */
+export const stateKind = (s: A.ReviewState): A.ReviewStateKind => {
+  switch (s.kind) {
+    case "Open":
+      return s;
+    case "Closed":
+      return s.value.outcome;
+  }
+};
+
 export function reviewState(s: A.ReviewStateKind): string {
   switch (s.kind) {
     case "Open":
       return "Open";
+    case "Merged":
+      return "Merged";
+    case "Cancelled":
+      return "Cancelled";
+  }
+}
+
+export function reviewDecision(d: A.ReviewDecision): string {
+  switch (d.kind) {
     case "Approved":
       return "Approved";
-    case "Closed":
-      return "Closed";
+    case "Changes_requested":
+      return "Changes requested";
+  }
+}
+
+/** What someone did by closing a review with an outcome. */
+export function outcome(o: A.ReviewOutcome): string {
+  switch (o.kind) {
+    case "Merged":
+      return "marked this as merged";
+    case "Cancelled":
+      return "cancelled this";
   }
 }
 

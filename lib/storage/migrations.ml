@@ -396,4 +396,40 @@ ALTER TABLE snapshots RENAME TO patchsets;
 CREATE INDEX patchsets_by_time ON patchsets (review, seen_at);
 |};
     };
+    (* What reviewers decided is apart from whether the review is open, so that
+       closing keeps it. Nothing says how reviews closed before this ended: an
+       approved one is taken to be merged, and any other cancelled. *)
+    {
+      version = 12;
+      name = "review outcomes";
+      up =
+        {|
+ALTER TABLE reviews ADD COLUMN decision TEXT;
+UPDATE reviews SET decision = (
+  SELECT CASE verdict WHEN 'approve' THEN 'approved' ELSE 'changes_requested' END
+  FROM batches
+  WHERE batches.review = reviews.id AND verdict <> 'comment'
+  ORDER BY n DESC LIMIT 1);
+DROP INDEX one_live_review_per_branch;
+UPDATE reviews SET state = CASE
+  WHEN state <> 'closed' THEN 'open'
+  WHEN decision = 'approved' THEN 'merged'
+  ELSE 'cancelled' END;
+DELETE FROM review_counts WHERE state IN ('approved', 'closed');
+CREATE UNIQUE INDEX one_open_review_per_branch
+  ON reviews (branch) WHERE state = 'open';
+|};
+      down =
+        {|
+DROP INDEX one_open_review_per_branch;
+UPDATE reviews SET state = CASE
+  WHEN state <> 'open' THEN 'closed'
+  WHEN decision = 'approved' THEN 'approved'
+  ELSE 'open' END;
+DELETE FROM review_counts WHERE state IN ('merged', 'cancelled');
+CREATE UNIQUE INDEX one_live_review_per_branch
+  ON reviews (branch) WHERE state <> 'closed';
+ALTER TABLE reviews DROP COLUMN decision;
+|};
+    };
   ]

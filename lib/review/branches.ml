@@ -8,7 +8,7 @@ type reviewed = { review : Review_id.t option; base_name : string }
 let reviewed cx ~default_base name =
   let review =
     Context.read cx @@ fun tx ->
-    Option.bind (Store.Reviews.live_on_branch tx name) @@ fun rid ->
+    Option.bind (Store.Reviews.open_on_branch tx name) @@ fun rid ->
     Store.Reviews.find tx rid
   in
   match review with

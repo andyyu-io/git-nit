@@ -41,7 +41,7 @@ let events : watch_event list =
       { review; batch = Some batch; author = andy; at; body = "Thanks" };
     `Approved verdict;
     `Changes_requested verdict;
-    `Closed { review; author = andy; at };
+    `Closed { review; outcome = `Merged; author = andy; at };
   ]
 
 let kind_in_json event =

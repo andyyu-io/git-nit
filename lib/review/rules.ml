@@ -13,10 +13,10 @@ let require_role role action ~review actor =
   | As_reviewer, As_author -> Error.fail (Reviewer_only action)
   | As_author, As_author | As_reviewer, As_reviewer -> ()
 
-let require_live (review : Store.Reviews.row) =
+let require_open (review : Store.Reviews.row) =
   match review.state with
   | `Closed _ -> Error.fail (Review_closed review.id)
-  | `Open | `Approved -> ()
+  | `Open -> ()
 
 let require_other_base ~branch ~base =
   if String.equal branch base then Error.fail (Base_is_branch branch)
@@ -52,10 +52,10 @@ let verdict_action : verdict -> Error.action option = function
   | `Approve -> Some Approve
   | `Request_changes -> Some Request_changes
 
-let verdict_state : verdict -> Review_state.live option = function
+let verdict_decision : verdict -> Review_decision.t option = function
   | `Comment -> None
   | `Approve -> Some `Approved
-  | `Request_changes -> Some `Open
+  | `Request_changes -> Some `Changes_requested
 
 let require_submittable rid ~entries ~body (verdict : verdict) =
   let has_drafts = entries > 0 in
@@ -81,7 +81,7 @@ let same_role a b =
 let verdicts ~(review : Store.Reviews.row) actor =
   match review.state with
   | `Closed _ -> []
-  | `Open | `Approved -> (
+  | `Open -> (
       let role = role_of ~review actor in
       Verdict.all
       |> List.filter @@ fun v ->
@@ -90,13 +90,13 @@ let verdicts ~(review : Store.Reviews.row) actor =
          | Some _ -> same_role As_reviewer role)
 
 let valid_review_transitions (review : Store.Reviews.row) :
-    Review_state_kind.t list =
-  match review.state with `Closed _ -> [] | `Open | `Approved -> [ `Closed ]
+    Review_outcome.t list =
+  match review.state with `Closed _ -> [] | `Open -> Review_outcome.all
 
 let valid_thread_transitions ~(review : Store.Reviews.row) actor ~from =
   match review.state with
   | `Closed _ -> []
-  | `Open | `Approved -> (
+  | `Open -> (
       let role = role_of ~review actor in
       Thread_state.all
       |> List.filter @@ fun to_ ->

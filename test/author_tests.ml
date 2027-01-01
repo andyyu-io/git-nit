@@ -69,7 +69,7 @@ let an_agent_cannot_act_as_a_person () =
   let person = as_other_kind claude in
   expect_mismatch (fun () -> comment_and_submit person dir rid);
   expect_mismatch (fun () ->
-      as_ person dir (fun session -> Reviews.close session rid));
+      as_ person dir (fun session -> Reviews.close session rid `Cancelled));
   as_ person dir @@ fun session ->
   Alcotest.(check int)
     "reading still works" 1
@@ -105,7 +105,8 @@ let the_mismatch_names_both_kinds () =
   with_repo @@ fun dir ->
   let rid = request claude dir in
   match
-    as_ (as_other_kind claude) dir (fun session -> Reviews.close session rid)
+    as_ (as_other_kind claude) dir (fun session ->
+        Reviews.close session rid `Cancelled)
   with
   | _ -> Alcotest.fail "expected a failure"
   | exception Error.Error e ->
@@ -147,7 +148,7 @@ INSERT INTO revisions (review, n, base, head, seen_at)
         (kind (Reviews.show session (Review_id.of_int 1)).author.kind));
   expect_mismatch @@ fun () ->
   as_ (as_other_kind old) dir @@ fun session ->
-  Reviews.close session (Review_id.of_int 1)
+  Reviews.close session (Review_id.of_int 1) `Cancelled
 
 let tests =
   [

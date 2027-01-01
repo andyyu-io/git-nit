@@ -13,7 +13,6 @@ function closing(s: A.ReviewState): Item[] {
     case "Closed":
       return [{ kind: "closed", at: s.value.at, closed: s.value }];
     case "Open":
-    case "Approved":
       return [];
   }
 }

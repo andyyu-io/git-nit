@@ -77,6 +77,8 @@ type snapshot_event = Api_t.snapshot_event = {
   snapshot: snapshot (** The new snapshot. *)
 }
 
+type review_outcome = Api_t.review_outcome
+
 type review_comment_event = Api_t.review_comment_event = {
   review: review_id (** The review it is on. *);
   batch: batch_no option
@@ -90,6 +92,7 @@ type review_comment_event = Api_t.review_comment_event = {
 
 type review_closed_event = Api_t.review_closed_event = {
   review: review_id (** The review that was closed. *);
+  outcome: review_outcome (** Whether its branch was merged. *);
   author: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
 }
@@ -273,8 +276,8 @@ type theme_colours = Api_t.theme_colours = {
       lines.
     *);
   badge_open: colour (** Behind an open review's state. *);
-  badge_approved: colour (** Behind an approved review's state. *);
-  badge_closed: colour (** Behind a closed review's state. *);
+  badge_merged: colour (** Behind a merged review's state. *);
+  badge_cancelled: colour (** Behind a cancelled review's state. *);
   badge_text: colour (** A review's state, on its badge. *);
   active_tab: colour (** The line above the tab shown. *);
   added_line: colour (** Behind an added line. *);
@@ -402,11 +405,14 @@ type state_change = Api_t.state_change = {
 type serving = Api_t.serving = { url: string (** Where the web UI is. *) }
 
 type closure = Api_t.closure = {
+  outcome: review_outcome (** Whether its branch was merged. *);
   by: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
 }
 
 type review_state = Api_t.review_state
+
+type review_decision = Api_t.review_decision
 
 type review_summary = Api_t.review_summary = {
   id: review_id (** The review's id. *);
@@ -416,6 +422,11 @@ type review_summary = Api_t.review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  decision: review_decision option
+    (**
+      What the last verdict to approve or request changes said; absent if
+      none has.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -444,11 +455,8 @@ type review_request = Api_t.review_request = {
 }
 
 type review_patch = Api_t.review_patch = {
-  state: review_state_kind option
-    (**
-      The state to move it to. Only closed can be set; approved comes from a
-      verdict.
-    *);
+  state: review_outcome option
+    (** How to close it. A verdict, not a patch, approves it. *);
   body: string option
     (**
       Its new description, in markdown, in place of the old. Only its author
@@ -476,6 +484,11 @@ type review_detail = Api_t.review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  decision: review_decision option
+    (**
+      What the last verdict to approve or request changes said; absent if
+      none has.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -497,17 +510,17 @@ type review_detail = Api_t.review_detail = {
       The verdicts the viewer may submit a batch with: approve and request
       changes only for reviewers, none once the review is closed.
     *);
-  valid_transitions: review_state_kind list
+  valid_transitions: review_outcome list
     (**
-      The states the viewer may set the review to with a patch: closed while
-      it is open or approved, for the author and reviewers alike.
+      The states the viewer may set the review to with a patch: merged or
+      cancelled while it is open, for the author and reviewers alike.
     *)
 }
 
 type review_counts = Api_t.review_counts = {
   open_: int;
-  approved: int;
-  closed: int
+  merged: int;
+  cancelled: int
 }
 
 type review_comment_request = Api_t.review_comment_request = {
@@ -527,6 +540,11 @@ type review = Api_t.review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  decision: review_decision option
+    (**
+      What the last verdict to approve or request changes said; absent if
+      none has.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -585,7 +603,7 @@ type event_seq = Api_t.event_seq
 
 type closed_event = Api_t.closed_event = {
   review: review_id (** The review that was closed. *);
-  closed: closure (** Who closed it and when. *)
+  closed: closure (** How it ended, by whom and when. *)
 }
 
 type batch_event = Api_t.batch_event = {
@@ -832,8 +850,7 @@ type branch = Api_t.branch = {
       How it compares with its base; absent when the base branch doesn't
       exist.
     *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
+  review: review_id option (** The open review of it, if there is one. *)
 }
 
 type branch_page = Api_t.branch_page = {
@@ -850,8 +867,7 @@ type branch_detail = Api_t.branch_detail = {
       How it compares with its base; absent when the base branch doesn't
       exist.
     *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *);
+  review: review_id option (** The open review of it, if there is one. *);
   commits: commit list option
     (**
       The commits on it that aren't on its base, oldest first; absent when
@@ -1136,6 +1152,26 @@ val read_snapshot_event :
 val snapshot_event_of_string :
   string -> snapshot_event
   (** Deserialize JSON data of type {!type:snapshot_event}. *)
+
+val write_review_outcome :
+  Buffer.t -> review_outcome -> unit
+  (** Output a JSON value of type {!type:review_outcome}. *)
+
+val string_of_review_outcome :
+  ?len:int -> review_outcome -> string
+  (** Serialize a value of type {!type:review_outcome}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_outcome :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_outcome
+  (** Input JSON data of type {!type:review_outcome}. *)
+
+val review_outcome_of_string :
+  string -> review_outcome
+  (** Deserialize JSON data of type {!type:review_outcome}. *)
 
 val write_review_comment_event :
   Buffer.t -> review_comment_event -> unit
@@ -1936,6 +1972,26 @@ val read_review_state :
 val review_state_of_string :
   string -> review_state
   (** Deserialize JSON data of type {!type:review_state}. *)
+
+val write_review_decision :
+  Buffer.t -> review_decision -> unit
+  (** Output a JSON value of type {!type:review_decision}. *)
+
+val string_of_review_decision :
+  ?len:int -> review_decision -> string
+  (** Serialize a value of type {!type:review_decision}
+      into a JSON string.
+      @param len specifies the initial length
+                 of the buffer used internally.
+                 Default: 1024. *)
+
+val read_review_decision :
+  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_decision
+  (** Input JSON data of type {!type:review_decision}. *)
+
+val review_decision_of_string :
+  string -> review_decision
+  (** Deserialize JSON data of type {!type:review_decision}. *)
 
 val write_review_summary :
   Buffer.t -> review_summary -> unit

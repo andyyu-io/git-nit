@@ -103,6 +103,7 @@ let summary (row : Store.Reviews.row) snapshots thread_states : review_summary =
     branch = row.branch;
     base = row.base;
     state = row.state;
+    decision = row.decision;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -118,6 +119,7 @@ let review (row : Store.Reviews.row) snapshots thread_states : review =
     branch = row.branch;
     base = row.base;
     state = row.state;
+    decision = row.decision;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -137,6 +139,7 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) snapshots
     branch = row.branch;
     base = row.base;
     state = row.state;
+    decision = row.decision;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -157,7 +160,7 @@ let viewed_file (r : Store.Viewed_files.row) : viewed_file =
 let closure (review : Store.Reviews.row) =
   match review.state with
   | `Closed c -> c
-  | `Open | `Approved ->
+  | `Open ->
       Format.kasprintf failwith "review %a has a closed event but is %a"
         Review_id.pp review.id Review_state.pp review.state
 
@@ -225,5 +228,5 @@ let watch_events : event -> watch_event list = function
   | `Batch { review; batch; threads = _ } -> batch_events review batch
   | `Review_comment { review; comment } ->
       [ review_comment_event review comment ]
-  | `Closed { review; closed = { by; at } } ->
-      [ `Closed { review; author = by; at } ]
+  | `Closed { review; closed = { outcome; by; at } } ->
+      [ `Closed { review; outcome; author = by; at } ]

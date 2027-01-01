@@ -80,8 +80,7 @@ val errors : Session.t -> Oid.t -> index_errors option
 
 type checkout = {
   commit : Oid.t;
-  review : Review_id.t option;
-      (** The open or approved review of the branch, if any. *)
+  review : Review_id.t option;  (** The open review of the branch, if any. *)
   worktree : Path.t;  (** The worktree's root. *)
   session : Session.t;  (** The caller's, in the worktree. *)
 }

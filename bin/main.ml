@@ -247,15 +247,22 @@ let review_order =
     const (fun sort direction : Review_order.t -> { sort; direction })
     $ sort $ direction)
 
+let decision_filter =
+  Arg.(
+    value
+    & opt (some (choice Review_decision.all Review_decision.to_string)) None
+    & info [ "decision" ] ~docv:"DECISION"
+        ~doc:"Only those whose reviewers last decided $(docv).")
+
 let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
-      const (fun who state order limit ->
+      const (fun who state decision order limit ->
           run Output.reviews who @@ fun session ->
-          (Reviews.list session ?state ~order ?limit ()).reviews)
+          (Reviews.list session ?state ?decision ~order ?limit ()).reviews)
       $ identity
       $ state_filter Review_state_kind.all Review_state_kind.to_string
-      $ review_order $ limit)
+      $ decision_filter $ review_order $ limit)
 
 let show_review =
   cmd "show" "Show a review with its batches and threads."
@@ -412,11 +419,31 @@ let edit_review =
       $ identity $ review $ changes)
 
 let close =
-  cmd "close" "Close a review, as its author or a reviewer."
+  let outcome =
+    Arg.(
+      value
+      & vflag None
+          [
+            (Some `Merged, info [ "merged" ] ~doc:"Its branch was merged.");
+            ( Some `Cancelled,
+              info [ "cancelled" ] ~doc:"Its branch won't be merged." );
+          ])
+  in
+  let outcome =
     Term.(
-      const (fun who rid ->
-          run Output.review who (fun session -> Reviews.close session rid))
-      $ identity $ review)
+      ret
+        (const (function
+           | Some outcome -> `Ok outcome
+           | None ->
+               `Error (true, "say how it ended: give --merged or --cancelled"))
+        $ outcome))
+  in
+  cmd "close" "Close a review as merged or cancelled, as anyone."
+    Term.(
+      const (fun who rid outcome ->
+          run Output.review who (fun session ->
+              Reviews.close session rid outcome))
+      $ identity $ review $ outcome)
 
 let watch =
   let once =

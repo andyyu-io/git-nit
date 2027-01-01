@@ -3,7 +3,7 @@ import { A as Link, useNavigate } from "@solidjs/router";
 import { useActions } from "../ui/keymap";
 import * as links from "../lib/links";
 import { SubmitReview } from "./submit";
-import { AuthorName, CopyableBranch, DiffStat, ReviewStateBadge } from "../ui/ui";
+import { AuthorName, CopyableBranch, DiffStat, ReviewDecisionPill, ReviewStateBadge } from "../ui/ui";
 import { useReview } from "./review-data";
 
 export function Header() {
@@ -27,6 +27,7 @@ export function Header() {
       </h1>
       <div class="review-meta">
         <ReviewStateBadge state={r().state} />
+        <Show when={r().decision}>{(d) => <ReviewDecisionPill decision={d()} />}</Show>
         <span>
           <b><AuthorName author={r().author} /></b> wants to merge into <CopyableBranch name={r().base} /> from <CopyableBranch name={r().branch} />
         </span>

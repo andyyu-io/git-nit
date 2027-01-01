@@ -63,7 +63,7 @@ test("a review comment is on the timeline, in time order, unless its batch is", 
 });
 
 test("the closing is in time order among the other items", () => {
-  const closed = { by: you, at: "2026-01-04T00:00:00.000000Z" };
+  const closed: A.Closure = { outcome: { kind: "Merged" }, by: you, at: "2026-01-04T00:00:00.000000Z" };
   assert.deepEqual(kinds(review(closed)), [
     "batch 2026-01-02",
     "snapshot 2026-01-03",

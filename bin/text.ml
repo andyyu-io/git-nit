@@ -34,21 +34,27 @@ let author ppf ({ name; kind } : author) =
   | `Person -> Author.pp ppf name
   | `Agent -> Format.fprintf ppf "%a (agent)" Author.pp name
 
-let closure ppf ({ by; at } : closure) =
-  Format.fprintf ppf "closed by %a, %a" author by Time.pp_minute at
+let closure ppf ({ outcome; by; at } : closure) =
+  Format.fprintf ppf "%a by %a, %a" Review_outcome.pp outcome author by
+    Time.pp_minute at
 
 let review_state ppf : review_state -> unit = function
   | `Open -> Format.pp_print_string ppf "open"
-  | `Approved -> Format.pp_print_string ppf "approved"
   | `Closed c -> closure ppf c
+
+let decision ppf : review_decision option -> unit = function
+  | None -> ()
+  | Some `Approved -> Format.pp_print_string ppf ", approved"
+  | Some `Changes_requested -> Format.pp_print_string ppf ", changes requested"
 
 let summary ppf (r : review_summary) =
   Format.fprintf ppf "#%a %s" Review_id.pp r.id r.title;
   below
     (fun ppf () ->
-      Format.fprintf ppf "%a@,%s into %s, by %a, snapshot %a@,%a, %d addressed"
-        review_state r.state r.branch r.base author r.author Snapshot_no.pp
-        r.latest_snapshot (count "open thread") r.open_threads
+      Format.fprintf ppf
+        "%a%a@,%s into %s, by %a, snapshot %a@,%a, %d addressed" review_state
+        r.state decision r.decision r.branch r.base author r.author
+        Snapshot_no.pp r.latest_snapshot (count "open thread") r.open_threads
         r.addressed_threads)
     ppf ()
 
@@ -64,6 +70,7 @@ let summary_of_review
        branch;
        base;
        state;
+       decision;
        latest_snapshot;
        open_threads;
        addressed_threads;
@@ -80,6 +87,7 @@ let summary_of_review
     branch;
     base;
     state;
+    decision;
     latest_snapshot;
     open_threads;
     addressed_threads;
@@ -184,6 +192,7 @@ let review_of_detail
        branch;
        base;
        state;
+       decision;
        latest_snapshot;
        open_threads;
        addressed_threads;
@@ -205,6 +214,7 @@ let review_of_detail
     branch;
     base;
     state;
+    decision;
     latest_snapshot;
     open_threads;
     addressed_threads;
@@ -297,7 +307,9 @@ let watch_event ppf : watch_event -> unit =
       below lines ppf e.body
   | `Approved e -> judged "approved" e
   | `Changes_requested e -> judged "requested changes" e
-  | `Closed e -> did ~review:e.review ~at:e.at e.author "closed the review"
+  | `Closed e ->
+      did ~review:e.review ~at:e.at e.author
+        (Format.asprintf "closed the review as %a" Review_outcome.pp e.outcome)
 
 let serving ppf ({ url } : serving) = Format.fprintf ppf "Serving at %s" url
 

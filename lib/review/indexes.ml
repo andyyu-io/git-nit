@@ -146,7 +146,7 @@ let checkouts cx =
   |> List.map @@ fun ({ head; branch; repo } : Git.checkout) ->
      {
        commit = head;
-       review = Option.bind branch (Store.Reviews.live_on_branch tx);
+       review = Option.bind branch (Store.Reviews.open_on_branch tx);
        worktree = Git.root repo;
        session = Context.with_repo cx repo;
      }

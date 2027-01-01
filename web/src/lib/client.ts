@@ -41,13 +41,21 @@ export type Direction = "asc" | "desc";
 /** How reviews are ordered: by when they were requested, or by their last snapshot, batch or closing. */
 export type ReviewOrder = { sort: "created" | "updated"; direction: Direction };
 
-export type ReviewQuery = { state: A.ReviewStateKind; order: ReviewOrder; after?: A.ReviewCursor };
+export type ReviewQuery = {
+  state: A.ReviewStateKind;
+  decision?: A.ReviewDecision;
+  order: ReviewOrder;
+  after?: A.ReviewCursor;
+};
 
-/** A page of the reviews in a state. */
-export const reviews = ({ state, order, after }: ReviewQuery) =>
+export const decisionParam = (d: A.ReviewDecision | undefined): string | undefined =>
+  d && A.writeReviewDecision(d);
+
+/** A page of the reviews in a state, and with a decision if one is given. */
+export const reviews = ({ state, decision, order, after }: ReviewQuery) =>
   call(
     "GET",
-    `/api/reviews${queryOf({ state: A.writeReviewStateKind(state), ...order, after })}`,
+    `/api/reviews${queryOf({ state: A.writeReviewStateKind(state), decision: decisionParam(decision), ...order, after })}`,
     A.readReviewPage,
   );
 

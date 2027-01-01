@@ -1,5 +1,5 @@
 import * as A from "../api.ts";
-import { queryOf, type ReviewOrder, type ReviewQuery } from "../lib/client.ts";
+import { decisionParam, queryOf, type ReviewOrder, type ReviewQuery } from "../lib/client.ts";
 
 /* What the lists of reviews and branches show, as their URLs say it. */
 
@@ -25,6 +25,16 @@ function shownState(param: Param): A.ReviewStateKind {
   }
 }
 
+/** Reviews with any decision, or none, when the URL gives none we know. */
+function shownDecision(param: Param): A.ReviewDecision | undefined {
+  if (typeof param !== "string") return undefined;
+  try {
+    return A.readReviewDecision(param);
+  } catch {
+    return undefined;
+  }
+}
+
 function shownOrder(sort: Param, direction: Param): ReviewOrder {
   const shown = {
     sort: sort ?? defaultOrder.sort,
@@ -41,14 +51,16 @@ export const shownAfter = (param: Param): string | undefined => (typeof param ==
 /** What the review list's URL asks for. */
 export const shownReviews = (search: Partial<Record<string, string | string[]>>): ReviewQuery => ({
   state: shownState(search.state),
+  decision: shownDecision(search.decision),
   order: shownOrder(search.sort, search.direction),
   after: shownAfter(search.after),
 });
 
 /** The review list's URL for a query, without what is the default. */
-export const reviewsHref = ({ state, order, after }: ReviewQuery): string =>
+export const reviewsHref = ({ state, decision, order, after }: ReviewQuery): string =>
   `/${queryOf({
     state: state.kind === "Open" ? undefined : A.writeReviewStateKind(state),
+    decision: decisionParam(decision),
     sort: order.sort === defaultOrder.sort ? undefined : order.sort,
     direction: order.direction === defaultOrder.direction ? undefined : order.direction,
     after,

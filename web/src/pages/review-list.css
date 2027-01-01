@@ -24,8 +24,11 @@
   color: var(--text);
 }
 
-.review-order {
+.review-decision {
   margin-left: auto;
+}
+
+.review-filter {
   padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;

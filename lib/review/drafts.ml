@@ -40,7 +40,7 @@ let log_drafted cx rid (e : Store.Drafts.row) =
 let add_entry cx rid ?(check = fun _ -> ()) action =
   let author = Context.actor_name cx in
   let review = Stored_review.refresh cx rid in
-  Rules.require_live review;
+  Rules.require_open review;
   let latest = Stored_review.latest_snapshot cx rid in
   let drafted_at = Time.now () in
   let entry =
@@ -94,7 +94,7 @@ let set_state cx rid tn (to_ : Thread_state.t) ~body =
     (`Set_state { thread = tn; state = to_; body })
 
 let edit cx rid id ~body =
-  Rules.require_live (Stored_review.find cx rid);
+  Rules.require_open (Stored_review.find cx rid);
   let entry =
     Context.act cx @@ fun tx ->
     let author = Context.actor_name cx in
@@ -207,7 +207,7 @@ let comment_on_review a body =
 let submit cx rid verdict ~body =
   let actor = Context.actor cx in
   let review = Stored_review.refresh cx rid in
-  Rules.require_live review;
+  Rules.require_open review;
   Rules.verdict_action verdict
   |> Option.iter (fun action ->
       Rules.require_role As_reviewer action ~review actor.name);
@@ -224,7 +224,7 @@ let submit cx rid verdict ~body =
     Option.iter (comment_on_review a) body;
     let conflicts = List.filter_map (apply_entry a) entries in
     Store.Drafts.clear tx rid ~author:actor.name;
-    Store.Reviews.update tx ?state:(Rules.verdict_state verdict) rid;
+    Store.Reviews.update tx ?decision:(Rules.verdict_decision verdict) rid;
     Store.Events.insert tx rid (Batch_published bn) ~author:actor.name
       ~occurred_at:submitted_at;
     (bn, List.length entries, conflicts)

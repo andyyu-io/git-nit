@@ -18,7 +18,6 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
       case "Closed":
         return false;
       case "Open":
-      case "Approved":
         return true;
     }
   };

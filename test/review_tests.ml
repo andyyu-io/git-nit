@@ -19,6 +19,8 @@ let request dir =
   (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
 let state_name s = Review_state_kind.to_string (Review_state.kind s)
+let decision = Alcotest.(option string)
+let decision_name = Option.map Review_decision.to_string
 
 let new_thread ?(side = `New) ?(path = "a.txt") ?(body = "why?") range :
     New_thread.t =
@@ -228,8 +230,8 @@ let check_stays_at_its_first_snapshot dir rid =
   Alcotest.(check bool) "listed" true (List.mem rid listed);
   let shown = Reviews.show session rid in
   Alcotest.check int "snapshots" 1 (List.length shown.snapshots);
-  let closed = Reviews.close session rid in
-  Alcotest.check string "state" "closed" (state_name closed.state)
+  let closed = Reviews.close session rid `Cancelled in
+  Alcotest.check string "state" "cancelled" (state_name closed.state)
 
 let a_review_with_no_base_or_main_stays_as_it_was () =
   with_repo @@ fun dir ->
@@ -301,7 +303,7 @@ let only_the_author_changes_the_base_of_a_live_review () =
       expect_error "author_only" (fun () ->
           Reviews.edit session ~base:"main" rid));
   as_ agent dir @@ fun session ->
-  ignore (Reviews.close session rid : review);
+  ignore (Reviews.close session rid `Cancelled : review);
   expect_error "review_closed" (fun () -> Reviews.edit session ~base:"main" rid)
 
 let a_review_of_its_base_fails () =
@@ -538,7 +540,7 @@ let watch_skips_a_batch_that_did_nothing () =
   as_ carol dir (fun session -> ignore (Events.pending session rid));
   Alcotest.check int "conflicts" 1
     (List.length (submit agent dir rid).conflicts);
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   as_ carol dir @@ fun session ->
   Alcotest.check strings "only the closing" [ "closed" ]
     (kinds (Events.pending session rid))
@@ -612,14 +614,13 @@ let a_review_comment_keeps_an_approval () =
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir @@ fun session ->
   ignore (Reviews.comment session rid ~body:"thanks");
-  match (Reviews.show session rid).state with
-  | `Approved -> ()
-  | `Open | `Closed _ -> Alcotest.fail "expected it to stay approved"
+  Alcotest.check decision "still approved" (Some "approved")
+    (decision_name (Reviews.show session rid).decision)
 
 let a_review_comment_on_a_closed_review_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   expect_error "review_closed" @@ fun () ->
   as_ you dir (fun session -> Reviews.comment session rid ~body:"too late")
 
@@ -723,7 +724,7 @@ let editing_on_a_closed_review_fails () =
     as_ you dir @@ fun session ->
     Drafts.comment session rid (new_thread (lines 1 1))
   in
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   expect_error "review_closed" (fun () -> edit_entry you dir rid e.id)
 
 let comments_follow_publish_order () =
@@ -948,6 +949,9 @@ let only_reviewers_resolve () =
 let state_of_review who dir rid =
   as_ who dir (fun session -> state_name (Reviews.show session rid).state)
 
+let decision_of_review who dir rid =
+  as_ who dir (fun session -> decision_name (Reviews.show session rid).decision)
+
 let body_of_review who dir rid =
   as_ who dir (fun session -> (Reviews.show session rid).body)
 
@@ -972,7 +976,7 @@ let only_the_author_edits_the_description () =
 let editing_a_closed_reviews_description_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ agent dir (fun session -> Reviews.close session rid));
+  ignore (as_ agent dir (fun session -> Reviews.close session rid `Cancelled));
   expect_error "review_closed" @@ fun () ->
   as_ agent dir (fun session -> Reviews.edit session rid ~body:"Why")
 
@@ -985,14 +989,14 @@ let editing_a_missing_review_fails () =
 let the_author_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ agent dir (fun session -> Reviews.close session rid));
-  Alcotest.check string "state" "closed" (state_of_review you dir rid)
+  ignore (as_ agent dir (fun session -> Reviews.close session rid `Cancelled));
+  Alcotest.check string "state" "cancelled" (state_of_review you dir rid)
 
 let a_reviewer_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
-  Alcotest.check string "state" "closed" (state_of_review agent dir rid);
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
+  Alcotest.check string "state" "cancelled" (state_of_review agent dir rid);
   Alcotest.check strings "the author sees it" [ "closed" ]
     ( as_ agent dir @@ fun session ->
       let seen = ref [] in
@@ -1003,8 +1007,35 @@ let an_approved_review_closes () =
   with_repo @@ fun dir ->
   let rid = request dir in
   ignore (submit ~verdict:`Approve you dir rid);
-  ignore (as_ agent dir (fun session -> Reviews.close session rid));
-  Alcotest.check string "state" "closed" (state_of_review you dir rid)
+  ignore (as_ agent dir (fun session -> Reviews.close session rid `Merged));
+  Alcotest.check string "state" "merged" (state_of_review you dir rid);
+  Alcotest.check decision "still approved" (Some "approved")
+    (decision_of_review you dir rid)
+
+let a_verdict_decides_and_a_comment_does_not () =
+  with_repo @@ fun dir ->
+  let rid = request dir in
+  let check what expected =
+    Alcotest.check decision what expected (decision_of_review agent dir rid);
+    Alcotest.check string what "open" (state_of_review agent dir rid)
+  in
+  check "requested" None;
+  ignore (submit ~verdict:`Approve you dir rid);
+  check "approved" (Some "approved");
+  as_ you dir (fun session ->
+      ignore (Drafts.submit session rid `Comment ~body:(Some "Nice")));
+  check "commented" (Some "approved");
+  ignore (submit ~verdict:`Request_changes you dir rid);
+  check "changes requested" (Some "changes_requested")
+
+let closing_releases_the_branch () =
+  with_repo @@ fun dir ->
+  Review_outcome.all
+  |> List.iter @@ fun outcome ->
+     let rid = request dir in
+     ignore (submit ~verdict:`Approve you dir rid);
+     expect_error "open_review_exists" (fun () -> request dir);
+     ignore (as_ agent dir (fun session -> Reviews.close session rid outcome))
 
 let closer who dir rid =
   as_ who dir @@ fun session ->
@@ -1020,27 +1051,33 @@ let closing_records_who_and_when () =
   let rid = request dir in
   Alcotest.check (Alcotest.option string) "open" None (closer you dir rid);
   let before = stored (Time.now ()) in
-  let review = as_ you dir (fun session -> Reviews.close session rid) in
+  let review =
+    as_ you dir (fun session -> Reviews.close session rid `Cancelled)
+  in
   let after = Time.now () in
   (match review.state with
   | `Closed c ->
+      Alcotest.check string "outcome" "cancelled"
+        (Review_outcome.to_string c.outcome);
       Alcotest.check string "by" "you" (Author.to_string c.by.name);
       Alcotest.(check bool)
         "at" true
         (Time.compare before c.at <= 0 && Time.compare c.at after <= 0)
-  | `Open | `Approved -> Alcotest.fail "expected who closed it");
+  | `Open -> Alcotest.fail "expected who closed it");
   Alcotest.check (Alcotest.option string) "shown" (Some "you")
     (closer agent dir rid)
 
 let the_closed_event_says_who () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   let seen = ref [] in
   as_ agent dir (fun session ->
       Events.watch session rid Once (fun e -> seen := e :: !seen));
   match !seen with
   | [ `Closed e ] ->
+      Alcotest.check string "outcome" "cancelled"
+        (Review_outcome.to_string e.outcome);
       Alcotest.check string "by" "you" (Author.to_string e.author.name)
   | _ -> Alcotest.fail "expected one closed event"
 
@@ -1165,7 +1202,8 @@ let events_update_a_review () =
   Alcotest.check ints "a batch" [ 1; 3; 2 ] (updated ());
   sh dir "git checkout -q topic-2 && git commit -q --allow-empty -m more";
   Alcotest.check ints "a push the list itself finds" [ 2; 1; 3 ] (updated ());
-  ignore (as_ you dir (fun s -> Reviews.close s (Review_id.of_int 3)));
+  ignore
+    (as_ you dir (fun s -> Reviews.close s (Review_id.of_int 3) `Cancelled));
   Alcotest.check ints "a closing" [ 3; 2; 1 ] (updated ());
   Alcotest.check ints "the order of requests stays" [ 3; 2; 1 ]
     (listed (list_as_you dir))
@@ -1209,35 +1247,66 @@ let a_state_has_pages_of_its_own () =
   as_ you dir (fun session ->
       [ 1; 3; 5 ]
       |> List.iter @@ fun n ->
-         ignore (Reviews.close session (Review_id.of_int n)));
+         ignore (Reviews.close session (Review_id.of_int n) `Cancelled));
   orders
   |> List.iter (fun order ->
-      let whole = listed (list_as_you dir ~state:`Closed ~order) in
-      Alcotest.check ints "only closed" [ 1; 3; 5 ]
+      let whole = listed (list_as_you dir ~state:`Cancelled ~order) in
+      Alcotest.check ints "only cancelled" [ 1; 3; 5 ]
         (List.sort Int.compare whole);
       Alcotest.(check (list ints))
         "pages"
         [ List.take 2 whole; List.drop 2 whole ]
-        (pages dir order ~state:`Closed ~limit:2))
+        (pages dir order ~state:`Cancelled ~limit:2))
 
 let counts_follow_each_review () =
   with_reviews 3 @@ fun dir ->
   let check what expected =
-    let { open_; approved; closed } : review_counts =
+    let { open_; merged; cancelled } : review_counts =
       as_ you dir Reviews.counts
     in
-    Alcotest.check ints what expected [ open_; approved; closed ]
+    Alcotest.check ints what expected [ open_; merged; cancelled ]
   in
-  let first = Review_id.of_int 1 in
+  let close n outcome =
+    ignore
+      (as_ you dir (fun session ->
+           Reviews.close session (Review_id.of_int n) outcome))
+  in
   check "requested" [ 3; 0; 0 ];
-  ignore (submit ~verdict:`Approve you dir first);
-  check "approved" [ 2; 1; 0 ];
-  ignore (submit ~verdict:`Approve you dir first);
-  check "approved again" [ 2; 1; 0 ];
-  ignore (submit ~verdict:`Request_changes you dir first);
-  check "changes requested" [ 3; 0; 0 ];
-  ignore (as_ you dir (fun session -> Reviews.close session first));
-  check "closed" [ 2; 0; 1 ]
+  ignore (submit ~verdict:`Approve you dir (Review_id.of_int 1));
+  check "approved" [ 3; 0; 0 ];
+  close 1 `Merged;
+  check "merged" [ 2; 1; 0 ];
+  close 2 `Cancelled;
+  check "cancelled" [ 1; 1; 1 ]
+
+let a_decision_has_pages_of_its_own () =
+  with_reviews 5 @@ fun dir ->
+  [ 1; 3; 5 ]
+  |> List.iter (fun n ->
+      ignore (submit ~verdict:`Approve you dir (Review_id.of_int n)));
+  ignore (submit ~verdict:`Request_changes you dir (Review_id.of_int 2));
+  ignore
+    (as_ you dir (fun session ->
+         Reviews.close session (Review_id.of_int 5) `Merged));
+  let list ?state ?decision ?after ?limit () =
+    as_ you dir @@ fun session ->
+    Reviews.list session ?state ?decision ?after ?limit ()
+  in
+  Alcotest.check ints "approved" [ 5; 3; 1 ]
+    (listed (list ~decision:`Approved ()));
+  Alcotest.check ints "changes requested" [ 2 ]
+    (listed (list ~decision:`Changes_requested ()));
+  Alcotest.check ints "open and approved" [ 3; 1 ]
+    (listed (list ~state:`Open ~decision:`Approved ()));
+  let paged ?state () =
+    let first = list ?state ~decision:`Approved ~limit:1 () in
+    let second =
+      list ?state ~decision:`Approved ?after:first.next ~limit:1 ()
+    in
+    listed first @ listed second
+  in
+  Alcotest.check ints "a page at a time" [ 5; 3 ] (paged ());
+  Alcotest.check ints "in a state" [ 3; 1 ] (paged ~state:`Open ())
 
 let a_cursor_is_for_its_own_sort () =
   with_reviews 2 @@ fun dir ->
@@ -1257,7 +1326,7 @@ let expect_broken_row what f =
 let a_closed_state_needs_a_closer () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   tamper dir "UPDATE reviews SET closed_by = NULL, closed_at = NULL";
   expect_broken_row "a closed review with no closer" @@ fun () ->
   as_ you dir (fun session -> Reviews.show session rid)
@@ -1265,7 +1334,7 @@ let a_closed_state_needs_a_closer () =
 let an_open_state_has_no_closer () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   tamper dir "UPDATE reviews SET state = 'open'";
   expect_broken_row "an open review with a closer" @@ fun () ->
   as_ you dir (fun session -> Reviews.show session rid)
@@ -1273,15 +1342,16 @@ let an_open_state_has_no_closer () =
 let closing_twice_fails () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  ignore (as_ agent dir (fun session -> Reviews.close session rid));
+  ignore (as_ agent dir (fun session -> Reviews.close session rid `Cancelled));
   expect_error "review_closed" @@ fun () ->
-  as_ you dir (fun session -> Reviews.close session rid)
+  as_ you dir (fun session -> Reviews.close session rid `Cancelled)
 
 let closing_a_missing_review_fails () =
   with_repo @@ fun dir ->
   ignore (request dir);
   expect_error "review_not_found" @@ fun () ->
-  as_ you dir (fun session -> Reviews.close session (Review_id.of_int 2))
+  as_ you dir (fun session ->
+      Reviews.close session (Review_id.of_int 2) `Cancelled)
 
 let bodies who dir rid tn =
   as_ who dir @@ fun session ->
@@ -1327,7 +1397,7 @@ let a_draft_can_move_a_thread_twice () =
 let a_closed_review_takes_nothing () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   expect_error "review_closed" @@ fun () ->
   as_ you dir @@ fun session ->
   Drafts.comment session rid (new_thread (lines 1 1))
@@ -1337,7 +1407,7 @@ let a_review_closed_before_submit_rejects_the_draft () =
   let rid = request dir in
   as_ you dir (fun session ->
       ignore (Drafts.comment session rid (new_thread (lines 1 1))));
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   expect_error "review_closed" (fun () -> submit you dir rid)
 
 let the_review_loop () =
@@ -1369,9 +1439,9 @@ let the_review_loop () =
       ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir (fun session ->
-      Alcotest.check string "review" "approved"
-        (state_name (Reviews.show session rid).state);
-      ignore (Reviews.close session rid));
+      Alcotest.check decision "review" (Some "approved")
+        (decision_name (Reviews.show session rid).decision);
+      ignore (Reviews.close session rid `Merged));
   Alcotest.check string "thread" "resolved" (state_of agent dir rid tn)
 
 let threads_on_unchanged_files_stay_current () =
@@ -1399,7 +1469,7 @@ let watch_repeats_an_event_that_was_not_printed () =
   with_repo @@ fun dir ->
   let rid = request dir in
   ignore (submit ~verdict:`Approve you dir rid);
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   as_ agent dir @@ fun session ->
   let seen = ref [] in
   let print_only_one e =
@@ -1521,25 +1591,24 @@ let each_role_has_its_verdicts () =
   Alcotest.check strings "reviewer"
     [ "comment"; "approve"; "request_changes" ]
     (verdicts_of you dir rid);
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   Alcotest.check strings "closed" [] (verdicts_of you dir rid)
 
 let review_transitions_of who dir rid =
   as_ who dir @@ fun session ->
-  List.map Review_state_kind.to_string
-    (Reviews.show session rid).valid_transitions
+  List.map Review_outcome.to_string (Reviews.show session rid).valid_transitions
 
 let both_roles_may_close_until_it_is_closed () =
   with_repo @@ fun dir ->
   let rid = request dir in
-  Alcotest.check strings "author" [ "closed" ]
+  Alcotest.check strings "author" [ "merged"; "cancelled" ]
     (review_transitions_of agent dir rid);
-  Alcotest.check strings "reviewer" [ "closed" ]
+  Alcotest.check strings "reviewer" [ "merged"; "cancelled" ]
     (review_transitions_of you dir rid);
   ignore (submit ~verdict:`Approve you dir rid);
-  Alcotest.check strings "approved" [ "closed" ]
+  Alcotest.check strings "approved" [ "merged"; "cancelled" ]
     (review_transitions_of you dir rid);
-  ignore (as_ you dir (fun session -> Reviews.close session rid));
+  ignore (as_ you dir (fun session -> Reviews.close session rid `Cancelled));
   Alcotest.check strings "closed, author" []
     (review_transitions_of agent dir rid);
   Alcotest.check strings "closed, reviewer" []
@@ -1547,7 +1616,7 @@ let both_roles_may_close_until_it_is_closed () =
 
 let a_closed_review_offers_no_transitions () =
   with_thread @@ fun dir rid tn ->
-  as_ agent dir (fun session -> ignore (Reviews.close session rid));
+  as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   Alcotest.check strings "reviewer" [] (transitions_of you dir rid tn);
   Alcotest.check strings "author" [] (transitions_of agent dir rid tn)
 
@@ -1677,6 +1746,7 @@ let suites =
           a_new_review_does_not_shift_pages;
         case "a state has pages of its own" a_state_has_pages_of_its_own;
         case "counts follow each review" counts_follow_each_review;
+        case "a decision has pages of its own" a_decision_has_pages_of_its_own;
         case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
         case "a batch keeps the snapshot it was submitted on"
@@ -1808,6 +1878,9 @@ let suites =
         case "the author closes" the_author_closes;
         case "a reviewer closes" a_reviewer_closes;
         case "an approved review closes" an_approved_review_closes;
+        case "a verdict decides and a comment doesn't"
+          a_verdict_decides_and_a_comment_does_not;
+        case "closing releases the branch" closing_releases_the_branch;
         case "closing twice fails" closing_twice_fails;
         case "closing records who and when" closing_records_who_and_when;
         case "the closed event says who" the_closed_event_says_who;

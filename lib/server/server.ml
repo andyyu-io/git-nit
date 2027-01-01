@@ -54,7 +54,7 @@ let status : Error.t -> Http.Status.t = function
   | Nothing_to_submit _ ->
       `Conflict
   | Invalid_line_range _ | Lines_out_of_range _ | Path_not_in_snapshot _
-  | Review_state_not_settable _ | Base_is_branch _ ->
+  | Base_is_branch _ ->
       `Unprocessable_entity
   | Invalid_body _ | Invalid_query _ | Missing_query _ -> `Bad_request
   | Git_failed _ | Schema_mismatch _ | Sqlite_too_old _ | No_author
@@ -132,6 +132,7 @@ let list_reviews session uri =
   let order = review_order uri in
   Reviews.list session
     ?state:(query uri "state" Review_state_kind.of_string)
+    ?decision:(query uri "decision" Review_decision.of_string)
     ~order
     ?after:(query uri "after" (review_cursor order.sort))
     ~limit:(page_limit uri) ()
@@ -179,13 +180,11 @@ let create_review session body =
 
 let patch_review session rid body =
   match parse Api_j.review_patch_of_string body with
-  | { state = Some ((`Open | `Approved) as state); body = _ } ->
-      Error.fail (Review_state_not_settable state)
-  | { state = Some `Closed; body } ->
+  | { state = Some outcome; body } ->
       body
       |> Option.iter (fun body ->
           ignore (Reviews.edit session ~body rid : review));
-      Reviews.close session rid
+      Reviews.close session rid outcome
   | { state = None; body = Some body } -> Reviews.edit session ~body rid
   | { state = None; body = None } ->
       Error.fail (Invalid_body "it has neither `state` nor `body`")

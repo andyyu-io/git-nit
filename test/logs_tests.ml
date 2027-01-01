@@ -93,7 +93,7 @@ let the_environment_sets_the_level_and_format () =
   let env = [ ("GIT_NIT_LOG", "info"); ("GIT_NIT_LOG_FORMAT", "json") ] in
   let r = git_nit ~env dir [ "review"; "request"; "Change a" ] in
   ignore (the_one "requested a review" (json_lines r.err));
-  let quiet = git_nit ~env dir [ "review"; "close"; "1"; "-q" ] in
+  let quiet = git_nit ~env dir [ "review"; "close"; "1"; "--merged"; "-q" ] in
   Alcotest.check string "an option wins" "" quiet.err
 
 let bad_options_fail () =

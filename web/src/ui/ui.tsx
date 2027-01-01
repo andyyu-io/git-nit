@@ -1,8 +1,8 @@
 import { createSignal, createUniqueId, For, Show, type JSX, type ParentProps } from "solid-js";
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
-import { ApprovedIcon, CheckIcon, ChevronIcon, ClosedIcon, CopyIcon, MoreIcon, OpenIcon, RobotIcon } from "./icons";
-import { ago, fullTime, reviewState, shortOid, threadState } from "../lib/format";
+import { CancelledIcon, CheckIcon, ChevronIcon, CopyIcon, MergedIcon, MoreIcon, OpenIcon, RobotIcon } from "./icons";
+import { ago, fullTime, reviewDecision, reviewState, shortOid, stateKind, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
 import { stretches } from "../lib/urls";
@@ -246,19 +246,25 @@ export function ReviewStateIcon(props: { state: A.ReviewStateKind; class?: strin
   switch (props.state.kind) {
     case "Open":
       return <OpenIcon class={props.class} />;
-    case "Approved":
-      return <ApprovedIcon class={props.class} />;
-    case "Closed":
-      return <ClosedIcon class={props.class} />;
+    case "Merged":
+      return <MergedIcon class={props.class} />;
+    case "Cancelled":
+      return <CancelledIcon class={props.class} />;
   }
+}
+
+/** What reviewers last decided. */
+export function ReviewDecisionPill(props: { decision: A.ReviewDecision }) {
+  return <span class={`pill pill-${props.decision.kind.toLowerCase()}`}>{reviewDecision(props.decision)}</span>;
 }
 
 /** The review's state as a filled badge, as at the top of its page. */
 export function ReviewStateBadge(props: { state: A.ReviewState }) {
+  const state = () => stateKind(props.state);
   return (
-    <span class={`badge badge-${props.state.kind.toLowerCase()}`}>
-      <ReviewStateIcon state={props.state} />
-      {reviewState(props.state)}
+    <span class={`badge badge-${state().kind.toLowerCase()}`}>
+      <ReviewStateIcon state={state()} />
+      {reviewState(state())}
     </span>
   );
 }
