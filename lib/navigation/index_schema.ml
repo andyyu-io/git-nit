@@ -24,8 +24,7 @@ CREATE INDEX documents_by_path ON documents (code_index, path);
 
 CREATE TABLE symbols (
   id INTEGER PRIMARY KEY,
-  code_index INTEGER NOT NULL REFERENCES code_indexes (id) ON DELETE CASCADE,
-  name TEXT NOT NULL
+  code_index INTEGER NOT NULL REFERENCES code_indexes (id) ON DELETE CASCADE
 ) STRICT;
 
 CREATE INDEX symbols_by_index ON symbols (code_index);
@@ -37,7 +36,8 @@ CREATE TABLE symbol_docs (
   documentation TEXT
 ) STRICT;
 
--- Lines and characters count from 1.
+-- Lines and characters count from 1. A role is r (reference), d (definition)
+-- or c (declaration).
 CREATE TABLE occurrences (
   document INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
   line INTEGER NOT NULL,
@@ -81,11 +81,17 @@ let drop_table tx name =
   Db.exec_script tx (Format.asprintf {|DROP TABLE "%s"|} name)
 
 let rebuild tx =
-  Db.collect tx tables_sql () |> List.iter (drop_table tx);
+  let old_tables = Db.collect tx tables_sql () in
+  List.iter (drop_table tx) old_tables;
   Db.exec_script tx sql;
   Db.set_user_version tx version;
-  Log.info (fun m -> m "made the code indexes' database afresh" [])
+  Log.info (fun m -> m "made the code indexes' database afresh" []);
+  if old_tables = [] then `Was_empty else `Emptied
 
 let ensure db =
   if not (Db.read db is_current) then
-    Db.write db (fun tx -> if not (is_current tx) then rebuild tx)
+    match
+      Db.write db (fun tx -> if is_current tx then `Current else rebuild tx)
+    with
+    | `Emptied -> Db.shrink db
+    | `Was_empty | `Current -> ()
