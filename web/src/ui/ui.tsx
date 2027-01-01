@@ -2,7 +2,7 @@ import { createSignal, createUniqueId, For, Show, type JSX, type ParentProps } f
 import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import { CancelledIcon, CheckIcon, ChevronIcon, CopyIcon, MergedIcon, MoreIcon, OpenIcon, RobotIcon } from "./icons";
-import { ago, fullTime, reviewDecision, reviewState, shortOid, stateKind, threadState } from "../lib/format";
+import { ago, fullTime, latestVerdict, reviewState, shortOid, stateKind, threadState } from "../lib/format";
 import * as links from "../lib/links";
 import { parts } from "../lib/message";
 import { stretches } from "../lib/urls";
@@ -253,9 +253,9 @@ export function ReviewStateIcon(props: { state: A.ReviewStateKind; class?: strin
   }
 }
 
-/** What reviewers last decided. */
-export function ReviewDecisionPill(props: { decision: A.ReviewDecision }) {
-  return <span class={`pill pill-${props.decision.kind.toLowerCase()}`}>{reviewDecision(props.decision)}</span>;
+/** A review's latest verdict. */
+export function VerdictPill(props: { verdict: A.Verdict }) {
+  return <span class={`pill pill-${props.verdict.kind.toLowerCase()}`}>{latestVerdict(props.verdict)}</span>;
 }
 
 /** The review's state as a filled badge, as at the top of its page. */

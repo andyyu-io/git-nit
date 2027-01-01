@@ -65,11 +65,12 @@ export function reviewState(s: A.ReviewStateKind): string {
   }
 }
 
-export function reviewDecision(d: A.ReviewDecision): string {
-  switch (d.kind) {
-    case "Approved":
+/** A review's latest verdict. */
+export function latestVerdict(v: A.Verdict): string {
+  switch (v.kind) {
+    case "Approve":
       return "Approved";
-    case "Changes_requested":
+    case "Request_changes":
       return "Changes requested";
   }
 }
@@ -107,9 +108,10 @@ export function transition(to: A.ThreadState): string {
   }
 }
 
-export function verdict(v: A.Verdict): string {
-  switch (v.kind) {
-    case "Comment":
+/** What someone did by submitting a batch with a verdict, or without one. */
+export function verdict(v: A.Verdict | undefined): string {
+  switch (v?.kind) {
+    case undefined:
       return "commented";
     case "Approve":
       return "approved these changes";

@@ -247,22 +247,24 @@ let review_order =
     const (fun sort direction : Review_order.t -> { sort; direction })
     $ sort $ direction)
 
-let decision_filter =
+let latest_verdict =
   Arg.(
     value
-    & opt (some (choice Review_decision.all Review_decision.to_string)) None
-    & info [ "decision" ] ~docv:"DECISION"
-        ~doc:"Only those whose reviewers last decided $(docv).")
+    & opt (some (choice Latest_verdict.all Latest_verdict.to_string)) None
+    & info [ "verdict" ] ~docv:"VERDICT"
+        ~doc:
+          "Only those whose latest verdict is $(docv), or that have none yet \
+           ($(b,none)).")
 
 let list_reviews =
   cmd "list" "List the repository's reviews."
     Term.(
-      const (fun who state decision order limit ->
+      const (fun who state latest_verdict order limit ->
           run Output.reviews who @@ fun session ->
-          (Reviews.list session ?state ?decision ~order ?limit ()).reviews)
+          (Reviews.list session ?state ?latest_verdict ~order ?limit ()).reviews)
       $ identity
       $ state_filter Review_state_kind.all Review_state_kind.to_string
-      $ decision_filter $ review_order $ limit)
+      $ latest_verdict $ review_order $ limit)
 
 let show_review =
   cmd "show" "Show a review with its batches and threads."
@@ -362,9 +364,10 @@ let submit =
   let verdict =
     Arg.(
       value
-      & opt (choice Verdict.all Verdict.to_string) `Comment
+      & opt (some (choice Verdict.all Verdict.to_string)) None
       & info [ "verdict" ] ~docv:"VERDICT"
-          ~doc:"What the batch says about the review as a whole.")
+          ~doc:
+            "What the batch says about the review as a whole. Reviewers only.")
   in
   cmd "submit" "Publish your draft as one batch."
     Term.(

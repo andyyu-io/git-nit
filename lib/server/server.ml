@@ -132,7 +132,7 @@ let list_reviews session uri =
   let order = review_order uri in
   Reviews.list session
     ?state:(query uri "state" Review_state_kind.of_string)
-    ?decision:(query uri "decision" Review_decision.of_string)
+    ?latest_verdict:(query uri "verdict" Latest_verdict.of_string)
     ~order
     ?after:(query uri "after" (review_cursor order.sort))
     ~limit:(page_limit uri) ()

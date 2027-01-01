@@ -11,7 +11,7 @@ type row = {
   branch : string;
   base : string;
   state : Review_state.t;
-  decision : Review_decision.t option;
+  latest_verdict : Verdict.t option;
   created_at : Time.t;
   updated_at : Time.t;
 }
@@ -67,7 +67,7 @@ let row =
         base
         kind
         closer
-        decision
+        latest_verdict
         created_at
         updated_at
       ->
@@ -81,7 +81,7 @@ let row =
               branch;
               base;
               state;
-              decision;
+              latest_verdict;
               created_at;
               updated_at;
             })
@@ -94,7 +94,7 @@ let row =
     @@ proj string (fun r -> r.base)
     @@ proj review_state_kind (fun r -> Review_state.kind r.state)
     @@ proj closer (fun r -> closer_of r.state)
-    @@ proj (option review_decision) (fun r -> r.decision)
+    @@ proj (option verdict) (fun r -> r.latest_verdict)
     @@ proj time (fun r -> r.created_at)
     @@ proj time (fun r -> r.updated_at)
     @@ proj_end)
@@ -114,7 +114,14 @@ let select =
         closed_by,
         closer.kind,
         closed_at,
-        decision,
+        (
+          SELECT batches.verdict
+          FROM batches
+          WHERE batches.review = reviews.id
+            AND batches.verdict IS NOT NULL
+          ORDER BY batches.n DESC
+          LIMIT 1
+        ) AS latest_verdict,
         created_at,
         updated_at
       FROM reviews
@@ -161,17 +168,17 @@ type many = [ `Zero | `One | `Many ]
 
 (* The statements that list reviews in one order. Each page starts by seeking to
    the cursor in the index on the time it is ordered by, which ends with the
-   id, as every index does. Each takes a decision to keep only reviews with, or
-   none to keep them all. *)
+   id, as every index does. Each takes what the latest verdict must be, or
+   nothing for any. *)
 type listing = {
-  all : (Review_decision.t option * int option, row, many) Db.Sql.t;
+  all : (Latest_verdict.t option * int option, row, many) Db.Sql.t;
   all_after :
-    ( Time.t * Review_id.t * Review_decision.t option * int option,
+    ( Time.t * Review_id.t * Latest_verdict.t option * int option,
       row,
       many )
     Db.Sql.t;
   in_state :
-    ( Review_state_kind.t * Review_decision.t option * int option,
+    ( Review_state_kind.t * Latest_verdict.t option * int option,
       row,
       many )
     Db.Sql.t;
@@ -179,7 +186,7 @@ type listing = {
     ( Review_state_kind.t
       * Time.t
       * Review_id.t
-      * Review_decision.t option
+      * Latest_verdict.t option
       * int option,
       row,
       many )
@@ -198,7 +205,8 @@ let listing ({ sort; direction } : Review_order.t) =
     Format.asprintf
       {|
         %s
-        WHERE %s decision IS coalesce(?, decision)
+        WHERE %s coalesce(latest_verdict, 'none')
+          = coalesce(?, latest_verdict, 'none')
         ORDER BY %s %s, id %s
         LIMIT coalesce(?, -1)
       |}
@@ -206,19 +214,19 @@ let listing ({ sort; direction } : Review_order.t) =
   in
   {
     all =
-      Db.Sql.v Ty.(t2 (option review_decision) (option int) -->* row) (sql "");
+      Db.Sql.v Ty.(t2 (option latest_verdict) (option int) -->* row) (sql "");
     all_after =
       Db.Sql.v
-        Ty.(t4 time review_id (option review_decision) (option int) -->* row)
+        Ty.(t4 time review_id (option latest_verdict) (option int) -->* row)
         (sql (Format.asprintf "%s AND" after));
     in_state =
       Db.Sql.v
-        Ty.(t3 review_state_kind (option review_decision) (option int) -->* row)
+        Ty.(t3 review_state_kind (option latest_verdict) (option int) -->* row)
         (sql "state = ? AND");
     in_state_after =
       Db.Sql.v
         Ty.(
-          t5 review_state_kind time review_id (option review_decision)
+          t5 review_state_kind time review_id (option latest_verdict)
             (option int)
           -->* row)
         (sql (Format.asprintf "state = ? AND %s AND" after));
@@ -236,15 +244,17 @@ let listing_in ({ sort; direction } : Review_order.t) =
   | Updated, Asc -> least_recently_updated
   | Updated, Desc -> most_recently_updated
 
-let list db ?state ?decision order ~(after : Review_cursor.t option) ~limit =
+let list db ?state ?latest_verdict order ~(after : Review_cursor.t option)
+    ~limit =
   let listing = listing_in order in
   match (state, after) with
-  | None, None -> Db.collect db listing.all (decision, limit)
+  | None, None -> Db.collect db listing.all (latest_verdict, limit)
   | None, Some { at; id; sort = _ } ->
-      Db.collect db listing.all_after (at, id, decision, limit)
-  | Some state, None -> Db.collect db listing.in_state (state, decision, limit)
+      Db.collect db listing.all_after (at, id, latest_verdict, limit)
+  | Some state, None ->
+      Db.collect db listing.in_state (state, latest_verdict, limit)
   | Some state, Some { at; id; sort = _ } ->
-      Db.collect db listing.in_state_after (state, at, id, decision, limit)
+      Db.collect db listing.in_state_after (state, at, id, latest_verdict, limit)
 
 let count_sql =
   Db.Sql.v
@@ -279,22 +289,18 @@ let open_on_branch db branch =
 
 let update_sql =
   Db.Sql.v
-    Ty.(
-      t5 (option review_decision) (option string) (option string)
-        (option string) review_id
-      -->. unit)
+    Ty.(t4 (option string) (option string) (option string) review_id -->. unit)
     {|
       UPDATE reviews
       SET
-        decision = coalesce(?, decision),
         title = coalesce(?, title),
         body = coalesce(?, body),
         base = coalesce(?, base)
       WHERE id = ?
     |}
 
-let update db ?decision ?title ?body ?base rid =
-  Db.exec db update_sql (decision, title, body, base, rid)
+let update db ?title ?body ?base rid =
+  Db.exec db update_sql (title, body, base, rid)
 
 let close_sql =
   Db.Sql.v

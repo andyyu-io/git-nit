@@ -260,10 +260,10 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
   return (
     <TimelineCard
       author={b.author}
-      class={`card-${b.verdict.kind.toLowerCase()}`}
+      class={b.verdict && `card-${b.verdict.kind.toLowerCase()}`}
       head={
         <>
-          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
+          <span class={b.verdict ? `verdict verdict-${b.verdict.kind.toLowerCase()}` : "verdict"}>{verdict(b.verdict)}</span> on{" "}
           <SnapshotLink n={b.snapshot} />
         </>
       }

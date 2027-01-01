@@ -76,12 +76,6 @@ type review_outcome = [
   | Cancelled <json name="cancelled"> <doc text="Its branch won't be merged, or not from this review.">
 ]
 
-(* What reviewers last decided about a review. Closing the review keeps it. *)
-type review_decision = [
-  | Approved <json name="approved"> <doc text="A reviewer approved it.">
-  | Changes_requested <json name="changes_requested"> <doc text="A reviewer asked for changes.">
-]
-
 type thread_state = [
   | Open <json name="open"> <doc text="Waiting for the author to deal with it.">
   | Addressed <json name="addressed">
@@ -89,13 +83,10 @@ type thread_state = [
   | Resolved <json name="resolved"> <doc text="A reviewer agreed it is done.">
 ]
 
-(* What a batch says about the review as a whole. *)
+(* What a reviewer says about the review as a whole, with a batch. *)
 type verdict = [
-  | Comment <json name="comment">
-      <doc text="Nothing; the batch only publishes drafts or a comment on the review.">
-  | Approve <json name="approve"> <doc text="Reviewer only; marks the review approved.">
-  | Request_changes <json name="request_changes">
-      <doc text="Reviewer only; marks the review as needing changes.">
+  | Approve <json name="approve"> <doc text="It is ready to merge.">
+  | Request_changes <json name="request_changes"> <doc text="It needs changes first.">
 ]
 
 (* Where a thread's lines are in the latest snapshot. *)
@@ -159,8 +150,8 @@ type review_summary = {
     : string;
   state <doc text="Where the review is.">
     : review_state;
-  ?decision <doc text="What the last verdict to approve or request changes said; absent if none has.">
-    : review_decision option;
+  ?latest_verdict <doc text="The verdict of the last batch that had one; absent if none has. New snapshots and closing leave it.">
+    : verdict option;
   latest_snapshot <doc text="The newest snapshot; new threads go on it.">
     : snapshot_no;
   open_threads <doc text="Threads waiting for the author.">
@@ -334,8 +325,8 @@ type batch = {
     : batch_no;
   author <doc text="Who submitted it.">
     : author;
-  verdict <doc text="What it says about the review as a whole.">
-    : verdict;
+  ?verdict <doc text="What it says about the review as a whole; absent if it only comments.">
+    : verdict option;
   ?comment <doc text="Its comment on the review as a whole.">
     : review_comment option;
   snapshot <doc text="The latest snapshot when it was submitted.">
@@ -359,7 +350,7 @@ type review_detail = {
     : review_comment list;
   threads <doc text="Every thread the viewer can see, by number.">
     : thread list;
-  verdicts <doc text="The verdicts the viewer may submit a batch with: approve and request changes only for reviewers, none once the review is closed.">
+  verdicts <doc text="The verdicts the viewer may submit a batch with: all of them for reviewers, none for the author or once the review is closed.">
     : verdict list;
   valid_transitions <doc text="The states the viewer may set the review to with a patch: merged or cancelled while it is open, for the author and reviewers alike.">
     : review_outcome list;
@@ -623,7 +614,7 @@ type draft_entry_patch = {
 
 (* What the web API takes to submit a draft as a batch. *)
 type batch_request = {
-  ~verdict <ocaml default="`Comment"> <ts default="{kind: 'Comment'}"> <doc text="What the batch says about the review as a whole; comment if left out."> : verdict;
+  ?verdict <doc text="What the batch says about the review as a whole. Reviewers only."> : verdict option;
   ?body <doc text="A comment on the review as a whole."> : string option;
 }
 

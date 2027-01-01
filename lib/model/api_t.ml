@@ -192,13 +192,8 @@ type viewed_files = {
 }
 
 type verdict = [
-    `Comment
-      (**
-        Nothing; the batch only publishes drafts or a comment on the review.
-      *)
-  | `Approve (** Reviewer only; marks the review approved. *)
-  | `Request_changes
-      (** Reviewer only; marks the review as needing changes. *)
+    `Approve (** It is ready to merge. *)
+  | `Request_changes (** It needs changes first. *)
 ]
 
 type thread_state = [
@@ -452,7 +447,10 @@ type conflicting_change = {
 type batch = {
   n: batch_no (** The batch's number in its review. *);
   author: author (** Who submitted it. *);
-  verdict: verdict (** What it says about the review as a whole. *);
+  verdict: verdict option
+    (**
+      What it says about the review as a whole; absent if it only comments.
+    *);
   comment: review_comment option (** Its comment on the review as a whole. *);
   snapshot: snapshot_no (** The latest snapshot when it was submitted. *);
   threads: thread_change list
@@ -494,11 +492,6 @@ type review_state = [
       *)
 ]
 
-type review_decision = [
-    `Approved (** A reviewer approved it. *)
-  | `Changes_requested (** A reviewer asked for changes. *)
-]
-
 type review_summary = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -507,10 +500,10 @@ type review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -573,10 +566,10 @@ type review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -596,8 +589,8 @@ type review_detail = {
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
     (**
-      The verdicts the viewer may submit a batch with: approve and request
-      changes only for reviewers, none once the review is closed.
+      The verdicts the viewer may submit a batch with: all of them for
+      reviewers, none for the author or once the review is closed.
     *);
   valid_transitions: review_outcome list
     (**
@@ -625,10 +618,10 @@ type review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -1079,9 +1072,7 @@ type batched = {
 }
 
 type batch_request = {
-  verdict: verdict
-    (**
-      What the batch says about the review as a whole; comment if left out.
-    *);
+  verdict: verdict option
+    (** What the batch says about the review as a whole. Reviewers only. *);
   body: string option (** A comment on the review as a whole. *)
 }

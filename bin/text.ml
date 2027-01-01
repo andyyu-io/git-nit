@@ -42,10 +42,10 @@ let review_state ppf : review_state -> unit = function
   | `Open -> Format.pp_print_string ppf "open"
   | `Closed c -> closure ppf c
 
-let decision ppf : review_decision option -> unit = function
+let latest_verdict ppf : verdict option -> unit = function
   | None -> ()
-  | Some `Approved -> Format.pp_print_string ppf ", approved"
-  | Some `Changes_requested -> Format.pp_print_string ppf ", changes requested"
+  | Some `Approve -> Format.pp_print_string ppf ", approved"
+  | Some `Request_changes -> Format.pp_print_string ppf ", changes requested"
 
 let summary ppf (r : review_summary) =
   Format.fprintf ppf "#%a %s" Review_id.pp r.id r.title;
@@ -53,7 +53,7 @@ let summary ppf (r : review_summary) =
     (fun ppf () ->
       Format.fprintf ppf
         "%a%a@,%s into %s, by %a, snapshot %a@,%a, %d addressed" review_state
-        r.state decision r.decision r.branch r.base author r.author
+        r.state latest_verdict r.latest_verdict r.branch r.base author r.author
         Snapshot_no.pp r.latest_snapshot (count "open thread") r.open_threads
         r.addressed_threads)
     ppf ()
@@ -70,7 +70,7 @@ let summary_of_review
        branch;
        base;
        state;
-       decision;
+       latest_verdict;
        latest_snapshot;
        open_threads;
        addressed_threads;
@@ -87,7 +87,7 @@ let summary_of_review
     branch;
     base;
     state;
-    decision;
+    latest_verdict;
     latest_snapshot;
     open_threads;
     addressed_threads;
@@ -107,10 +107,10 @@ let review ppf (r : review) =
   sections lines ppf (Option.to_list (written r.body));
   sections (list snapshot) ppf [ r.snapshots ]
 
-let verdict ppf : verdict -> unit = function
-  | `Comment -> Format.pp_print_string ppf "commented"
-  | `Approve -> Format.pp_print_string ppf "approved"
-  | `Request_changes -> Format.pp_print_string ppf "requested changes"
+let verdict ppf : verdict option -> unit = function
+  | None -> Format.pp_print_string ppf "commented"
+  | Some `Approve -> Format.pp_print_string ppf "approved"
+  | Some `Request_changes -> Format.pp_print_string ppf "requested changes"
 
 let batch_threads ppf (changes : thread_change list) =
   match List.map (fun (c : thread_change) -> c.thread) changes with
@@ -192,7 +192,7 @@ let review_of_detail
        branch;
        base;
        state;
-       decision;
+       latest_verdict;
        latest_snapshot;
        open_threads;
        addressed_threads;
@@ -214,7 +214,7 @@ let review_of_detail
     branch;
     base;
     state;
-    decision;
+    latest_verdict;
     latest_snapshot;
     open_threads;
     addressed_threads;

@@ -21,7 +21,7 @@ Reviews are kept in the repository's `.git`. People use a web page; you use the 
 git nit review list --state open --as claude --agent
 ```
 
-Take the one whose `branch` is yours. Its `decision` is `approved` or `changes_requested`, or absent if nobody has decided. An approved review is still open, and takes comments. Below, `1` is the review's `id` and `2` a thread's `n`.
+Take the one whose `branch` is yours. Its `latest_verdict` is `approve` or `request_changes`, or absent if it has none yet. An approved review is still open, and takes comments. Below, `1` is the review's `id` and `2` a thread's `n`.
 
 ## Request a review
 

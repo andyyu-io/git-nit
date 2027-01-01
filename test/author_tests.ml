@@ -43,7 +43,7 @@ let comment session rid =
 let comment_and_submit who dir rid =
   as_ who dir @@ fun session ->
   ignore (comment session rid);
-  ignore (Drafts.submit session rid `Comment ~body:None)
+  ignore (Drafts.submit session rid None ~body:None)
 
 let each_author_has_their_kind () =
   with_repo @@ fun dir ->
@@ -84,7 +84,8 @@ let a_person_cannot_act_as_an_agent () =
   comment_and_submit you dir rid;
   let agent = as_other_kind you in
   expect_mismatch @@ fun () ->
-  as_ agent dir (fun session -> Drafts.submit session rid `Approve ~body:None)
+  as_ agent dir (fun session ->
+      Drafts.submit session rid (Some `Approve) ~body:None)
 
 let discarding_checks_the_kind () =
   with_repo @@ fun dir ->

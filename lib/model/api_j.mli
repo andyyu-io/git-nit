@@ -377,7 +377,10 @@ type conflicting_change = Api_t.conflicting_change = {
 type batch = Api_t.batch = {
   n: batch_no (** The batch's number in its review. *);
   author: author (** Who submitted it. *);
-  verdict: verdict (** What it says about the review as a whole. *);
+  verdict: verdict option
+    (**
+      What it says about the review as a whole; absent if it only comments.
+    *);
   comment: review_comment option (** Its comment on the review as a whole. *);
   snapshot: snapshot_no (** The latest snapshot when it was submitted. *);
   threads: thread_change list
@@ -412,8 +415,6 @@ type closure = Api_t.closure = {
 
 type review_state = Api_t.review_state
 
-type review_decision = Api_t.review_decision
-
 type review_summary = Api_t.review_summary = {
   id: review_id (** The review's id. *);
   title: string (** One line saying what the change is. *);
@@ -422,10 +423,10 @@ type review_summary = Api_t.review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -484,10 +485,10 @@ type review_detail = Api_t.review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -507,8 +508,8 @@ type review_detail = Api_t.review_detail = {
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
     (**
-      The verdicts the viewer may submit a batch with: approve and request
-      changes only for reviewers, none once the review is closed.
+      The verdicts the viewer may submit a batch with: all of them for
+      reviewers, none for the author or once the review is closed.
     *);
   valid_transitions: review_outcome list
     (**
@@ -540,10 +541,10 @@ type review = Api_t.review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
-  decision: review_decision option
+  latest_verdict: verdict option
     (**
-      What the last verdict to approve or request changes said; absent if
-      none has.
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
     *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
@@ -886,10 +887,8 @@ type batched = Api_t.batched = {
 }
 
 type batch_request = Api_t.batch_request = {
-  verdict: verdict
-    (**
-      What the batch says about the review as a whole; comment if left out.
-    *);
+  verdict: verdict option
+    (** What the batch says about the review as a whole. Reviewers only. *);
   body: string option (** A comment on the review as a whole. *)
 }
 
@@ -1972,26 +1971,6 @@ val read_review_state :
 val review_state_of_string :
   string -> review_state
   (** Deserialize JSON data of type {!type:review_state}. *)
-
-val write_review_decision :
-  Buffer.t -> review_decision -> unit
-  (** Output a JSON value of type {!type:review_decision}. *)
-
-val string_of_review_decision :
-  ?len:int -> review_decision -> string
-  (** Serialize a value of type {!type:review_decision}
-      into a JSON string.
-      @param len specifies the initial length
-                 of the buffer used internally.
-                 Default: 1024. *)
-
-val read_review_decision :
-  Yojson.Safe.lexer_state -> Lexing.lexbuf -> review_decision
-  (** Input JSON data of type {!type:review_decision}. *)
-
-val review_decision_of_string :
-  string -> review_decision
-  (** Deserialize JSON data of type {!type:review_decision}. *)
 
 val write_review_summary :
   Buffer.t -> review_summary -> unit

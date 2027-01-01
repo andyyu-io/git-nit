@@ -34,7 +34,7 @@ export function createDrafting(review: () => A.ReviewDetail, refresh: () => void
       publish: async (request) => {
         const entry = await client.addDraftEntry(id, request);
         try {
-          await client.submit(id, { verdict: { kind: "Comment" } });
+          await client.submit(id, {});
         } catch (e) {
           setEntries((entries) => [...entries, entry]);
           throw e;

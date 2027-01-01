@@ -76,11 +76,11 @@
   color: var(--done);
 }
 
-.pill-approved {
+.pill-approve {
   color: var(--done);
 }
 
-.pill-changes_requested {
+.pill-request_changes {
   color: var(--danger);
 }
 

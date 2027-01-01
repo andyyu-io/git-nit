@@ -42,15 +42,6 @@ module Review_outcome = struct
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
-module Review_decision = struct
-  type t = review_decision
-
-  let all : t list = [ `Approved; `Changes_requested ]
-  let to_string = enum_name (fun x -> Api_j.string_of_review_decision x)
-  let of_string = enum_of_name (fun s -> Api_j.review_decision_of_string s)
-  let pp ppf x = Format.pp_print_string ppf (to_string x)
-end
-
 module Review_state = struct
   type t = review_state
 
@@ -85,10 +76,22 @@ end
 module Verdict = struct
   type t = verdict
 
-  let all : t list = [ `Comment; `Approve; `Request_changes ]
+  let all : t list = [ `Approve; `Request_changes ]
   let to_string = enum_name (fun x -> Api_j.string_of_verdict x)
   let of_string = enum_of_name (fun s -> Api_j.verdict_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+(* A review's latest verdict, if it has one: what a list is filtered by. *)
+module Latest_verdict = struct
+  type t = verdict option
+
+  let all : t list = None :: List.map Option.some Verdict.all
+  let to_string = function None -> "none" | Some v -> Verdict.to_string v
+
+  let of_string = function
+    | "none" -> Some None
+    | s -> Verdict.of_string s |> Option.map Option.some
 end
 
 module Author_kind = struct

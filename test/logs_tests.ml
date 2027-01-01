@@ -242,8 +242,7 @@ let a_request_numbers_its_logs () =
         ignore (s.call `GET "/api/reviews/9");
         ignore
           (s.call `POST "/api/reviews/1/batches"
-             ~body:(Format.asprintf {|{"verdict":"comment","body":%S}|} secret))
-      )
+             ~body:(Format.asprintf {|{"body":%S}|} secret)) )
   in
   let refused = the_one "refused a request" logs in
   Alcotest.check string "refused" "1" (field "request" refused);

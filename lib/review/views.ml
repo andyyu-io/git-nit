@@ -103,7 +103,7 @@ let summary (row : Store.Reviews.row) snapshots thread_states : review_summary =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    decision = row.decision;
+    latest_verdict = row.latest_verdict;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -119,7 +119,7 @@ let review (row : Store.Reviews.row) snapshots thread_states : review =
     branch = row.branch;
     base = row.base;
     state = row.state;
-    decision = row.decision;
+    latest_verdict = row.latest_verdict;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -139,7 +139,7 @@ let detail ~verdicts ~valid_transitions (row : Store.Reviews.row) snapshots
     branch = row.branch;
     base = row.base;
     state = row.state;
-    decision = row.decision;
+    latest_verdict = row.latest_verdict;
     latest_snapshot = latest_no snapshots;
     open_threads = count `Open thread_states;
     addressed_threads = count `Addressed thread_states;
@@ -204,11 +204,10 @@ let thread_events ({ review; batch; author; at } : batched)
   in
   List.map commented comments @ (state |> Option.map move |> Option.to_list)
 
-let verdict_events ({ review; batch; author; at } : batched) :
-    verdict -> watch_event list = function
-  | `Comment -> []
-  | `Approve -> [ `Approved { review; batch; author; at } ]
-  | `Request_changes -> [ `Changes_requested { review; batch; author; at } ]
+let verdict_event ({ review; batch; author; at } : batched) :
+    verdict -> watch_event = function
+  | `Approve -> `Approved { review; batch; author; at }
+  | `Request_changes -> `Changes_requested { review; batch; author; at }
 
 let review_comment_event review
     ({ n = _; author; body; batch; created_at } : review_comment) : watch_event
@@ -221,7 +220,7 @@ let batch_events review (b : batch) : watch_event list =
   in
   List.concat_map (thread_events batched) b.threads
   @ (b.comment |> Option.map (review_comment_event review) |> Option.to_list)
-  @ verdict_events batched b.verdict
+  @ (b.verdict |> Option.map (verdict_event batched) |> Option.to_list)
 
 let watch_events : event -> watch_event list = function
   | `Snapshot e -> [ `Snapshot e ]

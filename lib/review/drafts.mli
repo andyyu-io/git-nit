@@ -42,7 +42,11 @@ val discard : Session.t -> Review_id.t -> Draft_entry_id.t -> draft
 (** Remove one entry from the actor's draft; the draft left. *)
 
 val submit :
-  Session.t -> Review_id.t -> Verdict.t -> body:string option -> submitted
+  Session.t ->
+  Review_id.t ->
+  Verdict.t option ->
+  body:string option ->
+  submitted
 (** Apply the actor's draft and publish it as one batch. Never fails because
     someone else acted first: a state change the thread can no longer make is
     reported as a conflict, with who made the change it conflicts with, and its

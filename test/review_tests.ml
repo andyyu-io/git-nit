@@ -19,8 +19,7 @@ let request dir =
   (Reviews.request session ~title:"Change a" ~body:"" ~base:"main" ()).id
 
 let state_name s = Review_state_kind.to_string (Review_state.kind s)
-let decision = Alcotest.(option string)
-let decision_name = Option.map Review_decision.to_string
+let verdict_name = Latest_verdict.to_string
 
 let new_thread ?(side = `New) ?(path = "a.txt") ?(body = "why?") range :
     New_thread.t =
@@ -60,7 +59,7 @@ let started (e : draft_entry) =
   | `Start_thread s -> s
   | `Reply _ | `Set_state _ -> Alcotest.fail "expected a new thread"
 
-let submit ?(verdict = `Comment) who dir rid =
+let submit ?verdict who dir rid =
   as_ who dir (fun session -> Drafts.submit session rid verdict ~body:None)
 
 (* A review with one published thread, started by [you] on line 2. *)
@@ -461,9 +460,10 @@ let watch_prints_each_thing_a_batch_did () =
       ignore (Drafts.set_state session rid tn `Open ~body:(Some "still broken"));
       ignore (Drafts.comment session rid (new_thread ~body:"new" (lines 1 1)));
       ignore
-        (Drafts.submit session rid `Request_changes ~body:(Some "two left"));
+        (Drafts.submit session rid (Some `Request_changes)
+           ~body:(Some "two left"));
       ignore (Drafts.set_state session rid tn `Resolved ~body:None);
-      ignore (Drafts.submit session rid `Approve ~body:None));
+      ignore (Drafts.submit session rid (Some `Approve) ~body:None));
   as_ agent dir @@ fun session ->
   let described (e : watch_event) =
     match e with
@@ -564,7 +564,7 @@ let a_body_alone_can_be_submitted () =
   with_repo @@ fun dir ->
   let rid = request dir in
   as_ you dir @@ fun session ->
-  let s = Drafts.submit session rid `Comment ~body:(Some "looks reasonable") in
+  let s = Drafts.submit session rid None ~body:(Some "looks reasonable") in
   Alcotest.check int "threads" 0 (List.length s.batch.threads)
 
 let a_review_comment_leaves_the_draft () =
@@ -590,7 +590,7 @@ let a_review_comment_is_not_a_batch () =
   let rid = request dir in
   as_ you dir @@ fun session ->
   ignore (Reviews.comment session rid ~body:"first");
-  ignore (Drafts.submit session rid `Comment ~body:(Some "a review"));
+  ignore (Drafts.submit session rid None ~body:(Some "a review"));
   ignore (Reviews.comment session rid ~body:"second");
   let r = Reviews.show session rid in
   Alcotest.check strings "comments"
@@ -614,8 +614,8 @@ let a_review_comment_keeps_an_approval () =
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir @@ fun session ->
   ignore (Reviews.comment session rid ~body:"thanks");
-  Alcotest.check decision "still approved" (Some "approved")
-    (decision_name (Reviews.show session rid).decision)
+  Alcotest.check string "still approved" "approve"
+    (verdict_name (Reviews.show session rid).latest_verdict)
 
 let a_review_comment_on_a_closed_review_fails () =
   with_repo @@ fun dir ->
@@ -949,8 +949,9 @@ let only_reviewers_resolve () =
 let state_of_review who dir rid =
   as_ who dir (fun session -> state_name (Reviews.show session rid).state)
 
-let decision_of_review who dir rid =
-  as_ who dir (fun session -> decision_name (Reviews.show session rid).decision)
+let latest_verdict_of who dir rid =
+  as_ who dir (fun session ->
+      verdict_name (Reviews.show session rid).latest_verdict)
 
 let body_of_review who dir rid =
   as_ who dir (fun session -> (Reviews.show session rid).body)
@@ -1009,24 +1010,24 @@ let an_approved_review_closes () =
   ignore (submit ~verdict:`Approve you dir rid);
   ignore (as_ agent dir (fun session -> Reviews.close session rid `Merged));
   Alcotest.check string "state" "merged" (state_of_review you dir rid);
-  Alcotest.check decision "still approved" (Some "approved")
-    (decision_of_review you dir rid)
+  Alcotest.check string "still approved" "approve"
+    (latest_verdict_of you dir rid)
 
-let a_verdict_decides_and_a_comment_does_not () =
+let a_comment_keeps_the_latest_verdict () =
   with_repo @@ fun dir ->
   let rid = request dir in
   let check what expected =
-    Alcotest.check decision what expected (decision_of_review agent dir rid);
+    Alcotest.check string what expected (latest_verdict_of agent dir rid);
     Alcotest.check string what "open" (state_of_review agent dir rid)
   in
-  check "requested" None;
+  check "requested" "none";
   ignore (submit ~verdict:`Approve you dir rid);
-  check "approved" (Some "approved");
+  check "approved" "approve";
   as_ you dir (fun session ->
-      ignore (Drafts.submit session rid `Comment ~body:(Some "Nice")));
-  check "commented" (Some "approved");
+      ignore (Drafts.submit session rid None ~body:(Some "Nice")));
+  check "commented" "approve";
   ignore (submit ~verdict:`Request_changes you dir rid);
-  check "changes requested" (Some "changes_requested")
+  check "changes requested" "request_changes"
 
 let closing_releases_the_branch () =
   with_repo @@ fun dir ->
@@ -1279,7 +1280,7 @@ let counts_follow_each_review () =
   close 2 `Cancelled;
   check "cancelled" [ 1; 1; 1 ]
 
-let a_decision_has_pages_of_its_own () =
+let a_latest_verdict_has_pages_of_its_own () =
   with_reviews 5 @@ fun dir ->
   [ 1; 3; 5 ]
   |> List.iter (fun n ->
@@ -1288,20 +1289,22 @@ let a_decision_has_pages_of_its_own () =
   ignore
     (as_ you dir (fun session ->
          Reviews.close session (Review_id.of_int 5) `Merged));
-  let list ?state ?decision ?after ?limit () =
+  let list ?state ?latest_verdict ?after ?limit () =
     as_ you dir @@ fun session ->
-    Reviews.list session ?state ?decision ?after ?limit ()
+    Reviews.list session ?state ?latest_verdict ?after ?limit ()
   in
   Alcotest.check ints "approved" [ 5; 3; 1 ]
-    (listed (list ~decision:`Approved ()));
+    (listed (list ~latest_verdict:(Some `Approve) ()));
   Alcotest.check ints "changes requested" [ 2 ]
-    (listed (list ~decision:`Changes_requested ()));
+    (listed (list ~latest_verdict:(Some `Request_changes) ()));
   Alcotest.check ints "open and approved" [ 3; 1 ]
-    (listed (list ~state:`Open ~decision:`Approved ()));
+    (listed (list ~state:`Open ~latest_verdict:(Some `Approve) ()));
+  Alcotest.check ints "no verdict yet" [ 4 ]
+    (listed (list ~latest_verdict:None ()));
   let paged ?state () =
-    let first = list ?state ~decision:`Approved ~limit:1 () in
+    let first = list ?state ~latest_verdict:(Some `Approve) ~limit:1 () in
     let second =
-      list ?state ~decision:`Approved ?after:first.next ~limit:1 ()
+      list ?state ~latest_verdict:(Some `Approve) ?after:first.next ~limit:1 ()
     in
     listed first @ listed second
   in
@@ -1439,8 +1442,8 @@ let the_review_loop () =
       ignore (Drafts.set_state session rid tn `Resolved ~body:None));
   ignore (submit ~verdict:`Approve you dir rid);
   as_ agent dir (fun session ->
-      Alcotest.check decision "review" (Some "approved")
-        (decision_name (Reviews.show session rid).decision);
+      Alcotest.check string "review" "approve"
+        (verdict_name (Reviews.show session rid).latest_verdict);
       ignore (Reviews.close session rid `Merged));
   Alcotest.check string "thread" "resolved" (state_of agent dir rid tn)
 
@@ -1587,9 +1590,9 @@ let verdicts_of who dir rid =
 
 let each_role_has_its_verdicts () =
   with_thread @@ fun dir rid _ ->
-  Alcotest.check strings "author" [ "comment" ] (verdicts_of agent dir rid);
+  Alcotest.check strings "author" [] (verdicts_of agent dir rid);
   Alcotest.check strings "reviewer"
-    [ "comment"; "approve"; "request_changes" ]
+    [ "approve"; "request_changes" ]
     (verdicts_of you dir rid);
   as_ agent dir (fun session -> ignore (Reviews.close session rid `Cancelled));
   Alcotest.check strings "closed" [] (verdicts_of you dir rid)
@@ -1746,7 +1749,8 @@ let suites =
           a_new_review_does_not_shift_pages;
         case "a state has pages of its own" a_state_has_pages_of_its_own;
         case "counts follow each review" counts_follow_each_review;
-        case "a decision has pages of its own" a_decision_has_pages_of_its_own;
+        case "a latest verdict has pages of its own"
+          a_latest_verdict_has_pages_of_its_own;
         case "a cursor is for its own sort" a_cursor_is_for_its_own_sort;
         case "request twice on a branch fails" request_twice_on_a_branch_fails;
         case "a batch keeps the snapshot it was submitted on"
@@ -1878,8 +1882,8 @@ let suites =
         case "the author closes" the_author_closes;
         case "a reviewer closes" a_reviewer_closes;
         case "an approved review closes" an_approved_review_closes;
-        case "a verdict decides and a comment doesn't"
-          a_verdict_decides_and_a_comment_does_not;
+        case "a comment keeps the latest verdict"
+          a_comment_keeps_the_latest_verdict;
         case "closing releases the branch" closing_releases_the_branch;
         case "closing twice fails" closing_twice_fails;
         case "closing records who and when" closing_records_who_and_when;

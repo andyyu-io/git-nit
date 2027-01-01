@@ -72,17 +72,12 @@ export type ReviewOutcome =
 | { kind: 'Merged' /* JSON: "merged" */ }
 | { kind: 'Cancelled' /* JSON: "cancelled" */ }
 
-export type ReviewDecision =
-| { kind: 'Approved' /* JSON: "approved" */ }
-| { kind: 'Changes_requested' /* JSON: "changes_requested" */ }
-
 export type ThreadState =
 | { kind: 'Open' /* JSON: "open" */ }
 | { kind: 'Addressed' /* JSON: "addressed" */ }
 | { kind: 'Resolved' /* JSON: "resolved" */ }
 
 export type Verdict =
-| { kind: 'Comment' /* JSON: "comment" */ }
 | { kind: 'Approve' /* JSON: "approve" */ }
 | { kind: 'Request_changes' /* JSON: "request_changes" */ }
 
@@ -122,7 +117,7 @@ export type ReviewSummary = {
   branch: string;
   base: string;
   state: ReviewState;
-  decision?: ReviewDecision;
+  latest_verdict?: Verdict;
   latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
@@ -148,7 +143,7 @@ export type Review = {
   branch: string;
   base: string;
   state: ReviewState;
-  decision?: ReviewDecision;
+  latest_verdict?: Verdict;
   latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
@@ -250,7 +245,7 @@ export type ReviewComment = {
 export type Batch = {
   n: BatchNo;
   author: Author;
-  verdict: Verdict;
+  verdict?: Verdict;
   comment?: ReviewComment;
   snapshot: SnapshotNo;
   threads: ThreadChange[];
@@ -269,7 +264,7 @@ export type ReviewDetail = {
   branch: string;
   base: string;
   state: ReviewState;
-  decision?: ReviewDecision;
+  latest_verdict?: Verdict;
   latest_snapshot: SnapshotNo;
   open_threads: number /*int*/;
   addressed_threads: number /*int*/;
@@ -498,7 +493,7 @@ export type DraftEntryPatch = {
 }
 
 export type BatchRequest = {
-  verdict: Verdict;
+  verdict?: Verdict;
   body?: string;
 }
 
@@ -971,27 +966,6 @@ export function readReviewOutcome(x: any, context: any = x): ReviewOutcome {
   }
 }
 
-export function writeReviewDecision(x: ReviewDecision, context: any = x): any {
-  switch (x.kind) {
-    case 'Approved':
-      return 'approved'
-    case 'Changes_requested':
-      return 'changes_requested'
-  }
-}
-
-export function readReviewDecision(x: any, context: any = x): ReviewDecision {
-  switch (x) {
-    case 'approved':
-      return { kind: 'Approved' }
-    case 'changes_requested':
-      return { kind: 'Changes_requested' }
-    default:
-      _atd_bad_json('ReviewDecision', x, context)
-      throw new Error('impossible')
-  }
-}
-
 export function writeThreadState(x: ThreadState, context: any = x): any {
   switch (x.kind) {
     case 'Open':
@@ -1019,8 +993,6 @@ export function readThreadState(x: any, context: any = x): ThreadState {
 
 export function writeVerdict(x: Verdict, context: any = x): any {
   switch (x.kind) {
-    case 'Comment':
-      return 'comment'
     case 'Approve':
       return 'approve'
     case 'Request_changes':
@@ -1030,8 +1002,6 @@ export function writeVerdict(x: Verdict, context: any = x): any {
 
 export function readVerdict(x: any, context: any = x): Verdict {
   switch (x) {
-    case 'comment':
-      return { kind: 'Comment' }
     case 'approve':
       return { kind: 'Approve' }
     case 'request_changes':
@@ -1168,7 +1138,7 @@ export function writeReviewSummary(x: ReviewSummary, context: any = x): any {
     'branch': _atd_write_required_field('ReviewSummary', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('ReviewSummary', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('ReviewSummary', 'state', writeReviewState, x.state, x),
-    'decision': _atd_write_optional_field(writeReviewDecision, x.decision, x),
+    'latest_verdict': _atd_write_optional_field(writeVerdict, x.latest_verdict, x),
     'latest_snapshot': _atd_write_required_field('ReviewSummary', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('ReviewSummary', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewSummary', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
@@ -1185,7 +1155,7 @@ export function readReviewSummary(x: any, context: any = x): ReviewSummary {
     branch: _atd_read_required_field('ReviewSummary', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('ReviewSummary', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('ReviewSummary', 'state', readReviewState, x['state'], x),
-    decision: _atd_read_optional_field(readReviewDecision, x['decision'], x),
+    latest_verdict: _atd_read_optional_field(readVerdict, x['latest_verdict'], x),
     latest_snapshot: _atd_read_required_field('ReviewSummary', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('ReviewSummary', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewSummary', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
@@ -1232,7 +1202,7 @@ export function writeReview(x: Review, context: any = x): any {
     'branch': _atd_write_required_field('Review', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('Review', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('Review', 'state', writeReviewState, x.state, x),
-    'decision': _atd_write_optional_field(writeReviewDecision, x.decision, x),
+    'latest_verdict': _atd_write_optional_field(writeVerdict, x.latest_verdict, x),
     'latest_snapshot': _atd_write_required_field('Review', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('Review', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('Review', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
@@ -1251,7 +1221,7 @@ export function readReview(x: any, context: any = x): Review {
     branch: _atd_read_required_field('Review', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('Review', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('Review', 'state', readReviewState, x['state'], x),
-    decision: _atd_read_optional_field(readReviewDecision, x['decision'], x),
+    latest_verdict: _atd_read_optional_field(readVerdict, x['latest_verdict'], x),
     latest_snapshot: _atd_read_required_field('Review', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('Review', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('Review', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
@@ -1500,7 +1470,7 @@ export function writeBatch(x: Batch, context: any = x): any {
   return {
     'n': _atd_write_required_field('Batch', 'n', writeBatchNo, x.n, x),
     'author': _atd_write_required_field('Batch', 'author', writeAuthor, x.author, x),
-    'verdict': _atd_write_required_field('Batch', 'verdict', writeVerdict, x.verdict, x),
+    'verdict': _atd_write_optional_field(writeVerdict, x.verdict, x),
     'comment': _atd_write_optional_field(writeReviewComment, x.comment, x),
     'snapshot': _atd_write_required_field('Batch', 'snapshot', writeSnapshotNo, x.snapshot, x),
     'threads': _atd_write_required_field('Batch', 'threads', _atd_write_array(writeThreadChange), x.threads, x),
@@ -1512,7 +1482,7 @@ export function readBatch(x: any, context: any = x): Batch {
   return {
     n: _atd_read_required_field('Batch', 'n', readBatchNo, x['n'], x),
     author: _atd_read_required_field('Batch', 'author', readAuthor, x['author'], x),
-    verdict: _atd_read_required_field('Batch', 'verdict', readVerdict, x['verdict'], x),
+    verdict: _atd_read_optional_field(readVerdict, x['verdict'], x),
     comment: _atd_read_optional_field(readReviewComment, x['comment'], x),
     snapshot: _atd_read_required_field('Batch', 'snapshot', readSnapshotNo, x['snapshot'], x),
     threads: _atd_read_required_field('Batch', 'threads', _atd_read_array(readThreadChange), x['threads'], x),
@@ -1542,7 +1512,7 @@ export function writeReviewDetail(x: ReviewDetail, context: any = x): any {
     'branch': _atd_write_required_field('ReviewDetail', 'branch', _atd_write_string, x.branch, x),
     'base': _atd_write_required_field('ReviewDetail', 'base', _atd_write_string, x.base, x),
     'state': _atd_write_required_field('ReviewDetail', 'state', writeReviewState, x.state, x),
-    'decision': _atd_write_optional_field(writeReviewDecision, x.decision, x),
+    'latest_verdict': _atd_write_optional_field(writeVerdict, x.latest_verdict, x),
     'latest_snapshot': _atd_write_required_field('ReviewDetail', 'latest_snapshot', writeSnapshotNo, x.latest_snapshot, x),
     'open_threads': _atd_write_required_field('ReviewDetail', 'open_threads', _atd_write_int, x.open_threads, x),
     'addressed_threads': _atd_write_required_field('ReviewDetail', 'addressed_threads', _atd_write_int, x.addressed_threads, x),
@@ -1566,7 +1536,7 @@ export function readReviewDetail(x: any, context: any = x): ReviewDetail {
     branch: _atd_read_required_field('ReviewDetail', 'branch', _atd_read_string, x['branch'], x),
     base: _atd_read_required_field('ReviewDetail', 'base', _atd_read_string, x['base'], x),
     state: _atd_read_required_field('ReviewDetail', 'state', readReviewState, x['state'], x),
-    decision: _atd_read_optional_field(readReviewDecision, x['decision'], x),
+    latest_verdict: _atd_read_optional_field(readVerdict, x['latest_verdict'], x),
     latest_snapshot: _atd_read_required_field('ReviewDetail', 'latest_snapshot', readSnapshotNo, x['latest_snapshot'], x),
     open_threads: _atd_read_required_field('ReviewDetail', 'open_threads', _atd_read_int, x['open_threads'], x),
     addressed_threads: _atd_read_required_field('ReviewDetail', 'addressed_threads', _atd_read_int, x['addressed_threads'], x),
@@ -2253,14 +2223,14 @@ export function readDraftEntryPatch(x: any, context: any = x): DraftEntryPatch {
 
 export function writeBatchRequest(x: BatchRequest, context: any = x): any {
   return {
-    'verdict': _atd_write_field_with_default(writeVerdict, {kind: 'Comment'}, x.verdict, x),
+    'verdict': _atd_write_optional_field(writeVerdict, x.verdict, x),
     'body': _atd_write_optional_field(_atd_write_string, x.body, x),
   };
 }
 
 export function readBatchRequest(x: any, context: any = x): BatchRequest {
   return {
-    verdict: _atd_read_field_with_default(readVerdict, {kind: 'Comment'}, x['verdict'], x),
+    verdict: _atd_read_optional_field(readVerdict, x['verdict'], x),
     body: _atd_read_optional_field(_atd_read_string, x['body'], x),
   };
 }

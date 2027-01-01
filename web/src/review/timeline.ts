@@ -24,7 +24,7 @@ export function reviews(r: A.ReviewDetail): { batch: A.Batch; started: A.Thread[
   for (const b of r.batches) for (const { thread } of b.threads) if (!firstBatch.has(thread)) firstBatch.set(thread, b.n);
   return r.batches
     .map((batch) => ({ batch, started: r.threads.filter((t) => firstBatch.get(t.n) === batch.n) }))
-    .filter(({ batch, started }) => batch.verdict.kind !== "Comment" || batch.comment !== undefined || started.length > 0);
+    .filter(({ batch, started }) => batch.verdict !== undefined || batch.comment !== undefined || started.length > 0);
 }
 
 /** A review's snapshots after the first, which the review's opening shows, batches with the threads each started, comments on the review published by themselves and its closing, in time order. */

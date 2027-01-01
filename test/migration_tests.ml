@@ -54,7 +54,7 @@ let review_with_history dir =
            suggestion = None;
          })
   in
-  let submit session = ignore (Drafts.submit session rid `Comment ~body:None) in
+  let submit session = ignore (Drafts.submit session rid None ~body:None) in
   as_ "you" dir (fun session ->
       start 2 session;
       submit session);
@@ -257,7 +257,7 @@ let batch_comments_move_to_their_table () =
   with_repo @@ fun dir ->
   let rid = review_with_history dir in
   as_ "you" dir (fun session ->
-      ignore (Drafts.submit session rid `Comment ~body:(Some "Nice")));
+      ignore (Drafts.submit session rid None ~body:(Some "Nice")));
   let path = Store.path ~common_dir:(git_dir dir) in
   let before = everything dir rid in
   with_db path (fun db ->
@@ -312,8 +312,14 @@ INSERT INTO batches (review, n, author, verdict, snapshot, submitted_at) VALUES
 |});
   let reviews () =
     rows path
-      "SELECT id || ' ' || state || ' ' || coalesce(decision, 'undecided') \
-       FROM reviews ORDER BY id"
+      {|
+        SELECT id || ' ' || state || ' ' || coalesce((
+          SELECT group_concat(coalesce(verdict, 'null'), ',' ORDER BY n)
+          FROM batches
+          WHERE review = reviews.id), 'no batches')
+        FROM reviews
+        ORDER BY id
+      |}
   in
   let counts () =
     rows path
@@ -322,13 +328,17 @@ INSERT INTO batches (review, n, author, verdict, snapshot, submitted_at) VALUES
   in
   let states_before = rows path "SELECT state FROM reviews ORDER BY id" in
   let counts_before = counts () in
+  let verdicts () =
+    rows path "SELECT verdict FROM batches ORDER BY review, n"
+  in
+  let verdicts_before = verdicts () in
   let migrated =
     [
-      "1 merged approved";
-      "2 cancelled changes_requested";
-      "3 cancelled undecided";
-      "4 open approved";
-      "5 open undecided";
+      "1 merged request_changes,approve,null";
+      "2 cancelled approve,request_changes";
+      "3 cancelled no batches";
+      "4 open approve";
+      "5 open no batches";
     ]
   in
   migrate db 12;
@@ -340,6 +350,7 @@ INSERT INTO batches (review, n, author, verdict, snapshot, submitted_at) VALUES
   migrate db 11;
   Alcotest.check strings "states when down" states_before
     (rows path "SELECT state FROM reviews ORDER BY id");
+  Alcotest.check strings "verdicts when down" verdicts_before (verdicts ());
   Alcotest.check strings "counts when down" counts_before (counts ());
   migrate db 12;
   Alcotest.check strings "and up again" migrated (reviews ())

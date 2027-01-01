@@ -11,7 +11,6 @@ const snapshot = (n: number, seen_at: string): A.Snapshot => ({ n, base_branch: 
 const batch = (n: number, submitted_at: string): A.Batch => ({
   n,
   author: you,
-  verdict: { kind: "Comment" },
   comment: { n, author: you, body: "Nice", batch: n, created_at: submitted_at },
   snapshot: 1,
   threads: [],

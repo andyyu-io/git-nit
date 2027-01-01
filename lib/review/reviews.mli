@@ -18,7 +18,7 @@ val request :
 val list :
   Session.t ->
   ?state:Review_state_kind.t ->
-  ?decision:Review_decision.t ->
+  ?latest_verdict:Latest_verdict.t ->
   ?order:Review_order.t ->
   ?after:Review_cursor.t ->
   ?limit:int ->
@@ -54,7 +54,7 @@ val comment : Session.t -> Review_id.t -> body:string -> review_comment
 
 val close : Session.t -> Review_id.t -> Review_outcome.t -> review
 (** By the author or a reviewer, while the review is open. Nothing checks that
-    the branch was merged. It keeps what reviewers decided. *)
+    the branch was merged. Its verdicts stay. *)
 
 val sync : Session.t -> unit
 (** Record a new snapshot of each review whose branch has moved. *)

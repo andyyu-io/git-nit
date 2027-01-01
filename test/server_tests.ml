@@ -580,7 +580,7 @@ let lists_come_in_pages () =
   let refused query = fails 400 "invalid_query" (s.call `GET query) in
   refused "/api/reviews?sort=size";
   refused "/api/reviews?state=closed";
-  refused "/api/reviews?decision=maybe";
+  refused "/api/reviews?verdict=comment";
   refused "/api/reviews?direction=up";
   refused "/api/reviews?limit=0";
   refused "/api/reviews?after=2";
@@ -655,7 +655,7 @@ let requesting_for_an_agent () =
   Alcotest.check
     Alcotest.(list string)
     "you may review it"
-    [ "comment"; "approve"; "request_changes" ]
+    [ "approve"; "request_changes" ]
     (List.map Verdict.to_string detail.verdicts)
 
 let requesting_errors () =

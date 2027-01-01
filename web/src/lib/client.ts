@@ -41,21 +41,33 @@ export type Direction = "asc" | "desc";
 /** How reviews are ordered: by when they were requested, or by their last snapshot, batch or closing. */
 export type ReviewOrder = { sort: "created" | "updated"; direction: Direction };
 
+/** What a review's latest verdict must be: one of them, or that it has none yet. */
+export type VerdictFilter = A.Verdict | { kind: "None" };
+
 export type ReviewQuery = {
   state: A.ReviewStateKind;
-  decision?: A.ReviewDecision;
+  verdict?: VerdictFilter;
   order: ReviewOrder;
   after?: A.ReviewCursor;
 };
 
-export const decisionParam = (d: A.ReviewDecision | undefined): string | undefined =>
-  d && A.writeReviewDecision(d);
+export function verdictParam(v: VerdictFilter | undefined): string | undefined {
+  switch (v?.kind) {
+    case undefined:
+      return undefined;
+    case "None":
+      return "none";
+    case "Approve":
+    case "Request_changes":
+      return A.writeVerdict(v);
+  }
+}
 
-/** A page of the reviews in a state, and with a decision if one is given. */
-export const reviews = ({ state, decision, order, after }: ReviewQuery) =>
+/** A page of the reviews in a state, and with a latest verdict if one is given. */
+export const reviews = ({ state, verdict, order, after }: ReviewQuery) =>
   call(
     "GET",
-    `/api/reviews${queryOf({ state: A.writeReviewStateKind(state), decision: decisionParam(decision), ...order, after })}`,
+    `/api/reviews${queryOf({ state: A.writeReviewStateKind(state), verdict: verdictParam(verdict), ...order, after })}`,
     A.readReviewPage,
   );
 

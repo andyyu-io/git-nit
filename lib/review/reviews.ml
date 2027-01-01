@@ -70,13 +70,13 @@ let summary cx (row : Store.Reviews.row) =
   let s = Published.read cx row.id in
   Views.summary row s.snapshots (Published.thread_states s)
 
-let list cx ?state ?decision ?(order = Review_order.default) ?after ?limit () :
-    review_page =
+let list cx ?state ?latest_verdict ?(order = Review_order.default) ?after ?limit
+    () : review_page =
   Option.iter (require_same_sort order) after;
   sync cx;
   let rows =
     Context.read cx @@ fun tx ->
-    Store.Reviews.list tx ?state ?decision order ~after
+    Store.Reviews.list tx ?state ?latest_verdict order ~after
       ~limit:(Paging.with_one_more limit)
   in
   let page = Paging.first limit rows in

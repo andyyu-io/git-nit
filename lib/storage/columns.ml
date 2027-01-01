@@ -21,8 +21,8 @@ let review_state_kind =
   Ty.named "review state" Review_state_kind.of_string
     Review_state_kind.to_string
 
-let review_decision =
-  Ty.named "review decision" Review_decision.of_string Review_decision.to_string
+let latest_verdict =
+  Ty.named "latest verdict" Latest_verdict.of_string Latest_verdict.to_string
 
 let thread_state =
   Ty.named "thread state" Thread_state.of_string Thread_state.to_string

@@ -65,7 +65,7 @@ test("the server's JSON reads with the generated readers, and theirs with the se
       assert.equal(edited.status, 200, await edited.clone().text());
       assert.equal(A.readDraftEntry(await edited.json()).action.value.body, "edited");
     }
-    A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({ verdict: { kind: "Comment" } })));
+    A.readSubmitted(await post(`/api/reviews/${review.id}/batches`, A.writeBatchRequest({})));
 
     const comment = A.readReviewComment(await post(`/api/reviews/${review.id}/comments`, A.writeReviewCommentRequest({ body: "Nice" })));
     assert.equal(comment.body, "Nice");

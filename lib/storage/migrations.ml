@@ -396,24 +396,24 @@ ALTER TABLE snapshots RENAME TO patchsets;
 CREATE INDEX patchsets_by_time ON patchsets (review, seen_at);
 |};
     };
-    (* What reviewers decided is apart from whether the review is open, so that
-       closing keeps it. Nothing says how reviews closed before this ended: an
-       approved one is taken to be merged, and any other cancelled. *)
+    (* A batch that only comments has no verdict, and closing a review keeps its
+       verdicts. Nothing says how reviews closed before this ended: one whose
+       latest verdict approved it is taken to be merged, and any other
+       cancelled. *)
     {
       version = 12;
       name = "review outcomes";
       up =
         {|
-ALTER TABLE reviews ADD COLUMN decision TEXT;
-UPDATE reviews SET decision = (
-  SELECT CASE verdict WHEN 'approve' THEN 'approved' ELSE 'changes_requested' END
-  FROM batches
-  WHERE batches.review = reviews.id AND verdict <> 'comment'
-  ORDER BY n DESC LIMIT 1);
+ALTER TABLE batches ALTER COLUMN verdict DROP NOT NULL;
+UPDATE batches SET verdict = NULL WHERE verdict = 'comment';
 DROP INDEX one_live_review_per_branch;
 UPDATE reviews SET state = CASE
   WHEN state <> 'closed' THEN 'open'
-  WHEN decision = 'approved' THEN 'merged'
+  WHEN 'approve' = (
+    SELECT verdict FROM batches
+    WHERE batches.review = reviews.id AND verdict IS NOT NULL
+    ORDER BY n DESC LIMIT 1) THEN 'merged'
   ELSE 'cancelled' END;
 DELETE FROM review_counts WHERE state IN ('approved', 'closed');
 CREATE UNIQUE INDEX one_open_review_per_branch
@@ -424,12 +424,16 @@ CREATE UNIQUE INDEX one_open_review_per_branch
 DROP INDEX one_open_review_per_branch;
 UPDATE reviews SET state = CASE
   WHEN state <> 'open' THEN 'closed'
-  WHEN decision = 'approved' THEN 'approved'
+  WHEN 'approve' = (
+    SELECT verdict FROM batches
+    WHERE batches.review = reviews.id AND verdict IS NOT NULL
+    ORDER BY n DESC LIMIT 1) THEN 'approved'
   ELSE 'open' END;
 DELETE FROM review_counts WHERE state IN ('merged', 'cancelled');
 CREATE UNIQUE INDEX one_live_review_per_branch
   ON reviews (branch) WHERE state <> 'closed';
-ALTER TABLE reviews DROP COLUMN decision;
+UPDATE batches SET verdict = 'comment' WHERE verdict IS NULL;
+ALTER TABLE batches ALTER COLUMN verdict SET NOT NULL;
 |};
     };
   ]

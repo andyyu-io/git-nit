@@ -143,7 +143,7 @@ let closing_says_how () =
     |> Yojson.Safe.Util.to_list |> List.length
   in
   Alcotest.check int "merged and approved" 1
-    (listed [ "--state"; "merged"; "--decision"; "approved" ]);
+    (listed [ "--state"; "merged"; "--verdict"; "approve" ]);
   Alcotest.check int "not open" 0 (listed [ "--state"; "open" ])
 
 let editing_a_review () =
