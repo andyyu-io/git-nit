@@ -85,7 +85,7 @@ let record_snapshot cx (review : Store.Reviews.row) ~base_name ~base head =
 let record_if_moved cx (review : Store.Reviews.row) =
   match review.state with
   | `Closed _ -> false
-  | `Open | `Approved -> (
+  | `Open -> (
       match Git.resolve_branch (Context.repo cx) review.branch with
       | None -> false
       | Some head -> (

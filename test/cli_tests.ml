@@ -115,7 +115,7 @@ let the_review_loop () =
 let show_says_who_closed () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let detail =
     Api_j.review_detail_of_string
       (ok ~as_:"agent" dir [ "review"; "show"; rid ])
@@ -125,6 +125,26 @@ let show_says_who_closed () =
     (Option.map
        (fun (c : closure) -> Author.to_string c.by.name)
        (Review_state.closure detail.state))
+
+let closing_says_how () =
+  with_repo @@ fun dir ->
+  let rid = request ~as_:"agent" dir in
+  ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "--verdict"; "approve" ]);
+  let refused what outcomes =
+    let r = cli ~as_:"agent" dir ([ "review"; "close"; rid ] @ outcomes) in
+    Alcotest.check int what 124 r.code
+  in
+  refused "no outcome" [];
+  refused "both" [ "merged"; "cancelled" ];
+  refused "another" [ "closed" ];
+  ignore (ok ~as_:"agent" dir [ "review"; "close"; rid; "merged" ]);
+  let listed args =
+    Yojson.Safe.from_string (ok ~as_:"you" dir ([ "review"; "list" ] @ args))
+    |> Yojson.Safe.Util.to_list |> List.length
+  in
+  Alcotest.check int "merged and approved" 1
+    (listed [ "--state"; "merged"; "--verdict"; "approve" ]);
+  Alcotest.check int "not open" 0 (listed [ "--state"; "open" ])
 
 let editing_a_review () =
   with_repo @@ fun dir ->
@@ -218,7 +238,7 @@ let watch_takes_a_filter () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "-m"; "Looking" ]);
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let watch ?(flag = "--filter") filter =
     cli ~as_:"agent" dir [ "review"; "watch"; rid; flag; filter ]
   in
@@ -783,6 +803,7 @@ let tests =
     case "a path can be written another way" a_path_can_be_written_another_way;
     case "the review loop" the_review_loop;
     case "show says who closed" show_says_who_closed;
+    case "closing says how" closing_says_how;
     case "editing a review" editing_a_review;
     case "a range of lines" a_range_of_lines;
     case "editing a draft entry" editing_a_draft_entry;

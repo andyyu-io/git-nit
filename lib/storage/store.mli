@@ -55,6 +55,8 @@ module Reviews : sig
     branch : string;
     base : string;
     state : Review_state.t;
+    latest_verdict : Verdict.t option;
+        (** Of the last batch that had one. Read from the batches. *)
     created_at : Time.t;
     updated_at : Time.t;
         (** When its last event was: a snapshot, a batch, a review comment or
@@ -76,7 +78,8 @@ module Reviews : sig
 
   val list :
     tx ->
-    Review_state_kind.t option ->
+    ?state:Review_state_kind.t ->
+    ?latest_verdict:Latest_verdict.t ->
     Review_order.t ->
     after:Review_cursor.t option ->
     limit:int option ->
@@ -86,21 +89,15 @@ module Reviews : sig
   val counts : tx -> review_counts
   (** Kept as reviews change, so reading them doesn't read the reviews. *)
 
-  val live_on_branch : tx -> string -> Review_id.t option
-  (** The branch's review that isn't closed, if any. *)
+  val open_on_branch : tx -> string -> Review_id.t option
+  (** The branch's open review, if any. *)
 
   val update :
-    tx ->
-    ?state:Review_state.live ->
-    ?title:string ->
-    ?body:string ->
-    ?base:string ->
-    Review_id.t ->
-    unit
+    tx -> ?title:string -> ?body:string -> ?base:string -> Review_id.t -> unit
   (** Set the fields given, and leave the others as they are. *)
 
   val close : tx -> Review_id.t -> closure -> unit
-  (** Set the review closed, by whom and when. *)
+  (** Set how the review ended, by whom and when. *)
 end
 
 module Snapshots : sig
@@ -204,7 +201,7 @@ module Batches : sig
   type row = {
     n : Batch_no.t;
     author : author;
-    verdict : Verdict.t;
+    verdict : Verdict.t option;
     snapshot : Snapshot_no.t;
     submitted_at : Time.t;
   }

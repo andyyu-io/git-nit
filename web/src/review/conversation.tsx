@@ -3,8 +3,8 @@ import { A as Link } from "@solidjs/router";
 import type * as A from "../api";
 import * as client from "../lib/client";
 import { isCollapsed } from "../threads/collapsed-threads";
-import { ago, fullTime, verdict } from "../lib/format";
-import { ClosedIcon, CommitIcon } from "../ui/icons";
+import { ago, fullTime, outcome, verdict } from "../lib/format";
+import { CommitIcon } from "../ui/icons";
 import { keptSignals } from "../lib/kept-signals";
 import * as links from "../lib/links";
 import { Markdown } from "../code/markdown";
@@ -16,7 +16,7 @@ import { MarkdownEditor } from "../threads/editor";
 import { Quoted } from "../threads/quoted";
 import { ThreadFooter } from "../threads/thread-footer";
 import { timeline, type Item } from "./timeline";
-import { ActionError, AuthorAvatar, AuthorName, BranchLink, CommitLink, ThreadStatePill } from "../ui/ui";
+import { ActionError, AuthorAvatar, AuthorName, BranchLink, CommitLink, ReviewStateIcon, ThreadStatePill } from "../ui/ui";
 import { useReview } from "./review-data";
 import { Sidebar } from "./sidebar";
 
@@ -40,8 +40,8 @@ export function Conversation() {
         </TimelineCard>
         <For each={timeline(r())}>{(item) => <TimelineItem item={item} author={r().author} />}</For>
         <Show when={drafting()}>{(d) => <ReviewCommentBox drafting={d()} />}</Show>
-        <Show when={r().valid_transitions.some((m) => m.kind === "Closed")}>
-          <CloseReview review={r().id} />
+        <Show when={r().valid_transitions.length > 0}>
+          <CloseReview review={r().id} outcomes={r().valid_transitions} />
         </Show>
       </div>
       <Sidebar review={r()} />
@@ -91,19 +91,33 @@ function ReviewCommentBox(props: { drafting: Drafting }) {
   );
 }
 
+/** What closing a review with an outcome is called. */
+function closeAs(outcome: A.ReviewOutcome): string {
+  switch (outcome.kind) {
+    case "Merged":
+      return "Close as merged";
+    case "Cancelled":
+      return "Cancel review";
+  }
+}
+
 /** Closes the review; the page shows it closed when the event arrives. */
-function CloseReview(props: { review: A.ReviewId }) {
+function CloseReview(props: { review: A.ReviewId; outcomes: A.ReviewOutcome[] }) {
   const action = useAction();
-  const close = () =>
+  const close = (outcome: A.ReviewOutcome) =>
     void action.run(async () => {
-      await client.patchReview(props.review, { state: { kind: "Closed" } });
+      await client.patchReview(props.review, { state: outcome });
     });
   return (
     <div class="review-close">
       <ActionError error={action.error()} />
-      <button class="button" disabled={action.busy()} onClick={close}>
-        <ClosedIcon class="state-icon state-closed" /> Close review
-      </button>
+      <For each={props.outcomes}>
+        {(outcome) => (
+          <button class="button" disabled={action.busy()} onClick={() => close(outcome)}>
+            <ReviewStateIcon state={outcome} class={`state-icon state-${outcome.kind.toLowerCase()}`} /> {closeAs(outcome)}
+          </button>
+        )}
+      </For>
     </div>
   );
 }
@@ -153,14 +167,14 @@ function ClosedItem(props: { closed: A.Closure }) {
   const c = props.closed;
   return (
     <div class="timeline-event">
-      <span class="event-badge event-closed">
-        <ClosedIcon />
+      <span class={`event-badge event-${c.outcome.kind.toLowerCase()}`}>
+        <ReviewStateIcon state={c.outcome} />
       </span>
       <span>
         <b>
           <AuthorName author={c.by} />
         </b>{" "}
-        closed this
+        {outcome(c.outcome)}
         <When at={c.at} />
       </span>
     </div>
@@ -246,10 +260,10 @@ function BatchItem(props: { batch: A.Batch; started: A.Thread[] }) {
   return (
     <TimelineCard
       author={b.author}
-      class={`card-${b.verdict.kind.toLowerCase()}`}
+      class={b.verdict && `card-${b.verdict.kind.toLowerCase()}`}
       head={
         <>
-          <span class={`verdict verdict-${b.verdict.kind.toLowerCase()}`}>{verdict(b.verdict)}</span> on{" "}
+          <span class={b.verdict ? `verdict verdict-${b.verdict.kind.toLowerCase()}` : "verdict"}>{verdict(b.verdict)}</span> on{" "}
           <SnapshotLink n={b.snapshot} />
         </>
       }

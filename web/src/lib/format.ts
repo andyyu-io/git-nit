@@ -44,14 +44,44 @@ export function repository(r: A.Repository): { name: string; path: string } {
 
 export const shortOid = (oid: A.Oid) => oid.slice(0, 7);
 
+/** A review's state, without what it carries. */
+export const stateKind = (s: A.ReviewState): A.ReviewStateKind => {
+  switch (s.kind) {
+    case "Open":
+      return s;
+    case "Closed":
+      return s.value.outcome;
+  }
+};
+
 export function reviewState(s: A.ReviewStateKind): string {
   switch (s.kind) {
     case "Open":
       return "Open";
-    case "Approved":
+    case "Merged":
+      return "Merged";
+    case "Cancelled":
+      return "Cancelled";
+  }
+}
+
+/** A review's latest verdict. */
+export function latestVerdict(v: A.Verdict): string {
+  switch (v.kind) {
+    case "Approve":
       return "Approved";
-    case "Closed":
-      return "Closed";
+    case "Request_changes":
+      return "Changes requested";
+  }
+}
+
+/** What someone did by closing a review with an outcome. */
+export function outcome(o: A.ReviewOutcome): string {
+  switch (o.kind) {
+    case "Merged":
+      return "marked this as merged";
+    case "Cancelled":
+      return "cancelled this";
   }
 }
 
@@ -78,9 +108,10 @@ export function transition(to: A.ThreadState): string {
   }
 }
 
-export function verdict(v: A.Verdict): string {
-  switch (v.kind) {
-    case "Comment":
+/** What someone did by submitting a batch with a verdict, or without one. */
+export function verdict(v: A.Verdict | undefined): string {
+  switch (v?.kind) {
+    case undefined:
       return "commented";
     case "Approve":
       return "approved these changes";

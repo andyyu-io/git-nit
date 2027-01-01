@@ -9,9 +9,9 @@ import { UndrawnThreadView } from "../threads/pending";
 import { undrawnThreads, type Drafting } from "../threads/draft";
 import { ActionError, RadioOption } from "../ui/ui";
 
-function verdictLabel(v: A.Verdict): string {
-  switch (v.kind) {
-    case "Comment":
+function verdictLabel(v: A.Verdict | undefined): string {
+  switch (v?.kind) {
+    case undefined:
       return "Comment";
     case "Approve":
       return "Approve";
@@ -20,9 +20,9 @@ function verdictLabel(v: A.Verdict): string {
   }
 }
 
-function verdictHelp(v: A.Verdict): string {
-  switch (v.kind) {
-    case "Comment":
+function verdictHelp(v: A.Verdict | undefined): string {
+  switch (v?.kind) {
+    case undefined:
       return "Publish your comments without a verdict.";
     case "Approve":
       return "Approve the review.";
@@ -42,7 +42,7 @@ function conflictText(c: A.ConflictingChange): string {
 export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | undefined; verdicts: A.Verdict[] }) {
   const [open, setOpen] = createSignal(false);
   const [body, setBody] = createSignal("");
-  const [verdict, setVerdict] = createSignal<A.Verdict>({ kind: "Comment" });
+  const [verdict, setVerdict] = createSignal<A.Verdict | undefined>();
   const [conflicts, setConflicts] = createSignal<A.ConflictingChange[]>([]);
   const action = useAction();
   let root!: HTMLDivElement;
@@ -57,7 +57,7 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
       const text = body().trim();
       const submitted = await props.drafting.submit({ verdict: verdict(), body: text === "" ? undefined : text });
       setBody("");
-      setVerdict({ kind: "Comment" });
+      setVerdict(undefined);
       setConflicts(submitted.conflicts);
       if (submitted.conflicts.length === 0) setOpen(false);
     });
@@ -79,11 +79,11 @@ export function SubmitReview(props: { drafting: Drafting; files: ParsedFile[] | 
             onInput={setBody}
             submit={submit}
           />
-          <For each={props.verdicts}>
+          <For each={[undefined, ...props.verdicts]}>
             {(v) => (
               <RadioOption
                 name="verdict"
-                checked={verdict().kind === v.kind}
+                checked={verdict()?.kind === v?.kind}
                 choose={() => setVerdict(v)}
                 help={verdictHelp(v)}
               >

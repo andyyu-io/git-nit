@@ -54,7 +54,7 @@ let review_with_history dir =
            suggestion = None;
          })
   in
-  let submit session = ignore (Drafts.submit session rid `Comment ~body:None) in
+  let submit session = ignore (Drafts.submit session rid None ~body:None) in
   as_ "you" dir (fun session ->
       start 2 session;
       submit session);
@@ -219,6 +219,8 @@ let down_restores_the_schema () =
     (at "m.db" [ 10; 9 ]);
   Alcotest.check strings "version 10 from 11" (at "n.db" [ 10 ])
     (at "o.db" [ 11; 10 ]);
+  Alcotest.check strings "version 11 from 12" (at "q.db" [ 11 ])
+    (at "r.db" [ 12; 11 ]);
   Alcotest.check strings "nothing keeps the name patchset" []
     (List.filter
        (fun sql -> Str_contains.contains sql "patchset")
@@ -255,7 +257,7 @@ let batch_comments_move_to_their_table () =
   with_repo @@ fun dir ->
   let rid = review_with_history dir in
   as_ "you" dir (fun session ->
-      ignore (Drafts.submit session rid `Comment ~body:(Some "Nice")));
+      ignore (Drafts.submit session rid None ~body:(Some "Nice")));
   let path = Store.path ~common_dir:(git_dir dir) in
   let before = everything dir rid in
   with_db path (fun db ->
@@ -280,6 +282,79 @@ let cursors_stay_within_the_events () =
   Alcotest.check Alcotest.int "the new comment is read" 1
     (List.length (Events.pending session rid))
 
+(* Reviews as version 11 kept them, by their last verdict, if any. *)
+let closed_reviews_end_by_their_last_verdict () =
+  with_repo @@ fun dir ->
+  let path = Path.(of_string dir / "old.db") in
+  with_db path @@ fun db ->
+  migrate db 11;
+  Db.write db (fun tx ->
+      Db.exec_script tx
+        {|
+INSERT INTO authors (name, kind) VALUES ('old', 'person');
+INSERT INTO reviews
+  (id, title, body, author, branch, base, state, created_at, updated_at, closed_by, closed_at)
+VALUES
+  (1, '', '', 'old', 'a', 'main', 'closed', '1', '1', 'old', '2'),
+  (2, '', '', 'old', 'a', 'main', 'closed', '1', '1', 'old', '2'),
+  (3, '', '', 'old', 'a', 'main', 'closed', '1', '1', 'old', '2'),
+  (4, '', '', 'old', 'a', 'main', 'approved', '1', '1', NULL, NULL),
+  (5, '', '', 'old', 'b', 'main', 'open', '1', '1', NULL, NULL);
+INSERT INTO snapshots (review, n, base, head, seen_at, base_branch)
+  SELECT id, 1, 'x', 'y', '1', 'main' FROM reviews;
+INSERT INTO batches (review, n, author, verdict, snapshot, submitted_at) VALUES
+  (1, 1, 'old', 'request_changes', 1, '1'),
+  (1, 2, 'old', 'approve', 1, '1'),
+  (1, 3, 'old', 'comment', 1, '1'),
+  (2, 1, 'old', 'approve', 1, '1'),
+  (2, 2, 'old', 'request_changes', 1, '1'),
+  (4, 1, 'old', 'approve', 1, '1');
+|});
+  let reviews () =
+    rows path
+      {|
+        SELECT id || ' ' || state || ' ' || coalesce((
+          SELECT group_concat(coalesce(verdict, 'null'), ',' ORDER BY n)
+          FROM batches
+          WHERE review = reviews.id), 'no batches')
+        FROM reviews
+        ORDER BY id
+      |}
+  in
+  let counts () =
+    rows path
+      "SELECT state || ' ' || reviews FROM review_counts WHERE reviews > 0 \
+       ORDER BY state"
+  in
+  let states_before = rows path "SELECT state FROM reviews ORDER BY id" in
+  let counts_before = counts () in
+  let verdicts () =
+    rows path "SELECT verdict FROM batches ORDER BY review, n"
+  in
+  let verdicts_before = verdicts () in
+  let migrated =
+    [
+      "1 merged request_changes,approve,null";
+      "2 cancelled approve,request_changes";
+      "3 cancelled no batches";
+      "4 open approve";
+      "5 open no batches";
+    ]
+  in
+  migrate db 12;
+  Alcotest.check strings "reviews" migrated (reviews ());
+  Alcotest.check strings "counts"
+    [ "cancelled 2"; "merged 1"; "open 2" ]
+    (counts ());
+  refused db ~naming:"UNIQUE" 12 "UPDATE reviews SET branch = 'a' WHERE id = 5";
+  migrate db 11;
+  Alcotest.check strings "states when down" states_before
+    (rows path "SELECT state FROM reviews ORDER BY id");
+  Alcotest.check strings "verdicts when down" verdicts_before (verdicts ());
+  Alcotest.check strings "counts when down" counts_before (counts ());
+  migrate db 12;
+  Alcotest.check strings "and up again" migrated (reviews ())
+
 let tests =
   [
     case "batch comments move to their table" batch_comments_move_to_their_table;
@@ -291,5 +366,7 @@ let tests =
     case "patchsets take their review's base" patchsets_take_their_review's_base;
     case "snapshots were patchsets" snapshots_were_patchsets;
     case "a review always has an update time" a_review_always_has_an_update_time;
+    case "closed reviews end by their last verdict"
+      closed_reviews_end_by_their_last_verdict;
     case "down restores the schema" down_restores_the_schema;
   ]

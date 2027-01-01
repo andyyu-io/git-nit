@@ -27,27 +27,32 @@ end
 module Review_state_kind = struct
   type t = review_state_kind
 
-  let all : t list = [ `Open; `Approved; `Closed ]
+  let all : t list = [ `Open; `Merged; `Cancelled ]
   let to_string = enum_name (fun x -> Api_j.string_of_review_state_kind x)
   let of_string = enum_of_name (fun s -> Api_j.review_state_kind_of_string s)
+  let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+module Review_outcome = struct
+  type t = review_outcome
+
+  let all : t list = [ `Merged; `Cancelled ]
+  let to_string = enum_name (fun x -> Api_j.string_of_review_outcome x)
+  let of_string = enum_of_name (fun s -> Api_j.review_outcome_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
 end
 
 module Review_state = struct
   type t = review_state
 
-  (* The states a review can be put in without closing it. *)
-  type live = [ `Open | `Approved ]
-
   let kind : t -> Review_state_kind.t = function
     | `Open -> `Open
-    | `Approved -> `Approved
-    | `Closed _ -> `Closed
+    | `Closed { outcome; by = _; at = _ } -> (outcome :> Review_state_kind.t)
 
-  (* Who closed it and when, if it is closed. *)
+  (* How it ended, by whom and when, if it is closed. *)
   let closure : t -> closure option = function
     | `Closed c -> Some c
-    | `Open | `Approved -> None
+    | `Open -> None
 
   let pp ppf x = Review_state_kind.pp ppf (kind x)
 end
@@ -71,10 +76,22 @@ end
 module Verdict = struct
   type t = verdict
 
-  let all : t list = [ `Comment; `Approve; `Request_changes ]
+  let all : t list = [ `Approve; `Request_changes ]
   let to_string = enum_name (fun x -> Api_j.string_of_verdict x)
   let of_string = enum_of_name (fun s -> Api_j.verdict_of_string s)
   let pp ppf x = Format.pp_print_string ppf (to_string x)
+end
+
+(* A review's latest verdict, if it has one: what a list is filtered by. *)
+module Latest_verdict = struct
+  type t = verdict option
+
+  let all : t list = None :: List.map Option.some Verdict.all
+  let to_string = function None -> "none" | Some v -> Verdict.to_string v
+
+  let of_string = function
+    | "none" -> Some None
+    | s -> Verdict.of_string s |> Option.map Option.some
 end
 
 module Author_kind = struct
@@ -155,8 +172,8 @@ end = struct
       done_ = colour;
       danger = colour;
       badge_open = colour;
-      badge_approved = colour;
-      badge_closed = colour;
+      badge_merged = colour;
+      badge_cancelled = colour;
       badge_text = colour;
       active_tab = colour;
       added_line = colour;

@@ -86,8 +86,6 @@ type t =
       (** A request body that isn't the JSON expected; the parser's reason. *)
   | Invalid_query of string * string  (** A query parameter and its value. *)
   | Missing_query of string  (** A query parameter the route needs. *)
-  | Review_state_not_settable of Review_state_kind.t
-      (** A state a review can't be patched to: only a verdict approves. *)
   | Commit_not_found of Oid.t
   | Blob_not_found of Blob_id.t
   | Unknown_key_action of string
@@ -416,12 +414,6 @@ let describe = function
       describe_as "missing_query"
         [ text "parameter" name ]
         "the query needs %a" Code.string name
-  | Review_state_not_settable state ->
-      describe_as "review_state_not_settable"
-        [ text "state" (Review_state_kind.to_string state) ]
-        "a review can't be set to %a: only closed can be set, and a verdict \
-         approves"
-        Review_state_kind.pp state
   | Commit_not_found oid ->
       describe_as "commit_not_found"
         [ commit oid ]

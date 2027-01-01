@@ -1,6 +1,6 @@
 ---
 name: git-nit
-description: Local code review with git-nit (`git nit`). Use when asked to request a review of a branch, address or reply to review comments, wait for a review, or review someone's branch, in a repository reviewed with git-nit.
+description: Local code review with git-nit (`git nit`). Use when asked to request a review of a branch, address or reply to review comments, wait for a review, review someone's branch, or merge a reviewed branch, in a repository reviewed with git-nit.
 ---
 
 # git-nit
@@ -13,7 +13,7 @@ Reviews are kept in the repository's `.git`. People use a web page; you use the 
 - What you write is a draft that nobody sees until `git nit draft submit`.
 - Output is JSON when it isn't going to a terminal. A failure exits 1 and prints an object with an `error` code and a `message`.
 - Pass text with backticks, `$` or several lines on stdin, with `-F -` and a quoted heredoc, rather than `-m`.
-- Don't resolve threads, approve or close a review unless you were asked to.
+- Don't resolve threads, approve a review or cancel one unless you were asked to.
 
 ## Find the review
 
@@ -21,7 +21,7 @@ Reviews are kept in the repository's `.git`. People use a web page; you use the 
 git nit review list --state open --as claude --agent
 ```
 
-Take the one whose `branch` is yours. An approved review still takes comments: list those with `--state approved`. Below, `1` is the review's `id` and `2` a thread's `n`.
+Take the one whose `branch` is yours. Its `latest_verdict` is `approve` or `request_changes`, or absent if it has none yet. An approved review is still open, and takes comments. Below, `1` is the review's `id` and `2` a thread's `n`.
 
 ## Request a review
 
@@ -31,7 +31,7 @@ Commit first: only commits are reviewed. Then, on the branch:
 git nit review request "Retry failed uploads" -m "Three tries, then gives up." --as claude --agent
 ```
 
-Add `--base BRANCH` if it wouldn't merge into the default branch of `origin` (`main` if git doesn't know one). A branch has one open or approved review at a time, and later commits join it by themselves.
+Add `--base BRANCH` if it wouldn't merge into the default branch of `origin` (`main` if git doesn't know one). A branch has one open review at a time, and later commits join it by themselves.
 
 Then, without being asked, unless the user said not to:
 
@@ -94,7 +94,7 @@ The filter skips threads being resolved, which need nothing from you. It prints 
 - `review_comment`: `body` is on the review as a whole; it has no `batch` if it was published by itself
 - `approved` or `changes_requested`
 - `snapshot`: the branch has new commits
-- `closed`
+- `closed`: `outcome` is `merged` or `cancelled`
 
 Lines with the same `batch` were submitted together: read them all before you start. They have only what is new. For a thread's code and what was said on it before, read the thread:
 
@@ -103,6 +103,16 @@ git nit thread show 1 2 --as claude --agent
 ```
 
 Address them as above, or answer them if you are the reviewer. Then watch again, without being asked, until the review is approved or closed. Tell the user when it is.
+
+## Close a review
+
+Once its branch is merged, close the review as merged. Check that it was merged first, as git-nit doesn't:
+
+```
+git nit review close 1 merged --as claude --agent
+```
+
+`cancelled`, in place of `merged`, is for a review whose branch won't be merged. Use it only if you were asked to.
 
 ## Review a branch
 

@@ -36,6 +36,10 @@ let verdict =
   Logging.field "verdict" ~doc:"What the batch says of the review." @@ fun v ->
   `String (Verdict.to_string v)
 
+let outcome =
+  Logging.field "outcome" ~doc:"How the review ended." @@ fun o ->
+  `String (Review_outcome.to_string o)
+
 let entry =
   Logging.field "entry" ~doc:"An entry in the actor's draft." @@ fun id ->
   `Int (Draft_entry_id.to_int id)

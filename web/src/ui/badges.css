@@ -45,12 +45,12 @@
   background: var(--badge-open);
 }
 
-.badge-approved {
-  background: var(--badge-approved);
+.badge-merged {
+  background: var(--badge-merged);
 }
 
-.badge-closed {
-  background: var(--badge-closed);
+.badge-cancelled {
+  background: var(--badge-cancelled);
 }
 
 .pill {
@@ -76,6 +76,14 @@
   color: var(--done);
 }
 
+.pill-approve {
+  color: var(--done);
+}
+
+.pill-request_changes {
+  color: var(--danger);
+}
+
 .pill-changed {
   color: var(--text-muted);
 }
@@ -89,11 +97,11 @@
   color: var(--success);
 }
 
-.state-icon.state-approved {
+.state-icon.state-merged {
   color: var(--done);
 }
 
-.state-icon.state-closed {
+.state-icon.state-cancelled {
   color: var(--danger);
 }
 

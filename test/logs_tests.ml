@@ -93,7 +93,7 @@ let the_environment_sets_the_level_and_format () =
   let env = [ ("GIT_NIT_LOG", "info"); ("GIT_NIT_LOG_FORMAT", "json") ] in
   let r = git_nit ~env dir [ "review"; "request"; "Change a" ] in
   ignore (the_one "requested a review" (json_lines r.err));
-  let quiet = git_nit ~env dir [ "review"; "close"; "1"; "-q" ] in
+  let quiet = git_nit ~env dir [ "review"; "close"; "1"; "merged"; "-q" ] in
   Alcotest.check string "an option wins" "" quiet.err
 
 let bad_options_fail () =
@@ -242,8 +242,7 @@ let a_request_numbers_its_logs () =
         ignore (s.call `GET "/api/reviews/9");
         ignore
           (s.call `POST "/api/reviews/1/batches"
-             ~body:(Format.asprintf {|{"verdict":"comment","body":%S}|} secret))
-      )
+             ~body:(Format.asprintf {|{"body":%S}|} secret)) )
   in
   let refused = the_one "refused a request" logs in
   Alcotest.check string "refused" "1" (field "request" refused);

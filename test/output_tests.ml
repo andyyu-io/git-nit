@@ -128,7 +128,7 @@ let events_as_text () =
   ignore
     (ok ~as_:"you" dir
        [ "draft"; "submit"; rid; "--verdict"; "approve"; "-m"; "Thanks" ]);
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let printed = text ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ] in
   has "comment" printed "#1 you commented on thread 1, ";
   has "its text" printed "  why?";
@@ -136,7 +136,7 @@ let events_as_text () =
   has "review comment" printed "#1 you commented on the review, ";
   has "its text" printed "  Thanks";
   has "verdict" printed "#1 you approved, ";
-  has "closed" printed "#1 you closed the review, "
+  has "closed" printed "#1 you closed the review as cancelled, "
 
 let the_index_command_as_text () =
   with_repo @@ fun dir ->

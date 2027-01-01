@@ -43,7 +43,7 @@ let comment session rid =
 let comment_and_submit who dir rid =
   as_ who dir @@ fun session ->
   ignore (comment session rid);
-  ignore (Drafts.submit session rid `Comment ~body:None)
+  ignore (Drafts.submit session rid None ~body:None)
 
 let each_author_has_their_kind () =
   with_repo @@ fun dir ->
@@ -69,7 +69,7 @@ let an_agent_cannot_act_as_a_person () =
   let person = as_other_kind claude in
   expect_mismatch (fun () -> comment_and_submit person dir rid);
   expect_mismatch (fun () ->
-      as_ person dir (fun session -> Reviews.close session rid));
+      as_ person dir (fun session -> Reviews.close session rid `Cancelled));
   as_ person dir @@ fun session ->
   Alcotest.(check int)
     "reading still works" 1
@@ -84,7 +84,8 @@ let a_person_cannot_act_as_an_agent () =
   comment_and_submit you dir rid;
   let agent = as_other_kind you in
   expect_mismatch @@ fun () ->
-  as_ agent dir (fun session -> Drafts.submit session rid `Approve ~body:None)
+  as_ agent dir (fun session ->
+      Drafts.submit session rid (Some `Approve) ~body:None)
 
 let discarding_checks_the_kind () =
   with_repo @@ fun dir ->
@@ -105,7 +106,8 @@ let the_mismatch_names_both_kinds () =
   with_repo @@ fun dir ->
   let rid = request claude dir in
   match
-    as_ (as_other_kind claude) dir (fun session -> Reviews.close session rid)
+    as_ (as_other_kind claude) dir (fun session ->
+        Reviews.close session rid `Cancelled)
   with
   | _ -> Alcotest.fail "expected a failure"
   | exception Error.Error e ->
@@ -147,7 +149,7 @@ INSERT INTO revisions (review, n, base, head, seen_at)
         (kind (Reviews.show session (Review_id.of_int 1)).author.kind));
   expect_mismatch @@ fun () ->
   as_ (as_other_kind old) dir @@ fun session ->
-  Reviews.close session (Review_id.of_int 1)
+  Reviews.close session (Review_id.of_int 1) `Cancelled
 
 let tests =
   [

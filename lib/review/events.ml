@@ -65,7 +65,7 @@ let watch ?(filter = Event_filter.everything) cx rid mode emit =
     | Once | Follow -> (
         match (Stored_review.find cx rid).state with
         | `Closed _ -> true
-        | `Open | `Approved -> false)
+        | `Open -> false)
   in
   let rec go seen tick =
     let moved =

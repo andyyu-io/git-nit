@@ -52,7 +52,7 @@ val review : Store.Reviews.row -> snapshot list -> thread_state list -> review
 
 val detail :
   verdicts:verdict list ->
-  valid_transitions:review_state_kind list ->
+  valid_transitions:review_outcome list ->
   Store.Reviews.row ->
   snapshot list ->
   thread list ->

@@ -45,14 +45,14 @@ export const OpenIcon = (p: { class?: string }) => (
   </Svg>
 );
 
-export const ApprovedIcon = (p: { class?: string }) => (
+export const MergedIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <circle cx="8" cy="8" r="6.25" />
     <path d="M5.25 8.25 7.1 10.1 10.9 6" />
   </Svg>
 );
 
-export const ClosedIcon = (p: { class?: string }) => (
+export const CancelledIcon = (p: { class?: string }) => (
   <Svg class={p.class}>
     <circle cx="8" cy="8" r="6.25" />
     <path d="M5.75 5.75 10.25 10.25M10.25 5.75 5.75 10.25" />

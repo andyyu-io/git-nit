@@ -11,7 +11,7 @@ val role_of : review:Store.Reviews.row -> Author.t -> role
 val require_role :
   role -> Error.action -> review:Store.Reviews.row -> Author.t -> unit
 
-val require_live : Store.Reviews.row -> unit
+val require_open : Store.Reviews.row -> unit
 
 val require_other_base : branch:string -> base:string -> unit
 (** A review's base branch isn't its own branch. *)
@@ -43,22 +43,19 @@ val valid_thread_transitions :
 (** The states someone may move a thread in [from] to: by its transitions and
     their role, and none once the review is closed. *)
 
-val valid_review_transitions : Store.Reviews.row -> Review_state_kind.t list
-(** The states anyone may set the review to: closed while it is open or
-    approved, for its author and reviewers alike, as on GitHub. *)
+val valid_review_transitions : Store.Reviews.row -> Review_outcome.t list
+(** The ways anyone may close the review: merged or cancelled while it is open,
+    for its author and reviewers alike, as on GitHub. *)
 
 val verdicts : review:Store.Reviews.row -> Author.t -> Verdict.t list
-(** The verdicts someone may submit a batch with: reviewer-only ones for
-    reviewers, and none once the review is closed. *)
+(** The verdicts someone may submit a batch with: all for reviewers, and none
+    for the author or once the review is closed. *)
 
-val verdict_action : Verdict.t -> Error.action option
-(** The reviewer-only action a verdict takes, if any. *)
-
-val verdict_state : Verdict.t -> Review_state.live option
-(** The state a verdict puts the review in, if it changes it. *)
+val verdict_action : Verdict.t -> Error.action
+(** The reviewer-only action a verdict takes. *)
 
 val require_submittable :
-  Review_id.t -> entries:int -> body:string option -> Verdict.t -> unit
+  Review_id.t -> entries:int -> body:string option -> Verdict.t option -> unit
 (** A batch must publish draft entries, carry a body, or give a verdict. *)
 
 val quote : Line_range.t -> path:Path.t -> string array -> string

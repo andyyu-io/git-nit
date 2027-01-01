@@ -6,7 +6,7 @@ open Columns
 type row = {
   n : Batch_no.t;
   author : author;
-  verdict : Verdict.t;
+  verdict : Verdict.t option;
   snapshot : Snapshot_no.t;
   submitted_at : Time.t;
 }
@@ -16,7 +16,7 @@ let columns make author =
     product make
     @@ proj batch_no (fun r -> r.n)
     @@ author
-    @@ proj verdict (fun r -> r.verdict)
+    @@ proj (option verdict) (fun r -> r.verdict)
     @@ proj snapshot_no (fun r -> r.snapshot)
     @@ proj time (fun r -> r.submitted_at)
     @@ proj_end)

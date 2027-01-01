@@ -84,6 +84,11 @@ type snapshot_event = {
   snapshot: snapshot (** The new snapshot. *)
 }
 
+type review_outcome = [
+    `Merged (** Its branch was merged. *)
+  | `Cancelled (** Its branch won't be merged, or not from this review. *)
+]
+
 type review_comment_event = {
   review: review_id (** The review it is on. *);
   batch: batch_no option
@@ -97,6 +102,7 @@ type review_comment_event = {
 
 type review_closed_event = {
   review: review_id (** The review that was closed. *);
+  outcome: review_outcome (** Whether its branch was merged. *);
   author: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
 }
@@ -186,13 +192,8 @@ type viewed_files = {
 }
 
 type verdict = [
-    `Comment
-      (**
-        Nothing; the batch only publishes drafts or a comment on the review.
-      *)
-  | `Approve (** Reviewer only; marks the review approved. *)
-  | `Request_changes
-      (** Reviewer only; takes an approved review back to open. *)
+    `Approve (** It is ready to merge. *)
+  | `Request_changes (** It needs changes first. *)
 ]
 
 type thread_state = [
@@ -345,8 +346,8 @@ type theme_colours = {
       lines.
     *);
   badge_open: colour (** Behind an open review's state. *);
-  badge_approved: colour (** Behind an approved review's state. *);
-  badge_closed: colour (** Behind a closed review's state. *);
+  badge_merged: colour (** Behind a merged review's state. *);
+  badge_cancelled: colour (** Behind a cancelled review's state. *);
   badge_text: colour (** A review's state, on its badge. *);
   active_tab: colour (** The line above the tab shown. *);
   added_line: colour (** Behind an added line. *);
@@ -446,7 +447,10 @@ type conflicting_change = {
 type batch = {
   n: batch_no (** The batch's number in its review. *);
   author: author (** Who submitted it. *);
-  verdict: verdict (** What it says about the review as a whole. *);
+  verdict: verdict option
+    (**
+      What it says about the review as a whole; absent if it only comments.
+    *);
   comment: review_comment option (** Its comment on the review as a whole. *);
   snapshot: snapshot_no (** The latest snapshot when it was submitted. *);
   threads: thread_change list
@@ -474,20 +478,16 @@ type state_change = {
 type serving = { url: string (** Where the web UI is. *) }
 
 type closure = {
+  outcome: review_outcome (** Whether its branch was merged. *);
   by: author (** Who closed it: its author or a reviewer. *);
   at: time (** When it was closed. *)
 }
 
 type review_state = [
     `Open (** Under review. *)
-  | `Approved
-      (**
-        A reviewer approved it. Nothing else happens; the author decides what
-        to do next, e.g. open the PR. Still accepts comments.
-      *)
   | `Closed of closure
       (**
-        The author or a reviewer ended it, and who and when. Accepts nothing
+        The author or a reviewer ended it: how, who and when. Accepts nothing
         more.
       *)
 ]
@@ -500,6 +500,11 @@ type review_summary = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  latest_verdict: verdict option
+    (**
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -511,8 +516,8 @@ type review_summary = {
 
 type review_state_kind = [
     `Open (** Under review. *)
-  | `Approved (** A reviewer approved it. *)
-  | `Closed (** The author or a reviewer ended it. *)
+  | `Merged (** Closed, as its branch was merged. *)
+  | `Cancelled (** Closed without its branch being merged. *)
 ]
 
 type review_request = {
@@ -532,11 +537,8 @@ type review_request = {
 }
 
 type review_patch = {
-  state: review_state_kind option
-    (**
-      The state to move it to. Only closed can be set; approved comes from a
-      verdict.
-    *);
+  state: review_outcome option
+    (** How to close it. A verdict, not a patch, approves it. *);
   body: string option
     (**
       Its new description, in markdown, in place of the old. Only its author
@@ -564,6 +566,11 @@ type review_detail = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  latest_verdict: verdict option
+    (**
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -582,17 +589,17 @@ type review_detail = {
   threads: thread list (** Every thread the viewer can see, by number. *);
   verdicts: verdict list
     (**
-      The verdicts the viewer may submit a batch with: approve and request
-      changes only for reviewers, none once the review is closed.
+      The verdicts the viewer may submit a batch with: all of them for
+      reviewers, none for the author or once the review is closed.
     *);
-  valid_transitions: review_state_kind list
+  valid_transitions: review_outcome list
     (**
-      The states the viewer may set the review to with a patch: closed while
-      it is open or approved, for the author and reviewers alike.
+      The states the viewer may set the review to with a patch: merged or
+      cancelled while it is open, for the author and reviewers alike.
     *)
 }
 
-type review_counts = { open_: int; approved: int; closed: int }
+type review_counts = { open_: int; merged: int; cancelled: int }
 
 type review_comment_request = {
   body: string (** A comment on the review as a whole, as markdown. *)
@@ -611,6 +618,11 @@ type review = {
   branch: string (** The branch under review. *);
   base: string (** The branch it would merge into, e.g. main. *);
   state: review_state (** Where the review is. *);
+  latest_verdict: verdict option
+    (**
+      The verdict of the last batch that had one; absent if none has. New
+      snapshots and closing leave it.
+    *);
   latest_snapshot: snapshot_no
     (** The newest snapshot; new threads go on it. *);
   open_threads: int (** Threads waiting for the author. *);
@@ -672,7 +684,7 @@ type event_seq = Ids.Event_seq.t
 
 type closed_event = {
   review: review_id (** The review that was closed. *);
-  closed: closure (** Who closed it and when. *)
+  closed: closure (** How it ended, by whom and when. *)
 }
 
 type batch_event = {
@@ -851,8 +863,8 @@ type index_state = [
       *)
   | `Not_followed
       (**
-        A worktree has it checked out, but it isn't the head of an open or
-        approved review's branch, and nobody is viewing it.
+        A worktree has it checked out, but it isn't the head of an open
+        review's branch, and nobody is viewing it.
       *)
   | `No_command
       (**
@@ -1009,7 +1021,7 @@ type branch_cursor = Ids.Branch_cursor.t
 type branch_comparison = {
   base: string
     (**
-      The branch compared with: the base of the branch's live review, or else
+      The branch compared with: the base of the branch's open review, or else
       the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
@@ -1024,8 +1036,7 @@ type branch = {
       How it compares with its base; absent when the base branch doesn't
       exist.
     *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *)
+  review: review_id option (** The open review of it, if there is one. *)
 }
 
 type branch_page = {
@@ -1042,8 +1053,7 @@ type branch_detail = {
       How it compares with its base; absent when the base branch doesn't
       exist.
     *);
-  review: review_id option
-    (** The review open or approved on it, if there is one. *);
+  review: review_id option (** The open review of it, if there is one. *);
   commits: commit list option
     (**
       The commits on it that aren't on its base, oldest first; absent when
@@ -1062,9 +1072,7 @@ type batched = {
 }
 
 type batch_request = {
-  verdict: verdict
-    (**
-      What the batch says about the review as a whole; comment if left out.
-    *);
+  verdict: verdict option
+    (** What the batch says about the review as a whole. Reviewers only. *);
   body: string option (** A comment on the review as a whole. *)
 }

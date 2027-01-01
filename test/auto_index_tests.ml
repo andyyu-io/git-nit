@@ -73,7 +73,7 @@ let a_reviews_heads_are_indexed () =
   Alcotest.(check int) "once each" 2 (runs dir);
   Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr)
 
-let only_live_reviews_are_indexed () =
+let only_open_reviews_are_indexed () =
   with_repo @@ fun dir ->
   Code_index_tests.set_command dir (writes_index dir);
   serve dir @@ fun _ ->
@@ -81,7 +81,7 @@ let only_live_reviews_are_indexed () =
   Alcotest.(check int) "no review" 0 (runs dir);
   let rid = Cli_tests.request ~as_:"agent" dir in
   eventually_indexed dir;
-  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   commit dir "next";
   over_a_check ();
   Alcotest.(check int) "closed" 1 (runs dir)
@@ -666,7 +666,7 @@ let another_origin_can_not_view () =
 let tests =
   [
     case "a review's heads are indexed" a_reviews_heads_are_indexed;
-    case "only live reviews are indexed" only_live_reviews_are_indexed;
+    case "only open reviews are indexed" only_open_reviews_are_indexed;
     case "another worktree's branch is indexed"
       another_worktrees_branch_is_indexed;
     case "a worktree without a command uses serve's"

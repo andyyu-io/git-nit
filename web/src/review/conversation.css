@@ -162,8 +162,13 @@ p.body {
   color: var(--text-muted);
 }
 
-.event-badge.event-closed {
-  background: var(--badge-closed);
+.event-badge.event-merged {
+  background: var(--badge-merged);
+  color: var(--badge-text);
+}
+
+.event-badge.event-cancelled {
+  background: var(--badge-cancelled);
   color: var(--badge-text);
 }
 

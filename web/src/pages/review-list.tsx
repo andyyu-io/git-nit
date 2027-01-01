@@ -7,18 +7,30 @@ import { lastEvent } from "../lib/live";
 import * as format from "../lib/format";
 import * as links from "../lib/links";
 import { orders, reviewsHref, shownReviews } from "./listing";
-import { Ago, AuthorName, BranchLink, LoadError, PageLinks, ReviewStateIcon } from "../ui/ui";
+import { Ago, AuthorName, BranchLink, LoadError, PageLinks, ReviewStateIcon, VerdictPill } from "../ui/ui";
 
-const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Approved" }, { kind: "Closed" }];
+const kinds: A.ReviewStateKind[] = [{ kind: "Open" }, { kind: "Merged" }, { kind: "Cancelled" }];
+
+const verdictFilters: client.VerdictFilter[] = [{ kind: "None" }, { kind: "Approve" }, { kind: "Request_changes" }];
+
+function verdictFilter(v: client.VerdictFilter): string {
+  switch (v.kind) {
+    case "None":
+      return "No verdict yet";
+    case "Approve":
+    case "Request_changes":
+      return format.latestVerdict(v);
+  }
+}
 
 function countIn(counts: A.ReviewCounts, state: A.ReviewStateKind): number {
   switch (state.kind) {
     case "Open":
       return counts.open_;
-    case "Approved":
-      return counts.approved;
-    case "Closed":
-      return counts.closed;
+    case "Merged":
+      return counts.merged;
+    case "Cancelled":
+      return counts.cancelled;
   }
 }
 
@@ -63,7 +75,7 @@ export function ReviewList() {
                 <For each={kinds}>
                   {(k) => (
                     <Link
-                      href={reviewsHref({ state: k, order: shown().order })}
+                      href={reviewsHref({ ...shown(), state: k, after: undefined })}
                       classList={{ selected: k.kind === shown().state.kind }}
                     >
                       <ReviewStateIcon state={k} /> <Show when={loadedCounts()}>{(c) => countIn(c(), k)}</Show>{" "}
@@ -71,6 +83,7 @@ export function ReviewList() {
                     </Link>
                   )}
                 </For>
+                <VerdictPicker shown={shown()} />
                 <OrderPicker shown={shown()} />
               </div>
               <Show
@@ -89,7 +102,10 @@ export function ReviewList() {
                   <For
                     each={p().reviews}
                     fallback={
-                      <li class="muted">No {format.reviewState(shown().state).toLowerCase()} reviews.</li>
+                      <li class="muted">
+                        No {format.reviewState(shown().state).toLowerCase()} reviews
+                        <Show when={shown().verdict}>{(v) => <> with “{verdictFilter(v())}”</>}</Show>.
+                      </li>
                     }
                   >
                     {(r) => <ReviewRow review={r} sort={shown().order.sort} />}
@@ -108,16 +124,34 @@ export function ReviewList() {
   );
 }
 
+function VerdictPicker(props: { shown: client.ReviewQuery }) {
+  const navigate = useNavigate();
+  return (
+    <select
+      class="review-filter review-verdict"
+      aria-label="Latest verdict"
+      onChange={(e) =>
+        navigate(reviewsHref({ ...props.shown, verdict: verdictFilters[e.currentTarget.selectedIndex - 1], after: undefined }))
+      }
+    >
+      <option selected={props.shown.verdict === undefined}>Any verdict</option>
+      <For each={verdictFilters}>
+        {(v) => <option selected={v.kind === props.shown.verdict?.kind}>{verdictFilter(v)}</option>}
+      </For>
+    </select>
+  );
+}
+
 function OrderPicker(props: { shown: client.ReviewQuery }) {
   const navigate = useNavigate();
   const isShown = (order: client.ReviewOrder) =>
     order.sort === props.shown.order.sort && order.direction === props.shown.order.direction;
   return (
     <select
-      class="review-order"
+      class="review-filter"
       aria-label="Order"
       onChange={(e) =>
-        navigate(reviewsHref({ state: props.shown.state, order: orders[e.currentTarget.selectedIndex]!.order }))
+        navigate(reviewsHref({ ...props.shown, order: orders[e.currentTarget.selectedIndex]!.order, after: undefined }))
       }
     >
       <For each={orders}>{({ label, order }) => <option selected={isShown(order)}>{label}</option>}</For>
@@ -136,13 +170,15 @@ function OrderedAt(props: { review: A.ReviewSummary; sort: client.ReviewOrder["s
 
 function ReviewRow(props: { review: A.ReviewSummary; sort: client.ReviewOrder["sort"] }) {
   const r = () => props.review;
+  const state = () => format.stateKind(r().state);
   return (
     <li>
-      <ReviewStateIcon state={r().state} class={`state-icon state-${r().state.kind.toLowerCase()}`} />
+      <ReviewStateIcon state={state()} class={`state-icon state-${state().kind.toLowerCase()}`} />
       <div class="review-list-main">
         <Link href={links.review(r().id)} class="review-title">
           {r().title}
-        </Link>
+        </Link>{" "}
+        <Show when={r().latest_verdict}>{(v) => <VerdictPill verdict={v()} />}</Show>
         <div class="meta">
           #{r().id} by <AuthorName author={r().author} /> · <BranchLink name={r().branch} /> into <BranchLink name={r().base} /> · snapshot{" "}
           {r().latest_snapshot} · <OrderedAt review={r()} sort={props.sort} />

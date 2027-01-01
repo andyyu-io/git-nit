@@ -396,4 +396,44 @@ ALTER TABLE snapshots RENAME TO patchsets;
 CREATE INDEX patchsets_by_time ON patchsets (review, seen_at);
 |};
     };
+    (* A batch that only comments has no verdict, and closing a review keeps its
+       verdicts. Nothing says how reviews closed before this ended: one whose
+       latest verdict approved it is taken to be merged, and any other
+       cancelled. *)
+    {
+      version = 12;
+      name = "review outcomes";
+      up =
+        {|
+ALTER TABLE batches ALTER COLUMN verdict DROP NOT NULL;
+UPDATE batches SET verdict = NULL WHERE verdict = 'comment';
+DROP INDEX one_live_review_per_branch;
+UPDATE reviews SET state = CASE
+  WHEN state <> 'closed' THEN 'open'
+  WHEN 'approve' = (
+    SELECT verdict FROM batches
+    WHERE batches.review = reviews.id AND verdict IS NOT NULL
+    ORDER BY n DESC LIMIT 1) THEN 'merged'
+  ELSE 'cancelled' END;
+DELETE FROM review_counts WHERE state IN ('approved', 'closed');
+CREATE UNIQUE INDEX one_open_review_per_branch
+  ON reviews (branch) WHERE state = 'open';
+|};
+      down =
+        {|
+DROP INDEX one_open_review_per_branch;
+UPDATE reviews SET state = CASE
+  WHEN state <> 'open' THEN 'closed'
+  WHEN 'approve' = (
+    SELECT verdict FROM batches
+    WHERE batches.review = reviews.id AND verdict IS NOT NULL
+    ORDER BY n DESC LIMIT 1) THEN 'approved'
+  ELSE 'open' END;
+DELETE FROM review_counts WHERE state IN ('merged', 'cancelled');
+CREATE UNIQUE INDEX one_live_review_per_branch
+  ON reviews (branch) WHERE state <> 'closed';
+UPDATE batches SET verdict = 'comment' WHERE verdict IS NULL;
+ALTER TABLE batches ALTER COLUMN verdict SET NOT NULL;
+|};
+    };
   ]

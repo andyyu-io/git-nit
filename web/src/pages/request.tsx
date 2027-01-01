@@ -29,7 +29,7 @@ function author(requester: Requester, agentName: string): A.Author | undefined {
   }
 }
 
-/** The "Request review" form on a branch without a live review, as GitHub's
+/** The "Request review" form on a branch without an open review, as GitHub's
     "Open a pull request". It's open when the URL says so, so that other pages
     can link to it. */
 export function RequestReview(props: { branch: A.BranchDetail }) {

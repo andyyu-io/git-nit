@@ -201,7 +201,7 @@ let events_from_other_processes () =
   with_server @@ fun s ->
   let from = (page s "/api/events/latest").as_of in
   s.as_ agent (fun session ->
-      ignore (Reviews.close session (Review_id.of_int 1)));
+      ignore (Reviews.close session (Review_id.of_int 1) `Cancelled));
   let p = page s (Format.asprintf "/api/events?after=%a" Event_seq.pp from) in
   Alcotest.check strings "events" [ "closed" ] (kinds p);
   match p.events with
@@ -212,7 +212,7 @@ let events_from_other_processes () =
 let events_come_in_pages () =
   with_server @@ fun s ->
   s.as_ agent (fun session ->
-      ignore (Reviews.close session (Review_id.of_int 1)));
+      ignore (Reviews.close session (Review_id.of_int 1) `Cancelled));
   let first = page s "/api/events?after=0&limit=1" in
   Alcotest.check strings "first page" [ "snapshot" ] (kinds first);
   let next =
@@ -265,7 +265,7 @@ let other_origins_are_refused () =
   fails 403 "origin_not_allowed"
     (s.call
        ~headers:[ ("origin", "http://evil.example") ]
-       ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1")
+       ~body:{|{"state": "cancelled"}|} `PATCH "/api/reviews/1")
 
 let a_post_without_a_length_has_no_body () =
   with_server @@ fun s ->
@@ -318,7 +318,7 @@ let a_transition_to_the_same_state_changes_nothing () =
 
 let a_closed_review_takes_no_comments () =
   with_server @@ fun s ->
-  ignore (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"));
+  ignore (ok (s.call ~body:{|{"state": "cancelled"}|} `PATCH "/api/reviews/1"));
   fails 409 "review_closed"
     (s.call
        ~body:
@@ -337,11 +337,11 @@ let ids_of body =
 
 let patching_a_review () =
   with_server @@ fun s ->
-  fails 422 "review_state_not_settable"
+  fails 400 "invalid_body"
     (s.call ~body:{|{"state": "approved"}|} `PATCH "/api/reviews/1");
   let closed =
     Api_j.review_of_string
-      (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"))
+      (ok (s.call ~body:{|{"state": "cancelled"}|} `PATCH "/api/reviews/1"))
   in
   Alcotest.(check (option string))
     "closed by a reviewer" (Some "you") (closer_of closed.state);
@@ -349,13 +349,13 @@ let patching_a_review () =
   Alcotest.(check (option string))
     "who closed it" (Some "you") (closer_of detail.state);
   Alcotest.(check (list int))
-    "listed as closed" [ 1 ]
-    (ids_of (get s "/api/reviews?state=closed"));
+    "listed as cancelled" [ 1 ]
+    (ids_of (get s "/api/reviews?state=cancelled"));
   Alcotest.(check (list int))
     "not listed as open" []
     (ids_of (get s "/api/reviews?state=open"));
   fails 409 "review_closed"
-    (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1")
+    (s.call ~body:{|{"state": "cancelled"}|} `PATCH "/api/reviews/1")
 
 let patching_a_description () =
   with_server @@ fun s ->
@@ -369,11 +369,11 @@ let patching_a_description () =
   let edited = Api_j.review_of_string (ok (patch 2 {|{"body": "Why"}|})) in
   Alcotest.check string "edited" "Why" edited.body;
   Alcotest.(check (option string)) "still open" None (closer_of edited.state);
-  fails 422 "review_state_not_settable"
+  fails 400 "invalid_body"
     (patch 2 {|{"state": "approved", "body": "Not this"}|});
   let shown () = Api_j.review_detail_of_string (get s "/api/reviews/2") in
   Alcotest.check string "not half applied" "Why" (shown ()).body;
-  ignore (ok (patch 2 {|{"state": "closed", "body": "Done"}|}));
+  ignore (ok (patch 2 {|{"state": "cancelled", "body": "Done"}|}));
   Alcotest.check string "both, the description" "Done" (shown ()).body;
   Alcotest.(check (option string))
     "both, the state" (Some "you")
@@ -384,7 +384,7 @@ let the_state_carries_the_closer () =
   with_server @@ fun s ->
   let review () = json_object (get s "/api/reviews/1") in
   Alcotest.check string "open" {|"open"|} (field "state" (review ()));
-  ignore (ok (s.call ~body:{|{"state": "closed"}|} `PATCH "/api/reviews/1"));
+  ignore (ok (s.call ~body:{|{"state": "cancelled"}|} `PATCH "/api/reviews/1"));
   let r = review () in
   Alcotest.(check bool)
     "no closed field beside the state" false
@@ -392,7 +392,8 @@ let the_state_carries_the_closer () =
   let state = json_object (field "state" r) in
   Alcotest.check strings "tagged closed" [ "closed" ] (List.map fst state);
   let closure = json_object (field "closed" state) in
-  Alcotest.check strings "who and when" [ "by"; "at" ] (List.map fst closure);
+  Alcotest.check strings "how, who and when" [ "outcome"; "by"; "at" ]
+    (List.map fst closure);
   Alcotest.check string "by" {|"you"|}
     (field "name" (json_object (field "by" closure)));
   Alcotest.check string "listed the same" (field "state" r)
@@ -574,10 +575,12 @@ let lists_come_in_pages () =
   in
   Alcotest.check int "branches" 2 (List.length branches.branches);
   Alcotest.(check bool) "more branches" true (Option.is_some branches.next);
-  Alcotest.check string "counts" {|{"open":2,"approved":0,"closed":0}|}
+  Alcotest.check string "counts" {|{"open":2,"merged":0,"cancelled":0}|}
     (get s "/api/reviews/counts");
   let refused query = fails 400 "invalid_query" (s.call `GET query) in
   refused "/api/reviews?sort=size";
+  refused "/api/reviews?state=closed";
+  refused "/api/reviews?verdict=comment";
   refused "/api/reviews?direction=up";
   refused "/api/reviews?limit=0";
   refused "/api/reviews?after=2";
@@ -652,7 +655,7 @@ let requesting_for_an_agent () =
   Alcotest.check
     Alcotest.(list string)
     "you may review it"
-    [ "comment"; "approve"; "request_changes" ]
+    [ "approve"; "request_changes" ]
     (List.map Verdict.to_string detail.verdicts)
 
 let requesting_errors () =

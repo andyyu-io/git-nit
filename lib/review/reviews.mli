@@ -18,6 +18,7 @@ val request :
 val list :
   Session.t ->
   ?state:Review_state_kind.t ->
+  ?latest_verdict:Latest_verdict.t ->
   ?order:Review_order.t ->
   ?after:Review_cursor.t ->
   ?limit:int ->
@@ -44,16 +45,16 @@ val edit :
   review
 (** Replace the title, the description or the base branch; the old text isn't
     kept. A new base branch records a new snapshot, compared with it, if it
-    isn't the latest snapshot's. By the author, while the review is open or
-    approved. *)
+    isn't the latest snapshot's. By the author, while the review is open. *)
 
 val comment : Session.t -> Review_id.t -> body:string -> review_comment
 (** Comment on the review as a whole, at once. It is no part of a batch: it
     isn't a review, and the actor's draft stays as it is. By anyone, while the
-    review is open or approved. *)
+    review is open. *)
 
-val close : Session.t -> Review_id.t -> review
-(** By the author or a reviewer, while the review is open or approved. *)
+val close : Session.t -> Review_id.t -> Review_outcome.t -> review
+(** By the author or a reviewer, while the review is open. Nothing checks that
+    the branch was merged. Its verdicts stay. *)
 
 val sync : Session.t -> unit
 (** Record a new snapshot of each review whose branch has moved. *)

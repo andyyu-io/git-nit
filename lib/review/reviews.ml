@@ -19,7 +19,7 @@ let request cx ?head ?base ~title ~body () =
   let now = Time.now () in
   let rid =
     Context.act cx @@ fun tx ->
-    Store.Reviews.live_on_branch tx branch
+    Store.Reviews.open_on_branch tx branch
     |> Option.iter (fun existing ->
         Error.fail (Open_review_exists (branch, existing)));
     let rid =
@@ -46,13 +46,9 @@ let request cx ?head ?base ~title ~body () =
   Published.review_view cx rid
 
 let sync cx =
-  let live tx =
-    [ `Open; `Approved ]
-    |> List.concat_map @@ fun state ->
-       Store.Reviews.list tx (Some state) Review_order.default ~after:None
-         ~limit:None
-  in
-  Context.read cx live
+  Context.read cx (fun tx ->
+      Store.Reviews.list tx ~state:`Open Review_order.default ~after:None
+        ~limit:None)
   |> List.iter (fun row -> ignore (Stored_review.record_if_moved cx row : bool))
 
 let cursor sort (row : Store.Reviews.row) : Review_cursor.t =
@@ -74,13 +70,14 @@ let summary cx (row : Store.Reviews.row) =
   let s = Published.read cx row.id in
   Views.summary row s.snapshots (Published.thread_states s)
 
-let list cx ?state ?(order = Review_order.default) ?after ?limit () :
-    review_page =
+let list cx ?state ?latest_verdict ?(order = Review_order.default) ?after ?limit
+    () : review_page =
   Option.iter (require_same_sort order) after;
   sync cx;
   let rows =
     Context.read cx @@ fun tx ->
-    Store.Reviews.list tx state order ~after ~limit:(Paging.with_one_more limit)
+    Store.Reviews.list tx ?state ?latest_verdict order ~after
+      ~limit:(Paging.with_one_more limit)
   in
   let page = Paging.first limit rows in
   {
@@ -123,7 +120,7 @@ let require_base cx (review : Store.Reviews.row) base =
 let edit cx ?title ?body ?base rid =
   let review = Stored_review.refresh cx rid in
   Rules.require_role As_author Edit_review ~review (Context.actor_name cx);
-  Rules.require_live review;
+  Rules.require_open review;
   Option.iter (require_base cx review) base;
   Context.act cx (fun tx -> Store.Reviews.update tx ?title ?body ?base rid);
   Log.info (fun m -> m "edited the review" (Context.done_to rid cx []));
@@ -132,7 +129,7 @@ let edit cx ?title ?body ?base rid =
 
 let comment cx rid ~body =
   let review = Stored_review.refresh cx rid in
-  Rules.require_live review;
+  Rules.require_open review;
   let created_at = Time.now () in
   let comment =
     Context.act cx @@ fun tx ->
@@ -155,15 +152,16 @@ let comment cx rid ~body =
         (Context.done_to rid cx [ Log.review_comment comment.n ]));
   comment
 
-let close cx rid =
+let close cx rid outcome =
   let review = Stored_review.refresh cx rid in
-  Rules.require_live review;
+  Rules.require_open review;
   let at = Time.now () in
   Context.act cx (fun tx ->
-      Store.Reviews.close tx rid { by = Context.actor cx; at };
+      Store.Reviews.close tx rid { outcome; by = Context.actor cx; at };
       Store.Events.insert tx rid Review_closed ~author:(Context.actor_name cx)
         ~occurred_at:at);
-  Log.info (fun m -> m "closed the review" (Context.done_to rid cx []));
+  Log.info (fun m ->
+      m "closed the review" (Context.done_to rid cx [ Log.outcome outcome ]));
   Published.review_view cx rid
 
 (* Viewed files *)
