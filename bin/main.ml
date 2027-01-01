@@ -431,7 +431,7 @@ let close =
             "How it ended: $(b,merged) if its branch was merged, or \
              $(b,cancelled) if it won't be.")
   in
-  cmd "close" "Close a review as merged or cancelled, as anyone."
+  cmd "close" "Close a review, as its author or a reviewer."
     Term.(
       const (fun who rid outcome ->
           run Output.review who (fun session ->

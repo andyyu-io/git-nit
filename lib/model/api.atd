@@ -63,7 +63,7 @@ type side = [
 ]
 
 (* Which state a review is in, without what the state carries: what a list is
-   filtered by and a patch asks for. *)
+   filtered by. *)
 type review_state_kind = [
   | Open <json name="open"> <doc text="Under review.">
   | Merged <json name="merged"> <doc text="Closed, as its branch was merged.">
@@ -482,7 +482,7 @@ type commit = {
 
 (* How far a branch has moved from the branch it would merge into. *)
 type branch_comparison = {
-  base <doc text="The branch compared with: the base of the branch's live review, or else the default base.">
+  base <doc text="The branch compared with: the base of the branch's open review, or else the default base.">
     : string;
   ahead <doc text="Commits on the branch that aren't on the base.">
     : int;

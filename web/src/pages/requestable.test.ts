@@ -20,7 +20,7 @@ test("a branch with commits of its own can be requested", () => {
   assert.equal(requestable(branch), true);
 });
 
-test("a branch with a live review can't be requested again", () => {
+test("a branch with an open review can't be requested again", () => {
   assert.equal(requestable({ ...branch, review: 3 }), false);
 });
 

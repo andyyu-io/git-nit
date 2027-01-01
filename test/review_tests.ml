@@ -295,7 +295,7 @@ let a_base_must_be_another_branch_with_shared_history () =
   expect_error "no_merge_base" (edit "fresh");
   Alcotest.check string "unchanged" "main" (Reviews.show session rid).base
 
-let only_the_author_changes_the_base_of_a_live_review () =
+let only_the_author_changes_the_base_of_an_open_review () =
   with_repo @@ fun dir ->
   let rid = request_stacked dir in
   as_ you dir (fun session ->
@@ -1765,8 +1765,8 @@ let suites =
         case "the same base records nothing" the_same_base_records_nothing;
         case "a base must be another branch with shared history"
           a_base_must_be_another_branch_with_shared_history;
-        case "only the author changes the base of a live review"
-          only_the_author_changes_the_base_of_a_live_review;
+        case "only the author changes the base of an open review"
+          only_the_author_changes_the_base_of_an_open_review;
         case "a review of its base fails" a_review_of_its_base_fails;
         case "a review with no base or main stays as it was"
           a_review_with_no_base_or_main_stays_as_it_was;

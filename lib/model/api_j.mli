@@ -836,7 +836,7 @@ type branch_cursor = Api_t.branch_cursor
 type branch_comparison = Api_t.branch_comparison = {
   base: string
     (**
-      The branch compared with: the base of the branch's live review, or else
+      The branch compared with: the base of the branch's open review, or else
       the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);

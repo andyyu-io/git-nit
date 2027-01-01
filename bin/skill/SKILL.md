@@ -1,6 +1,6 @@
 ---
 name: git-nit
-description: Local code review with git-nit (`git nit`). Use when asked to request a review of a branch, address or reply to review comments, wait for a review, or review someone's branch, in a repository reviewed with git-nit.
+description: Local code review with git-nit (`git nit`). Use when asked to request a review of a branch, address or reply to review comments, wait for a review, review someone's branch, or merge a reviewed branch, in a repository reviewed with git-nit.
 ---
 
 # git-nit

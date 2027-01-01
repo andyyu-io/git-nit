@@ -2,7 +2,7 @@ open Model
 open Storage
 open Types
 
-(* The live review on a branch and the name of the base it compares with. *)
+(* The open review on a branch and the name of the base it compares with. *)
 type reviewed = { review : Review_id.t option; base_name : string }
 
 let reviewed cx ~default_base name =

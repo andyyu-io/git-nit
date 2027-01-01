@@ -1021,7 +1021,7 @@ type branch_cursor = Ids.Branch_cursor.t
 type branch_comparison = {
   base: string
     (**
-      The branch compared with: the base of the branch's live review, or else
+      The branch compared with: the base of the branch's open review, or else
       the default base.
     *);
   ahead: int (** Commits on the branch that aren't on the base. *);
