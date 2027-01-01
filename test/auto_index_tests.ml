@@ -81,7 +81,7 @@ let only_live_reviews_are_indexed () =
   Alcotest.(check int) "no review" 0 (runs dir);
   let rid = Cli_tests.request ~as_:"agent" dir in
   eventually_indexed dir;
-  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid; "--cancelled" ]);
+  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   commit dir "next";
   over_a_check ();
   Alcotest.(check int) "closed" 1 (runs dir)

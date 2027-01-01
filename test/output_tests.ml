@@ -128,7 +128,7 @@ let events_as_text () =
   ignore
     (ok ~as_:"you" dir
        [ "draft"; "submit"; rid; "--verdict"; "approve"; "-m"; "Thanks" ]);
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "--cancelled" ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let printed = text ~as_:"agent" dir [ "review"; "watch"; rid; "--once" ] in
   has "comment" printed "#1 you commented on thread 1, ";
   has "its text" printed "  why?";

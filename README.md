@@ -55,6 +55,7 @@ Do this again after updating git-nit.
 2. Comment on lines and submit your review.
 3. The agent sees it by itself. It fixes the code, commits, marks each thread addressed and waits again. The page updates as it does.
 4. Resolve or reopen each thread, and approve when you're happy.
+5. Once the branch is merged, the agent closes the review as merged. You can also do it at the foot of the Conversation tab, or cancel the review there.
 
 To open the page yourself, run `git nit serve`.
 

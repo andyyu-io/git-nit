@@ -421,22 +421,12 @@ let edit_review =
 let close =
   let outcome =
     Arg.(
-      value
-      & vflag None
-          [
-            (Some `Merged, info [ "merged" ] ~doc:"Its branch was merged.");
-            ( Some `Cancelled,
-              info [ "cancelled" ] ~doc:"Its branch won't be merged." );
-          ])
-  in
-  let outcome =
-    Term.(
-      ret
-        (const (function
-           | Some outcome -> `Ok outcome
-           | None ->
-               `Error (true, "say how it ended: give --merged or --cancelled"))
-        $ outcome))
+      required
+      & pos 1 (some (choice Review_outcome.all Review_outcome.to_string)) None
+      & info [] ~docv:"OUTCOME"
+          ~doc:
+            "How it ended: $(b,merged) if its branch was merged, or \
+             $(b,cancelled) if it won't be.")
   in
   cmd "close" "Close a review as merged or cancelled, as anyone."
     Term.(

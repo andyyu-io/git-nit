@@ -109,10 +109,10 @@ Address them as above, or answer them if you are the reviewer. Then watch again,
 Once its branch is merged, close the review as merged. Check that it was merged first, as git-nit doesn't:
 
 ```
-git nit review close 1 --merged --as claude --agent
+git nit review close 1 merged --as claude --agent
 ```
 
-`--cancelled` is for a review whose branch won't be merged. Use it only if you were asked to.
+`cancelled`, in place of `merged`, is for a review whose branch won't be merged. Use it only if you were asked to.
 
 ## Review a branch
 

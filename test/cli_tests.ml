@@ -115,7 +115,7 @@ let the_review_loop () =
 let show_says_who_closed () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "--cancelled" ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let detail =
     Api_j.review_detail_of_string
       (ok ~as_:"agent" dir [ "review"; "show"; rid ])
@@ -130,16 +130,14 @@ let closing_says_how () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "--verdict"; "approve" ]);
-  let r = cli ~as_:"agent" dir [ "review"; "close"; rid ] in
-  Alcotest.check int "usage error" 124 r.code;
-  Alcotest.(check bool)
-    "says what to give" true
-    (Str_contains.contains r.out "give --merged or --cancelled");
-  let both =
-    cli ~as_:"agent" dir [ "review"; "close"; rid; "--merged"; "--cancelled" ]
+  let refused what outcomes =
+    let r = cli ~as_:"agent" dir ([ "review"; "close"; rid ] @ outcomes) in
+    Alcotest.check int what 124 r.code
   in
-  Alcotest.check int "not both" 124 both.code;
-  ignore (ok ~as_:"agent" dir [ "review"; "close"; rid; "--merged" ]);
+  refused "no outcome" [];
+  refused "both" [ "merged"; "cancelled" ];
+  refused "another" [ "closed" ];
+  ignore (ok ~as_:"agent" dir [ "review"; "close"; rid; "merged" ]);
   let listed args =
     Yojson.Safe.from_string (ok ~as_:"you" dir ([ "review"; "list" ] @ args))
     |> Yojson.Safe.Util.to_list |> List.length
@@ -240,7 +238,7 @@ let watch_takes_a_filter () =
   with_repo @@ fun dir ->
   let rid = request ~as_:"agent" dir in
   ignore (ok ~as_:"you" dir [ "draft"; "submit"; rid; "-m"; "Looking" ]);
-  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "--cancelled" ]);
+  ignore (ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ]);
   let watch ?(flag = "--filter") filter =
     cli ~as_:"agent" dir [ "review"; "watch"; rid; flag; filter ]
   in
