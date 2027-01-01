@@ -531,12 +531,14 @@ let index_run =
   cmd "run"
     "Run the command in .git-nit or, without that file, git config's \
      nit.index-command, and store the SCIP files it writes to \\$SCIP_OUTDIR \
-     as the index of the commit checked out."
+     as the index of the commit checked out. Then delete the indexes of \
+     commits that are neither checked out nor in an open review."
     Term.(
       const (fun who ->
           run_printing Output.indexed who @@ fun stdenv print session ->
           let command = Indexes.require_command session in
-          Indexes.run session command ~log:(Eio.Stdenv.stderr stdenv) |> print)
+          Indexes.run session command ~log:(Eio.Stdenv.stderr stdenv) |> print;
+          Indexes.delete_unused session)
       $ identity)
 
 type place = { path : Path.t; position : code_position }

@@ -89,6 +89,13 @@ type checkout = {
 val checkouts : Session.t -> checkout list
 (** What each worktree has checked out. *)
 
+val in_use : Session.t -> Oid.t list
+(** The commits whose indexes are kept, in order: those checked out in a
+    worktree, and the base and head of each snapshot of an open review. *)
+
+val delete_unused : Session.t -> unit
+(** Delete the indexes of commits that aren't {!in_use}. *)
+
 val has_changes : Session.t -> bool
 (** Whether files git tracks have uncommitted changes in the working tree. *)
 

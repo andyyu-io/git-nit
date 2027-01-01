@@ -41,6 +41,10 @@ val write : t -> (tx -> 'a) -> 'a
 (** Run queries in a transaction that takes the write lock at once; roll back if
     the callback raises. *)
 
+val shrink : t -> unit
+(** Give the space of deleted rows back to the filesystem. The first time
+    rewrites the whole file, so that later ones needn't. *)
+
 val exec : tx -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> unit
 
 val affected : tx -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> int

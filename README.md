@@ -85,7 +85,7 @@ git nit index setup          # print the command
 git nit index setup --apply  # use it
 ```
 
-The command uses each language's own indexer, which you may have to install. While `git nit serve` runs, it indexes each open review whose branch is checked out without uncommitted changes. The page says if it couldn't, and why.
+The command uses each language's own indexer, which you may have to install. While `git nit serve` runs, it indexes each open review whose branch is checked out without uncommitted changes. The page says if it couldn't, and why. Once a review is closed, its indexes are deleted, except those of commits still checked out.
 
 To try the command, run `git nit index run`.
 

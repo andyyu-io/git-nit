@@ -151,6 +151,39 @@ let checkouts cx =
        session = Context.with_repo cx repo;
      }
 
+let in_use cx =
+  let checked_out =
+    checkouts cx |> List.map (fun (checkout : checkout) -> checkout.commit)
+  in
+  let reviewed =
+    Context.read cx @@ fun tx ->
+    Store.Reviews.list tx ~state:`Open Review_order.default ~after:None
+      ~limit:None
+    |> List.concat_map (fun (review : Store.Reviews.row) ->
+        Store.Snapshots.all tx review.id)
+    |> List.concat_map (fun (snapshot : snapshot) ->
+        [ snapshot.base; snapshot.head ])
+  in
+  checked_out @ reviewed |> List.sort_uniq Oid.compare
+
+(* What has an index is read before what is in use, so that a commit indexed
+   meanwhile is left alone. *)
+let delete_unused cx =
+  Index_store.with_open (Context.stdenv cx) (Context.repo cx) @@ fun store ->
+  let indexed = Index_store.commits store in
+  Reviews.sync cx;
+  let in_use = in_use cx in
+  match
+    indexed
+    |> List.filter @@ fun commit -> not (List.exists (Oid.equal commit) in_use)
+  with
+  | [] -> ()
+  | unused ->
+      Index_store.delete store unused;
+      unused
+      |> List.iter @@ fun commit ->
+         Log.info (fun m -> m "deleted a commit's index" [ Log.commit commit ])
+
 let has_changes cx = Git.has_changes (Context.repo cx)
 
 let require_file cx commit path =

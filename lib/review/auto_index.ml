@@ -17,6 +17,8 @@ type t = {
   mutable viewed : Oid.t list;
       (** Asked for since the last check, the latest first. *)
   mutable tried : Indexes.checkout list;  (** Since the last check. *)
+  mutable in_use : Oid.t list option;
+      (** {!Indexes.in_use} when the unused indexes were last deleted. *)
   asked : Eio.Condition.t;  (** Someone asked for a commit. *)
   warned : (string, unit) Hashtbl.t;  (** The warnings given. *)
 }
@@ -69,6 +71,7 @@ let create cx =
       logged = None;
       viewed = [];
       tried = [];
+      in_use = None;
       asked = Eio.Condition.create ();
       warned = Hashtbl.create 16;
     }
@@ -162,8 +165,26 @@ let rec index_wanted t stdenv =
   | None when t.viewed == viewed -> t.viewed <- []
   | None -> index_wanted t stdenv
 
+(* A commit whose index may be gone is indexed again if it is wanted again. *)
+let forget_unused t in_use =
+  t.settled
+  |> Hashtbl.filter_map_inplace @@ fun commit outcome ->
+     match outcome with
+     | Indexed when not (List.exists (Oid.equal commit) in_use) -> None
+     | Indexed | Failed _ -> Some outcome
+
+(* Only what stops being in use leaves an index to delete. *)
+let delete_unused t =
+  let in_use = Indexes.in_use t.session in
+  if not (Option.equal (List.equal Oid.equal) t.in_use (Some in_use)) then begin
+    Indexes.delete_unused t.session;
+    forget_unused t in_use;
+    t.in_use <- Some in_use
+  end
+
 let rec run t stdenv ~poll_seconds =
   t.tried <- [];
+  or_warn t "not deleting unused indexes" (fun () -> delete_unused t);
   or_warn t "not indexing" (fun () -> index_wanted t stdenv);
   Eio.Fiber.first
     (fun () -> Eio.Condition.await_no_mutex t.asked)

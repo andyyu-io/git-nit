@@ -38,7 +38,8 @@ val default_poll_seconds : float
 val run : t -> Eio_unix.Stdenv.base -> poll_seconds:float -> 'a
 (** Check every [poll_seconds], and at once when a commit is viewed, for commits
     with no index, and index them one at a time, until cancelled. Failures are
-    logged as warnings, never raised.
+    logged as warnings, never raised. Indexes that are no longer
+    {!Indexes.in_use}, such as a closed review's, are deleted.
 
     A commit waits while its worktree has uncommitted changes, or while nobody
     has allowed the command. One whose command ran and failed isn't tried again

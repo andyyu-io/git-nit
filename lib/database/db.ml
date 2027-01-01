@@ -178,6 +178,21 @@ let sqlite_version_sql =
   own Caqti.Templater.T.(unit -->! string) "SELECT sqlite_version()"
 
 let sqlite_version tx = find_unlogged tx sqlite_version_sql ()
+let auto_vacuum_sql = own Caqti.Templater.T.(unit -->! int) "PRAGMA auto_vacuum"
+
+(* What [PRAGMA auto_vacuum] says for a file that can be shrunk in place. *)
+let incremental = 2
+
+let shrink t =
+  locked t @@ fun tx ->
+  exec_script tx
+    (if find_unlogged tx auto_vacuum_sql () = incremental then
+       "PRAGMA incremental_vacuum"
+     else
+       {|
+         PRAGMA auto_vacuum = INCREMENTAL;
+         VACUUM;
+       |})
 
 let user_version_sql =
   own Caqti.Templater.T.(unit -->! int) "PRAGMA user_version"

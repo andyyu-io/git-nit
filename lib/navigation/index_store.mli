@@ -23,6 +23,13 @@ val replace : t -> Oid.t -> Scip.document list -> unit
 (** Store a commit's index in place of any it has, in one transaction. A path
     may have several documents, from different indexers. *)
 
+val commits : t -> Oid.t list
+(** Those with an index. *)
+
+val delete : t -> Oid.t list -> unit
+(** Delete the indexes of some commits, and make the file smaller. Each has a
+    transaction of its own, so that other writers needn't wait for them all. *)
+
 (** {1 Looking up} *)
 
 type tx
