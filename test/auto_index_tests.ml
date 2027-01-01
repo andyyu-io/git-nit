@@ -86,6 +86,30 @@ let only_open_reviews_are_indexed () =
   over_a_check ();
   Alcotest.(check int) "closed" 1 (runs dir)
 
+let close dir rid =
+  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid; "cancelled" ])
+
+let eventually_deleted ~commit dir =
+  Cli_tests.eventually "the index to go" (fun () -> not (indexed ~commit dir))
+
+let a_closed_reviews_indexes_are_deleted () =
+  with_repo @@ fun dir ->
+  let rid = Cli_tests.request ~as_:"agent" dir in
+  Code_index_tests.set_command dir (writes_index dir);
+  serve dir @@ fun s ->
+  eventually_indexed dir;
+  let first = head dir in
+  commit dir "next";
+  eventually_indexed dir;
+  close dir rid;
+  eventually_deleted ~commit:first dir;
+  Alcotest.(check bool) "still checked out" true (indexed dir);
+  sh dir (Format.asprintf "git checkout -q -b again %s" first);
+  ignore (Cli_tests.request ~as_:"agent" dir);
+  eventually_indexed ~commit:first dir;
+  Alcotest.(check int) "indexed again" 3 (runs dir);
+  Alcotest.(check string) "quiet" "" (Cli_tests.read s.stderr)
+
 let another_worktrees_branch_is_indexed () =
   with_review @@ fun dir ->
   let other = scratch dir "other" in
@@ -667,6 +691,8 @@ let tests =
   [
     case "a review's heads are indexed" a_reviews_heads_are_indexed;
     case "only open reviews are indexed" only_open_reviews_are_indexed;
+    case "a closed review's indexes are deleted"
+      a_closed_reviews_indexes_are_deleted;
     case "another worktree's branch is indexed"
       another_worktrees_branch_is_indexed;
     case "a worktree without a command uses serve's"

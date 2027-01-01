@@ -156,6 +156,23 @@ let replace t commit documents =
   let index = Db.find db insert_index_sql (commit, Time.now ()) in
   List.iter (insert_document db index (symbol_ids db index)) documents
 
+let commits_sql =
+  Db.Sql.v
+    Ty.(unit -->* oid)
+    {|
+      SELECT commit_oid
+      FROM code_indexes
+      ORDER BY commit_oid
+    |}
+
+let commits t = Db.read t @@ fun db -> Db.collect db commits_sql ()
+
+let delete t commits =
+  commits
+  |> List.iter (fun commit ->
+      Db.write t @@ fun db -> Db.exec db delete_sql commit);
+  Db.shrink t
+
 type tx = Db.tx
 type index = { id : int; created_at : Time.t }
 

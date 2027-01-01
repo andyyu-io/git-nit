@@ -46,6 +46,7 @@ test("a name is located at an indexed commit, through a path that needs escaping
   cli(dir, "you", "index", "allow");
   cli(dir, "you", "index", "run");
   const indexed = git(dir, "rev-parse", "HEAD").trim();
+  git(dir, "worktree", "add", "-q", "--detach", ".git/indexed", indexed);
   git(dir, "commit", "-q", "--allow-empty", "-m", "not indexed");
   const later = git(dir, "rev-parse", "HEAD").trim();
 

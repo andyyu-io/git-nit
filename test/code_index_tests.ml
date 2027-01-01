@@ -675,6 +675,65 @@ let another_schema_is_replaced () =
   strings "this commit" [ "a.txt 1:1-2 reference x#1" ] (stored dir);
   strings "the one before" [] (stored ~commit:"HEAD~1" dir)
 
+let x_in_a = document "a.txt" [ occurrence "x" (0, 0, 1) ]
+let delete_unused dir = with_config dir Indexes.delete_unused
+let is_stored ?commit dir = stored ?commit dir <> []
+
+let an_open_reviews_indexes_are_kept () =
+  with_repo @@ fun dir ->
+  sh dir "git checkout -q main";
+  ignore (index_documents dir [ x_in_a ]);
+  sh dir "git checkout -q feature";
+  let rid = Cli_tests.request ~as_:"agent" dir in
+  ignore (index_documents dir [ x_in_a ]);
+  sh dir "git commit -q --allow-empty -m next";
+  ignore (index_documents dir [ x_in_a ]);
+  sh dir "git checkout -q --detach && git commit -q --allow-empty -m elsewhere";
+  let check what expected commit =
+    Alcotest.(check bool) what expected (is_stored ~commit dir)
+  in
+  delete_unused dir;
+  check "the base" true "main";
+  check "the first snapshot" true "feature~1";
+  check "a head not yet a snapshot" true "feature";
+  ignore (Cli_tests.ok ~as_:"you" dir [ "review"; "close"; rid; "merged" ]);
+  sh dir "git checkout -q feature";
+  delete_unused dir;
+  check "the base of a closed review" false "main";
+  check "its first snapshot" false "feature~1";
+  check "what is checked out" true "feature"
+
+let another_worktrees_index_is_kept () =
+  with_repo @@ fun dir ->
+  ignore (index_documents dir [ x_in_a ]);
+  sh dir "git worktree add -q --detach .git/other feature";
+  sh dir "git checkout -q main";
+  delete_unused dir;
+  Alcotest.(check bool) "kept" true (is_stored ~commit:"feature" dir);
+  sh dir "git worktree remove .git/other";
+  delete_unused dir;
+  Alcotest.(check bool) "deleted" false (is_stored ~commit:"feature" dir)
+
+let deleting_makes_the_file_smaller () =
+  with_repo @@ fun dir ->
+  let many =
+    document "a.txt" (List.init 5000 @@ fun line -> occurrence "x" (line, 0, 1))
+  in
+  let size () =
+    (Unix.stat (Path.to_string (Index_store.path ~common_dir:(git_dir dir))))
+      .st_size
+  in
+  let check_round what =
+    ignore (index_documents dir [ many ]);
+    let before = size () in
+    sh dir "git commit -q --allow-empty -m next";
+    delete_unused dir;
+    if size () * 2 > before then
+      Alcotest.failf "%s: %d bytes, from %d" what (size ()) before
+  in
+  check_round "the first time";
+  check_round "again"
+
 let a_failed_run_keeps_the_index () =
   with_repo @@ fun dir ->
   let good = document "a.txt" [ occurrence "x" (0, 0, 1) ] in
@@ -862,6 +921,13 @@ let changed_files_are_ordered_by_what_they_use () =
   | _ -> Alcotest.fail "expected commit_not_indexed"
   | exception Error.Error e ->
       Alcotest.(check string) "error" "commit_not_indexed" (Error.kind e)
+
+let the_cli_deletes_unused_indexes () =
+  with_repo @@ fun dir ->
+  ignore (index_documents dir [ x_in_a ]);
+  sh dir "git commit -q --allow-empty -m next";
+  ignore (Cli_tests.ok ~as_:"you" dir [ "index"; "run" ]);
+  Alcotest.(check bool) "the one before" false (is_stored ~commit:"HEAD~1" dir)
 
 let the_cli_prints_errors () =
   with_repo @@ fun dir ->
@@ -1068,6 +1134,10 @@ let tests =
       opening_a_new_database_waits_for_a_lock;
     case "another schema is replaced" another_schema_is_replaced;
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
+    case "an open review's indexes are kept" an_open_reviews_indexes_are_kept;
+    case "another worktree's index is kept" another_worktrees_index_is_kept;
+    case "deleting makes the file smaller" deleting_makes_the_file_smaller;
+    case "the CLI deletes unused indexes" the_cli_deletes_unused_indexes;
     case "the command must be allowed" the_command_must_be_allowed;
     case "a failed command fails" a_failed_command_fails;
     case "the commit must be what is indexed" the_commit_must_be_what_is_indexed;
