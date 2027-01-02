@@ -718,6 +718,36 @@ let another_worktrees_index_is_kept () =
   delete_unused dir;
   Alcotest.(check bool) "deleted" false (is_stored ~commit:"feature" dir)
 
+(* Enough for two batches of 100, three of 10 and four single rows. *)
+let many_rows_are_all_stored () =
+  with_repo @@ fun dir ->
+  let numbers = List.init 234 Fun.id in
+  let name n = Format.asprintf "s%d" n in
+  let symbols =
+    numbers
+    |> List.map @@ fun n ->
+       Scip_proto.make_symbol_information ~symbol:(name n)
+         ~documentation:[ Format.asprintf "About %d" n ]
+         ()
+  in
+  let occurrences =
+    numbers
+    |> List.map @@ fun n -> occurrence ~role:Definition (name n) (n, n, n + 2)
+  in
+  ignore (index_documents dir [ document "a.txt" ~symbols occurrences ]);
+  strings "occurrences"
+    (numbers
+    |> List.map @@ fun n ->
+       Format.asprintf "a.txt %d:%d-%d d #%d" (n + 1) (n + 1) (n + 3) (n + 1))
+    (stored dir);
+  strings "documentation"
+    (numbers |> List.map @@ fun n -> Format.asprintf "#%d About %d" (n + 1) n)
+    (query dir
+       Caqti.Templater.T.(unit -->* string)
+       {|SELECT '#' || symbol || ' ' || documentation
+FROM symbol_docs
+ORDER BY symbol|})
+
 let deleting_makes_the_file_smaller () =
   with_repo @@ fun dir ->
   let check_round what =
@@ -1133,6 +1163,7 @@ let tests =
     case "a failed run keeps the index" a_failed_run_keeps_the_index;
     case "an open review's indexes are kept" an_open_reviews_indexes_are_kept;
     case "another worktree's index is kept" another_worktrees_index_is_kept;
+    case "many rows are all stored" many_rows_are_all_stored;
     case "deleting makes the file smaller" deleting_makes_the_file_smaller;
     case "the CLI deletes unused indexes" the_cli_deletes_unused_indexes;
     case "the command must be allowed" the_command_must_be_allowed;

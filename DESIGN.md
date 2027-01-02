@@ -469,6 +469,7 @@ Click a name in a diff or on a file's page to see where it is defined and used. 
   ```
 
 - A symbol's name isn't stored. It only matters while an index is written, to tell which occurrences are of the same symbol, and storing names took 11% of this repository's indexes. A role is one letter because it is stored twice for every occurrence, in the table and in its index.
+- Occurrences and documentation are inserted up to 100 rows to a statement. Caqti sends each statement to a system thread, which takes longer than SQLite does to insert a row, and the database is locked for writing until they are all in.
 - A symbol with the same name in two `.scip` files is one symbol. A SCIP `local` symbol is only within its document. A path in two files, as when two `tsconfig.json` cover it, has two documents.
 - Documents for files git doesn't track, such as generated ones, are left out: there is no page to show them on.
 - Lines and characters count from 1 in everything git-nit stores, prints or accepts, the user's call, as the lines of threads and links do. SCIP and the language server protocol count from 0, so the code that reads and writes those converts. In OCaml a line is a `Line.t` and a column a `Col.t`, the user's idea, which are made and read only by functions that say what they count from, so mixing the two up, or adding 1 by hand, is a type error.
