@@ -63,9 +63,9 @@ let insert_symbol_sql =
       RETURNING id
     |}
 
-let insert_occurrence_sql =
-  Db.Sql.v
-    Ty.(t6 int line col col symbol_id role -->. unit)
+let insert_occurrences_sql =
+  Db.Sql.inserts Ty.(t6 int line col col symbol_id role) @@ fun rows ->
+  Format.asprintf
     {|
       INSERT INTO occurrences (
         document,
@@ -75,8 +75,9 @@ let insert_occurrence_sql =
         symbol,
         role
       )
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES %s
     |}
+    rows
 
 (* Two indexers' documents may give a pair of global symbols one relationship. *)
 let insert_relationship_sql =
@@ -107,8 +108,8 @@ let symbol_docs =
 
 (* Two documents may describe one global symbol: the first is kept. *)
 let insert_docs_sql =
-  Db.Sql.v
-    Ty.(t2 symbol_id symbol_docs -->. unit)
+  Db.Sql.inserts Ty.(t2 symbol_id symbol_docs) @@ fun rows ->
+  Format.asprintf
     {|
       INSERT INTO symbol_docs (
         symbol,
@@ -116,9 +117,10 @@ let insert_docs_sql =
         signature,
         documentation
       )
-      VALUES (?, ?, ?, ?)
+      VALUES %s
       ON CONFLICT DO NOTHING
     |}
+    rows
 
 (* What gives a name's id, inserting its symbol the first time. *)
 let symbol_ids db index =
@@ -135,20 +137,15 @@ let insert_document db index global
     | Local name -> local name
   in
   occurrences
-  |> List.iter (fun (o : Scip.occurrence) ->
-      Db.exec db insert_occurrence_sql
-        ( document,
-          o.line,
-          o.start_character,
-          o.end_character,
-          id o.symbol,
-          o.role ));
+  |> List.map (fun (o : Scip.occurrence) ->
+      (document, o.line, o.start_character, o.end_character, id o.symbol, o.role))
+  |> Db.insert_all db insert_occurrences_sql;
   relationships
   |> List.iter (fun ({ symbol; relation; other } : Scip.relationship) ->
       Db.exec db insert_relationship_sql (id symbol, relation, id other));
   descriptions
-  |> List.iter @@ fun ({ symbol; docs } : Scip.description) ->
-     Db.exec db insert_docs_sql (id symbol, docs)
+  |> List.map (fun ({ symbol; docs } : Scip.description) -> (id symbol, docs))
+  |> Db.insert_all db insert_docs_sql
 
 let replace t commit documents =
   Db.write t @@ fun db ->

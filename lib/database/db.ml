@@ -17,6 +17,42 @@ module Sql = struct
     made := { text } :: !made;
     { text; request = Caqti.Templater.static typ text }
 
+  type 'a batch = { size : int; insert : ('a array, unit, [ `Zero ]) t }
+  type 'a inserts = 'a batch list
+
+  (* Largest first, down to 1, so that they add up to any number of rows. *)
+  let batch_sizes = [ 100; 10; 1 ]
+
+  (* The parameters of [count] rows of an array, from [first] on. *)
+  let rec rows typ ~first ~count =
+    let decode _ = Error "rows are only ever parameters" in
+    if count = 1 then
+      Caqti.Template.Row_type.custom typ ~decode ~encode:(fun rows ->
+          Ok rows.(first))
+    else
+      let half = count / 2 in
+      Caqti.Template.Row_type.custom ~decode
+        ~encode:(fun rows -> Ok (rows, rows))
+        (Caqti.Templater.T.t2
+           (rows typ ~first ~count:half)
+           (rows typ ~first:(first + half) ~count:(count - half)))
+
+  let inserts typ text =
+    let row =
+      List.init (Caqti.Template.Row_type.length typ) (fun _ -> "?")
+      |> String.concat ", " |> Format.asprintf "(%s)"
+    in
+    batch_sizes
+    |> List.map @@ fun size ->
+       let values = List.init size (fun _ -> row) |> String.concat ", " in
+       {
+         size;
+         insert =
+           v
+             Caqti.Templater.T.(rows typ ~first:0 ~count:size -->. unit)
+             (text values);
+       }
+
   let text (s : any) = s.text
   let all () = List.rev !made
 end
@@ -56,6 +92,19 @@ let collect_unlogged (tx : tx) req params =
   or_fail (C.collect_list req params)
 
 let exec tx sql params = logged sql (fun req -> exec_unlogged tx req params)
+
+let insert_all tx (inserts : _ Sql.inserts) rows =
+  let rows = Array.of_list rows in
+  let insert_batches first ({ size; insert } : _ Sql.batch) =
+    let batches = (Array.length rows - first) / size in
+    for batch = 0 to batches - 1 do
+      exec tx insert (Array.sub rows (first + (batch * size)) size)
+    done;
+    first + (batches * size)
+  in
+  let inserted = List.fold ~init:0 insert_batches inserts in
+  assert (inserted = Array.length rows)
+
 let find tx sql params = logged sql (fun req -> find_unlogged tx req params)
 
 let collect tx sql params =

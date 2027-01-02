@@ -13,6 +13,7 @@ let bad_step step =
     String.starts_with ~prefix:"SCAN " step
     && (not (Str_contains.contains step " USING "))
     && (not (Str_contains.contains step " VIRTUAL TABLE "))
+    && (not (String.ends_with ~suffix:"-ROW VALUES CLAUSE" step))
     && not (List.mem step whole_table_reads)
   in
   scans_table || Str_contains.contains step "TEMP B-TREE"

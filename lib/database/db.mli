@@ -11,6 +11,14 @@ module Sql : sig
   (** A statement with its parameter type, row type and how many rows it
       returns, e.g. [T.(int -->* string)]. *)
 
+  type 'a inserts
+  (** Statements that insert rows many at a time: each statement goes to a
+      system thread and back, which takes longer than inserting a row. *)
+
+  val inserts : 'a Caqti.Template.Row_type.t -> (string -> string) -> 'a inserts
+  (** The type of one row, and the statement's text given its rows, which go
+      after [VALUES]. *)
+
   type any
   (** A recorded statement, whatever its types. *)
 
@@ -46,6 +54,9 @@ val shrink : t -> unit
     rewrites the whole file, so that later ones needn't. *)
 
 val exec : tx -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> unit
+
+val insert_all : tx -> 'a Sql.inserts -> 'a list -> unit
+(** Insert rows in order. *)
 
 val affected : tx -> ('a, unit, [< `Zero ]) Sql.t -> 'a -> int
 (** Run a statement and say how many rows it changed. *)
